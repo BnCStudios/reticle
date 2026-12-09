@@ -76,7 +76,7 @@ pub const Borders = struct {
     }
 };
 
-pub const Width = union(enum) { px: u32, percent: u32 };
+pub const Width = union(enum) { px: u32, percent: u32, min_content, max_content, fit_content };
 pub const Height = union(enum) { px: u32, percent: u32, auto, none };
 
 pub const GeneratedTarget = enum { before, after };
@@ -114,6 +114,8 @@ pub const MarginLength = union(enum) {
         };
     }
 };
+
+pub const AspectRatio = @import("aspect_ratio.zig").Value;
 
 pub const Style = struct {
     position: ?Position = null,
@@ -166,6 +168,7 @@ pub const Style = struct {
     min_width: ?Width = null,
     max_width: ?Width = null,
     height: ?Height = null,
+    aspect_ratio: ?AspectRatio = null,
     min_height: ?Height = null,
     max_height: ?Height = null,
     background_color: ?Color = null,
@@ -1266,7 +1269,15 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
         BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
-        Width => try widthValue(value),
+        Width => blk: {
+            if (comptime std.mem.eql(u8, field, "width")) {
+                if (std.ascii.eqlIgnoreCase(value, "min-content")) break :blk .min_content;
+                if (std.ascii.eqlIgnoreCase(value, "max-content")) break :blk .max_content;
+                if (std.ascii.eqlIgnoreCase(value, "fit-content")) break :blk .fit_content;
+            }
+            break :blk try widthValue(value);
+        },
+        AspectRatio => @import("aspect_ratio.zig").parse(value) catch return error.UnsupportedValue,
         Height => blk: {
             const max = comptime std.mem.eql(u8, field, "max_height");
             if (std.ascii.eqlIgnoreCase(value, "auto")) {
@@ -1280,6 +1291,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             break :blk switch (try widthValue(value)) {
                 .px => |px| .{ .px = px },
                 .percent => |percent| .{ .percent = percent },
+                .min_content, .max_content, .fit_content => unreachable,
             };
         },
         FlexBasis => try Flex.basisValue(value),
@@ -2539,7 +2551,8 @@ test "CSS outside this subset is rejected with explicit category errors" {
     try e(error.UnsupportedSelector, parse("a:hover {display:none}"));
     try e(error.UnsupportedSelector, parse("a#one#two {display:none}"));
     try e(error.UnsupportedValue, parse("a{line-height:calc(1em + 2px)}"));
-    try e(error.UnsupportedValue, parse("a{display:grid}"));
+    try e(error.UnsupportedValue, parse("a{display:contents}"));
+    try std.testing.expectEqual(Display.grid, (try (try parse("a{display:grid}")).compute(.{ .tag = "a" })).display.?);
     try e(error.UnsupportedValue, parse("a{color:#12}"));
     try e(error.UnsupportedValue, parse("a{color:##1234}"));
     try e(error.InvalidSyntax, parse("a{display none}"));

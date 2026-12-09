@@ -30,6 +30,19 @@ pub const Serial = struct {
 pub const Answer = union(enum) { valid: Serial, invalid, unsupported };
 
 const Kind = enum {
+    animation_range,
+    custom_list,
+    initial_letter,
+    hyphen_limit,
+    template_areas,
+    transition_name,
+    text_box_edge,
+    text_box,
+    white_space_shorthand,
+    easing_list,
+    animation_name,
+    sorted_flags,
+    overflow_clip_margin,
     corner_radius,
     border_image,
     color_scheme,
@@ -109,6 +122,38 @@ const Kind = enum {
 const Property = struct { name: []const u8, kind: Kind, words: []const u8 = "" };
 const blend_modes = "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity";
 const properties = [_]Property{
+    .{ .name = "caret-animation", .kind = .keyword, .words = "auto manual" },
+    .{ .name = "caret-shape", .kind = .keyword, .words = "auto bar block underscore" },
+    .{ .name = "interactivity", .kind = .keyword, .words = "auto inert" },
+    .{ .name = "interpolate-size", .kind = .keyword, .words = "allow-keywords numeric-only" },
+    .{ .name = "block-step-align", .kind = .keyword, .words = "auto center start end" },
+    .{ .name = "block-step-round", .kind = .keyword, .words = "up down nearest" },
+    .{ .name = "position-try-order", .kind = .keyword, .words = "normal most-width most-height most-block-size most-inline-size" },
+    .{ .name = "scroll-initial-target", .kind = .keyword, .words = "none nearest" },
+    .{ .name = "continue", .kind = .keyword, .words = "normal discard collapse -webkit-legacy" },
+    .{ .name = "text-combine-upright", .kind = .keyword, .words = "none all" },
+    .{ .name = "color-adjust", .kind = .keyword, .words = "economy exact" },
+    .{ .name = "white-space", .kind = .white_space_shorthand },
+    .{ .name = "grid-lanes-pack", .kind = .keyword, .words = "normal dense" },
+    .{ .name = "frame-sizing", .kind = .keyword, .words = "auto content-width content-height content-inline-size content-block-size" },
+    .{ .name = "rule-overlap", .kind = .keyword, .words = "column-over-row row-over-column" },
+    .{ .name = "animation-name", .kind = .animation_name },
+    .{ .name = "animation-timing-function", .kind = .easing_list },
+    .{ .name = "transition-timing-function", .kind = .easing_list },
+    .{ .name = "overflow-clip-margin", .kind = .overflow_clip_margin },
+    .{ .name = "position-visibility", .kind = .sorted_flags, .words = "anchor-valid anchor-visible no-overflow" },
+    .{ .name = "white-space-trim", .kind = .sorted_flags, .words = "discard-before discard-after discard-inner" },
+    .{ .name = "grid-template-areas", .kind = .template_areas },
+    .{ .name = "view-transition-name", .kind = .transition_name },
+    .{ .name = "text-box-edge", .kind = .text_box_edge },
+    .{ .name = "text-box", .kind = .text_box },
+    .{ .name = "animation-range-start", .kind = .animation_range },
+    .{ .name = "animation-range-end", .kind = .animation_range },
+    .{ .name = "transition-property", .kind = .custom_list },
+    .{ .name = "will-change", .kind = .custom_list },
+    .{ .name = "initial-letter", .kind = .initial_letter },
+    .{ .name = "hyphenate-limit-chars", .kind = .hyphen_limit },
+    .{ .name = "hyphenate-limit-lines", .kind = .hyphen_limit },
     .{ .name = "content-visibility", .kind = .keyword, .words = "visible auto hidden" },
     .{ .name = "display-visibility", .kind = .keyword, .words = "normal none" },
     .{ .name = "image-orientation", .kind = .keyword, .words = "from-image none" },
@@ -2680,8 +2725,560 @@ fn cornerRadius(property: []const u8, raw: []const u8) Fault!Serial {
     return out;
 }
 
+// CSS Easing 2 and CSS Animations: list separators are only top-level.
+const CssList = struct {
+    rest: []const u8,
+    exhausted: bool = false,
+
+    fn next(self: *CssList) Fault!?[]const u8 {
+        if (self.exhausted) return null;
+        var depth: usize = 0;
+        for (self.rest, 0..) |ch, i| {
+            switch (ch) {
+                '(' => {
+                    depth += 1;
+                    if (depth > 8) return error.Unsupported;
+                },
+                ')' => {
+                    if (depth == 0) return error.Invalid;
+                    depth -= 1;
+                },
+                ',' => if (depth == 0) {
+                    const item = std.mem.trim(u8, self.rest[0..i], css_space);
+                    if (item.len == 0) return error.Invalid;
+                    self.rest = self.rest[i + 1 ..];
+                    return item;
+                },
+                '"', '\'', '\\' => return error.Unsupported,
+                else => {},
+            }
+        }
+        if (depth != 0) return error.Invalid;
+        self.exhausted = true;
+        const item = std.mem.trim(u8, self.rest, css_space);
+        return if (item.len == 0) error.Invalid else item;
+    }
+};
+
+fn easingNumber(raw: []const u8, out: *Serial, bounded: bool, steps: bool, minimum: f64) Fault!void {
+    if (number(raw)) |n| {
+        if (bounded and (n < 0 or n > 1) or steps and (n < minimum or @trunc(n) != n)) return error.Invalid;
+        if (steps and std.mem.indexOfAny(u8, raw, ".eE") != null) return error.Invalid;
+        return out.num(n);
+    }
+    if (same(raw, "sibling-index()") or same(raw, "sibling-count()")) return out.add(try lowerEasingTreeKeyword(raw));
+    if (try calc(raw)) |e| {
+        if (e.tag != .number) return error.Invalid;
+        return e.emit(out, true);
+    }
+    // Context-dependent typed math is not rejected as bad syntax.
+    if (std.ascii.startsWithIgnoreCase(raw, "sign(")) {
+        var parser: Calc = .{ .raw = raw };
+        const expr = try parser.primary();
+        if (parser.pos != raw.len or expr.tag != .number) return error.Invalid;
+        return expr.emit(out, false);
+    }
+    if (std.mem.indexOfScalar(u8, raw, '(')) |open| {
+        // A number followed by parentheses is not a CSS function token.
+        const name = std.mem.trimEnd(u8, raw[0..open], css_space);
+        if (!nameWord(name)) return error.Invalid;
+        return if (same(name, "var") or same(name, "env") or same(name, "calc") or
+            word(name, "min max clamp round mod rem abs hypot log exp sqrt pow sin cos tan asin acos atan atan2") != null)
+            error.Unsupported
+        else
+            error.Invalid;
+    }
+    return error.Invalid;
+}
+
+fn lowerEasingTreeKeyword(raw: []const u8) Fault![]const u8 {
+    return word(raw, "sibling-index() sibling-count()") orelse error.Invalid;
+}
+
+fn easingPart(raw: []const u8, out: *Serial) Fault!void {
+    if (word(raw, "linear ease ease-in ease-out ease-in-out")) |v| return out.add(v);
+    if (same(raw, "step-start")) return out.add("steps(1, start)");
+    if (same(raw, "step-end")) return out.add("steps(1)");
+    const open = std.mem.indexOfScalar(u8, raw, '(') orelse return error.Invalid;
+    if (raw[raw.len - 1] != ')') return error.Invalid;
+    const kind = word(raw[0..open], "steps cubic-bezier linear") orelse return error.Invalid;
+    var args: CssList = .{ .rest = raw[open + 1 .. raw.len - 1] };
+    try out.add(kind);
+    try out.add("(");
+    if (same(kind, "steps")) {
+        const quantity = (try args.next()) orelse return error.Invalid;
+        const position = if (try args.next()) |s| word(s, "start end jump-start jump-end jump-both jump-none") orelse return error.Invalid else "end";
+        if (try args.next() != null) return error.Invalid;
+        try easingNumber(quantity, out, false, true, if (same(position, "jump-none")) 2 else 1);
+        if (!same(position, "end") and !same(position, "jump-end")) {
+            try out.add(", ");
+            try out.add(position);
+        }
+    } else if (same(kind, "cubic-bezier")) {
+        for (0..4) |i| {
+            const arg = (try args.next()) orelse return error.Invalid;
+            if (i > 0) try out.add(", ");
+            try easingNumber(arg, out, i == 0 or i == 2, false, 0);
+        }
+        if (try args.next() != null) return error.Invalid;
+    } else {
+        // Serialize normalized linear easing stops. The positions are
+        // monotone, and unspecified runs distribute evenly.
+        var stops: [32]struct { value: f64, percent: ?f64 } = undefined;
+        var n: usize = 0;
+        while (try args.next()) |arg| {
+            var buf: [4][]const u8 = undefined;
+            const tokens = try valueTokens(arg, &buf);
+            if (tokens.len > 3) return error.Invalid;
+            var value: ?f64 = null;
+            var positions: [2]f64 = undefined;
+            var count: usize = 0;
+            for (tokens) |v| {
+                if (std.mem.endsWith(u8, v, "%")) {
+                    if (count == positions.len) return error.Invalid;
+                    positions[count] = number(v[0 .. v.len - 1]) orelse return error.Invalid;
+                    count += 1;
+                } else {
+                    if (value != null) return error.Invalid;
+                    value = number(v) orelse return if (deferred(v) or std.ascii.startsWithIgnoreCase(v, "calc(")) error.Unsupported else error.Invalid;
+                }
+            }
+            if (n + @max(1, count) > stops.len) return error.Unsupported;
+            const output = value orelse return error.Invalid;
+            stops[n] = .{ .value = output, .percent = if (count == 0) null else positions[0] };
+            n += 1;
+            if (count == 2) {
+                stops[n] = .{ .value = output, .percent = positions[1] };
+                n += 1;
+            }
+        }
+        if (n < 2) return error.Invalid;
+        if (stops[0].percent == null) stops[0].percent = 0;
+        if (stops[n - 1].percent == null) stops[n - 1].percent = 100;
+        var last: usize = 0;
+        for (1..n) |i| if (stops[i].percent) |p| {
+            const left = stops[last].percent.?;
+            const right = @max(p, left);
+            for (last + 1..i + 1) |j| {
+                stops[j].percent = left + (right - left) * @as(f64, @floatFromInt(j - last)) / @as(f64, @floatFromInt(i - last));
+            }
+            last = i;
+        };
+        for (stops[0..n], 0..) |stop, i| {
+            if (i != 0) try out.add(", ");
+            try out.num(stop.value);
+            try out.add(" ");
+            try out.num(stop.percent.?);
+            try out.add("%");
+        }
+    }
+    return out.add(")");
+}
+
+fn easingList(input: []const u8) Fault!Serial {
+    if (word(std.mem.trim(u8, input, css_space), common_keywords)) |wide| return one(wide);
+    var list: CssList = .{ .rest = input };
+    var out: Serial = .{};
+    for (0..24) |i| {
+        const item = (try list.next()) orelse return out;
+        if (i > 0) try out.add(", ");
+        try easingPart(item, &out);
+    }
+    return error.Unsupported;
+}
+
+fn emitAnimationIdent(out: *Serial, value: []const u8) Fault!void {
+    for (value, 0..) |ch, j| {
+        if (ch < 0x20 or ch == 0x7f or (j == 0 and std.ascii.isDigit(ch)) or
+            (j == 1 and value[0] == '-' and std.ascii.isDigit(ch))) return error.Unsupported;
+        if (!(std.ascii.isAlphanumeric(ch) or ch >= 0x80 or ch == '-' and value.len != 1 or ch == '_')) try out.add("\\");
+        try out.add(&.{ch});
+    }
+}
+
+fn animationName(input: []const u8) Fault!Serial {
+    var rest = std.mem.trim(u8, input, css_space);
+    if (word(rest, common_keywords)) |wide| return one(wide);
+    var out: Serial = .{};
+    for (0..24) |i| {
+        if (rest.len == 0) return error.Invalid;
+        if (i > 0) try out.add(", ");
+        if (rest[0] == '"' or rest[0] == '\'') {
+            var end: usize = 0;
+            const decoded = try decodeQuoted(rest, &end);
+            if (decoded.len == 0) return error.Invalid;
+            if (word(decoded.slice(), common_keywords ++ " default none") != null) {
+                try emitQuoted(&out, decoded.slice());
+            } else {
+                try emitAnimationIdent(&out, decoded.slice());
+            }
+            rest = std.mem.trimStart(u8, rest[end..], css_space);
+            if (rest.len == 0) return out;
+            if (rest[0] != ',') return error.Invalid;
+            rest = std.mem.trimStart(u8, rest[1..], css_space);
+        } else {
+            var end: usize = 0;
+            while (end < rest.len and rest[end] != ',') : (end += 1) {
+                if (rest[end] == '\\' and end + 1 < rest.len) end += 1;
+            }
+            const item = std.mem.trim(u8, rest[0..end], css_space);
+            if (word(item, "none")) |none| {
+                try out.add(none);
+            } else if (std.mem.indexOfScalar(u8, item, '\\') != null) {
+                // Round-trip the simple escaped identifier tokens that
+                // CSSOM itself emits. Numeric escapes still fail closed.
+                var cursor: usize = 0;
+                var decoded: Serial = .{};
+                while (cursor < item.len) : (cursor += 1) {
+                    const c = item[cursor];
+                    if (c == '\\') {
+                        cursor += 1;
+                        if (cursor == item.len or std.ascii.isHex(item[cursor]) or
+                            std.mem.indexOfScalar(u8, "\n\r\x0c", item[cursor]) != null) return error.Unsupported;
+                        try decoded.add(item[cursor..][0..1]);
+                    } else if (std.ascii.isAlphanumeric(c) or c >= 0x80 or c == '-' or c == '_') {
+                        try decoded.add(item[cursor..][0..1]);
+                    } else return error.Invalid;
+                }
+                if (word(decoded.slice(), common_keywords ++ " default none") != null) return error.Unsupported;
+                try emitAnimationIdent(&out, decoded.slice());
+            } else {
+                if (deferred(item)) return error.Unsupported;
+                if (!nameWord(item) or word(item, common_keywords ++ " default") != null) return error.Invalid;
+                try out.add(item);
+            }
+            if (end == rest.len) return out;
+            rest = std.mem.trimStart(u8, rest[end + 1 ..], css_space);
+        }
+    }
+    return error.Unsupported;
+}
+
+fn sortedFlags(tokens: []const []const u8, ordered: []const u8, exclusive: []const u8) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], exclusive)) return one(exclusive);
+    var set: u8 = 0;
+    for (tokens) |value| {
+        var cursor = std.mem.tokenizeScalar(u8, ordered, ' ');
+        var bit: u8 = 1;
+        while (cursor.next()) |choice| : (bit <<= 1) {
+            if (same(choice, value)) {
+                if (set & bit != 0) return error.Invalid;
+                set |= bit;
+                break;
+            }
+        } else return error.Invalid;
+    }
+    var out: Serial = .{};
+    var cursor = std.mem.tokenizeScalar(u8, ordered, ' ');
+    var bit: u8 = 1;
+    while (cursor.next()) |choice| : (bit <<= 1) {
+        if (set & bit == 0) continue;
+        if (out.len != 0) try out.add(" ");
+        try out.add(choice);
+    }
+    return out;
+}
+
+fn whiteSpace(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 1) if (word(tokens[0], "normal nowrap pre pre-line pre-wrap break-spaces")) |alias| return one(alias);
+    var collapse: ?[]const u8 = null;
+    var wrapping: ?[]const u8 = null;
+    var trim_values: [4][]const u8 = undefined;
+    var trimmed: usize = 0;
+    for (tokens) |token| {
+        if (word(token, "collapse discard preserve preserve-breaks preserve-spaces break-spaces")) |mode| {
+            if (collapse != null) return error.Invalid;
+            collapse = mode;
+        } else if (word(token, "wrap nowrap")) |mode| {
+            if (wrapping != null) return error.Invalid;
+            wrapping = mode;
+        } else if (word(token, "none discard-before discard-after discard-inner")) |mode| {
+            if (trimmed == trim_values.len) return error.Invalid;
+            trim_values[trimmed] = mode;
+            trimmed += 1;
+        } else return error.Invalid;
+    }
+    const c = collapse orelse "collapse";
+    const w = wrapping orelse "wrap";
+    const t = if (trimmed == 0) try one("none") else try sortedFlags(trim_values[0..trimmed], "discard-before discard-after discard-inner", "none");
+    if (same(t.slice(), "none")) {
+        if (same(c, "collapse")) return one(if (same(w, "wrap")) "normal" else "nowrap");
+        if (same(c, "preserve")) return one(if (same(w, "wrap")) "pre-wrap" else "pre");
+        if (same(c, "preserve-breaks") and same(w, "wrap")) return one("pre-line");
+        if (same(c, "break-spaces") and same(w, "wrap")) return one(c);
+    }
+    var result: Serial = .{};
+    if (!same(c, "collapse")) try result.add(c);
+    if (!same(w, "wrap")) {
+        if (result.len != 0) try result.add(" ");
+        try result.add(w);
+    }
+    if (!same(t.slice(), "none")) {
+        if (result.len != 0) try result.add(" ");
+        try result.add(t.slice());
+    }
+    return result;
+}
+
+pub fn computedOverflowClipMargin(input: []const u8, ctx: LengthContext) Fault!Serial {
+    var storage: [8][]const u8 = undefined;
+    return overflowClipMargin(try valueTokens(input, &storage), ctx);
+}
+
+fn overflowClipMargin(tokens: []const []const u8, ctx: ?LengthContext) Fault!Serial {
+    var box: ?[]const u8 = null;
+    var amount: ?Serial = null;
+    for (tokens) |token| {
+        if (word(token, "content-box padding-box border-box")) |mode| {
+            if (box != null) return error.Invalid;
+            box = mode;
+        } else {
+            if (amount != null) return error.Invalid;
+            try noPercent(token);
+            if (std.mem.indexOfScalar(u8, token, '(')) |open| {
+                const name = token[0..open];
+                if (!same(name, "calc") and word(name, "var env min max clamp round mod rem") == null)
+                    return error.Invalid;
+            }
+            amount = if (ctx) |c| try resolveLength(token, c, false, null) else try length(token, true, "");
+        }
+    }
+    const v = amount orelse try one("0px");
+    const mode = box orelse "padding-box";
+    if (same(mode, "padding-box")) return v;
+    var out = try one(mode);
+    if (!same(v.slice(), "0px")) {
+        try out.add(" ");
+        try out.add(v.slice());
+    }
+    return out;
+}
+
+// CSS Inline 3: the two edge values are ordered. Omitted under-edges
+// repeat ideographic values; otherwise the absent edge is text.
+fn textBoxEdge(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 0 or tokens.len > 2) return error.Invalid;
+    if (tokens.len == 1) return one(word(tokens[0], "auto text cap ex alphabetic ideographic ideographic-ink") orelse return error.Invalid);
+    const over = word(tokens[0], "text cap ex ideographic ideographic-ink") orelse return error.Invalid;
+    const under = word(tokens[1], "text alphabetic ideographic ideographic-ink") orelse return error.Invalid;
+    if (same(over, under) or same(under, "text") and word(over, "cap ex") != null) return one(over);
+    if (same(over, "text") and same(under, "alphabetic")) return one(under);
+    var result = try one(over);
+    try result.add(" ");
+    try result.add(under);
+    return result;
+}
+
+fn textBox(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], "normal")) return one("normal");
+    var trim_mode: ?[]const u8 = null;
+    var remaining: []const []const u8 = tokens;
+    if (word(tokens[0], "none trim-start trim-end trim-both")) |m| {
+        trim_mode = m;
+        remaining = tokens[1..];
+    } else if (tokens.len > 1) {
+        if (word(tokens[tokens.len - 1], "none trim-start trim-end trim-both")) |m| {
+            trim_mode = m;
+            remaining = tokens[0 .. tokens.len - 1];
+        }
+    }
+    const edge = if (remaining.len == 0) try one("auto") else try textBoxEdge(remaining);
+    const mode = trim_mode orelse "trim-both";
+    if (same(edge.slice(), "auto")) return one(if (same(mode, "none")) "normal" else mode);
+    if (same(mode, "trim-both")) return edge;
+    var result = try one(mode);
+    try result.add(" ");
+    try result.add(edge.slice());
+    return result;
+}
+
+// CSS Grid 2: tokenize area rows by code-point classes, normalize dot
+// runs, require equal row lengths and a rectangle for every named area.
+fn templateAreas(raw: []const u8) Fault!Serial {
+    var rest = std.mem.trim(u8, raw, css_space);
+    if (word(rest, common_keywords ++ " none")) |keyword| return one(keyword);
+    var decoded: [16]Serial = undefined;
+    var rows: [16][32][]const u8 = undefined;
+    var row_count: usize = 0;
+    var columns: usize = 0;
+    while (rest.len != 0) {
+        if (row_count == rows.len) return error.Unsupported;
+        var end: usize = 0;
+        decoded[row_count] = try decodeQuoted(rest, &end);
+        const row = decoded[row_count].slice();
+        var cursor: usize = 0;
+        var n: usize = 0;
+        while (cursor < row.len) {
+            if (std.mem.indexOfScalar(u8, css_space, row[cursor]) != null) {
+                cursor += 1;
+                continue;
+            }
+            if (n == rows[row_count].len) return error.Unsupported;
+            const start = cursor;
+            if (row[cursor] == '.') {
+                while (cursor < row.len and row[cursor] == '.') : (cursor += 1) {}
+                rows[row_count][n] = ".";
+            } else {
+                while (cursor < row.len and (std.ascii.isAlphanumeric(row[cursor]) or row[cursor] == '_' or row[cursor] == '-' or row[cursor] >= 0x80)) : (cursor += 1) {}
+                if (cursor == start) return error.Invalid;
+                rows[row_count][n] = row[start..cursor];
+            }
+            n += 1;
+        }
+        if (n == 0 or (row_count > 0 and columns != n)) return error.Invalid;
+        columns = n;
+        row_count += 1;
+        rest = std.mem.trimStart(u8, rest[end..], css_space);
+    }
+    if (row_count == 0) return error.Invalid;
+    for (rows[0..row_count], 0..) |row, y| for (row[0..columns], 0..) |cell, x| {
+        if (std.mem.eql(u8, cell, ".")) continue;
+        // The top-left occurrence defines the rectangle; verify every
+        // cell inside it, and reject the name anywhere else.
+        if ((x > 0 and std.mem.eql(u8, rows[y][x - 1], cell)) or (y > 0 and std.mem.eql(u8, rows[y - 1][x], cell))) continue;
+        var right = x + 1;
+        while (right < columns and std.mem.eql(u8, rows[y][right], cell)) : (right += 1) {}
+        var bottom = y + 1;
+        while (bottom < row_count and std.mem.eql(u8, rows[bottom][x], cell)) : (bottom += 1) {}
+        for (rows[0..row_count], 0..) |other, oy| for (other[0..columns], 0..) |check, ox| {
+            const in_area = oy >= y and oy < bottom and ox >= x and ox < right;
+            if (std.mem.eql(u8, cell, check) != in_area) return error.Invalid;
+        };
+    };
+    var out: Serial = .{};
+    for (rows[0..row_count], 0..) |row, y| {
+        if (y > 0) try out.add(" ");
+        try out.add("\"");
+        for (row[0..columns], 0..) |cell, x| {
+            if (x > 0) try out.add(" ");
+            try out.add(cell);
+        }
+        try out.add("\"");
+    }
+    return out;
+}
+fn integerRangeToken(raw: []const u8, minimum: f64) Fault!Serial {
+    if (try calc(raw)) |e| {
+        if (e.tag != .number) return error.Invalid;
+        var out: Serial = .{};
+        try e.emit(&out, true);
+        return out;
+    }
+    const n = number(raw) orelse return if (deferred(raw)) error.Unsupported else error.Invalid;
+    if (n < minimum or std.mem.indexOfAny(u8, raw, ".eE") != null) return error.Invalid;
+    var out: Serial = .{};
+    try out.num(n);
+    return out;
+}
+
+fn hyphenLimit(tokens: []const []const u8, line: bool) Fault!Serial {
+    if (line) {
+        if (tokens.len != 1) return error.Invalid;
+        if (same(tokens[0], "no-limit")) return one("no-limit");
+        return integerRangeToken(tokens[0], 0);
+    }
+    if (tokens.len > 3) return error.Invalid;
+    var v: [3]Serial = undefined;
+    for (tokens, 0..) |t, i| v[i] = if (same(t, "auto")) try one("auto") else try integerRangeToken(t, 0);
+    if (tokens.len == 1) return v[0];
+    if (tokens.len == 2) v[2] = v[1];
+    if (same(v[0].slice(), "auto") and same(v[1].slice(), "auto") and same(v[2].slice(), "auto")) return v[0];
+    var out = v[0];
+    try out.add(" ");
+    try out.add(v[1].slice());
+    if (!sameSerial(v[1], v[2])) {
+        try out.add(" ");
+        try out.add(v[2].slice());
+    }
+    return out;
+}
+
+fn initialLetter(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], "normal")) return one("normal");
+    if (tokens.len > 2) return error.Invalid;
+    const reverse = tokens.len == 2 and word(tokens[0], "drop raise") != null;
+    const first = tokens[@intFromBool(reverse)];
+    var out: Serial = .{};
+    if (try calc(first)) |e| {
+        if (e.tag != .number) return error.Invalid;
+        try e.emit(&out, true);
+    } else {
+        const height = number(first) orelse return error.Invalid;
+        if (height < 1) return error.Invalid;
+        try out.num(height);
+    }
+    if (tokens.len == 2) {
+        const second = tokens[@intFromBool(!reverse)];
+        try out.add(" ");
+        if (word(second, "drop raise")) |w| {
+            try out.add(w);
+        } else {
+            const sink = try integerRangeToken(second, 1);
+            try out.add(sink.slice());
+        }
+    }
+    return out;
+}
+
+fn customList(name: []const u8, raw: []const u8) Fault!Serial {
+    const transition = same(name, "transition-property");
+    const exclusive = if (transition) "none" else "auto";
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords ++ " auto none")) |whole| {
+        if (word(whole, common_keywords) != null or same(whole, exclusive)) return one(whole);
+        // 'auto' is an ordinary custom-ident in transition-property;
+        // 'none' is disallowed in will-change as a feature name.
+        if (!transition) return error.Invalid;
+    }
+    var list: CssList = .{ .rest = raw };
+    var out: Serial = .{};
+    while (try list.next()) |item| {
+        if (word(item, common_keywords ++ " default") != null or same(item, exclusive)) return error.Invalid;
+        if (!transition and word(item, "none all will-change") != null) return error.Invalid;
+        if (!nameWord(item)) return if (deferred(item)) error.Unsupported else error.Invalid;
+        if (out.len != 0) try out.add(", ");
+        if (word(item, if (transition) "all" else "scroll-position contents")) |kw| {
+            try out.add(kw);
+        } else try out.add(item);
+    }
+    return out;
+}
+
+fn animationRange(name: []const u8, raw: []const u8) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords)) |wide| return one(wide);
+    var list: CssList = .{ .rest = raw };
+    var out: Serial = .{};
+    while (try list.next()) |item| {
+        var a: [3][]const u8 = undefined;
+        const tokens = try valueTokens(item, &a);
+        if (tokens.len > 2) return error.Invalid;
+        if (out.len != 0) try out.add(", ");
+        if (same(tokens[0], "normal")) {
+            if (tokens.len != 1) return error.Invalid;
+            try out.add("normal");
+        } else if (word(tokens[0], "cover contain entry exit entry-crossing exit-crossing")) |range| {
+            try out.add(range);
+            if (tokens.len == 2) {
+                const size = try length(tokens[1], true, "");
+                if (!same(size.slice(), if (same(name, "animation-range-end")) "100%" else "0%")) {
+                    try out.add(" ");
+                    try out.add(size.slice());
+                }
+            }
+        } else {
+            if (tokens.len != 1) return error.Invalid;
+            const size = try length(tokens[0], true, "");
+            try out.add(size.slice());
+        }
+    }
+    return out;
+}
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    if (prop.kind == .animation_range) return animationRange(prop.name, input);
+    if (prop.kind == .custom_list) return customList(prop.name, input);
+    if (prop.kind == .template_areas) return templateAreas(input);
+    if (prop.kind == .animation_name) return animationName(input);
+    if (prop.kind == .easing_list) return easingList(input);
     if (prop.kind == .corner_radius) return cornerRadius(prop.name, input);
     if (prop.kind == .color_scheme) return colorScheme(input);
     if (prop.kind == .graphics_layer) return graphicLayers(prop.name, input, null);
@@ -2709,6 +3306,19 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (n == 1) if (word(first, "inherit initial unset revert revert-layer")) |wide| return one(wide);
     if (std.mem.indexOfScalar(u8, input, '\\') != null) return error.Unsupported;
     switch (prop.kind) {
+        .initial_letter => return initialLetter(tokens),
+        .hyphen_limit => return hyphenLimit(tokens, same(prop.name, "hyphenate-limit-lines")),
+        .text_box => return textBox(tokens),
+        .text_box_edge => return textBoxEdge(tokens),
+        .transition_name => {
+            if (n != 1) return error.Invalid;
+            if (word(first, "none match-element")) |keyword| return one(keyword);
+            if (!nameWord(first) or same(first, "default")) return error.Invalid;
+            return one(first);
+        },
+        .sorted_flags => return sortedFlags(tokens, prop.words, if (same(prop.name, "position-visibility")) "always" else "none"),
+        .white_space_shorthand => return whiteSpace(tokens),
+        .overflow_clip_margin => return overflowClipMargin(tokens, null),
         .border_image => return borderImageTokens(prop.name, tokens, null),
         .font_size_adjust => return fontSizeAdjust(tokens, null),
         .logical_spacing => return logicalSpacing(prop.name, tokens),
@@ -3089,4 +3699,18 @@ test "font adjustment and preferred color-scheme parsing preserve complete seman
     try std.testing.expectEqualStrings("2 18px", outset.slice());
     const adjustment = try computedBorderImageOrFontAdjust("font-size-adjust", "cap-height calc(0.5 + 1)", ctx);
     try std.testing.expectEqualStrings("cap-height 1.5", adjustment.slice());
+}
+
+test "ordered independent CSSOM grammars normalize only equivalent forms" {
+    try expect("grid-template-areas", "\"area ...\" \"area .\"", "\"area .\" \"area .\"");
+    try std.testing.expect(specified("grid-template-areas", "\"x x\" \"x .\"") == .invalid);
+    try expect("overflow-clip-margin", "calc(20px - 10px) border-box", "border-box calc(10px)");
+    try expect("animation-name", "\"a b\", \"none\", zoom", "a\\ b, \"none\", zoom");
+    try expect("animation-name", "a\\ b, \"none\", zoom", "a\\ b, \"none\", zoom");
+    try std.testing.expect(specified("animation-name", "foo,") == .invalid);
+    try expect("transition-timing-function", "linear(0, 0.5, 1), steps(2, jump-end)", "linear(0 0%, 0.5 50%, 1 100%), steps(2)");
+    try std.testing.expect(specified("transition-timing-function", "steps(1, jump-none)") == .invalid);
+    try expect("animation-range-start", "exit 10%, cover 0%", "exit 10%, cover");
+    try expect("white-space", "preserve nowrap", "pre");
+    try expect("white-space-trim", "discard-inner discard-before", "discard-before discard-inner");
 }

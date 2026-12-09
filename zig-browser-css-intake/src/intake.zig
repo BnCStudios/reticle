@@ -810,7 +810,7 @@ fn mapFlexRow(style: cascade.Style) !layout.FlexRow {
             .start, .flex_start, .self_start => .start,
             .end, .flex_end, .self_end => .end,
             .center => .center,
-            .baseline => return error.UnsupportedFlexAlignment,
+            .baseline => if (vertical or wrapping == .wrap_reverse) return error.UnsupportedFlexAlignment else .baseline,
         },
     };
 }
@@ -834,7 +834,7 @@ fn mapFlexItem(style: cascade.Style) !?layout.FlexSizing {
             .start, .flex_start, .self_start => .start,
             .end, .flex_end, .self_end => .end,
             .center => .center,
-            .baseline => return error.UnsupportedFlexAlignment,
+            .baseline => .baseline,
         } else null,
     };
 }
@@ -932,14 +932,25 @@ fn horizontalRuleDefaults(style: *cascade.Style, font_px: f64) !void {
     }
 }
 
+fn isAutoPositionInset(offset: ?cascade.Offset) bool {
+    return offset == null or offset.? == .auto;
+}
+
 fn hasTranslation(style: cascade.Style) bool {
     return (if (style.transform) |t| t.enabled else false) or (if (style.translate) |t| t.enabled else false);
+}
+
+fn preferredAspectRatio(style: cascade.Style) ?layout.AspectRatio {
+    return switch (style.aspect_ratio orelse .auto) {
+        .auto => null,
+        .ratio => |ratio| .{ .wide = ratio.wide, .tall = ratio.tall, .content_basis = ratio.content_basis },
+    };
 }
 
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
+    return preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasPhysicalBorder(style) or
@@ -972,10 +983,11 @@ fn requiresHeightFlow(style: cascade.Style) bool {
     return percentHeight(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null;
 }
 
-fn widthBound(width: ?cascade.Width) ?layout.Width {
+fn widthBound(width: ?cascade.Width) !?layout.Width {
     return switch (width orelse return null) {
         .px => |n| .{ .px = n },
         .percent => |n| .{ .percent = n },
+        .min_content, .max_content, .fit_content => error.UnsupportedIntrinsicInlineSize,
     };
 }
 
@@ -1564,6 +1576,7 @@ const BodyFlow = struct {
     height_bounds: layout.HeightBounds,
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
+        if (preferredAspectRatio(style) != null) return error.UnsupportedAspectRatio;
         if (hasTranslation(style)) return error.UnsupportedTranslationScope;
         if (style.hasCornerPaint()) return error.UnsupportedCornerPaintScope;
         if ((style.position orelse .static) != .static) return error.UnsupportedPositionContainingBlock;
@@ -1603,6 +1616,7 @@ const BodyFlow = struct {
                 std.math.sub(u32, px, extra_width) catch return error.UnsupportedBodyGeometry
             else
                 px,
+            .min_content, .max_content, .fit_content => return error.UnsupportedBodyGeometry,
         } else @as(u32, @intCast(available));
         if (width == 0 or width > available) return error.UnsupportedBodyGeometry;
         const auto: layout.AutoMargins = .{ .left = marginIsAuto(style.margin_left), .right = marginIsAuto(style.margin_right) };
@@ -1673,6 +1687,41 @@ const BodyFlow = struct {
         return result;
     }
 
+    /// Compute the source-position hypothetical normal-flow box using the
+    /// same collapsed-margin layout. This detached probe never displaces
+    /// the actual document. Nested contexts and alternative alignments
+    /// need more than a flat normal-flow prefix.
+    fn staticRootPosition(self: BodyFlow, blocks: []const layout.Block, placements: []const positioned.Placement, index: usize, opt: layout.Options) !layout.Rect {
+        const candidate = blocks[index];
+        if (self.fixed_height != null or placements[index].parent != null or
+            candidate.text.len != 0 or candidate.kind != .text or candidate.flex_item or
+            candidate.flex_row != null or candidate.grid_template != null or
+            candidate.content_width == null or candidate.content_height == null or
+            candidate.content_height.? == 0 or candidate.relative_width != null or
+            candidate.relative_height != null or candidate.intrinsic_width != null or
+            candidate.min_width != null or candidate.max_width != null or
+            candidate.min_height != null or candidate.max_height != null or
+            !std.meta.eql(candidate.margin, layout.Margins{}) or
+            !std.meta.eql(candidate.auto_margin, layout.AutoMargins{}))
+            return error.UnsupportedPositionStaticInset;
+        // Do not infer a hypothetical containing box from an in-flow prefix
+        // whose geometry depends on later children or discontinuous owners.
+        for (blocks[0..index], placements[0..index]) |block, placement| {
+            if (placement.position != .static or block.flow_parent != null or
+                block.flex_item or block.flex_row != null or block.grid_template != null or
+                block.margin.top < 0 or block.margin.bottom < 0)
+                return error.UnsupportedPositionStaticInset;
+        }
+        var probe_boxes: [layout.max_blocks]layout.Box = undefined;
+        var probe_lines: [max_lines]layout.Line = undefined;
+        var probe_body: ?layout.Rect = null;
+        var probe_vertical: ?layout.VerticalGeometry = null;
+        _ = try self.apply(blocks[0 .. index + 1], opt, &probe_boxes, &probe_lines, &probe_body, &probe_vertical);
+        const hypothetical = probe_boxes[index];
+        if (hypothetical.precise != null) return error.UnsupportedPositionStaticInset;
+        return hypothetical.rect;
+    }
+
     fn applyPositioned(self: BodyFlow, blocks: []const layout.Block, placements: []const positioned.Placement, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !layout.Result {
         if (blocks.len != placements.len or boxes.len < blocks.len) return error.UnsupportedPositionScope;
         var normal_blocks: [layout.max_blocks]layout.Block = undefined;
@@ -1718,11 +1767,16 @@ const BodyFlow = struct {
                         return error.UnsupportedPositionContainingBlock;
                     containing = .{ .x = rect.x + border.left, .y = rect.y + border.top, .width = rect.width - border.left - border.right, .height = rect.height - border.top - border.bottom };
                 }
-                const l = try positioned.used(placement.left, containing.width);
+                var l = try positioned.used(placement.left, containing.width);
                 const r = try positioned.used(placement.right, containing.width);
                 var t = try positioned.used(placement.top, containing.height);
                 const b = try positioned.used(placement.bottom, containing.height);
                 const margin = block.margin;
+                if (placement.parent == null and ((l == null and r == null) or (t == null and b == null))) {
+                    const hypothetical = try self.staticRootPosition(blocks, placements, index, opt);
+                    if (l == null and r == null) l = hypothetical.x;
+                    if (t == null and b == null) t = hypothetical.y;
+                }
                 if (l == null and r == null) return error.UnsupportedPositionStaticInset;
                 if (t == null and b == null) {
                     // The unsupported general case needs a real in-flow
@@ -2183,6 +2237,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (complexMargin(style) and (!standards_body or unproved_direction or
                         position == .absolute or button or flex_item))
                         return error.UnsupportedMarginContainingBlock;
+                    if (preferredAspectRatio(style) != null and (!standards_body or unproved_direction or
+                        position != .static or is_flex or flex_item or state.within_flex_item or
+                        (style.display != null and style.display != .block) or
+                        !(normalBlockTag(tag) or dom.eq(tag, "p")) or generated.active() or generated_scope_count != 0))
+                        return error.UnsupportedAspectRatio;
                     if (requiresHeightFlow(style) and (!standards_body or unproved_direction or is_flex or flex_item or
                         state.within_flex_item or position != .static or button or generated.active() or generated_scope_count != 0))
                         return error.UnsupportedHeightScope;
@@ -2201,6 +2260,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         }
                         if (position == .relative and (style.display == .inline_box or (dom.eq(tag, "span") and style.display != .block)))
                             return error.UnsupportedPositionScope;
+                        if (position == .absolute and position_parent == null and
+                            ((isAutoPositionInset(style.left) and isAutoPositionInset(style.right)) or
+                                (isAutoPositionInset(style.top) and isAutoPositionInset(style.bottom))) and
+                            (style.display == .inline_box or (dom.eq(tag, "span") and style.display != .block)))
+                            return error.UnsupportedPositionStaticInset;
                         if (position == .absolute and style.display == .inline_box) style.display = .block;
                     }
                     if (is_flex and (!standards_body or flex_item or state.within_flex_item or
@@ -2497,6 +2561,22 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     }
     var weights_to_advances: ?[]u32 = null;
     for (plans[0..count], spans[0..count], blocks[0..count]) |plan, span, *block| {
+        const intrinsic: ?layout.IntrinsicWidth = if (plan.style.width) |w| switch (w) {
+            .min_content => .min_content,
+            .max_content => .max_content,
+            .fit_content => .fit_content,
+            .px, .percent => null,
+        } else null;
+        if (intrinsic != null) {
+            if (!standards_body or plan.block or plan.flex_item or plan.grid_template != null or
+                plan.generated or plan.navigation_href != null or (plan.style.position orelse .static) != .static)
+                return error.UnsupportedIntrinsicInlineSize;
+            if (plan.flex_row != null) {
+                if (intrinsic.? != .max_content) return error.UnsupportedIntrinsicInlineSize;
+            } else if (!trusted or (plan.style.display != null and plan.style.display != .block)) {
+                return error.UnsupportedIntrinsicInlineSize;
+            }
+        }
         const text = next.labels[span.start..][0..span.len];
         if (plan.navigation_href != null and text.len == 0) return error.EmptyNavigationLinkLabel;
         if (plan.flex_item and text.len != 0 and !trusted) return error.UnsupportedFlexItemMetrics;
@@ -2569,16 +2649,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .disabled = plan.disabled,
             .content_width = if (plan.style.width) |w| switch (w) {
                 .px => |n| n,
-                .percent => null,
+                .percent, .min_content, .max_content, .fit_content => null,
             } else null,
             .relative_width = if (plan.style.width) |w| switch (w) {
                 .percent => |n| n,
-                .px => null,
+                .px, .min_content, .max_content, .fit_content => null,
             } else null,
-            .min_width = widthBound(plan.style.min_width),
-            .max_width = widthBound(plan.style.max_width),
+            .intrinsic_width = intrinsic,
+            .min_width = try widthBound(plan.style.min_width),
+            .max_width = try widthBound(plan.style.max_width),
             .content_height = fixedHeight(plan.style.height),
             .relative_height = percentHeight(plan.style.height),
+            .aspect_ratio = preferredAspectRatio(plan.style),
             .min_height = heightBound(plan.style.min_height),
             .max_height = heightBound(plan.style.max_height),
             .padding = paddingFor(plan.style, options.padding),

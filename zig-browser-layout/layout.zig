@@ -20,6 +20,8 @@ pub const max_document_height = 16_777_216;
 pub const max_viewport_axis = 32_768;
 pub const max_metric = 128;
 
+pub const AspectRatio = struct { wide: u32, tall: u32, content_basis: bool = false };
+
 pub const BlockKind = enum { text, control, link };
 pub const BoxSizing = enum { content_box, border_box };
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap };
@@ -79,6 +81,22 @@ pub const MarginStrut = struct {
 };
 
 pub const Width = union(enum) { px: u32, percent: u32 };
+pub const IntrinsicWidth = enum { min_content, max_content, fit_content };
+
+pub const InlineIntrinsic = struct {
+    min_64: u32,
+    max_64: u32,
+
+    fn used(self: InlineIntrinsic, mode: IntrinsicWidth, available: u32) LayoutError!u32 {
+        const size = switch (mode) {
+            .min_content => self.min_64,
+            .max_content => self.max_64,
+            .fit_content => @min(self.max_64, @max(self.min_64, available * subpixels_per_px)),
+        };
+        if (size % subpixels_per_px != 0) return error.UnsupportedIntrinsicInlineSize;
+        return size / subpixels_per_px;
+    }
+};
 
 pub const ascii_printable_count = 95;
 pub const subpixels_per_px = 64;
@@ -182,10 +200,12 @@ pub const Block = struct {
     disabled: bool = false,
     content_width: ?u32 = null,
     relative_width: ?u32 = null,
+    intrinsic_width: ?IntrinsicWidth = null,
     min_width: ?Width = null,
     max_width: ?Width = null,
     content_height: ?u32 = null,
     relative_height: ?u32 = null,
+    aspect_ratio: ?AspectRatio = null,
     min_height: ?Width = null,
     max_height: ?Width = null,
     padding: ?Insets = null,
@@ -327,6 +347,8 @@ pub const LayoutError = error{
     DuplicateNode,
     UnsupportedText,
     UnsupportedTextWrapping,
+    UnsupportedIntrinsicInlineSize,
+    UnsupportedAspectRatio,
     InputLimit,
     BufferCapacity,
     UnsupportedGridScope,
@@ -424,7 +446,7 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
     const row = blocks[container].flex_row.?;
     const extended = for (blocks[start..end]) |block| {
         if (block.flex_sizing != null or (block.content_width == null and block.relative_width == null)) break true;
-    } else row.direction != .row or row.wrap_reverse or row.align_content != null;
+    } else row.direction != .row or row.wrap_reverse or row.align_content != null or row.alignment == .baseline;
     if (extended) return finishAdvancedFlex(container, end, blocks, prepared);
     var items: [max_blocks]flex_rows.Item = undefined;
     var slots: [max_blocks]flex_rows.Slot = undefined;
@@ -456,6 +478,53 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
 fn normalWidth(block: Block, containing: u32, inset: u32) LayoutError!?u32 {
     const width = if (block.relative_width) |percent| try percentageWidth(percent, containing) else block.content_width;
     return try innerSize(width, block.box_sizing, inset);
+}
+
+/// Max-content for an intrinsic row containing only inflexible, empty
+/// items with definite bases. No child contributes a percentage or an
+/// automatic minimum dependent on a yet-unknown container width.
+fn fixedFlexMaxContent(container: Block, following: []const Block, opt: Options) LayoutError!u32 {
+    const row = container.flex_row orelse return error.UnsupportedIntrinsicInlineSize;
+    if (container.intrinsic_width != .max_content or
+        (row.direction != .row and row.direction != .row_reverse) or
+        container.content_width != null or container.relative_width != null)
+        return error.UnsupportedIntrinsicInlineSize;
+    var width: u64 = 0;
+    var count: usize = 0;
+    for (following) |block| {
+        if (!block.flex_item) break;
+        const item = block.flex_sizing orelse return error.UnsupportedIntrinsicInlineSize;
+        if (block.grid_item != null or block.flex_row != null or block.text.len != 0 or block.kind != .text or
+            block.relative_width != null or block.intrinsic_width != null or !block.margin.bounded() or
+            block.margin.left < 0 or block.margin.right < 0 or
+            block.percent_margin.left != 0 or block.percent_margin.right != 0 or
+            block.auto_margin.left or block.auto_margin.right or
+            item.grow != 0 or item.shrink != 0 or item.basis != .px or
+            (block.min_width != null and block.min_width.? != .px) or
+            (block.max_width != null and block.max_width.? != .px))
+            return error.UnsupportedIntrinsicInlineSize;
+        const padding = block.padding orelse Insets.uniform(0);
+        const border = block.border_edges orelse Insets.uniform(block.border_width);
+        if (!padding.bounded() or !border.bounded()) return error.InvalidMetrics;
+        const inset = padding.horizontal() + border.horizontal();
+        const is_border_box = block.box_sizing == .border_box;
+        const base = if (is_border_box) item.basis.px -| inset else item.basis.px;
+        const min = if (block.min_width) |specified| try widthBound(specified, block.box_sizing, 0, inset) else 0;
+        const max = if (block.max_width) |specified| try widthBound(specified, block.box_sizing, 0, inset) else max_viewport_axis;
+        width += @max(min, @min(max, base)) + @as(u64, inset) +
+            @as(u64, @intCast(block.margin.left)) + @as(u64, @intCast(block.margin.right));
+        if (count != 0) width += row.column_gap;
+        count += 1;
+        if (width > max_viewport_axis) return error.UnsupportedIntrinsicInlineSize;
+    }
+    if (container.box_sizing == .border_box) {
+        const padding = container.padding orelse Insets.uniform(opt.padding);
+        const border = container.border_edges orelse Insets.uniform(container.border_width);
+        if (!padding.bounded() or !border.bounded()) return error.InvalidMetrics;
+        width += @as(u64, padding.horizontal()) + border.horizontal();
+    }
+    if (width > max_viewport_axis) return error.UnsupportedIntrinsicInlineSize;
+    return @intCast(width);
 }
 
 fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared) LayoutError!void {
@@ -493,6 +562,16 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             max_viewport_axis;
         const automatic_cross = if (vertical) block.content_width == null and block.relative_width == null else block.content_height == null;
         const natural_cross = if (vertical) (if (automatic_cross and block.text.len == 0) item.model.content_inset.horizontal() else item.model.content_inset.horizontal() + item.model.content_width) * subpixels_per_px else item.height_64;
+        const first_baseline: ?u32 = if ((sizing.alignment_override orelse row.alignment) == .baseline) baseline: {
+            if (vertical or row.wrap_reverse) return error.InvalidFlex;
+            // With no in-flow line box, synthesize the alphabetic baseline
+            // from the block-end border edge. Text uses its first real line.
+            if (block.text.len == 0) break :baseline natural_cross;
+            const font = block.font orelse return error.InvalidFlex;
+            const at = font.baseline(item.model.content_inset.top * subpixels_per_px);
+            if (at < 0 or at > natural_cross) return error.InvalidFlex;
+            break :baseline @intCast(at);
+        } else null;
         const m = block.margin;
         const before: u32 = @intCast(if (vertical) m.top else m.left);
         const after: u32 = @intCast(if (vertical) m.bottom else m.right);
@@ -505,6 +584,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             .max_main = (max + inset) * subpixels_per_px,
             .cross = natural_cross,
             .cross_auto = automatic_cross,
+            .first_baseline = first_baseline,
             .grow = sizing.grow,
             .shrink = sizing.shrink,
             .order = sizing.order,
@@ -609,7 +689,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         if (block.id == 0 or (block.kind != .control and block.disabled)) return error.InvalidNode;
         var local = opt;
         if (block.flow_parent) |parent| {
-            if (parent >= i or block.flex_item or block.flex_row != null or
+            if (parent >= i or blocks[parent].intrinsic_width != null or block.flex_item or block.flex_row != null or
                 blocks[parent].flex_row != null or blocks[parent].grid_template != null or blocks[parent].flex_item or
                 blocks[parent].kind != .text or blocks[parent].text.len != 0 or
                 block.margin.top < 0 or block.margin.bottom < 0 or
@@ -691,6 +771,10 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 };
             }
         }
+        if (block.flex_row != null and block.intrinsic_width != null) {
+            block.content_width = try fixedFlexMaxContent(block, blocks[i + 1 ..], local);
+            block.intrinsic_width = null;
+        }
         const model = try modelFor(local, block);
         if (grid_area) |area| if (model.content_width + model.content_inset.horizontal() > area.width / subpixels_per_px)
             return error.UnsupportedGridScope;
@@ -703,7 +787,9 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         }
         line_count += count;
         const line_height_64 = lineHeight64(block, opt);
-        if (model.content_height) |n| if (@as(u64, n) * subpixels_per_px < @as(u64, count) * line_height_64) return error.InvalidMetrics;
+        if (!model.ratio_auto_min) if (model.content_height) |n| {
+            if (@as(u64, n) * subpixels_per_px < @as(u64, count) * line_height_64) return error.InvalidMetrics;
+        };
         const content_64: u32 = @as(u32, @intCast(count)) * line_height_64;
         var box_height_64 = try model.boxHeight64(content_64);
         if (block.grid_template) |template| {
@@ -796,6 +882,20 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             if (owner.model.height_bounds.max != null) return error.UnsupportedNestedFlow;
             owner.used_after = owner.used_after.merge(used.collapsed_after);
         }
+        if (owner.model.raisesRatioMinimum(children_height)) {
+            // Descendant percentages may need a second layout pass after
+            // enlarging the ratio-derived definite basis. Never paint with
+            // geometry measured against a stale basis.
+            var affected: [max_blocks]bool = @splat(false);
+            affected[p] = true;
+            for (blocks[p + 1 ..], p + 1..) |block, i| {
+                const parent = block.flow_parent orelse continue;
+                if (!affected[parent]) continue;
+                affected[i] = true;
+                if (block.relative_height != null or isPercentage(block.min_height) or isPercentage(block.max_height))
+                    return error.UnsupportedAspectRatio;
+            }
+        }
         owner.height_64 = owner.model.boxHeight64(children_height) catch |err| switch (err) {
             error.UnsupportedHeightOverflow => return error.UnsupportedNestedFlow,
             else => return err,
@@ -809,6 +909,10 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                 return error.UnsupportedNestedFlow;
         }
     }
+}
+
+fn isPercentage(value: ?Width) bool {
+    return if (value) |size| size == .percent else false;
 }
 
 /// Bounded CSS block flow. The same state machine
@@ -887,10 +991,23 @@ const BoxModel = struct {
     content_width: u32,
     content_height: ?u32,
     height_bounds: HeightBounds = .{},
+    ratio_auto_min: bool = false,
 
     fn boxHeight64(model: BoxModel, content_64: u32) LayoutError!u32 {
+        // For this admitted normal-flow profile the measured in-flow
+        // content is the block-axis automatic minimum. Overflow/clipping
+        // with an explicit smaller minimum remains outside the profile.
+        if (model.raisesRatioMinimum(content_64)) {
+            if (model.height_bounds.max) |max| if (content_64 > max * subpixels_per_px)
+                return error.UnsupportedHeightOverflow;
+            return content_64 + model.content_inset.vertical() * subpixels_per_px;
+        }
         const used = try model.height_bounds.used(model.content_height, content_64);
         return used + model.content_inset.vertical() * subpixels_per_px;
+    }
+
+    fn raisesRatioMinimum(model: BoxModel, content_64: u32) bool {
+        return model.ratio_auto_min and content_64 > model.content_height.? * subpixels_per_px;
     }
 };
 
@@ -987,7 +1104,13 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
         if (block.content_width != null) return error.InvalidMetrics;
         break :size try percentageWidth(percent, containing_width);
     } else block.content_width;
-    var width = (try innerSize(authored, block.box_sizing, inset.horizontal())) orelse available;
+    var width = if (block.intrinsic_width) |mode| want: {
+        if (authored != null or block.kind != .text or block.flex_row != null or block.flex_item or block.grid_template != null)
+            return error.UnsupportedIntrinsicInlineSize;
+        // Intrinsic contributions here describe the content; both CSS
+        // box-sizing modes add padding/border to this content's used size.
+        break :want try (try intrinsicInlineSize(block)).used(mode, available);
+    } else (try innerSize(authored, block.box_sizing, inset.horizontal())) orelse available;
     if (block.max_width) |max| width = @min(width, try widthBound(max, block.box_sizing, containing_width, inset.horizontal()));
     // CSS applies the minimum last, including when it exceeds the maximum.
     if (block.min_width) |min| width = @max(width, try widthBound(min, block.box_sizing, containing_width, inset.horizontal()));
@@ -1001,7 +1124,16 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
         return error.InvalidFlex;
     if (block.content_height != null and block.relative_height != null) return error.InvalidMetrics;
     const height_bounds = try HeightBounds.resolve(block.min_height, block.max_height, opt.containing_height, block.box_sizing, inset.vertical());
-    const authored_height = if (block.relative_height) |relative|
+    const effective_ratio = block.aspect_ratio;
+    if (effective_ratio != null and (block.kind != .text or block.flex_item or block.flex_row != null or
+        block.grid_item != null or block.grid_template != null or
+        (authored == null and (block.content_height != null or block.relative_height != null or
+            block.min_height != null or block.max_height != null))))
+        return error.UnsupportedAspectRatio;
+    const ratio_dependent = effective_ratio != null and block.content_height == null and block.relative_height == null;
+    const authored_height = if (ratio_dependent)
+        try ratioHeight(effective_ratio.?, width, inset, block.box_sizing, height_bounds)
+    else if (block.relative_height) |relative|
         try resolveHeightBound(.{ .percent = relative }, opt.containing_height, block.box_sizing, inset.vertical())
     else if (opt.margin_collapse != null and block.flex_row == null and !block.flex_item)
         try resolveHeightBound(if (block.content_height) |px| .{ .px = px } else null, opt.containing_height, block.box_sizing, inset.vertical())
@@ -1013,7 +1145,24 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
         .content_width = width,
         .content_height = height_bounds.definite(authored_height),
         .height_bounds = height_bounds,
+        .ratio_auto_min = ratio_dependent and block.min_height == null,
     };
+}
+
+/// Resolve the ratio on the authored box-sizing basis. The definite
+/// width has already been clamped. No inference runs in the reverse axis.
+fn ratioHeight(ratio: AspectRatio, width: u32, inset: Insets, sizing: BoxSizing, bounds: HeightBounds) LayoutError!u32 {
+    if (ratio.wide == 0 or ratio.tall == 0) return error.UnsupportedAspectRatio;
+    const border_basis = sizing == .border_box and !ratio.content_basis;
+    const width_basis = width + if (border_basis) inset.horizontal() else 0;
+    const denominator: u64 = ratio.wide;
+    var numerator = @as(u64, width_basis) * ratio.tall;
+    if (border_basis) numerator -|= @as(u64, inset.vertical()) * denominator;
+    if (bounds.max) |max| numerator = @min(numerator, @as(u64, max) * denominator);
+    numerator = @max(numerator, @as(u64, bounds.min) * denominator);
+    if (numerator % denominator != 0 or numerator / denominator > max_viewport_axis)
+        return error.UnsupportedAspectRatio;
+    return @intCast(numerator / denominator);
 }
 
 fn lineHeight64(block: Block, opt: Options) u32 {
@@ -1065,6 +1214,45 @@ fn simpleWrap(text: []const u8) bool {
         }
     }
     return true;
+}
+
+/// Measure the same glyph advances and soft opportunities used by the
+/// trusted line layout. Nothing about enclosing Grid/Flex constraints is
+/// assumed, so their later content contributions can reuse this primitive.
+pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
+    if (block.text.len == 0) return .{ .min_64 = 0, .max_64 = 0 };
+    const font = block.font orelse return error.UnsupportedIntrinsicInlineSize;
+    if (!font.valid() or block.text.len > max_text_bytes) return error.UnsupportedIntrinsicInlineSize;
+    if (block.white_space == .pre_wrap) return error.UnsupportedIntrinsicInlineSize;
+    if (block.white_space == .normal and !simpleWrap(block.text))
+        return error.UnsupportedIntrinsicInlineSize;
+    var cursor: usize = 0;
+    var line: u32 = 0;
+    var word: u32 = 0;
+    var result: InlineIntrinsic = .{ .min_64 = 0, .max_64 = 0 };
+    while (cursor < block.text.len) {
+        const c = block.text[cursor];
+        if (block.white_space == .pre and c == '\n') {
+            result.max_64 = @max(result.max_64, line);
+            line = 0;
+            cursor += 1;
+            continue;
+        }
+        const cluster = block.clusterAt(cursor) orelse return error.UnsupportedText;
+        line = std.math.add(u32, line, cluster.advance_64) catch return error.InputLimit;
+        if (block.white_space == .normal) {
+            if (c == ' ') {
+                result.min_64 = @max(result.min_64, word);
+                word = 0;
+            } else {
+                word = std.math.add(u32, word, cluster.advance_64) catch return error.InputLimit;
+            }
+        }
+        cursor += cluster.byte_len;
+    }
+    result.max_64 = @max(result.max_64, line);
+    result.min_64 = if (block.white_space == .normal) @max(result.min_64, word) else result.max_64;
+    return result;
 }
 
 const TrustedSpans = struct {
@@ -1660,4 +1848,36 @@ test "Grid area is shared by prepared paint and hit geometry, with asymmetric in
     const before = boxes;
     try std.testing.expectError(error.UnsupportedGridScope, layout(&overlap, options, &boxes, &lines));
     try std.testing.expectEqualDeep(before, boxes);
+}
+
+test "text intrinsic contributions share measured advances and soft line opportunities" {
+    const font = fixtureProportionalFont();
+    var block: Block = .{ .id = 9, .text = "Wi WWW", .font = &font };
+    const w = subpixels_per_px;
+    try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 27 * w, .max_64 = 41 * w + 32 }, try intrinsicInlineSize(block));
+    block.inline_advances_64 = &.{ 0, 0, 0, 0, 10 * w, 0 };
+    try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 28 * w, .max_64 = 42 * w + 32 }, try intrinsicInlineSize(block));
+    block.white_space = .nowrap;
+    try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 42 * w + 32, .max_64 = 42 * w + 32 }, try intrinsicInlineSize(block));
+    block = .{ .id = 9, .text = "WW\nWWW\n", .font = &font, .white_space = .pre, .intrinsic_width = .min_content };
+    try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 27 * w, .max_64 = 27 * w }, try intrinsicInlineSize(block));
+    block.white_space = .pre_wrap;
+    try std.testing.expectError(error.UnsupportedIntrinsicInlineSize, intrinsicInlineSize(block));
+}
+
+test "fit-content clamps available content without dropping border-box padding" {
+    const font = fixtureProportionalFont();
+    var block: Block = .{ .id = 10, .text = "WW WWW", .font = &font, .padding = Insets.uniform(3), .border_width = 1, .box_sizing = .border_box, .intrinsic_width = .fit_content };
+    var boxes: [1]Box = undefined;
+    var lines: [3]Line = undefined;
+    var opt: Options = .{ .width = 42, .height = 80, .outer = 0, .padding = 0, .gap = 0 };
+    try std.testing.expectEqual(@as(usize, 2), (try layout(&.{block}, opt, &boxes, &lines)).lines_written);
+    try std.testing.expectEqual(@as(u32, 42), boxes[0].rect.width);
+    block.intrinsic_width = .min_content;
+    try std.testing.expectEqual(@as(usize, 2), (try layout(&.{block}, opt, &boxes, &lines)).lines_written);
+    try std.testing.expectEqual(@as(u32, 35), boxes[0].rect.width);
+    opt.width = 80;
+    block.intrinsic_width = .max_content;
+    try std.testing.expectEqual(@as(usize, 1), (try layout(&.{block}, opt, &boxes, &lines)).lines_written);
+    try std.testing.expectEqual(@as(u32, 55), boxes[0].rect.width);
 }

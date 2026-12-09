@@ -28,6 +28,7 @@ pub const Item = struct {
     max_main: u32,
     cross: u32,
     cross_auto: bool,
+    first_baseline: ?u32 = null,
     grow: f64,
     shrink: f64,
     order: i32,
@@ -40,7 +41,7 @@ pub const Item = struct {
 
 pub const Slot = struct { main: u32, cross: u32, main_size: u32, cross_size: u32 };
 pub const Result = struct { main: u32, cross: u32 };
-const Line = struct { lo: usize, hi: usize, main: u32, cross: u32 };
+const Line = struct { lo: usize, hi: usize, main: u32, cross: u32, baseline: u32 };
 
 fn clamp(item: Item, n: f64) f64 {
     return @min(@max(n, @as(f64, @floatFromInt(item.min_main))), @as(f64, @floatFromInt(item.max_main)));
@@ -162,16 +163,25 @@ pub fn place(items: []const Item, settings: Settings, output: []Slot) Error!Resu
         var hi = lo;
         var hypothesized: u64 = 0;
         var line_cross: u64 = 0;
+        var baseline_start: u64 = 0;
+        var baseline_end: u64 = 0;
         while (hi < items.len) : (hi += 1) {
             const item = items[ordered[hi]];
             const next = hypothesized + hypothetical(item) + item.main_before + item.main_after + (if (hi == lo) @as(u32, 0) else settings.main_gap);
             if (settings.wrap and hi != lo and next > main) break;
             hypothesized = next;
             line_cross = @max(line_cross, @as(u64, item.cross) + item.cross_before + item.cross_after);
+            if ((item.alignment_override orelse settings.align_items) == .baseline) {
+                const baseline = item.first_baseline orelse return error.InvalidFlex;
+                if (baseline > item.cross or settings.cross_reverse) return error.InvalidFlex;
+                baseline_start = @max(baseline_start, @as(u64, item.cross_before) + baseline);
+                baseline_end = @max(baseline_end, @as(u64, item.cross - baseline) + item.cross_after);
+            }
         }
+        line_cross = @max(line_cross, baseline_start + baseline_end);
         if (line_cross > 33554432) return error.FlexLimit;
         const occupied = try lineSizes(items, ordered[lo..hi], main, settings.main_gap, &measured);
-        lines[used_lines] = .{ .lo = lo, .hi = hi, .main = occupied, .cross = @intCast(line_cross) };
+        lines[used_lines] = .{ .lo = lo, .hi = hi, .main = occupied, .cross = @intCast(line_cross), .baseline = @intCast(baseline_start) };
         cross_natural += line_cross + (if (used_lines == 0) @as(u32, 0) else settings.cross_gap);
         used_lines += 1;
         lo = hi;
@@ -201,6 +211,7 @@ pub fn place(items: []const Item, settings: Settings, output: []Slot) Error!Resu
                 .start, .stretch => @as(f64, 0),
                 .center => free_item / 2,
                 .end => free_item,
+                .baseline => @as(f64, @floatFromInt(line.baseline - item.cross_before - item.first_baseline.?)),
             };
             staged[index] = .{
                 .main = try fixed(if (settings.reverse) @as(f64, @floatFromInt(main - main_i)) - main_offset else main_offset),
@@ -214,4 +225,42 @@ pub fn place(items: []const Item, settings: Settings, output: []Slot) Error!Resu
     }
     @memcpy(output[0..items.len], staged[0..items.len]);
     return .{ .main = main, .cross = cross };
+}
+
+test "first baselines share line cross extent and never leak across wrapped lines" {
+    const initial: Item = .{
+        .base = 100,
+        .inner_base = 100,
+        .min_main = 0,
+        .max_main = 100,
+        .cross = 90,
+        .first_baseline = 20,
+        .cross_auto = false,
+        .grow = 0,
+        .shrink = 0,
+        .order = 0,
+        .main_before = 0,
+        .main_after = 0,
+        .cross_before = 10,
+        .cross_after = 0,
+        .alignment_override = null,
+    };
+    var large = initial;
+    large.cross = 60;
+    large.first_baseline = 50;
+    large.cross_before = 5;
+    var third = initial;
+    third.first_baseline = 80;
+    const settings: Settings = .{ .main = 220, .cross = null, .wrap = true, .cross_gap = 8, .align_items = .baseline };
+    var slots: [3]Slot = undefined;
+    const out = try place(&.{ initial, large, third }, settings, &slots);
+    try std.testing.expectEqual(@as(u32, 233), out.cross);
+    try std.testing.expectEqual(@as(u32, 35), slots[0].cross);
+    try std.testing.expectEqual(@as(u32, 5), slots[1].cross);
+    try std.testing.expectEqual(@as(u32, 143), slots[2].cross);
+    try std.testing.expectEqual(slots[0].cross + initial.first_baseline.?, slots[1].cross + large.first_baseline.?);
+    const saved = slots;
+    third.first_baseline = 91;
+    try std.testing.expectError(error.InvalidFlex, place(&.{ initial, large, third }, settings, &slots));
+    try std.testing.expectEqualDeep(saved, slots);
 }

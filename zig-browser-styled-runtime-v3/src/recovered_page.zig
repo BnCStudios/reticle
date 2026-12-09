@@ -5,6 +5,30 @@ const cascade = @import("cascade");
 const intake = @import("intake");
 const layout = @import("layout");
 
+// The caller has already loaded and content-pinned this single local
+// resource. The recovered document can select only this web URL, not a host
+// path, redirect, or general stylesheet loader.
+fn isPinnedAhem(row: recovered_html.DomRow) bool {
+    if (row.kind != .element or row.origin != .authored or row.start_tag == null or
+        !std.mem.eql(u8, row.value, "link")) return false;
+    var href = false;
+    var rel = false;
+    for (row.attributes) |attr| {
+        if (attr.namespace != null) return false;
+        if (std.mem.eql(u8, attr.name, "href")) {
+            href = std.mem.eql(u8, attr.value, "/fonts/ahem.css");
+        } else if (std.mem.eql(u8, attr.name, "rel")) {
+            rel = std.ascii.eqlIgnoreCase(attr.value, "stylesheet");
+        } else if (std.mem.eql(u8, attr.name, "type")) {
+            if (!std.ascii.eqlIgnoreCase(attr.value, "text/css")) return false;
+        } else if (std.mem.eql(u8, attr.name, "media")) {
+            if (!std.ascii.eqlIgnoreCase(attr.value, "all") and
+                !std.ascii.eqlIgnoreCase(attr.value, "screen")) return false;
+        } else return false;
+    }
+    return href and rel;
+}
+
 pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: intake.Preferences, receipt: *intake.Certification, page: *intake.Frame) !void {
     // Conservative byte prefilter also sees dropped or inert tokens. This
     // lane has neither active document semantics nor a stylesheet loader.
@@ -22,8 +46,14 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout
     }
     const nodes = try a.alloc(dom.Node, parsed.rows.len);
     const attrs = try a.alloc(intake.TreeAttrs, parsed.rows.len);
+    var loaded_stock_link = false;
     for (parsed.rows, 0..) |row, i| {
         if (row.namespace) |ns| if (!std.mem.eql(u8, ns, "http://www.w3.org/1999/xhtml")) return error.UnsupportedRecoveredNamespace;
+        const stock_sheet = prefs.pinned_ahem != null and isPinnedAhem(row);
+        if (stock_sheet) {
+            if (loaded_stock_link) return error.UnsupportedRecoveredExternalResource;
+            loaded_stock_link = true;
+        }
         const props = try a.alloc(cascade.Attribute, row.attributes.len);
         for (row.attributes, props) |attr, *prop| {
             if (attr.namespace != null or std.ascii.startsWithIgnoreCase(attr.name, "on") or
@@ -31,7 +61,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout
                 std.ascii.eqlIgnoreCase(attr.name, "srcdoc") or
                 (std.ascii.eqlIgnoreCase(attr.name, "href") and !std.mem.eql(u8, row.value, "link")))
                 return error.UnsupportedRecoveredExternalResource;
-            if (std.mem.eql(u8, row.value, "link") and std.mem.eql(u8, attr.name, "rel")) {
+            if (!stock_sheet and std.mem.eql(u8, row.value, "link") and std.mem.eql(u8, attr.name, "rel")) {
                 var tokens = std.mem.tokenizeAny(u8, attr.value, " \t\r\n\x0c");
                 while (tokens.next()) |token| {
                     var allowed = false;

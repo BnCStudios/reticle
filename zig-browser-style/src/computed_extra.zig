@@ -114,6 +114,11 @@ const enums = [_]Entry{
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
 pub fn descriptor(name: []const u8) ?Descriptor {
+    if (word(name, "animation-name grid-template-areas text-box-trim white-space-trim") != null) return .{ .initial = "none", .inherited = eq(name, "white-space-trim") };
+    if (word(name, "text-box-edge text-box block-step-align frame-sizing") != null)
+        return .{ .initial = if (eq(name, "text-box")) "normal" else "auto", .inherited = eq(name, "text-box-edge") };
+    if (eq(name, "block-step-round")) return .{ .initial = "up" };
+    if (eq(name, "overflow-clip-margin")) return .{ .initial = "0px" };
     if (word(name, "rotate scale translate perspective") != null) return .{ .initial = "none" };
     if (eq(name, "transform-box")) return .{ .initial = "view-box" };
     if (eq(name, "font-family")) return .{ .initial = "serif", .inherited = true };
@@ -151,7 +156,6 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (eq(name, "letter-spacing")) return .{ .initial = "normal", .inherited = true };
     if (word(name, "zoom aspect-ratio") != null) return .{ .initial = if (eq(name, "zoom")) "1" else "auto" };
     if (eq(name, "text-autospace-size")) return .{ .initial = "0.125", .inherited = true };
-    if (eq(name, "overflow-clip-margin")) return .{ .initial = "0px" };
     if (eq(name, "border-image-repeat")) return .{ .initial = "stretch" };
     if (eq(name, "border-image-width")) return .{ .initial = "1" };
     if (eq(name, "border-image-outset")) return .{ .initial = "0" };
@@ -160,7 +164,7 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (eq(name, "mask-repeat")) return .{ .initial = "repeat" };
     if (eq(name, "mask-mode")) return .{ .initial = "match-source" };
     if (eq(name, "mask-composite")) return .{ .initial = "add" };
-    if (eq(name, "white-space-trim") or eq(name, "word-space-transform")) return .{ .initial = "none", .inherited = true };
+    if (eq(name, "word-space-transform")) return .{ .initial = "none", .inherited = true };
     if (eq(name, "text-decoration-skip-spaces")) return .{ .initial = "none" };
     if (eq(name, "text-emphasis-position")) return .{ .initial = "over", .inherited = true };
     if (eq(name, "text-emphasis-style")) return .{ .initial = "none", .inherited = true };
@@ -524,29 +528,6 @@ fn ratio(raw: []const u8, c: V.LengthContext) F!S {
     try out.num(b);
     return out;
 }
-fn clipMargin(raw: []const u8, c: V.LengthContext) F!S {
-    const parsed = try words(raw);
-    const t = parsed.slice();
-    if (t.len > 2) return error.Invalid;
-    var area: []const u8 = "padding-box";
-    var chosen = false;
-    var amount: ?S = null;
-    for (t) |tok| {
-        if (word(tok, "content-box padding-box border-box")) |w| {
-            if (chosen) return error.Invalid;
-            chosen = true;
-            area = w;
-        } else {
-            if (amount != null) return error.Invalid;
-            amount = try len(tok, c, false, false, null);
-        }
-    }
-    const n = amount orelse try V.one("0px");
-    if (eq(area, "padding-box")) return n;
-    var out = try V.one(area);
-    if (!eq(n.slice(), "0px")) try append(&out, n.slice(), " ");
-    return out;
-}
 fn repeatPair(raw: []const u8, mask: bool) F!S {
     const parsed = try words(raw);
     const t = parsed.slice();
@@ -718,8 +699,15 @@ fn classNames(raw: []const u8, single: bool) F!S {
 }
 
 pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing_inline_px: ?f64) F!S {
-    if (std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings") == null) return error.Unsupported;
+    if (std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "animation-name grid-template-areas hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings") == null) return error.Unsupported;
     if (eq(name, "object-position")) return V.computedObjectPosition(raw, c);
+    if (eq(name, "overflow-clip-margin")) return V.computedOverflowClipMargin(raw, c);
+    if (word(name, "animation-name grid-template-areas text-box-trim text-box-edge text-box white-space-trim block-step-align block-step-round frame-sizing") != null)
+        return switch (V.specified(name, raw)) {
+            .valid => |value| value,
+            .invalid => error.Invalid,
+            .unsupported => error.Unsupported,
+        };
     if (word(name, "scale rotate translate") != null) return V.computedTransform(name, raw, c);
     if (eq(name, "perspective")) return if (eq(raw, "none")) V.one("none") else len(raw, c, true, false, null);
     if (eq(name, "transform-box")) return V.one(word(raw, "fill-box stroke-box view-box border-box content-box") orelse return error.Invalid);
@@ -770,7 +758,6 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
         if (eq(raw, "none")) return V.one("none");
         return len(raw, c, true, false, null);
     }
-    if (eq(name, "overflow-clip-margin")) return clipMargin(raw, c);
     if (eq(name, "border-image-repeat")) return repeatPair(raw, false);
     if (word(name, "border-image-width border-image-outset border-image-slice font-size-adjust") != null)
         return V.computedBorderImageOrFontAdjust(name, raw, c);
@@ -791,7 +778,6 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
         return numberSerial(if (n == 0) 1 else n);
     }
     if (eq(name, "text-autospace-size")) return numberSerial(try V.numeric(raw, c));
-    if (eq(name, "white-space-trim")) return ordered(raw, &.{ "discard-before", "discard-after", "discard-inner" }, "none", 3);
     if (eq(name, "text-decoration-skip-spaces")) return ordered(raw, &.{ "start", "end" }, "none all", 2);
     if (eq(name, "word-space-transform")) {
         if (eq(raw, "none")) return V.one("none");

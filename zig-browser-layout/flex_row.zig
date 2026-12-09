@@ -9,7 +9,7 @@ const scale = 64;
 const max_axis = 32_768;
 
 pub const Justify = enum { start, center, end, space_between, space_around, space_evenly };
-pub const Align = enum { start, center, end, stretch };
+pub const Align = enum { start, center, end, stretch, baseline };
 pub const Direction = enum { row, row_reverse, column, column_reverse };
 pub const Distribute = enum { stretch, start, end, center, space_between, space_around, space_evenly };
 pub const Row = struct {
@@ -58,6 +58,7 @@ const Line = struct { start: usize, end: usize, width: u32, height_64: u32 };
 /// container. In this scope align-content is the flex default (stretch),
 /// including with several lines; unresolved fractional distributions refuse.
 pub fn place(items: []const Item, width: u32, cross_size_64: ?u32, row: Row, out: []Slot) Error!u32 {
+    if (row.alignment == .baseline) return error.InvalidFlex; // Advanced path owns baseline groups.
     if (width > max_axis or row.column_gap > max_axis or row.row_gap > max_axis) return error.InvalidFlex;
     if (items.len > max_items or out.len < items.len) return error.FlexLimit;
     if (items.len == 0) return cross_size_64 orelse 0;
@@ -136,6 +137,7 @@ pub fn place(items: []const Item, width: u32, cross_size_64: ?u32, row: Row, out
                 .start, .stretch => 0,
                 .center => cross_free / 2,
                 .end => cross_free,
+                .baseline => unreachable,
             };
             slot.* = .{
                 .x = x + item.margin_left,

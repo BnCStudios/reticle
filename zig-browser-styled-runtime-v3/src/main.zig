@@ -150,7 +150,7 @@ fn run(init: std.process.Init) !void {
         return error.InvalidViewportArgument;
     if ((ahem_css == null) != (ahem_font == null)) return error.InvalidViewportArgument;
     if (ahem_css != null and (!std.mem.eql(u8, args[1], "snapshot") or !certify_static or
-        !standards_body_flow or fixed_first_frame or recover_static_html or font_regular == null))
+        !standards_body_flow or fixed_first_frame or font_regular == null))
         return error.InvalidViewportArgument;
     // The profile binds host-provided, content-verified local faces before
     // opening the document. No HTML, CSS or HTTP response can select a path.
