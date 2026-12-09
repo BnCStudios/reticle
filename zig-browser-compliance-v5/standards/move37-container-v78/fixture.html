@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Two named size containers</title>
+<style>
+html { font-size: 16px; }
+body { margin: 0; background: #ffffff; }
+#outer, #inner { box-sizing: border-box; container: route / inline-size; padding: 8px 14px; border: 6px solid #314158; }
+#outer { margin: 32px 40px; width: 600px; height: 380px; background: #dbeafe; }
+#inner { width: 510px; height: 180px; background: #f3f4f6; }
+button { display: block; appearance: none; margin: 0; padding: 0; border: 0; outline: none; font: 14px/20px Arial; }
+.subject { width: 128px; height: 40px; background-color: #b91c1c; color: #fff7ed; --size-branch: off; }
+#inner-follow { width: 256px; height: 36px; background-color: #15803d; color: #ffffff; }
+@container route (min-width: 400px) {
+  .subject { width: 256px; height: 68px; background-color: #1d4ed8; color: #eff6ff; --size-branch: on; }
+}
+</style>
+<div id="outer">
+  <button class="subject" id="outer-target" type="button"></button>
+  <div id="inner">
+    <button class="subject" id="inner-target" type="button"></button>
+    <button id="inner-follow" type="button"></button>
+  </div>
+</div>

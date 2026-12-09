@@ -1,0 +1,9 @@
+1/8 rule_plan.test.typed plan keeps exact original Tailwind and Vercel container source groups...OK
+2/8 rule_plan.test.nested layer and media scopes preserve exact order and authored selector boundaries...OK
+3/8 rule_plan.test.unknown syntax, malformed tokens, and source identity fail atomically...OK
+4/8 rule_plan.test.bounded planner refuses mark overflow instead of truncating a rule list...OK
+5/8 container_values.test.exact Vercel and Tailwind queries use content box and real root rem length...OK
+6/8 container_values.test.nearest eligible container honors names and its own writing mode...OK
+7/8 container_values.test.all queried axes select one container even through disjunction...OK
+8/8 container_values.test.unmodeled grammar remains unknown even under not...OK
+All 8 tests passed.
