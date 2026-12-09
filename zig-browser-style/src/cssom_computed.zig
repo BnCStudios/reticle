@@ -38,6 +38,9 @@ const properties = [_]Property{
     .{ .name = "visibility", .initial = "visible", .inherited = true },
     .{ .name = "animation-fill-mode", .initial = "none" },
     .{ .name = "animation-play-state", .initial = "running" },
+    .{ .name = "grid-gap", .initial = "normal", .mode = .gap },
+    .{ .name = "grid-column-gap", .initial = "normal", .mode = .length },
+    .{ .name = "grid-row-gap", .initial = "normal", .mode = .length },
     .{ .name = "column-gap", .initial = "normal", .mode = .length },
     .{ .name = "row-gap", .initial = "normal", .mode = .length },
     .{ .name = "gap", .initial = "normal", .mode = .gap },
@@ -781,4 +784,17 @@ test "absolute containing block geometry skips an intermediate static block" {
     try check("padding", "10px 20% 30% 40px", c, "10px 40px 60px");
     try check("margin-inline-start", "calc(50% - 1em)", c, "60px");
     try std.testing.expectEqual(Status.unsupported, computed("margin-inline", "10%", .{}).status);
+}
+
+test "computed aliases and shorthand preserve contextual units and collapse initial components" {
+    const c: Context = .{ .setup = &.{.{ .selector = "#target", .property = "font-size", .value = "24px" }} };
+    try check("grid-gap", "calc(12px - 1em) normal", c, "0px normal");
+    try check("grid-column-gap", "20%", c, "20%");
+    try check("columns", "3 0.5em / 2em", c, "12px 3 / 48px");
+    try check("column-width", "calc(12px - 1em)", c, "0px");
+    try check("contain-intrinsic-size", "auto 1em auto 24px", c, "auto 24px");
+    try check("contain", "paint layout style", c, "content");
+    try check("contain", "size paint layout style", c, "strict");
+    try check("shape-image-threshold", "175%", c, "1");
+    try check("shape-margin", "50%", c, "50%");
 }

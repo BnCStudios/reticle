@@ -569,6 +569,7 @@ const State = struct {
 };
 
 const Plan = struct {
+    flow_parent: ?usize = null,
     id: u32,
     generated: bool = false,
     color: ?cascade.Color,
@@ -741,7 +742,64 @@ fn mapFlexItem(style: cascade.Style) !?layout.FlexSizing {
 }
 
 fn hasVerticalMargin(style: cascade.Style) bool {
-    return (style.margin_top orelse 0) != 0 or (style.margin_bottom orelse 0) != 0;
+    return authoredMarginMayMove(style.margin_top) or authoredMarginMayMove(style.margin_bottom);
+}
+
+fn authoredMarginMayMove(value: ?cascade.MarginLength) bool {
+    const length = value orelse return false;
+    return length != .auto and !cascade.MarginLength.isZero(length);
+}
+
+fn marginIsAuto(value: ?cascade.MarginLength) bool {
+    return if (value) |length| length == .auto else false;
+}
+
+fn marginIsNegative(value: ?cascade.MarginLength) bool {
+    return switch (value orelse return false) {
+        .px, .percent => |n| n < 0,
+        .auto => false,
+    };
+}
+
+fn marginPercent(value: ?cascade.MarginLength) i32 {
+    return switch (value orelse return 0) {
+        .percent => |percent| percent,
+        else => 0,
+    };
+}
+
+fn nonPercentMargin(value: ?cascade.MarginLength) i32 {
+    return switch (value orelse return 0) {
+        .px => |px| px,
+        else => 0,
+    };
+}
+
+fn complexMargin(style: cascade.Style) bool {
+    for ([_]?cascade.MarginLength{ style.margin_top, style.margin_right, style.margin_bottom, style.margin_left }) |value| {
+        if (value) |length| if (length != .px) return true;
+    }
+    return false;
+}
+
+fn resolveMargin(value: ?cascade.MarginLength, fallback: i32, containing_width: ?u32) !i32 {
+    return switch (value orelse return fallback) {
+        .auto => 0,
+        .px => |px| px,
+        .percent => |percent| blk: {
+            if (percent == 0) break :blk 0;
+            const width = containing_width orelse return error.UnsupportedMarginContainingBlock;
+            const scaled = @as(i64, percent) * width;
+            if (@mod(scaled, 100) != 0) return error.UnsupportedFractionalMargin;
+            const used = @divExact(scaled, 100);
+            if (@abs(used) > layout.max_viewport_axis) return error.UnsupportedMarginValue;
+            break :blk @intCast(used);
+        },
+    };
+}
+
+fn normalBlockTag(tag: []const u8) bool {
+    return isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "aside", "nav" });
 }
 
 fn isDirectBodyChild(doc: dom.Document, i: usize, body_index: ?usize) bool {
@@ -757,22 +815,22 @@ fn paragraphDefaults(style: *cascade.Style, computed: cascade.Computed) !void {
     if (computed.font_px < 0 or computed.font_px > layout.max_viewport_axis or @trunc(computed.font_px) != computed.font_px)
         return error.UnsupportedBodyMarginCollapse;
     const one_em: i32 = @intFromFloat(computed.font_px);
-    if (style.margin_top == null) style.margin_top = one_em;
-    if (style.margin_bottom == null) style.margin_bottom = one_em;
+    if (style.margin_top == null) style.margin_top = .{ .px = one_em };
+    if (style.margin_bottom == null) style.margin_bottom = .{ .px = one_em };
 }
 
 fn horizontalRuleDefaults(style: *cascade.Style, font_px: f64) !void {
     const borders = style.borders orelse return error.UnsupportedHorizontalRuleBorder;
     if (borders.style_explicit_mask != 0b1111) return error.UnsupportedHorizontalRuleBorder;
-    if (style.width != null and (style.margin_left == null or style.margin_right == null))
-        return error.UnsupportedHorizontalRuleAutomaticMargins;
+    if (style.margin_left == null) style.margin_left = .auto;
+    if (style.margin_right == null) style.margin_right = .auto;
     if (style.margin_top == null or style.margin_bottom == null) {
         const default_block_margin = font_px / 2;
         if (default_block_margin > layout.max_metric or @trunc(default_block_margin) != default_block_margin)
             return error.UnsupportedHorizontalRuleMargin;
         const margin: i32 = @intFromFloat(default_block_margin);
-        if (style.margin_top == null) style.margin_top = margin;
-        if (style.margin_bottom == null) style.margin_bottom = margin;
+        if (style.margin_top == null) style.margin_top = .{ .px = margin };
+        if (style.margin_bottom == null) style.margin_bottom = .{ .px = margin };
     }
 }
 
@@ -1362,14 +1420,13 @@ const BodyFlow = struct {
             (style.borders == null and (style.border_width != null or style.border_color != null)))
             return error.UnsupportedBodyGeometry;
         if ((style.opacity orelse 1) != 1) return error.UnsupportedOpacityGroup;
-        if ((style.margin_left orelse 8) < 0 or (style.margin_right orelse 8) < 0)
-            return error.UnsupportedBodyGeometry;
-        const margin: layout.Margins = .{
-            .top = style.margin_top orelse 8,
-            .right = style.margin_right orelse 8,
-            .bottom = style.margin_bottom orelse 8,
-            .left = style.margin_left orelse 8,
+        var margin: layout.Margins = .{
+            .top = try resolveMargin(style.margin_top, 8, viewport_width),
+            .right = try resolveMargin(style.margin_right, 8, viewport_width),
+            .bottom = try resolveMargin(style.margin_bottom, 8, viewport_width),
+            .left = try resolveMargin(style.margin_left, 8, viewport_width),
         };
+        if (margin.left < 0 or margin.right < 0) return error.UnsupportedBodyGeometry;
         const padding: layout.Insets = .{
             .top = style.padding_top orelse 0,
             .right = style.padding_right orelse 0,
@@ -1384,13 +1441,20 @@ const BodyFlow = struct {
         if (available <= 0) return error.UnsupportedBodyGeometry;
         const border_box = style.box_sizing == .border_box;
         const width = if (style.width) |specified| switch (specified) {
-            .percent => return error.UnsupportedBodyGeometry,
+            .percent => |percent| blk: {
+                const scaled = @as(u64, viewport_width) * percent;
+                if (scaled % 100 != 0 or scaled / 100 > layout.max_viewport_axis) return error.UnsupportedBodyGeometry;
+                const percent_width: u32 = @intCast(scaled / 100);
+                break :blk if (border_box) percent_width -| extra_width else percent_width;
+            },
             .px => |px| if (border_box)
                 std.math.sub(u32, px, extra_width) catch return error.UnsupportedBodyGeometry
             else
                 px,
         } else @as(u32, @intCast(available));
         if (width == 0 or width > available) return error.UnsupportedBodyGeometry;
+        const auto: layout.AutoMargins = .{ .left = marginIsAuto(style.margin_left), .right = marginIsAuto(style.margin_right) };
+        margin.left += @intCast(try auto.leftOffset(available - width));
         const extra_height = padding.top + padding.bottom;
         const fixed_height = if (style.height) |px|
             if (border_box) std.math.sub(u32, px, extra_height) catch return error.UnsupportedBodyGeometry else px
@@ -1575,10 +1639,10 @@ fn standardsRootBackground(style: cascade.Style) !?cascade.Color {
     without_background.background_color = null;
     // In this scope the root layout box is unadorned and auto-sized.
     // Explicit zero resets and box sizing alone do not change its geometry.
-    if (without_background.margin_top == 0) without_background.margin_top = null;
-    if (without_background.margin_right == 0) without_background.margin_right = null;
-    if (without_background.margin_bottom == 0) without_background.margin_bottom = null;
-    if (without_background.margin_left == 0) without_background.margin_left = null;
+    if (cascade.MarginLength.isZero(without_background.margin_top)) without_background.margin_top = null;
+    if (cascade.MarginLength.isZero(without_background.margin_right)) without_background.margin_right = null;
+    if (cascade.MarginLength.isZero(without_background.margin_bottom)) without_background.margin_bottom = null;
+    if (cascade.MarginLength.isZero(without_background.margin_left)) without_background.margin_left = null;
     if (without_background.padding_top == 0) without_background.padding_top = null;
     if (without_background.padding_right == 0) without_background.padding_right = null;
     if (without_background.padding_bottom == 0) without_background.padding_bottom = null;
@@ -1824,6 +1888,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (root_background) |color| next.canvas_color = color;
             }
             if (implied_shell == .html_and_body and !fragment_state.hidden) {
+                if (unproved_direction and complexMargin(fragment_state.computed.style)) return error.UnsupportedTextDirection;
                 body_flow = try BodyFlow.fromStyle(fragment_state.computed.style, options.width);
                 body_background = fragment_state.computed.style.background_color;
             }
@@ -1912,6 +1977,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (stacking == .level) return error.UnsupportedPositionScope;
                     }
                     var position_parent: ?usize = null;
+                    if (complexMargin(style) and (!standards_body or unproved_direction or
+                        position == .absolute or button or flex_item))
+                        return error.UnsupportedMarginContainingBlock;
                     if (position != .static) {
                         if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
@@ -1987,7 +2055,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedBodyGeometryDocument;
                     if (is_flex) {
                         if (unproved_direction) return error.UnsupportedTextDirection;
-                        if ((style.margin_left orelse 0) < 0 or (style.margin_right orelse 0) < 0)
+                        if (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right))
                             return error.UnsupportedFlexContainer;
                         const owner = try addPlan(&plans, &count, i, state, false, style);
                         plans[owner].flex_row = try mapFlexRow(style);
@@ -1995,7 +2063,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         states[i] = state;
                         continue;
                     }
-                    if (flex_item and ((style.margin_left orelse 0) < 0 or (style.margin_right orelse 0) < 0 or
+                    if (flex_item and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right) or
                         !isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" })))
                         return error.UnsupportedFlexItem;
                     var href: ?[]const u8 = null;
@@ -2009,6 +2077,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                     if (horizontal_rule) try horizontalRuleDefaults(&style, computed.font_px);
                     const inline_break = dom.eq(tag, "br");
+                    const nested_parent: ?usize = if (state.owner) |owner| parent: {
+                        const parent_tag = if (node.parent) |parent| doc.nodes[parent].value else break :parent null;
+                        const owner_style = plans[owner].style;
+                        if (!standards_body or unproved_direction or state.button or button or flex_item or state.within_flex_item or
+                            position != .static or (owner_style.position orelse .static) != .static or
+                            opacity != 1 or (owner_style.opacity orelse 1) != 1 or
+                            hasTranslation(style) or hasTranslation(owner_style) or
+                            generated.active() or generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
+                            !normalBlockTag(parent_tag) or (owner_style.display != null and owner_style.display != .block) or
+                            !(normalBlockTag(tag) or dom.eq(tag, "p") or style.display == .block) or
+                            marginIsNegative(style.margin_top) or marginIsNegative(style.margin_bottom))
+                            break :parent null;
+                        break :parent owner;
+                    } else null;
                     // Headings have UA-local size and bold. Admit only when
                     // their own authored style replaces both, not when values
                     // are merely copied from an authored ancestor.
@@ -2028,25 +2110,30 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (inline_break) {
                         if (state.owner == null or hasBoxStyle(style) or style.display == .block) return error.UnsupportedElement;
                     } else if (button or horizontal_rule or flex_item or href != null or position != .static or isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) or
-                        (state.owner == null and hasBoxStyle(style) and (style.display == .block or isAny(tag, &.{ "div", "section", "article", "main", "header", "footer" }))))
+                        nested_parent != null or
+                        (state.owner == null and hasBoxStyle(style) and (style.display == .block or
+                            (standards_body and normalBlockTag(tag)) or isAny(tag, &.{ "div", "section", "article", "main", "header", "footer" }))))
                     {
-                        if (state.button or state.owner != null) return error.NestedLayoutBlock;
+                        if (state.button or (state.owner != null and nested_parent == null)) return error.NestedLayoutBlock;
                         // This compositor does not collapse adjacent vertical margins.
                         // Require explicit zero for descendants with UA block margins.
-                        if (generated_scope_count != 0 and ((style.margin_top orelse 0) != 0 or (style.margin_bottom orelse 0) != 0 or
+                        if (generated_scope_count != 0 and (hasVerticalMargin(style) or
                             (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedGeneratedBox;
-                        if (standards_body and ((hasVerticalMargin(style) and !flex_item and position != .absolute and (!isDirectBodyChild(doc, i, body_index) or
+                        if (complexMargin(style) and nested_parent == null and !isDirectBodyChild(doc, i, body_index))
+                            return error.UnsupportedMarginContainingBlock;
+                        if (standards_body and ((hasVerticalMargin(style) and !flex_item and position != .absolute and ((nested_parent == null and !isDirectBodyChild(doc, i, body_index)) or
                             (button and style.display != .block))) or
                             (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedBodyMarginCollapse;
-                        if (standards_body and ((style.margin_left orelse 0) < 0 or (style.margin_right orelse 0) < 0))
+                        if (standards_body and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
                             return error.UnsupportedBodyGeometryOverflow;
                         state.button = button;
                         state.disabled = button and indexes[i].element.?.disabled;
                         state.owner = try addPlan(&plans, &count, i, state, button, style);
+                        plans[state.owner.?].flow_parent = nested_parent;
                         plans[state.owner.?].flex_item = flex_item;
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].positioned_parent = position_parent;
@@ -2156,11 +2243,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             stored.* = try resolveTrustedMetrics(provider, states[plan.id - 1].computed, text);
             break :metrics stored;
         } else null;
+        const containing_width: ?u32 = if (plan.flex_item or plan.flow_parent != null or plan.style.position == .absolute)
+            null
+        else if (body_flow) |flow| flow.width else null;
         block.* = .{
             .id = plan.id,
             .text = text,
             .font = metrics,
             .kind = if (plan.block) .control else if (plan.navigation_href != null) .link else .text,
+            .flow_parent = plan.flow_parent,
             .flex_row = plan.flex_row,
             .flex_item = plan.flex_item,
             .flex_sizing = if (plan.flex_item) try mapFlexItem(plan.style) else null,
@@ -2178,11 +2269,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .content_height = plan.style.height,
             .padding = paddingFor(plan.style, options.padding),
             .margin = .{
-                .top = plan.style.margin_top orelse 0,
-                .right = plan.style.margin_right orelse 0,
-                .bottom = plan.style.margin_bottom orelse 0,
-                .left = plan.style.margin_left orelse 0,
+                .top = if (plan.flow_parent != null) nonPercentMargin(plan.style.margin_top) else try resolveMargin(plan.style.margin_top, 0, containing_width),
+                .right = if (plan.flow_parent != null) nonPercentMargin(plan.style.margin_right) else try resolveMargin(plan.style.margin_right, 0, containing_width),
+                .bottom = if (plan.flow_parent != null) nonPercentMargin(plan.style.margin_bottom) else try resolveMargin(plan.style.margin_bottom, 0, containing_width),
+                .left = if (plan.flow_parent != null) nonPercentMargin(plan.style.margin_left) else try resolveMargin(plan.style.margin_left, 0, containing_width),
             },
+            .percent_margin = if (plan.flow_parent != null) .{
+                .top = marginPercent(plan.style.margin_top),
+                .right = marginPercent(plan.style.margin_right),
+                .bottom = marginPercent(plan.style.margin_bottom),
+                .left = marginPercent(plan.style.margin_left),
+            } else .{},
+            .auto_margin = .{ .left = marginIsAuto(plan.style.margin_left), .right = marginIsAuto(plan.style.margin_right) },
             .box_sizing = if (plan.style.box_sizing == .border_box) .border_box else .content_box,
             .border_width = plan.style.border_width orelse 0,
             .border_edges = if (plan.border_edges) |edges| edges.widths() else null,
@@ -2196,7 +2294,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         any_positioned = any_positioned or placement.position != .static;
     }
     if (any_positioned) for (plans[0..count]) |plan| {
-        if (plan.generated or (plan.style.opacity orelse 1) != 1)
+        if (plan.generated or plan.flow_parent != null or (plan.style.opacity orelse 1) != 1)
             return error.UnsupportedPositionScope;
         if (plan.flex_item and plan.style.z_index != null)
             return error.UnsupportedPositionScope;
@@ -2729,7 +2827,8 @@ test "standards body options and syntax reject unsupported layouts while legacy 
     var frame: Frame = .{};
     try std.testing.expectError(error.UnsupportedBodyGeometryOptions, buildWithPreferences(a, "<!doctype html><main></main>", test_options, body_fixture_preferences, null, null, &frame));
     try std.testing.expectError(error.UnsupportedBodyGeometryDocument, buildWithPreferences(a, "<main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
-    try std.testing.expectError(error.UnsupportedBodyGeometry, buildWithPreferences(a, "<!doctype html><style>body{width:50%}</style><main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try buildWithPreferences(a, "<!doctype html><style>body{width:50%}</style><main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 64), frame.body_geometry.?.width);
     try build(a, "<!doctype html><main></main>", body_fixture_options, &frame);
     try std.testing.expect(frame.body_geometry == null);
 }
@@ -2952,11 +3051,12 @@ test "authored horizontal rule is an ordinary empty-content block with distinct 
     try std.testing.expect(!rule.geometry.actionable);
 }
 
-test "horizontal rule refuses incomplete UA reset and unauthored centering" {
+test "horizontal rule refuses incomplete UA reset and uses default inline auto margins" {
     var frame: Frame = .{};
     try std.testing.expectError(error.UnsupportedHorizontalRuleBorder, buildWithPreferences(a, "<!doctype html><hr>", body_fixture_options, body_fixture_preferences, null, null, &frame));
     try std.testing.expectError(error.UnsupportedHorizontalRuleBorder, buildWithPreferences(a, "<!doctype html><hr style='border-top:1px solid red'>", body_fixture_options, body_fixture_preferences, null, null, &frame));
-    try std.testing.expectError(error.UnsupportedHorizontalRuleAutomaticMargins, buildWithPreferences(a, "<!doctype html><hr style='border:0;width:20px'>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try buildWithPreferences(a, "<!doctype html><hr style='border:0;width:20px'>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 54), frame.boxes[0].geometry.rect.x);
     try buildWithPreferences(a, "<!doctype html><hr style='border:0;border-top:1px solid'>", body_fixture_options, body_fixture_preferences, null, null, &frame);
     try std.testing.expectEqual(cascade.Color{ .r = 128, .g = 128, .b = 128 }, frame.boxes[0].border_edges.?.top.color.?);
 }
@@ -3313,4 +3413,44 @@ test "absolute root inset is viewport-relative and never participates in body ma
     try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 12, .width = 60, .height = 24 }, frame.boxes[1].geometry.rect);
     try std.testing.expectEqual(@as(u32, 24), frame.body_geometry.?.height);
     try std.testing.expect(frame.boxes[0].paint_order < frame.boxes[1].paint_order);
+}
+
+test "auto and percentage margins use an element's actual containing width" {
+    var frame: Frame = .{};
+    const source = "<!doctype html><style>body{margin:auto;width:50%}section{width:32px;margin:25% 12.5% 0 auto;height:8px}</style><section></section>";
+    // Fractional specified percentages are outside this bounded parser;
+    // the geometric profile never silently rounds them.
+    try std.testing.expectError(error.UnsupportedValue, buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame));
+    const integral = "<!doctype html><style>body{margin:auto;width:50%}section{width:32px;margin:25% 25% 0 auto;height:8px}</style><section></section>";
+    try buildWithPreferences(a, integral, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 48, .y = 16, .width = 32, .height = 8 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 32, .y = 16, .width = 64, .height = 8 }, frame.body_geometry.?);
+}
+
+test "nested block flow uses content origins, sibling collapse and descendants' intrinsic height" {
+    const source = "<!doctype html><style>body{margin:0}.p{width:64px;padding:4px 8px;border:2px solid blue}.a{width:50%;height:8px;margin:25% auto 4px}.b{height:8px;margin:6px 0 2px}.q{height:4px}</style>" ++
+        "<section class=p><div class=a></div><div class=b></div></section><div class=q></div>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(usize, 4), frame.result.boxes_written);
+    const want = [_]layout.Rect{
+        .{ .x = 0, .y = 0, .width = 84, .height = 52 },
+        .{ .x = 26, .y = 22, .width = 32, .height = 8 },
+        .{ .x = 10, .y = 36, .width = 64, .height = 8 },
+        .{ .x = 0, .y = 52, .width = 128, .height = 4 },
+    };
+    for (want, frame.boxes[0..want.len]) |rect, box| try std.testing.expectEqualDeep(rect, box.geometry.rect);
+}
+
+test "nested flow refuses escaping margins and overflow without replacing the committed frame" {
+    var frame: Frame = .{};
+    try buildWithPreferences(a, "<!doctype html><div style='height:8px'></div>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    const previous = frame.boxes[0].geometry.rect;
+    for ([_][]const u8{
+        "<!doctype html><style>section{width:64px}div{height:8px;margin-top:2px}</style><section><div></div></section>",
+        "<!doctype html><style>section{width:64px;height:4px}div{height:8px}</style><section><div></div></section>",
+    }) |source| {
+        try std.testing.expectError(error.UnsupportedNestedFlow, buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame));
+        try std.testing.expectEqualDeep(previous, frame.boxes[0].geometry.rect);
+    }
 }

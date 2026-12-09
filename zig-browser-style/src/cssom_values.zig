@@ -30,6 +30,15 @@ pub const Serial = struct {
 pub const Answer = union(enum) { valid: Serial, invalid, unsupported };
 
 const Kind = enum {
+    contain,
+    grid_flow,
+    columns,
+    column_length,
+    positive_integer,
+    page_name,
+    shape_margin,
+    column_rule_width,
+    intrinsic_size,
     basic_shape,
     groups,
     time_list,
@@ -77,6 +86,29 @@ const Kind = enum {
 const Property = struct { name: []const u8, kind: Kind, words: []const u8 = "" };
 const blend_modes = "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity";
 const properties = [_]Property{
+    .{ .name = "contain", .kind = .contain },
+    .{ .name = "grid-auto-flow", .kind = .grid_flow },
+    .{ .name = "columns", .kind = .columns },
+    .{ .name = "column-width", .kind = .column_length },
+    .{ .name = "column-height", .kind = .column_length },
+    .{ .name = "column-count", .kind = .positive_integer, .words = "auto" },
+    .{ .name = "orphans", .kind = .positive_integer },
+    .{ .name = "widows", .kind = .positive_integer },
+    .{ .name = "flex-line-count", .kind = .positive_integer },
+    .{ .name = "reading-order", .kind = .integer },
+    .{ .name = "page", .kind = .page_name },
+    .{ .name = "shape-image-threshold", .kind = .opacity },
+    .{ .name = "shape-margin", .kind = .shape_margin },
+    .{ .name = "column-fill", .kind = .keyword, .words = "auto balance balance-all" },
+    .{ .name = "column-wrap", .kind = .keyword, .words = "auto nowrap wrap" },
+    .{ .name = "column-span", .kind = .positive_integer, .words = "auto none all" },
+    .{ .name = "column-rule-style", .kind = .keyword, .words = "none hidden dotted dashed solid double groove ridge inset outset" },
+    .{ .name = "column-rule-width", .kind = .column_rule_width },
+    .{ .name = "contain-intrinsic-size", .kind = .intrinsic_size },
+    .{ .name = "contain-intrinsic-width", .kind = .intrinsic_size },
+    .{ .name = "contain-intrinsic-height", .kind = .intrinsic_size },
+    .{ .name = "contain-intrinsic-inline-size", .kind = .intrinsic_size },
+    .{ .name = "contain-intrinsic-block-size", .kind = .intrinsic_size },
     .{ .name = "clip-path", .kind = .basic_shape },
     .{ .name = "shape-outside", .kind = .basic_shape },
     .{ .name = "background-blend-mode", .kind = .keyword_list, .words = blend_modes },
@@ -1387,6 +1419,166 @@ fn shapeProperty(prop: Property, raw: []const u8) Fault!Serial {
     return one(box orelse return error.Invalid);
 }
 
+fn contain(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 1) if (word(tokens[0], "none strict content")) |w| return one(w);
+    const opts = [_][]const u8{ "size", "inline-size", "layout", "style", "paint" };
+    var bits: [opts.len]bool = @splat(false);
+    for (tokens) |token| {
+        for (opts, 0..) |item, i| {
+            if (same(item, token)) {
+                if (bits[i]) return error.Invalid;
+                bits[i] = true;
+                break;
+            }
+        } else return error.Invalid;
+    }
+    if (bits[0] and bits[1]) return error.Invalid;
+    var out: Serial = .{};
+    for (opts, bits) |item, use| if (use) {
+        if (out.len != 0) try out.add(" ");
+        try out.add(item);
+    };
+    return out;
+}
+
+fn gridFlow(tokens: []const []const u8) Fault!Serial {
+    var axis: ?[]const u8 = null;
+    var dense = false;
+    for (tokens) |token| {
+        if (word(token, "row column")) |w| {
+            if (axis != null) return error.Invalid;
+            axis = w;
+        } else if (same(token, "dense")) {
+            if (dense) return error.Invalid;
+            dense = true;
+        } else return error.Invalid;
+    }
+    if (!dense) return one(axis orelse "row");
+    return one(if (axis != null and same(axis.?, "column")) "column dense" else "dense");
+}
+
+fn positiveInteger(raw: []const u8, auto: bool) Fault!Serial {
+    const parsed = try integer(raw, auto);
+    if (same(parsed.slice(), "auto")) return parsed;
+    if (number(parsed.slice())) |n| {
+        if (n < 1) return error.Invalid;
+    }
+    return parsed;
+}
+
+fn noPercentLength(raw: []const u8, ctx: ?LengthContext, alternatives: []const u8) Fault!Serial {
+    if (word(raw, alternatives)) |w| return one(w);
+    const parsed = try length(raw, false, "");
+    if (std.mem.indexOfScalar(u8, parsed.slice(), '%') != null) return error.Invalid;
+    return if (ctx) |context| resolveLength(raw, context, true, null) else parsed;
+}
+
+fn columnLength(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    return noPercentLength(raw, ctx, "auto");
+}
+
+fn intrinsicTokens(tokens: []const []const u8, shorthand: bool, context: ?LengthContext) Fault!Serial {
+    var values: [2]Serial = undefined;
+    var count: usize = 0;
+    var cursor: usize = 0;
+    while (cursor < tokens.len) {
+        if (count == (if (shorthand) @as(usize, 2) else 1)) return error.Invalid;
+        var value: Serial = .{};
+        if (same(tokens[cursor], "auto")) {
+            try value.add("auto ");
+            cursor += 1;
+            if (cursor == tokens.len) return error.Invalid;
+        }
+        const length_value = try noPercentLength(tokens[cursor], context, "none");
+        try value.add(length_value.slice());
+        values[count] = value;
+        count += 1;
+        cursor += 1;
+    }
+    if (count == 0) return error.Invalid;
+    var out = values[0];
+    if (count == 2 and !sameSerial(values[0], values[1])) {
+        try out.add(" ");
+        try out.add(values[1].slice());
+    }
+    return out;
+}
+
+pub fn intrinsicSize(raw: []const u8, shorthand: bool, context: LengthContext) Fault!Serial {
+    var parser: Tokens = .{ .raw = raw };
+    var tokens: [4][]const u8 = undefined;
+    var count: usize = 0;
+    while (parser.next() catch return error.Unsupported) |part| {
+        if (count == tokens.len) return error.Invalid;
+        tokens[count] = part;
+        count += 1;
+    }
+    return intrinsicTokens(tokens[0..count], shorthand, context);
+}
+
+/// Shared specified/computed serialization for the width/count/height shorthand.
+pub fn columnsValue(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    const separator = shapeDelimiter(raw, '/');
+    const front = if (separator) |i| raw[0..i] else raw;
+    var it: Tokens = .{ .raw = front };
+    var width: ?Serial = null;
+    var count: ?Serial = null;
+    var auto_count: usize = 0;
+    var terms: usize = 0;
+    while (it.next() catch return error.Unsupported) |part| {
+        terms += 1;
+        if (terms > 2) return error.Invalid;
+        if (same(part, "auto")) {
+            auto_count += 1;
+            continue;
+        }
+        if (positiveInteger(part, false)) |integer_value| {
+            if (count != null) return error.Invalid;
+            if (ctx) |context| {
+                const n = try numeric(part, context);
+                var resolved: Serial = .{};
+                try resolved.num(@max(1, @floor(n + 0.5)));
+                count = resolved;
+            } else count = integer_value;
+        } else |err| {
+            if (err == error.Unsupported) return err;
+            if (width != null) return error.Invalid;
+            width = try columnLength(part, ctx);
+        }
+    }
+    if (terms == 0 or auto_count + @intFromBool(width != null) + @intFromBool(count != null) != terms) return error.Invalid;
+    var out: Serial = .{};
+    if (width) |value| try out.add(value.slice());
+    if (count) |value| {
+        if (out.len != 0) try out.add(" ");
+        try out.add(value.slice());
+    }
+    if (out.len == 0) try out.add("auto");
+    if (separator) |pos| {
+        var right: Tokens = .{ .raw = raw[pos + 1 ..] };
+        const part = (right.next() catch return error.Unsupported) orelse return error.Invalid;
+        if ((right.next() catch return error.Unsupported) != null) return error.Invalid;
+        const height = try columnLength(part, ctx);
+        if (!same(height.slice(), "auto")) {
+            try out.add(" / ");
+            try out.add(height.slice());
+        }
+    }
+    return out;
+}
+
+fn pageName(raw: []const u8) Fault!Serial {
+    if (same(raw, "auto")) return one("auto");
+    if (same(raw, "default") or same(raw, "-")) return error.Invalid;
+    for (raw, 0..) |c, i| {
+        if (c >= 0x80 or c == '\\') return error.Unsupported;
+        if (std.ascii.isAlphabetic(c) or c == '_' or c == '-') continue;
+        if (std.ascii.isDigit(c) and i != 0 and !(i == 1 and raw[0] == '-')) continue;
+        return error.Invalid;
+    }
+    return one(raw);
+}
+
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
     if (prop.kind == .basic_shape) return shapeProperty(prop, input);
@@ -1408,6 +1600,10 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (n == 1) if (word(first, "inherit initial unset revert revert-layer")) |wide| return one(wide);
     if (std.mem.indexOfScalar(u8, input, '\\') != null) return error.Unsupported;
     switch (prop.kind) {
+        .contain => return contain(tokens),
+        .grid_flow => return gridFlow(tokens),
+        .columns => return columnsValue(input, null),
+        .intrinsic_size => return intrinsicTokens(tokens, same(prop.name, "contain-intrinsic-size"), null),
         .snap_type, .snap_align, .object_fit => return snapPair(prop.kind, tokens),
         .groups => return groupedWords(prop.name, tokens),
         .text_indent => return textIndent(tokens),
@@ -1445,6 +1641,12 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
         .flex_factor => factor(first),
         .flex_basis => basis(first),
         .integer, .integer_auto => integer(first, prop.kind == .integer_auto),
+        .positive_integer => if (word(first, prop.words)) |w| one(w) else positiveInteger(first, false),
+        .column_length => columnLength(first, null),
+        .page_name => pageName(first),
+        .shape_margin => length(first, false, ""),
+        .column_rule_width => if (word(first, "thin medium thick")) |w| one(w) else noPercentLength(first, null, ""),
+
         .gap_side => length(first, false, "normal"),
         .length => prefixedLength(prop, first),
         .offset => withOffset(prop, first),
@@ -1693,4 +1895,29 @@ pub fn alphaNumeric(raw: []const u8, depth: u8) Fault!f64 {
     }
     const result = try opacity(raw);
     return number(result.slice()) orelse error.Unsupported;
+}
+
+test "multicol dimensions parse by type and serialize shorthand components canonically" {
+    try expect("columns", "4 2em / 10rem", "2em 4 / 10rem");
+    try expect("columns", "auto / 0", "auto / 0px");
+    try expect("columns", "auto auto", "auto");
+    try expect("columns", "10px 3/24em", "10px 3 / 24em");
+    try expect("column-rule-width", "THICK", "thick");
+    try expect("contain-intrinsic-size", "auto 7px auto 7px", "auto 7px");
+    try expect("contain-intrinsic-size", "2em auto none", "2em auto none");
+    try expect("contain", "paint style inline-size", "inline-size style paint");
+    try expect("grid-auto-flow", "dense column", "column dense");
+    try expect("page", "Chapter_12", "Chapter_12");
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "columns", "auto 3 / 20%" },
+        .{ "columns", "auto 3 /" },
+        .{ "columns", "3 5" },
+        .{ "columns", "auto 5px 3" },
+        .{ "contain", "inline-size size" },
+        .{ "contain", "layout layout" },
+        .{ "contain-intrinsic-width", "auto 20%" },
+        .{ "shape-margin", "normal" },
+        .{ "flex-line-count", "auto" },
+        .{ "page", "-01name" },
+    }) |bad| try std.testing.expectEqual(.invalid, std.meta.activeTag(specified(bad[0], bad[1])));
 }

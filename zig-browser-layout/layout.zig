@@ -159,6 +159,20 @@ pub const TextMetrics = struct {
     }
 };
 
+pub const AutoMargins = struct {
+    left: bool = false,
+    right: bool = false,
+
+    /// CSS 2.2 §10.3.3: receivers get positive leftover width; when
+    /// overconstrained, auto margins are zero before the LTR end adjustment.
+    pub fn leftOffset(auto: AutoMargins, leftover: i64) LayoutError!i64 {
+        if (!auto.left or leftover <= 0) return 0;
+        if (!auto.right) return leftover;
+        if (@mod(leftover, 2) != 0) return error.UnsupportedFractionalMargin;
+        return @divExact(leftover, 2);
+    }
+};
+
 pub const Block = struct {
     id: u32,
     text: []const u8,
@@ -173,9 +187,13 @@ pub const Block = struct {
     border_width: u32 = 0,
     border_edges: ?Insets = null,
     margin: Margins = .{},
+    auto_margin: AutoMargins = .{},
+    percent_margin: Margins = .{},
     box_sizing: BoxSizing = .content_box,
     white_space: WhiteSpace = .normal,
     font: ?*const TextMetrics = null,
+    /// Preorder index of the direct normal-flow containing block.
+    flow_parent: ?usize = null,
     flex_row: ?FlexRow = null,
     flex_item: bool = false,
     flex_sizing: ?FlexSizing = null,
@@ -276,6 +294,8 @@ pub const Result = struct {
     document_height_64: ?u32 = null,
 };
 pub const LayoutError = error{
+    UnsupportedFractionalMargin,
+    UnsupportedNestedFlow,
     InvalidViewport,
     InvalidMetrics,
     InvalidNode,
@@ -368,6 +388,7 @@ const Prepared = struct {
     x: u32 = 0,
     y_64: u32 = 0,
     height_64: u32,
+    used_margin: Margins = .{},
     parent: ?usize = null,
 };
 
@@ -518,16 +539,27 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     var line_count: usize = 0;
     if (opt.margin_collapse != null and (opt.gap != 0 or opt.outer != 0)) return error.InvalidMetrics;
     var container: ?usize = null;
-    for (blocks, 0..) |block, i| {
+    for (blocks, 0..) |specified, i| {
+        var block = specified;
         if (!block.flex_item) {
             if (container) |parent| try finishFlex(parent, i, blocks, prepared);
             container = null;
         }
         if (block.id == 0 or (block.kind != .control and block.disabled)) return error.InvalidNode;
         var local = opt;
-        if (block.flex_item) {
+        if (block.flow_parent) |parent| {
+            if (parent >= i or block.flex_item or block.flex_row != null or
+                blocks[parent].flex_row != null or blocks[parent].flex_item or
+                blocks[parent].kind != .text or blocks[parent].text.len != 0 or
+                block.margin.top < 0 or block.margin.bottom < 0 or
+                opt.margin_collapse == null)
+                return error.UnsupportedNestedFlow;
+            local.width = prepared[parent].model.content_width;
+            local.outer = 0;
+            local.padding = 0;
+        } else if (block.flex_item) {
             const parent = container orelse return error.InvalidFlex;
-            if (block.flex_row != null or block.margin.left < 0 or block.margin.right < 0 or
+            if (block.flex_row != null or block.auto_margin.left or block.auto_margin.right or block.margin.left < 0 or block.margin.right < 0 or
                 block.margin.top < 0 or block.margin.bottom < 0) return error.InvalidFlex;
             local.width = prepared[parent].model.content_width;
             local.outer = 0;
@@ -558,6 +590,19 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 if (byte != '\n' and (byte < ' ' or byte > '~')) return error.UnsupportedText;
             }
         }
+        const percent = block.percent_margin;
+        if (!percent.bounded()) return error.InvalidMetrics;
+        if (block.flex_item and (percent.top != 0 or percent.right != 0 or percent.bottom != 0 or percent.left != 0))
+            return error.InvalidFlex;
+        const basis = local.width - 2 * local.outer;
+        block.margin = .{
+            .top = try resolveMarginPercentage(block.margin.top, percent.top, basis),
+            .right = try resolveMarginPercentage(block.margin.right, percent.right, basis),
+            .bottom = try resolveMarginPercentage(block.margin.bottom, percent.bottom, basis),
+            .left = try resolveMarginPercentage(block.margin.left, percent.left, basis),
+        };
+        if (block.flow_parent != null and (block.margin.top < 0 or block.margin.bottom < 0))
+            return error.UnsupportedNestedFlow;
         const model = try modelFor(local, block);
         var spans = spansFor(block, model, local);
         const max_columns = model.content_width / opt.cell_width;
@@ -573,19 +618,21 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         prepared[i] = .{
             .model = model,
             .height_64 = box_height_64,
+            .used_margin = block.margin,
         };
     }
     if (container) |parent| try finishFlex(parent, blocks.len, blocks, prepared);
+    try measureNestedFlow(blocks, opt, prepared);
     var flow = try MarginFlow.init(blocks, opt, prepared);
     var flow_count: usize = 0;
     for (blocks, 0..) |block, i| {
         const item = &prepared[i];
-        if (item.parent) |parent| {
+        if (item.parent orelse block.flow_parent) |parent| {
             item.x += prepared[parent].x;
             item.y_64 += prepared[parent].y_64;
         } else {
-            item.x = @intCast(@as(i64, opt.outer) + block.margin.left);
-            item.y_64 = try flow.place(i, block, item.height_64);
+            item.x = item.model.x;
+            item.y_64 = try flow.place(i, block, item.used_margin, item.height_64);
             flow_count += 1;
         }
         if (@as(u64, item.y_64) + item.height_64 > max_document_height * subpixels_per_px) return error.InputLimit;
@@ -594,6 +641,62 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     result.boxes_written = blocks.len;
     result.lines_written = line_count;
     return result;
+}
+
+/// Widths are prepared parent-first. Child heights are finalized
+/// leaf-first, then each box is translated to its parent's content origin.
+/// Still uses MarginFlow for the actual sibling-collapse rules.
+fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!void {
+    var parents: [max_blocks]bool = @splat(false);
+    for (blocks) |block| if (block.flow_parent) |p| {
+        parents[p] = true;
+    };
+    var p = blocks.len;
+    while (p != 0) {
+        p -= 1;
+        if (!parents[p]) continue;
+        const owner = &prepared[p];
+        const inset = owner.model.content_inset;
+        var local = opt;
+        local.margin_collapse = .{
+            .before = inset.top == 0,
+            .after = inset.bottom == 0 and owner.model.content_height == null,
+        };
+        var flow: MarginFlow = .{ .opt = local, .y = 0 };
+        if (local.margin_collapse.?.before) {
+            for (blocks[p + 1 ..], p + 1..) |block, i| {
+                if (block.flow_parent != p) continue;
+                flow.leading_count = i + 1;
+                flow.leading_margin = flow.leading_margin.include(prepared[i].used_margin.top);
+                if (prepared[i].height_64 != 0 or block.kind != .text or block.text.len != 0) break;
+                flow.leading_margin = flow.leading_margin.include(prepared[i].used_margin.bottom);
+            }
+        }
+        for (blocks[p + 1 ..], p + 1..) |block, i| {
+            if (block.flow_parent != p) continue;
+            const child = &prepared[i];
+            const y = try flow.place(i, block, child.used_margin, child.height_64);
+            child.x = inset.left + child.model.x;
+            child.y_64 = inset.top * subpixels_per_px + y;
+        }
+        const used = try flow.finish(0);
+        if (used.collapsed_before.value() != 0 or used.collapsed_after.value() != 0)
+            return error.UnsupportedNestedFlow;
+        const children_height = used.document_height_64 orelse used.document_height * subpixels_per_px;
+        if (owner.model.content_height) |height| {
+            if (children_height > height * subpixels_per_px) return error.UnsupportedNestedFlow;
+        } else {
+            owner.height_64 = children_height + inset.vertical() * subpixels_per_px;
+        }
+        // Bounded admission does not yet model overflowing descendants or
+        // overlapping sibling layers inside this formatting context.
+        for (blocks[p + 1 ..], p + 1..) |block, i| {
+            if (block.flow_parent != p) continue;
+            if (@as(u64, prepared[i].y_64) + prepared[i].height_64 >
+                @as(u64, owner.height_64) - inset.bottom * subpixels_per_px)
+                return error.UnsupportedNestedFlow;
+        }
+    }
 }
 
 /// Bounded CSS block flow. The same state machine
@@ -612,31 +715,32 @@ const MarginFlow = struct {
         const policy = opt.margin_collapse orelse return result;
         if (!policy.before) return result;
         for (blocks, 0..) |block, index| {
-            result.leading_margin = result.leading_margin.include(block.margin.top);
-            result.leading_count += 1;
+            if (block.flow_parent != null or prepared[index].parent != null) continue;
+            result.leading_margin = result.leading_margin.include(prepared[index].used_margin.top);
+            result.leading_count = index + 1;
             if (block.kind != .text or block.text.len != 0 or block.flex_row != null or prepared[index].height_64 != 0) break;
-            result.leading_margin = result.leading_margin.include(block.margin.bottom);
+            result.leading_margin = result.leading_margin.include(prepared[index].used_margin.bottom);
         }
         return result;
     }
 
-    fn place(self: *MarginFlow, index: usize, block: Block, height_64: u32) LayoutError!u32 {
+    fn place(self: *MarginFlow, index: usize, block: Block, margin: Margins, height_64: u32) LayoutError!u32 {
         const collapsed = self.opt.margin_collapse != null;
         const through = collapsed and block.kind == .text and block.text.len == 0 and block.flex_row == null and height_64 == 0;
         const leading = collapsed and index < self.leading_count;
         const y = if (!collapsed)
-            self.y + @as(i64, block.margin.top) * subpixels_per_px
+            self.y + @as(i64, margin.top) * subpixels_per_px
         else if (leading)
             self.y
         else
-            self.y + @as(i64, self.pending.include(block.margin.top).value()) * subpixels_per_px;
+            self.y + @as(i64, self.pending.include(margin.top).value()) * subpixels_per_px;
         if (through) {
-            if (!leading) self.pending = self.pending.include(block.margin.top).include(block.margin.bottom);
+            if (!leading) self.pending = self.pending.include(margin.top).include(margin.bottom);
         } else {
             self.all_empty = false;
-            self.pending = (MarginStrut{}).include(block.margin.bottom);
+            self.pending = (MarginStrut{}).include(margin.bottom);
             self.y = y + height_64;
-            if (!collapsed) self.y += (@as(i64, block.margin.bottom) + self.opt.gap) * subpixels_per_px;
+            if (!collapsed) self.y += (@as(i64, margin.bottom) + self.opt.gap) * subpixels_per_px;
         }
         if (y < 0 or y > max_document_height * subpixels_per_px or self.y > (@as(i64, max_document_height) + self.opt.gap) * subpixels_per_px)
             return error.InputLimit;
@@ -666,6 +770,7 @@ const MarginFlow = struct {
 };
 
 const BoxModel = struct {
+    x: u32 = 0,
     content_inset: Insets,
     content_width: u32,
     content_height: ?u32,
@@ -702,6 +807,16 @@ fn widthBound(bound: Width, sizing: BoxSizing, containing_width: u32, inset: u32
     return if (sizing == .border_box) width -| inset else width;
 }
 
+fn resolveMarginPercentage(length: anytype, percent: @TypeOf(length), width: u32) LayoutError!@TypeOf(length) {
+    if (percent == 0) return length;
+    if (length != 0) return error.InvalidMetrics;
+    const scaled = @as(i64, percent) * width;
+    if (@mod(scaled, 100) != 0) return error.UnsupportedFractionalMargin;
+    const used = @divExact(scaled, 100);
+    if (@abs(used) > max_viewport_axis) return error.InvalidMetrics;
+    return @intCast(used);
+}
+
 fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
     const pads = block.padding orelse Insets.uniform(opt.padding);
     const edges = block.border_edges orelse Insets.uniform(block.border_width);
@@ -714,8 +829,9 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
     };
     const edge = @as(i64, 2 * opt.outer + inset.horizontal()) + block.margin.left + block.margin.right;
     const available_signed = @as(i64, opt.width) - edge;
-    const x = @as(i64, opt.outer) + block.margin.left;
-    if (available_signed < 0 or x < 0) return error.InvalidMetrics;
+    if ((block.auto_margin.left and block.margin.left != 0) or (block.auto_margin.right and block.margin.right != 0))
+        return error.InvalidMetrics;
+    if (available_signed < 0) return error.InvalidMetrics;
     const available: u32 = @intCast(available_signed);
     const containing_width = opt.width - 2 * opt.outer;
     const authored = if (block.relative_width) |percent| size: {
@@ -726,10 +842,14 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
     if (block.max_width) |max| width = @min(width, try widthBound(max, block.box_sizing, containing_width, inset.horizontal()));
     // CSS applies the minimum last, including when it exceeds the maximum.
     if (block.min_width) |min| width = @max(width, try widthBound(min, block.box_sizing, containing_width, inset.horizontal()));
+    const x = @as(i64, opt.outer) + block.margin.left +
+        try block.auto_margin.leftOffset(available_signed - width);
+    if (x < 0) return error.InvalidMetrics;
     if ((!block.flex_item or block.text.len != 0) and width > available or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
         ((!block.flex_item or block.text.len != 0) and x + width + inset.horizontal() > opt.width))
         return error.InvalidMetrics;
     return .{
+        .x = @intCast(x),
         .content_inset = inset,
         .content_width = width,
         .content_height = try innerSize(block.content_height, block.box_sizing, inset.vertical()),

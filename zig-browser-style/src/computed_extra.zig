@@ -100,6 +100,14 @@ const enums = [_]Entry{
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
 pub fn descriptor(name: []const u8) ?Descriptor {
+    if (word(name, "contain-intrinsic-size contain-intrinsic-width contain-intrinsic-height contain-intrinsic-inline-size contain-intrinsic-block-size") != null) return .{ .initial = "none" };
+    if (word(name, "column-fill") != null) return .{ .initial = "balance" };
+    if (word(name, "column-span column-wrap") != null) return .{ .initial = "auto" };
+    if (word(name, "columns column-width column-height page") != null) return .{ .initial = "auto" };
+    if (word(name, "contain") != null) return .{ .initial = "none" };
+    if (word(name, "grid-auto-flow") != null) return .{ .initial = "row" };
+    if (word(name, "shape-image-threshold") != null) return .{ .initial = "0" };
+    if (word(name, "shape-margin") != null) return .{ .initial = "0px" };
     if (boxKind(name)) |b| return .{ .initial = switch (b.group) {
         .inset, .scroll_padding => "auto",
         .border_style => "none",
@@ -112,7 +120,7 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (word(name, "orphans widows") != null) return .{ .initial = "2", .inherited = true };
     if (eq(name, "reading-order")) return .{ .initial = "0" };
     if (eq(name, "column-count")) return .{ .initial = "auto" };
-    if (eq(name, "flex-line-count")) return .{ .initial = "auto" };
+    if (eq(name, "flex-line-count")) return .{ .initial = "1" };
     if (eq(name, "hyphenate-limit-lines")) return .{ .initial = "no-limit", .inherited = true };
     if (eq(name, "hyphenate-limit-chars")) return .{ .initial = "auto", .inherited = true };
     if (eq(name, "baseline-shift")) return .{ .initial = "0px" };
@@ -685,6 +693,31 @@ fn classNames(raw: []const u8, single: bool) F!S {
 
 pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing_inline_px: ?f64) F!S {
     if (std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "hyphenate-character font-language-override text-emphasis-style") == null) return error.Unsupported;
+    if (word(name, "contain-intrinsic-size contain-intrinsic-width contain-intrinsic-height contain-intrinsic-inline-size contain-intrinsic-block-size") != null) return V.intrinsicSize(raw, eq(name, "contain-intrinsic-size"), c);
+    if (word(name, "column-fill column-wrap") != null) return switch (V.specified(name, raw)) {
+        .valid => |s| s,
+        .invalid => error.Invalid,
+        .unsupported => error.Unsupported,
+    };
+    if (eq(name, "column-span")) return intValue(raw, c, "auto none all", 1);
+    if (eq(name, "columns")) return V.columnsValue(raw, c);
+    if (word(name, "column-width column-height") != null) return if (eq(raw, "auto")) V.one("auto") else len(raw, c, true, false, null);
+    if (word(name, "contain grid-auto-flow page") != null) {
+        const base = V.specified(name, raw);
+        switch (base) {
+            .invalid => return error.Invalid,
+            .unsupported => return error.Unsupported,
+            .valid => |value| {
+                if (eq(name, "contain")) {
+                    if (eq(value.slice(), "size layout style paint")) return V.one("strict");
+                    if (eq(value.slice(), "layout style paint")) return V.one("content");
+                }
+                return value;
+            },
+        }
+    }
+    if (eq(name, "shape-image-threshold")) return numberSerial(std.math.clamp(try V.alphaNumeric(raw, 0), 0, 1));
+    if (eq(name, "shape-margin")) return len(raw, c, true, true, null);
     if (boxKind(name)) |b| return boxValue(b, raw, c, containing_inline_px);
     if (radiusProperty(name)) return radius(raw, eq(name, "border-radius"), c);
     for (enums) |p| if (eq(name, p.prop)) return V.one(word(raw, p.words) orelse return error.Unsupported);
@@ -692,7 +725,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (word(name, "grid-area grid-row grid-column grid-row-start grid-row-end grid-column-start grid-column-end") != null) return grid(raw, name, c);
     if (word(name, "orphans widows column-count") != null) return intValue(raw, c, if (eq(name, "column-count")) "auto" else "", 1);
     if (eq(name, "reading-order")) return intValue(raw, c, "", -2147483648);
-    if (eq(name, "flex-line-count")) return intValue(raw, c, "auto", 1);
+    if (eq(name, "flex-line-count")) return if (eq(raw, "auto")) error.Invalid else intValue(raw, c, "", 1);
     if (eq(name, "hyphenate-limit-lines")) return intValue(raw, c, "no-limit", 0);
     if (eq(name, "hyphenate-limit-chars")) return hyphenChars(raw, c);
     if (eq(name, "baseline-shift")) {

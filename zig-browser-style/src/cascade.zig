@@ -96,6 +96,23 @@ pub const Position = enum { static, relative, absolute };
 pub const Offset = union(enum) { auto, px: i32, percent: i32, length_percentage: font.LengthPercentage };
 pub const Stack = union(enum) { auto, level: i32 };
 
+/// Retain the specified distinction between zero, a containing-block
+/// percentage, and auto until flow assigns used margins.
+pub const MarginLength = union(enum) {
+    px: i32,
+    percent: i32,
+    auto,
+
+    pub fn isZero(value: ?MarginLength) bool {
+        const length = value orelse return true;
+        return switch (length) {
+            .px => |px| px == 0,
+            .percent => |percent| percent == 0,
+            .auto => false,
+        };
+    }
+};
+
 pub const Style = struct {
     position: ?Position = null,
     border_top_left_radius: ?PaintRadius.Pair = null,
@@ -150,10 +167,10 @@ pub const Style = struct {
     padding_right: ?u32 = null,
     padding_bottom: ?u32 = null,
     padding_left: ?u32 = null,
-    margin_top: ?i32 = null,
-    margin_right: ?i32 = null,
-    margin_bottom: ?i32 = null,
-    margin_left: ?i32 = null,
+    margin_top: ?MarginLength = null,
+    margin_right: ?MarginLength = null,
+    margin_bottom: ?MarginLength = null,
+    margin_left: ?MarginLength = null,
     box_sizing: ?BoxSizing = null,
 
     pub fn paintRadii(style: Style) PaintRadius.Specified {
@@ -1167,6 +1184,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "white_space")) return .normal;
     if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
     if (comptime isOffset(field)) return .auto;
+    if (comptime @FieldType(Style, field) == ?MarginLength) return .{ .px = 0 };
     if (comptime std.mem.eql(u8, field, "font_size")) return font.initial_px;
     if (comptime std.mem.eql(u8, field, "flex_direction")) return .row;
     if (comptime std.mem.eql(u8, field, "flex_wrap")) return .nowrap;
@@ -1188,6 +1206,13 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         PaintRadius.Pair => try PaintRadius.corner(value),
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
         Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute } }),
+        MarginLength => if (std.ascii.eqlIgnoreCase(value, "auto"))
+            .auto
+        else if (std.mem.endsWith(u8, value, "%")) blk: {
+            const percent = std.fmt.parseInt(i32, value[0 .. value.len - 1], 10) catch return error.UnsupportedValue;
+            if (@abs(percent) > 32768) return error.UnsupportedValue;
+            break :blk .{ .percent = percent };
+        } else .{ .px = try signedPixels(value) },
         Offset => if (std.ascii.eqlIgnoreCase(value, "auto"))
             .auto
         else if (std.mem.endsWith(u8, value, "%"))
@@ -1218,7 +1243,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             std.fmt.parseInt(i32, value, 10) catch error.UnsupportedValue
         else
             try signedPixels(value),
-        u32 => try pixels(value, comptime !std.mem.eql(u8, field, "height")),
+        u32 => try pixels(value, true),
         else => unreachable,
     };
 }
@@ -1246,7 +1271,7 @@ fn gapLength(raw: []const u8) ParseError!font.Length {
 
 fn isLengthField(comptime field: []const u8) bool {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
-    return T == Width or T == u32 or T == i32 or T == f64;
+    return T == MarginLength or T == Width or T == u32 or T == i32 or T == f64;
 }
 
 fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
@@ -1255,7 +1280,7 @@ fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     const length = font.parse(value) orelse return null;
     if (T != f64 and length.unit != .em and length.unit != .rem) return null;
-    if (T != i32 and length.magnitude < 0) return null;
+    if (T != i32 and T != MarginLength and length.magnitude < 0) return null;
     return length;
 }
 
@@ -1268,7 +1293,7 @@ fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBa
     // Only eliminate insignificant binary64 noise, not actual subpixel lengths.
     if (@abs(px - integral) > 1e-9) return error.UnsupportedFractionalGeometry;
     return switch (T) {
-        Width => .{ .px = @intFromFloat(integral) },
+        Width, MarginLength => .{ .px = @intFromFloat(integral) },
         i32, u32 => @intFromFloat(integral),
         else => unreachable,
     };
@@ -1834,7 +1859,7 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
             }
         }
     }
-    if (comptime isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
+    if (comptime @FieldType(Style, field) == ?MarginLength or isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, initialLonghand(field), important);
     }
@@ -2415,14 +2440,14 @@ test "shorthand expansion competes with side declarations and preserves per-side
         .padding_right = 2,
         .padding_bottom = 3,
         .padding_left = 9,
-        .margin_top = 0,
-        .margin_right = 4,
-        .margin_bottom = 0,
-        .margin_left = 6,
+        .margin_top = .{ .px = 0 },
+        .margin_right = .{ .px = 4 },
+        .margin_bottom = .{ .px = 0 },
+        .margin_left = .{ .px = 6 },
         .box_sizing = .border_box,
     }, out);
     const shorter = try (try parse("p{margin:2px 6px; padding:7px}")).compute(.{ .tag = "p" });
-    try std.testing.expectEqual(Style{ .margin_top = 2, .margin_right = 6, .margin_bottom = 2, .margin_left = 6, .padding_top = 7, .padding_right = 7, .padding_bottom = 7, .padding_left = 7 }, shorter);
+    try std.testing.expectEqual(Style{ .margin_top = .{ .px = 2 }, .margin_right = .{ .px = 6 }, .margin_bottom = .{ .px = 2 }, .margin_left = .{ .px = 6 }, .padding_top = 7, .padding_right = 7, .padding_bottom = 7, .padding_left = 7 }, shorter);
 }
 
 test "background and border contributions cascade separately from text color" {
@@ -2603,7 +2628,7 @@ test "font cascade computes inherited values before geometry and preserves root 
     try std.testing.expectEqual(@as(?f64, 32), child.root_font_px);
     try std.testing.expectEqual(@as(?Width, .{ .px = 48 }), child.style.width);
     try std.testing.expectEqual(@as(?u32, 64), child.style.height);
-    try std.testing.expectEqual(@as(?i32, -18), child.style.margin_left);
+    try std.testing.expectEqual(@as(?MarginLength, .{ .px = -18 }), child.style.margin_left);
 }
 
 test "relative overflow and subpixel errors apply only to cascade winners" {
@@ -2614,7 +2639,7 @@ test "relative overflow and subpixel errors apply only to cascade winners" {
     try std.testing.expectError(error.ComputedLengthLimit, sheet.computeWithContext(e, &.{}, "width:1e99em"));
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.computeWithContext(e, &.{}, "--n:.1em;width:var(--n)"));
     try std.testing.expectError(error.UnsupportedValue, parse("p{padding:-2em}"));
-    try std.testing.expectEqual(@as(?i32, -32), (try (try parse("p{margin:-2em 0}")).compute(e)).margin_top);
+    try std.testing.expectEqual(@as(?MarginLength, .{ .px = -32 }), (try (try parse("p{margin:-2em 0}")).compute(e)).margin_top);
 }
 
 test "quoted and nested custom values cannot terminate a rule body" {
@@ -3022,7 +3047,7 @@ test "static touch and text-inflation identities preserve exact frozen Bootstrap
             "background-color:var(--bs-body-bg);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}",
     );
     const result = try sheet.compute(.{ .tag = "body" });
-    try std.testing.expectEqual(@as(?i32, 0), result.margin_top);
+    try std.testing.expectEqual(@as(?MarginLength, .{ .px = 0 }), result.margin_top);
     try std.testing.expectEqual(null, result.font_weight);
     try std.testing.expectEqual(null, result.text_align);
     const baseline = try parse("body{width:20px}");
@@ -3055,7 +3080,7 @@ test "exact Bootstrap hr border reset top variable currentColor and opacity comp
     for ([_]BorderSide{ .right, .bottom, .left }) |side| try std.testing.expectEqual(BorderEdge{}, borders.get(side));
     try std.testing.expectEqual(@as(?f64, 0.25), hr.style.opacity);
     try std.testing.expectEqual(root.style.color, hr.style.color);
-    try std.testing.expectEqual(@as(?i32, 16), hr.style.margin_top);
+    try std.testing.expectEqual(@as(?MarginLength, .{ .px = 16 }), hr.style.margin_top);
     try std.testing.expectEqual(null, hr.style.border_width);
 }
 
@@ -3410,4 +3435,17 @@ test "flex shorthand resolves independently, honors CSS-wide resets, and compute
     try std.testing.expectEqual(@as(f64, 0), reset.flex_grow.?);
     try std.testing.expectEqual(@as(f64, 1), reset.flex_shrink.?);
     try std.testing.expectEqualDeep(FlexBasis.auto, reset.flex_basis.?);
+}
+
+test "margin shorthand retains auto, signed percentages and computed font lengths" {
+    const sheet = try parse("div{font-size:12px;margin:auto 25% -.5em; margin-left:auto} .reset{margin-left:initial}");
+    const normal = try sheet.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(@as(?MarginLength, .auto), normal.margin_top);
+    try std.testing.expectEqual(@as(?MarginLength, .{ .percent = 25 }), normal.margin_right);
+    try std.testing.expectEqual(@as(?MarginLength, .{ .px = -6 }), normal.margin_bottom);
+    try std.testing.expectEqual(@as(?MarginLength, .auto), normal.margin_left);
+    const reset = try sheet.compute(.{ .tag = "div", .classes = &.{"reset"} });
+    try std.testing.expectEqual(@as(?MarginLength, .{ .px = 0 }), reset.margin_left);
+    const zero = try (try parse("div{height:0}")).compute(.{ .tag = "div" });
+    try std.testing.expectEqual(@as(?u32, 0), zero.height);
 }
