@@ -1,0 +1,10 @@
+{
+  "html_ledger_sha256": "20a11a363d0edd457c33ba7bbb7f136be7f2bb7f55555869147286e1d8f67d36",
+  "js_ledger_sha256": "db83033083c1e0ec6ef2ae837cbef1a2003af7807af594fc1ef87f1a1f0fcca0",
+  "html_source_sha256": "ac4b0622f466471ab476cedc43c11c88cf649d6edf83882d5d2b306ec37ad60b",
+  "js_source_sha256": "930f7d90d69e29a7e5165c954c7d7b9eb50d575a256285b2c08afebafb89aadc",
+  "html_historical_retained": 1810,
+  "html_new_verified": 48,
+  "js_historical_retained": 7084,
+  "js_new_verified": 19
+}

@@ -1403,12 +1403,24 @@ const Builder = struct {
         self.strip_initial_lf = null;
         if (value.len == 0) return;
         if (self.phase == .body and text_mode == .data and (nonspace_for_frameset orelse !whitespace(value))) self.frameset_ok = false;
-        if (eq(self.kind(self.current()), "colgroup") and !whitespace(value)) {
-            if (self.open.items.len == 1) return;
+        if (text_mode == .data and self.currentNs() == .html and eq(self.kind(self.current()), "colgroup")) {
+            // The tokenizer may emit many characters at once. The in-column-
+            // group mode inserts each leading ASCII space here; the first
+            // non-space pops the colgroup and is reprocessed in table mode.
+            // Do this after reference decoding and input preprocessing.
+            var prefix: usize = 0;
+            while (prefix < value.len and token.whitespace(value[prefix])) : (prefix += 1) {}
+            if (prefix != 0) try self.appendTextAt(self.current(), null, value[0..prefix]);
+            if (prefix == value.len or self.open.items.len == 1) return;
             _ = self.open.pop();
+            value = value[prefix..];
         }
         if (self.phase == .body and (text_mode == .data or text_mode == .plaintext) and (!self.inTable() or !whitespace(value))) try self.reconstruct();
         const parent, const before = if (self.inTable() and !whitespace(value)) self.foster() else .{ self.current(), null };
+        try self.appendTextAt(parent, before, value);
+    }
+
+    fn appendTextAt(self: *Builder, parent: Id, before: ?Id, value: []const u8) !void {
         const p = self.nodes.items[parent];
         const previous = if (before) |sibling| self.nodes.items[sibling].previous else p.last;
         if (!p.separate and previous != null and self.nodes.items[previous.?].kind == .text and !self.nodes.items[previous.?].is_comment and self.nodes.items[previous.?].processing_target == null) {
@@ -2334,4 +2346,21 @@ test "literal NUL character handling distinguishes HTML, foreign codepoints, and
 
     const fragment = try parseFragmentDom(a, "a\x00b", .{}, .{ .local_name = "ms", .namespace = .math });
     try std.testing.expectEqualStrings("ab", fragment[0].value);
+}
+
+test "in column group keeps decoded leading whitespace and reprocesses only the remainder" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const rows = try parseDom(a, "<table><colgroup>&#32;\r\n&#x9;word </colgroup></table>", .{});
+    try std.testing.expectEqualStrings("word ", rows[3].value);
+    try std.testing.expectEqual(@as(?u16, 2), rows[3].parent);
+    try std.testing.expectEqualStrings("colgroup", rows[5].value);
+    try std.testing.expectEqualStrings(" \n\t", rows[6].value);
+    try std.testing.expectEqual(@as(?u16, 5), rows[6].parent);
+
+    const foreign = try parseDom(a, "<svg><colgroup> foo</colgroup></svg>", .{});
+    try std.testing.expectEqualStrings("colgroup", foreign[4].value);
+    try std.testing.expectEqualStrings(" foo", foreign[5].value);
+    try std.testing.expectEqual(@as(?u16, 4), foreign[5].parent);
 }

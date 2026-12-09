@@ -55,6 +55,7 @@ pub const TypeAnchors = struct {
         dl,
         dt,
         em,
+        fieldset,
         footer,
         h1,
         h2,
@@ -65,6 +66,7 @@ pub const TypeAnchors = struct {
         header,
         input,
         kbd,
+        legend,
         li,
         main,
         mark,
@@ -79,6 +81,7 @@ pub const TypeAnchors = struct {
         strong,
         sub,
         sup,
+        textarea,
         time,
         ul,
         @"var",
@@ -671,4 +674,28 @@ test "immutable bare attributes are only positive subject anchors" {
         "[|list]",            "[*|list]",                                        "[svg|list]",                                  "[l\\69 st]",                                  "[list=x]",      "[list^=x]",
         "[list]::slotted(p)", "[list]::-webkit-calendar-picker-indicator:hover", "[list]::-webkit-calendar-picker-indicator()", "[list]::-webkit-calendar-picker-indicator p",
     }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
+}
+
+test "authored textarea fieldset and legend anchors require their own source openers" {
+    for ([_][]const u8{ "textarea", "fieldset", "legend" }) |tag| {
+        const absent = TypeAnchors.fromStaticHtml("<!doctype html><form><p>labels are just text</p><input></form>");
+        try std.testing.expect(!absent.couldContain(tag));
+        var bytes: [256]u8 = undefined;
+        const upper = try std.ascii.allocUpperString(std.testing.allocator, tag);
+        defer std.testing.allocator.free(upper);
+        for ([_][]const u8{
+            "<!doctype html><{s}>", "<template><{s}></template>",
+            "<!--<{s}--><p>inert",  "<script>'<{s}'</script>",
+        }) |pattern| {
+            // All spelling matches prevent a proof, even if deliberately
+            // overapproximating hidden/opaque text and longer tag names.
+            var out: std.Io.Writer = .fixed(&bytes);
+            const where = std.mem.indexOf(u8, pattern, "{s}").?;
+            try out.writeAll(pattern[0..where]);
+            try out.writeAll(upper);
+            try out.writeAll(pattern[where + 3 ..]);
+            try std.testing.expect(TypeAnchors.fromStaticHtml(out.buffered()).couldContain(tag));
+        }
+        try std.testing.expect(TypeAnchors.fromStaticHtml("<!doctype html>\x00").couldContain(tag));
+    }
 }

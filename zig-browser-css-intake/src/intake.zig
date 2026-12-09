@@ -6419,3 +6419,25 @@ test "stock Chromium discards whole invalid Firefox pseudo selector lists, not f
     try std.testing.expectEqual(@as(usize, 1), receipt.rules_discarded_invalid_selector);
     try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
 }
+
+test "static form type absence cannot erase resize on a real subject or replace the frame on refusal" {
+    const sheet = "<!doctype html><style>textarea,fieldset,legend{resize:vertical}p{color:red}</style>";
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithCertificate(a, sheet ++ "<p>Prior</p>", test_options, .no_preference, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_requiring_type_absence);
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    for ([_][]const u8{
+        sheet ++ "<TEXTAREA>Live</TEXTAREA>",
+        sheet ++ "<FIELDSET></FIELDSET>",
+        sheet ++ "<FIELDSET><LEGEND>Live</LEGEND></FIELDSET>",
+        sheet ++ "<svg><textarea></textarea></svg>",
+        sheet ++ "<!-- <textarea> -->",
+    }) |live| {
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithCertificate(a, live, test_options, .no_preference, null, &receipt, &frame));
+        try std.testing.expectEqualStrings("UnsupportedProperty", receipt.blocked.?.reason);
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_requiring_type_absence);
+        try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    }
+}
