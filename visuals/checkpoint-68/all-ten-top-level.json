@@ -1,0 +1,277 @@
+{
+  "renderer_sha256": "003b29814974f0034b0ad2c4806aa016b88d6c824573250e2f5a5e121e58763c",
+  "viewport": [
+    1280,
+    800
+  ],
+  "profile": "certified-static-fixed-first-frame-standards-body",
+  "original_manifest_sha256": "70e40cd70ce9af4b8ed7c50723fe0709289f7a120a54b158f4d8396aa061ed01",
+  "held_page_hashes": {
+    "mozilla": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+    "react": "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e",
+    "mdn": "01f989dc03188167dc7a811964a4bd9342dfb33c28e2e8763d56f1fada50f442",
+    "github": "742250f946bef387f4fe06b772ffa602ca51d1c641d9a40050d7efddf37a3a8e",
+    "tailwind-css": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+    "bootstrap-dashboard": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+    "three-js-webgl-demo": "022a3727ba58f70020ab9a48ac27d510e4881426f75db6d5838f044e1ed18430",
+    "openstreetmap": "5aac89459614f1cac1754d702971e230a34b3eb2ba3f2ac3fdcab681f38b2f0d",
+    "web-dev": "9069e91374473447984109eeb7a15acc0ada22a1914cf75311c2f54694bbc3a5",
+    "vercel": "a0ac46ffef8e41d8355951f6e13a9f72487b7faf4a2969838579cdd2d2624851"
+  },
+  "results": [
+    {
+      "key": "mozilla",
+      "profile": "archive-top-level-only",
+      "site": "Mozilla",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: InvalidStylesheetReference",
+      "diagnostics": [
+        "dStylesheetReference"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/en-US/",
+          "status": 200
+        }
+      ],
+      "requested_url": "https://www.mozilla.org/en-US/",
+      "url": "https://www.mozilla.org/en-US/"
+    },
+    {
+      "key": "react",
+      "profile": "archive-top-level-only",
+      "site": "React",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: UnexpectedStatus",
+      "diagnostics": [
+        "me: UnexpectedStatus"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/",
+          "status": 200
+        },
+        {
+          "path": "/_next/static/css/60bf68a92a5cf55a.css",
+          "status": 404
+        }
+      ],
+      "requested_url": "https://react.dev/",
+      "url": "https://react.dev/"
+    },
+    {
+      "key": "mdn",
+      "profile": "archive-top-level-only",
+      "site": "MDN",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: UncertifiedStylesheet",
+      "diagnostics": [
+        "byte 0: DocumentScopeUnproven"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/en-US/",
+          "status": 200
+        }
+      ],
+      "requested_url": "https://developer.mozilla.org/en-US/",
+      "url": "https://developer.mozilla.org/en-US/"
+    },
+    {
+      "key": "github",
+      "profile": "archive-top-level-only",
+      "site": "GitHub",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: UnsupportedStylesheetPolicy",
+      "diagnostics": [
+        "rtedStylesheetPolicy"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/",
+          "status": 200
+        }
+      ],
+      "requested_url": "https://github.com/",
+      "url": "https://github.com/"
+    },
+    {
+      "key": "tailwind-css",
+      "profile": "archive-top-level-only",
+      "site": "Tailwind CSS",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: UnexpectedStatus",
+      "diagnostics": [
+        "me: UnexpectedStatus"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/docs/installation/using-vite",
+          "status": 200
+        },
+        {
+          "path": "/_next/static/chunks/017r-ibrf-le-.css",
+          "status": 404
+        }
+      ],
+      "requested_url": "https://tailwindcss.com/docs",
+      "url": "https://tailwindcss.com/docs/installation/using-vite"
+    },
+    {
+      "key": "bootstrap-dashboard",
+      "profile": "archive-top-level-only",
+      "site": "Bootstrap Dashboard",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: UnexpectedStatus",
+      "diagnostics": [
+        "me: UnexpectedStatus"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/docs/5.3/examples/dashboard/",
+          "status": 200
+        },
+        {
+          "path": "/docs/5.3/dist/css/bootstrap.min.css",
+          "status": 404
+        }
+      ],
+      "requested_url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+      "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/"
+    },
+    {
+      "key": "bootstrap-dashboard",
+      "profile": "held-stylesheets",
+      "site": "Bootstrap Dashboard",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: UncertifiedStylesheet",
+      "diagnostics": [
+        " byte 7833: UnsupportedProperty",
+        "CSS admission progress: 23 rules admitted (1 exact compact), 21 proven absent; 85 of 117 projected custom declarations retained",
+        "CSS initial pointer proof: 1 selector branches pruned in admitted groups"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/docs/5.3/examples/dashboard/",
+          "status": 200
+        },
+        {
+          "path": "/docs/5.3/dist/css/bootstrap.min.css",
+          "status": 200
+        },
+        {
+          "path": "/docs/5.3/examples/dashboard/dashboard.css",
+          "status": 200
+        }
+      ],
+      "asset_sha256": {
+        "/docs/5.3/dist/css/bootstrap.min.css": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+        "/docs/5.3/examples/dashboard/dashboard.css": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d"
+      },
+      "requested_url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+      "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/"
+    },
+    {
+      "key": "three-js-webgl-demo",
+      "profile": "archive-top-level-only",
+      "site": "Three.js WebGL Demo",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: UnexpectedStatus",
+      "diagnostics": [
+        "me: UnexpectedStatus"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/examples/webgl_geometry_cube.html",
+          "status": 200
+        },
+        {
+          "path": "/examples/main.css",
+          "status": 404
+        }
+      ],
+      "requested_url": "https://threejs.org/examples/webgl_geometry_cube.html",
+      "url": "https://threejs.org/examples/webgl_geometry_cube.html"
+    },
+    {
+      "key": "openstreetmap",
+      "profile": "archive-top-level-only",
+      "site": "OpenStreetMap",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: UncertifiedStylesheet",
+      "diagnostics": [
+        "byte 0: NoscriptFallbackResourceUnproven"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/",
+          "status": 200
+        }
+      ],
+      "requested_url": "https://www.openstreetmap.org/#map=11/37.76/-122.44",
+      "url": "https://www.openstreetmap.org/#map=11/37.7600/-122.4400"
+    },
+    {
+      "key": "web-dev",
+      "profile": "archive-top-level-only",
+      "site": "web.dev",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: InvalidStylesheetReference",
+      "diagnostics": [
+        "dStylesheetReference"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/blog",
+          "status": 200
+        }
+      ],
+      "requested_url": "https://web.dev/blog",
+      "url": "https://web.dev/blog"
+    },
+    {
+      "key": "vercel",
+      "profile": "archive-top-level-only",
+      "site": "Vercel",
+      "status": "no-frame",
+      "exit": 1,
+      "first_error": "zig-styled-browser: UnexpectedStatus",
+      "diagnostics": [
+        "me: UnexpectedStatus"
+      ],
+      "stdout_bytes": 0,
+      "requests": [
+        {
+          "path": "/",
+          "status": 200
+        },
+        {
+          "path": "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+          "status": 404
+        }
+      ],
+      "requested_url": "https://vercel.com/",
+      "url": "https://vercel.com/"
+    }
+  ]
+}

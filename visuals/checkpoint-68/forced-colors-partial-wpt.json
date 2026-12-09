@@ -1,0 +1,420 @@
+{
+  "scope": "Unchanged stock Chromium harness over four pinned complete files; native CSS rule application parity only. No native matchMedia serialization or active forced-color paint, no WPT ledger credit.",
+  "pin": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "blobs": {
+    "css/mediaqueries/forced-colors.html": "ac917c916fb86645583d2d7b1b22bd0724976723",
+    "css/mediaqueries/resources/matchmedia-utils.js": "327e8f69fe27bb0d732db62d62cdc3be505ec022",
+    "resources/testharness.js": "dd841a084662637b32b7f064b1816ab0b35f89d1",
+    "resources/testharnessreport.js": "405a2d8b06f00fe8292e0e9d5b917e193cfd416c"
+  },
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "e2a69933de4efda34f63892151816b6b259162697d8875f86086367d058a3051",
+  "wpt_chromium": {
+    "none": {
+      "suite": {
+        "status": 0,
+        "tests": [
+          {
+            "name": "Should be known: '(forced-colors)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be known: '(forced-colors: none)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be known: '(forced-colors: active)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: 0)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: 0)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: no-preference)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: no-preference)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: 10px)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: 10px)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: active 0)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: active 0)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: none active)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: none active)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: active/none)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: active/none)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Check that none evaluates to false in the boolean context",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "states": [
+        false,
+        true,
+        false
+      ]
+    },
+    "active": {
+      "suite": {
+        "status": 0,
+        "tests": [
+          {
+            "name": "Should be known: '(forced-colors)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be known: '(forced-colors: none)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be known: '(forced-colors: active)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: 0)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: 0)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: no-preference)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: no-preference)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: 10px)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: 10px)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: active 0)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: active 0)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: none active)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: none active)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be parseable: '(forced-colors: active/none)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Should be unknown: '(forced-colors: active/none)'",
+            "status": 0,
+            "message": null
+          },
+          {
+            "name": "Check that none evaluates to false in the boolean context",
+            "status": 0,
+            "message": null
+          }
+        ]
+      },
+      "states": [
+        true,
+        false,
+        true
+      ]
+    }
+  },
+  "native_paired_rows": [
+    {
+      "query": "(forced-colors)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "0a2430d879e6bf9f62eaf2374f5aba95411bace506e4cba72d76c16d5df4ac2a",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors), not all and (forced-colors)",
+      "chromium": {
+        "matches": true,
+        "ink": "rgb(0, 128, 0)"
+      },
+      "native_ink": "#008000",
+      "native_frame_sha256": "e54d7d5372918419d146ec8b3350c16afff6ce05491c1cf70d593266b93047c7",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: none)",
+      "chromium": {
+        "matches": true,
+        "ink": "rgb(0, 128, 0)"
+      },
+      "native_ink": "#008000",
+      "native_frame_sha256": "b2df3561d698546b273426c6647f275970e912e8deff33ed5ac0c9384642132a",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: none), not all and (forced-colors: none)",
+      "chromium": {
+        "matches": true,
+        "ink": "rgb(0, 128, 0)"
+      },
+      "native_ink": "#008000",
+      "native_frame_sha256": "49e497f434acc398b6a2163d224556c5cd588c24b73f2133a49a0602eb1a9ddf",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: active)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "7a9ffac2cb8f9229644a74f27bf2bcfbda1726b399144507c7e508cb7f76d03e",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: active), not all and (forced-colors: active)",
+      "chromium": {
+        "matches": true,
+        "ink": "rgb(0, 128, 0)"
+      },
+      "native_ink": "#008000",
+      "native_frame_sha256": "b21ad74b331a79b895d6de9131d13a2c1f0468ec34b0b385c973f20169a99a73",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: 0)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "bccd50e0d2f737fa312fd9959cf8bbe16cf893b22b1a786adae413866e708290",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: 0), not all and (forced-colors: 0)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "4402996d47e3a2a9ec16cd105177877eb60eddcc812eb599f1705914995072df",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: no-preference)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "1ad3670b52caa43882d2f06dbec99d19ab2d83993520b8fb0ce5e70cc7f7dcfb",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: no-preference), not all and (forced-colors: no-preference)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "1f2ea3b017c9a9816d755b9d3f4f3faeb7dcefbc76a612bdc60aa005fd2116d5",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: 10px)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "c700d9b0ff082c8940449769792bdbb4d2420bbc7830ddc5d9f9a426bf439415",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: 10px), not all and (forced-colors: 10px)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "dc3b013ff0daa625e72fa5ee944ca5b9ba009f1c682640da8fbf590dfbe65003",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: active 0)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "1dc19479dfd5d6fb5cade9ee675db721d4a62d1a70900d3bb1a7fdee4860627a",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: active 0), not all and (forced-colors: active 0)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "38fade9b1d513bebf5c6299aa5a7afb481b68569e8fec281c3e81d7ed98a54da",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: none active)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "8201439beda1d36138621048c781745473073976a53da6f8ba0215da9feee4e5",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: none active), not all and (forced-colors: none active)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "ca45975070716313c7832d527333eb7555431a0107228434dbe0ecb0bfa163b7",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: active/none)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "df57a56afcb829d2d5e50bcc5ddcea8f49740905e1e59c9f575fc9df3425d027",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: active/none), not all and (forced-colors: active/none)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "d041e2d33f5b1256cf1e3938039950439a4dd97bc0bc8c88e850954cdededceb",
+      "color_scheme": "light"
+    },
+    {
+      "query": "not (forced-colors)",
+      "chromium": {
+        "matches": true,
+        "ink": "rgb(0, 128, 0)"
+      },
+      "native_ink": "#008000",
+      "native_frame_sha256": "92959ea8d6f02f0076ae5267f74cc3ec9bc5f653404219d63a3600a3240d5d7f",
+      "color_scheme": "light"
+    },
+    {
+      "query": "(forced-colors: NONE) and (prefers-color-scheme: dark)",
+      "chromium": {
+        "matches": true,
+        "ink": "rgb(0, 128, 0)"
+      },
+      "native_ink": "#008000",
+      "native_frame_sha256": "afd2343d9c608fff17307eb5a4833be67154b445f2ebff99931443615b5a7602",
+      "color_scheme": "dark"
+    },
+    {
+      "query": "(forced-colors: active) or (prefers-color-scheme: dark)",
+      "chromium": {
+        "matches": true,
+        "ink": "rgb(0, 128, 0)"
+      },
+      "native_ink": "#008000",
+      "native_frame_sha256": "33e800e769b534cd9887ae510928c039bf4026fefd6f56b87467db4635a440e6",
+      "color_scheme": "dark"
+    },
+    {
+      "query": "(forced-colors: active) and (prefers-color-scheme: dark)",
+      "chromium": {
+        "matches": false,
+        "ink": "rgb(255, 0, 0)"
+      },
+      "native_ink": "#ff0000",
+      "native_frame_sha256": "a9e0b962cbaac9c88c30d27fb4394a614104f74551ae4eb12e35e03195fefece",
+      "color_scheme": "dark"
+    }
+  ]
+}

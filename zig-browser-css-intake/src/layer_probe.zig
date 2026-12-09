@@ -42,9 +42,9 @@ fn run(init: std.process.Init) !void {
     if (plan.count == 0) {
         try cascade.parseCompactInto(flat[0..n], .inline_only, program, a);
     } else {
-        const compiled = try a.alloc(cascade.RuleLayer, plan.marked);
+        const compiled = try a.alloc(cascade.RuleLayer, @min(plan.marked, cascade.max_rules));
         const ranks = plan.ranks();
-        for (marks[0..plan.marked], compiled) |mark, *dest| dest.* = .{ .offset = mark.offset, .rank = ranks[mark.id] };
+        for (marks[0..compiled.len], compiled) |mark, *dest| dest.* = .{ .offset = mark.offset, .rank = ranks[mark.id] };
         try cascade.parseCompactLayeredInto(flat[0..n], .inline_only, program, a, compiled);
     }
     program.certify_values = true;

@@ -6,8 +6,13 @@ const std = @import("std");
 pub const Error = error{ UnsupportedLayerName, LayerLimit };
 pub const Id = u5;
 pub const max_layers: usize = 31;
-pub const max_layered_rules: usize = 4096;
-pub const Mark = struct { offset: usize, id: Id };
+// Rule proof and compiled rule bounds are independent of normalization.
+pub const max_proof_rules: usize = 4096;
+// Retain up to 64 KiB of per-rule metadata without discarding any offsets.
+// The 27-bit byte offset covers every admitted source profile.
+pub const mark_byte_budget: usize = 64 * 1024;
+pub const Mark = packed struct(u32) { offset: u27, id: Id };
+pub const max_layered_rules: usize = mark_byte_budget / @sizeOf(Mark);
 const Name = struct { parent: ?Id, len: usize = 0, bytes: [48]u8 = undefined };
 const ws = " \t\r\n\x0c";
 
@@ -70,9 +75,9 @@ pub const Plan = struct {
     }
 
     pub fn mark(self: *Plan, offset: usize, id: Id) Error!void {
-        if (self.marked == self.storage.len) return error.LayerLimit;
+        if (self.marked == self.storage.len or offset > std.math.maxInt(u27)) return error.LayerLimit;
         std.debug.assert(self.marked == 0 or self.storage[self.marked - 1].offset < offset);
-        self.storage[self.marked] = .{ .offset = offset, .id = id };
+        self.storage[self.marked] = .{ .offset = @intCast(offset), .id = id };
         self.marked += 1;
     }
 
@@ -94,3 +99,22 @@ pub const Plan = struct {
         return result;
     }
 };
+
+test "packed layered rule metadata keeps every offset and has deterministic overflow" {
+    var marks: [max_layered_rules]Mark = undefined;
+    try std.testing.expectEqual(mark_byte_budget, @sizeOf(@TypeOf(marks)));
+    var plan = Plan.init(&marks);
+    const main = try plan.block(null, "main");
+    const utility = try plan.block(main, "utility");
+    try std.testing.expectError(error.LayerLimit, plan.mark(@as(usize, std.math.maxInt(u27)) + 1, main));
+    for (0..marks.len) |i| try plan.mark(17 + i * 19, if (i % 2 == 0) main else utility);
+    try std.testing.expectError(error.LayerLimit, plan.mark(17 + marks.len * 19, main));
+    try std.testing.expectEqual(marks.len, plan.marked);
+    for (marks, 0..) |mark, i| {
+        try std.testing.expectEqual(@as(usize, 17 + i * 19), @as(usize, mark.offset));
+        try std.testing.expectEqual(if (i % 2 == 0) main else utility, mark.id);
+    }
+    const order = plan.ranks();
+    try std.testing.expectEqual(@as(u5, 0), order[utility]);
+    try std.testing.expectEqual(@as(u5, 1), order[main]);
+}

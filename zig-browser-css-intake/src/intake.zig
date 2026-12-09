@@ -2701,7 +2701,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     }
     var layered_proof = certified.Layers{
         .plan = &layer_plan,
-        .out = try proof_storage.allocator().alloc(cascade.RuleLayer, layer_plan.marked),
+        .out = try proof_storage.allocator().alloc(cascade.RuleLayer, @min(layer_plan.marked, author_layers.max_proof_rules)),
     };
     const compiler_source = if (receipt) |trace| proof: {
         const original_digest = trace.source_sha256;
@@ -5707,4 +5707,38 @@ test "certified supports separates absent proprietary aliases from unknown gramm
     const m = try viewport_media.flattenCertified(on, 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light);
     try std.testing.expectEqualStrings(base, out[0..m]);
     try std.testing.expectError(error.FeatureQueryUnproven, viewport_media.flattenCertified("@supports (-moz-orient: inline) or (-future-hyphens: auto){p{color:red}}", 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light));
+}
+
+test "packed layer marks do not expand proof or publish a partial frame" {
+    var frame: Frame = .{};
+    try build(a, "<p>Committed</p>", test_options, &frame);
+    const before = frame.result;
+    const css_rule = ".absent{color:red}";
+    const prefix = "@layer abundant{";
+    const suffix = "}";
+    const size = prefix.len + css_rule.len * (author_layers.max_proof_rules + 64) + suffix.len;
+    const source = try a.alloc(u8, size);
+    defer a.free(source);
+    @memcpy(source[0..prefix.len], prefix);
+    for (0..author_layers.max_proof_rules + 64) |i| {
+        const start = prefix.len + i * css_rule.len;
+        @memcpy(source[start .. start + css_rule.len], css_rule);
+    }
+    @memcpy(source[source.len - suffix.len ..], suffix);
+    var receipt: Certification = .{};
+    const Fixture = struct {
+        body: []const u8,
+
+        fn load(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror![]const u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            if (!std.mem.eql(u8, href, "abundant.css") or self.body.len > remaining) return error.UnexpectedTestRequest;
+            return self.body;
+        }
+    };
+    var fixture: Fixture = .{ .body = source };
+    const loader: StylesheetLoader = .{ .ctx = &fixture, .load = Fixture.load };
+    const html = "<!doctype html><link rel=stylesheet href=abundant.css><p>Candidate</p>";
+    try std.testing.expectError(error.CertificationLimit, buildWithCertificate(a, html, test_options, .no_preference, loader, &receipt, &frame));
+    try std.testing.expectEqual(author_layers.max_proof_rules, receipt.rules_examined);
+    try std.testing.expectEqualDeep(before, frame.result);
 }

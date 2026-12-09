@@ -154,8 +154,17 @@ fn range(raw: []const u8, width: u32, height: u32) Error!bool {
     return error.UnsupportedMedia;
 }
 
-fn feature(body: []const u8, width: u32, height: u32, motion: MotionPreference, scheme: ColorPreference) QueryError!bool {
+// The snapshot paints authors' colors (including ordinary light/dark
+// system colors). There is no OS high-contrast palette override. Keep this
+// separate from preferred color scheme and from pointer/input state.
+const ForcedColors = enum { none, active };
+const snapshot_forced_colors: ForcedColors = .none;
+
+fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
+    const width, const height = .{ env.width, env.height };
+    const motion, const scheme = .{ env.motion, env.scheme };
     const colon = std.mem.indexOfScalar(u8, body, ':') orelse {
+        if (eq(trim(body), "forced-colors")) return env.forced_colors != .none;
         if (eq(trim(body), "prefers-reduced-motion")) return motion == .reduce;
         // Both currently defined schemes are nonzero in boolean context.
         if (eq(trim(body), "prefers-color-scheme") or eq(trim(body), "color-gamut") or eq(trim(body), "orientation")) return true;
@@ -164,6 +173,15 @@ fn feature(body: []const u8, width: u32, height: u32, motion: MotionPreference, 
     };
     const key = trim(body[0..colon]);
     const value = trim(body[colon + 1 ..]);
+    if (eq(key, "forced-colors")) {
+        if (eq(value, "none")) return env.forced_colors == .none;
+        if (eq(value, "active")) return env.forced_colors == .active;
+        if (std.mem.indexOf(u8, value, "/*") != null or std.mem.indexOfScalar(u8, value, '\\') != null)
+            return error.UnsupportedMedia;
+        // General-enclosed expressions (including unknown values of a
+        // known feature) remain unknown even under 'not'.
+        return error.IndeterminateMediaFeature;
+    }
     if (eq(key, "prefers-reduced-motion")) {
         if (eq(value, "reduce")) return motion == .reduce;
         if (eq(value, "no-preference")) return motion == .no_preference;
@@ -205,6 +223,7 @@ const QueryEnvironment = struct {
     height: u32,
     motion: MotionPreference,
     scheme: ColorPreference,
+    forced_colors: ForcedColors = snapshot_forced_colors,
 };
 
 fn conditionTerm(rest: *[]const u8, env: QueryEnvironment, depth: usize) QueryError!FeatureState {
@@ -231,7 +250,7 @@ fn conditionTerm(rest: *[]const u8, env: QueryEnvironment, depth: usize) QueryEr
     if (inner.len == 0) return error.InvalidMediaQuery;
     var prefix = inner;
     if (inner[0] == '(' or takeWord(&prefix, "not")) return condition(inner, env, depth + 1, true);
-    const value = feature(inner, env.width, env.height, env.motion, env.scheme) catch |err| switch (err) {
+    const value = feature(inner, env) catch |err| switch (err) {
         error.IndeterminateMediaFeature => return .unproven,
         else => return err,
     };
@@ -972,4 +991,26 @@ test "group boundaries preserve escapes instead of treating them as structural t
     try std.testing.expectEqualStrings(comment ++ "p{color:green}", out[0..c]);
     try std.testing.expectError(error.InvalidSyntax, flatten("@media screen {.x\\\n{color:red}}", 800, 600, &out));
     try std.testing.expectError(error.InvalidSyntax, flatten("@media screen {.x{color:red}\\", 800, 600, &out));
+}
+
+test "fixed author palette resolves forced-colors but does not negate unknown values" {
+    const view: QueryEnvironment = .{ .width = 1280, .height = 800, .motion = .no_preference, .scheme = .dark };
+    try std.testing.expect(try queryList("(forced-colors: NONE) and (prefers-color-scheme: dark)", view, true));
+    try std.testing.expect(!try queryList("(forced-colors: active), (forced-colors)", view, true));
+    try std.testing.expect(try queryList("not (forced-colors)", view, true));
+    try std.testing.expect(try queryList("not all and (forced-colors: active)", view, true));
+    for ([_][]const u8{ "0", "no-preference", "10px", "active 0", "none active", "active/none" }) |token| {
+        var text: [256]u8 = undefined;
+        const unknown = try std.fmt.bufPrint(&text, "(forced-colors: {s}), not all and (forced-colors: {s})", .{ token, token });
+        try std.testing.expect(!try queryList(unknown, view, true));
+    }
+    try std.testing.expectError(error.UnsupportedMedia, queryList("(forced-colors: act\\69 ve)", view, true));
+    try std.testing.expectError(error.UnsupportedMedia, queryList("(forced-colors: /* comment */ active)", view, true));
+
+    // This is a diagnostic of the distinct active state, not an available
+    // renderer profile. Do not expose it without paint-time forced colors.
+    var active = view;
+    active.forced_colors = .active;
+    try std.testing.expect(try queryList("(forced-colors) and (forced-colors: active)", active, true));
+    try std.testing.expect(!try queryList("(forced-colors: none)", active, true));
 }

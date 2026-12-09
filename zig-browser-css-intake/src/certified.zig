@@ -112,7 +112,7 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
             rest = trim(rest[end + 4 ..]);
             continue;
         }
-        if (receipt.rules_examined == 4096) return error.CertificationLimit;
+        if (receipt.rules_examined == layer.max_proof_rules) return error.CertificationLimit;
         receipt.rules_examined += 1;
         const trace: Trace = .{ .index = receipt.rules_examined, .offset = source.len - rest.len };
         var rank: ?u5 = null;

@@ -1,6 +1,6 @@
-# Checkpoint 67: linked stylesheet capacity and escaped boundaries
+# Checkpoint 68: compact cascade layer marks and unforced media
 
-[Same ten website URLs, screenshots and measured blockers](visuals/checkpoint-67/README.md).
+[Same ten URLs and reprovisioned replays](visuals/checkpoint-68/README.md).
 
 | Pinned suite | Verified |
 | --- | ---: |
@@ -8,16 +8,17 @@
 | JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) |
 | WPT inert HTML tree records | 1,810 / 1,973 (91.74%) |
 
-CSS reverified all 2,467 previously passing original variants. No score is
-added for authored budget/scanner controls or website advances. This release
-passed 151 CSS intake ReleaseSafe tests and 10 independent full-browser
-capture-boundary controls. The final renderer is SHA-256
-`820d5d2e5c4f027b6f3b7979c0d63d018636c3a2d9bf0e7530f99135e17438cb`.
+The certified layer normalizer now keeps up to 16,384 marks in the original
+64 KiB. Every original normalized rule offset and ranking is retained;
+overflow rejects transactionally, and the bound on rules actually examined
+by the proof stays 4,096. Named-layer and compiled cascade bounds are unchanged.
 
-The certified capture path has an explicit 1,280 KiB aggregate option, with
-the normal 1 MiB total, 1 MiB per sheet, and eight-sheet cap unchanged.
-Structured rule scanning preserves escaped punctuation. The pinned static
-profile recognizes two demonstrably absent proprietary property spellings,
-without changing how unresolved standard grammar is handled.
+The static environment exposes the real unforced palette. It evaluates
+`forced-colors` without claiming active forced-color paint or complete
+`matchMedia` behavior. 22 authored paired paint checks informed this change;
+partial original WPT evidence is not counted.
 
-[CSS ledger](zig-browser-compliance-v5/standards/goal-css67/release-css-progress.json)
+No CSS variants gained or lost. 154 ReleaseSafe intake tests passed.
+Renderer SHA-256 `003b29814974f0034b0ad2c4806aa016b88d6c824573250e2f5a5e121e58763c`.
+
+[CSS ledger](zig-browser-compliance-v5/standards/goal-css68/release-css-progress.json)
