@@ -1,34 +1,23 @@
-# Checkpoint 66: scoped feature queries and ordered author layers
+# Checkpoint 67: linked stylesheet capacity and escaped boundaries
 
-[Same ten URLs and actual screenshots](visuals/checkpoint-66/README.md).
+[Same ten website URLs, screenshots and measured blockers](visuals/checkpoint-67/README.md).
 
-| Pinned suite | Verified | Change |
-| --- | ---: | ---: |
-| CSS WPT original variants | 2,467 / 40,514 (6.09%) | +3 |
-| JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) | Unchanged |
-| WPT inert HTML tree records | 1,810 / 1,973 (91.74%) | Unchanged |
+| Pinned suite | Verified |
+| --- | ---: |
+| CSS WPT original variants | 2,467 / 40,514 (6.09%) |
+| JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) |
+| WPT inert HTML tree records | 1,810 / 1,973 (91.74%) |
 
-All 2,464 previous CSS passes replayed. The three additions are complete
-unchanged CSSOM layer variants, not authored screenshots or partially
-passing files. The separate `layer-basic.html` case retains 66 of 68
-native observations and is not a verified variant. Zig ran the bounded
-CSSOM adapter; pinned Chromium ran the unchanged testharness files.
+CSS reverified all 2,467 previously passing original variants. No score is
+added for authored budget/scanner controls or website advances. This release
+passed 151 CSS intake ReleaseSafe tests and 10 independent full-browser
+capture-boundary controls. The final renderer is SHA-256
+`820d5d2e5c4f027b6f3b7979c0d63d018636c3a2d9bf0e7530f99135e17438cb`.
 
-The certified static path now uses document-order author layers in inline
-and linked sheets. It preserves nested and anonymous layer ordering, normal
-and reversed important precedence, and inline styles. The layer rank is part
-of the certificate. Unmodeled layer syntax, layered keyframes and unproved
-feature queries are not treated as supported. Actual cursor/scroll capability
-queries remain guarded; unrelated stylesheet text no longer poisons them.
+The certified capture path has an explicit 1,280 KiB aggregate option, with
+the normal 1 MiB total, 1 MiB per sheet, and eight-sheet cap unchanged.
+Structured rule scanning preserves escaped punctuation. The pinned static
+profile recognizes two demonstrably absent proprietary property spellings,
+without changing how unresolved standard grammar is handled.
 
-`https://react.dev/` and `https://tailwindcss.com/docs/installation/using-vite`
-each reach a more specific blocker with the same archived HTML and pinned CSS.
-The top-level-only benchmark remains 0/10, and the separate black static
-frame on `https://threejs.org/examples/webgl_geometry_cube.html` is not a
-working WebGL demo.
-
-[CSS ledger](zig-browser-compliance-v5/standards/goal-css66/release-css-progress.json) ·
-[Exact layer proof](zig-browser-compliance-v5/standards/goal-css66/layer-wpt.json).
-
-Verified ReleaseSafe: 159 cascade and 148 intake tests. The final renderer is
-SHA-256 `99d1971f429dd7fe641a814cfd28ab34e702d04f84b6facc8c0142f376812c72`.
+[CSS ledger](zig-browser-compliance-v5/standards/goal-css67/release-css-progress.json)

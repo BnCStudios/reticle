@@ -350,6 +350,14 @@ fn mark(source: []const u8, begin: usize, needles: []const u8) GroupError!?usize
                 }
             }
             if (i == source.len) return error.InvalidSyntax;
+        } else if (c == '\\') {
+            if (i + 1 == source.len or std.mem.indexOfScalar(u8, "\n\r\x0c", source[i + 1]) != null)
+                return error.InvalidSyntax;
+            // The escaped ASCII byte is never a structural delimiter.
+            // Remaining hex digits, UTF-8 continuation bytes and optional
+            // termination whitespace cannot be delimiters either. Preserve
+            // the raw spelling for the selector/declaration grammar.
+            i += 1;
         } else if (c == '/' and i + 1 < source.len and source[i + 1] == '*') {
             const end = std.mem.indexOfPos(u8, source, i + 2, "*/") orelse return error.InvalidSyntax;
             i = end + 1;
@@ -951,4 +959,17 @@ test "certified conditional recovery stays local and respects general-enclosed f
         .no_preference,
         .light,
     ));
+}
+
+test "group boundaries preserve escapes instead of treating them as structural tokens" {
+    const base = ".\\'quoted\\\"\\{literal\\}\\[x\\]\\(y\\).a\\3a b{color:blue}";
+    const rule = "@media screen {" ++ base ++ "} p{color:green}";
+    var out: [512]u8 = undefined;
+    const n = try flatten(rule, 800, 600, &out);
+    try std.testing.expectEqualStrings(base ++ "p{color:green}", out[0..n]);
+    const comment = ".a\\/*not-comment{color:blue}";
+    const c = try flatten(comment ++ "p{color:green}", 800, 600, &out);
+    try std.testing.expectEqualStrings(comment ++ "p{color:green}", out[0..c]);
+    try std.testing.expectError(error.InvalidSyntax, flatten("@media screen {.x\\\n{color:red}}", 800, 600, &out));
+    try std.testing.expectError(error.InvalidSyntax, flatten("@media screen {.x{color:red}\\", 800, 600, &out));
 }

@@ -57,6 +57,7 @@ pub const Preferences = struct {
     /// Certified replay host has separately allowlisted the capture paths.
     /// Only the linked-sheet count changes; byte and cascade bounds do not.
     capture_sheet_budget: bool = false,
+    expanded_capture_css_budget: bool = false,
 };
 
 pub const max_input = dom.document_byte_limit;
@@ -74,6 +75,8 @@ pub const stylesheet_byte_limit = cascade.max_linked_source;
 /// This is per document, not per response. The projection's rule and compiled
 /// cascade budgets are independent and intentionally not raised.
 pub const certified_stylesheet_byte_limit = 1024 * 1024;
+// Explicit static replay only. Individual responses keep the existing cap.
+pub const expanded_capture_css_byte_limit = 1280 * 1024;
 pub const max_linked_stylesheets = 4;
 pub const max_captured_linked_stylesheets = 8;
 
@@ -1532,6 +1535,15 @@ fn projectStaticCursorSheet(sheet: []u8) !usize {
 }
 
 fn certifiedDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
+    // The certified comparison profile does not register these proprietary
+    // spellings. Both are absent from Blink's property/alias registry at
+    // 158.0.8127.107; unprefixed hyphens is a separate registered property.
+    // This is a property-name proof, not a value-grammar fallback. Do not
+    // extrapolate to unknown prefixes, experimental standards, or aliases.
+    if (std.mem.indexOfScalar(u8, raw, ':')) |colon| {
+        const property = std.mem.trim(u8, raw[0..colon], css_spaces);
+        if (isAny(property, &.{ "-webkit-hyphens", "-moz-orient" })) return .rejected;
+    }
     return switch (cascade.declarationEvidence(raw)) {
         .supported => .supported,
         .rejected => .rejected,
@@ -1638,8 +1650,9 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (remaining == 0) return error.SourceLimit;
                 imported += 1;
                 const load = if (anonymous_capture) loader.?.load_anonymous_capture.? else loader.?.load;
-                const remote = try load(loader.?.ctx, href, remaining);
-                if (remote.len > remaining) return error.StylesheetLimit;
+                const response_limit = @min(remaining, certified_stylesheet_byte_limit);
+                const remote = try load(loader.?.ctx, href, response_limit);
+                if (remote.len > response_limit) return error.StylesheetLimit;
                 if (metadata) |expected| {
                     if (!expected.matches(remote)) return error.StylesheetIntegrityMismatch;
                 }
@@ -2610,7 +2623,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // Linked bytes can already have passed a larger, explicit source
     // admission bound. Keep that compiler scratch out of the call stack;
     // do not grow the compiled cascade's independent shape limits.
-    const linked_limit: usize = if (receipt != null) certified_stylesheet_byte_limit else stylesheet_byte_limit;
+    const linked_limit: usize = if (prefs.expanded_capture_css_budget) limit: {
+        if (receipt == null or loader == null or !prefs.capture_sheet_budget) return error.UnsupportedStylesheetPolicy;
+        break :limit expanded_capture_css_byte_limit;
+    } else if (receipt != null) certified_stylesheet_byte_limit else stylesheet_byte_limit;
     const linked_css = if (loader != null) try allocator.alloc(u8, linked_limit) else null;
     defer if (linked_css) |owned| allocator.free(owned);
     const css = linked_css orelse &inline_css;
@@ -5601,4 +5617,94 @@ test "certified author layers preserve normal and reversed important precedence 
     try std.testing.expectEqualStrings("LayerRollbackUnproven", trace.blocked.?.reason);
     try std.testing.expectEqualStrings("Layered", frame.labels[0..frame.used]);
     try std.testing.expectEqual(blue, frame.boxes[0].color.?);
+}
+
+test "explicit expanded capture only extends the aggregate and publishes atomically" {
+    const Fixture = struct {
+        sheets: [2][]const u8,
+        calls: usize = 0,
+        budgets: [2]usize = undefined,
+
+        fn load(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror![]const u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            const index: usize = if (std.mem.eql(u8, href, "first.css"))
+                0
+            else if (std.mem.eql(u8, href, "second.css"))
+                1
+            else
+                return error.UnexpectedTestRequest;
+            if (self.calls != index) return error.UnexpectedTestRequest;
+            self.calls += 1;
+            self.budgets[index] = remaining;
+            return self.sheets[index];
+        }
+    };
+    const source = "<!doctype html><link rel=stylesheet href=first.css><link rel=stylesheet href=second.css><p>Expanded</p>";
+    const first = try a.alloc(u8, 700000);
+    defer a.free(first);
+    @memset(first, ' ');
+    @memcpy(first[0.."p{color:red}".len], "p{color:red}");
+    const second = try a.alloc(u8, expanded_capture_css_byte_limit - first.len + 1);
+    defer a.free(second);
+    @memset(second, ' ');
+    @memcpy(second[0.."p{color:green}".len], "p{color:green}");
+    var fixture: Fixture = .{ .sheets = .{ first, second[0 .. second.len - 1] } };
+    const loader: StylesheetLoader = .{ .ctx = &fixture, .load = Fixture.load };
+
+    var frame: Frame = .{};
+    try build(a, "<p>Before</p>", test_options, &frame);
+    const before = frame.result;
+    var receipt: Certification = .{};
+    try std.testing.expectError(error.UnsupportedStylesheetPolicy, buildWithPreferences(a, source, test_options, .{ .expanded_capture_css_budget = true }, loader, &receipt, &frame));
+    try std.testing.expectEqual(@as(usize, 0), fixture.calls);
+    try std.testing.expectEqualDeep(before, frame.result);
+
+    const prefs: Preferences = .{ .capture_sheet_budget = true, .expanded_capture_css_budget = true };
+    try buildWithPreferences(a, source, test_options, prefs, loader, &receipt, &frame);
+    try std.testing.expectEqualSlices(usize, &.{ certified_stylesheet_byte_limit, expanded_capture_css_byte_limit - first.len }, &fixture.budgets);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
+    const committed = frame.result;
+
+    fixture.calls = 0;
+    fixture.sheets[1] = second;
+    try std.testing.expectError(error.StylesheetLimit, buildWithPreferences(a, source, test_options, prefs, loader, &receipt, &frame));
+    try std.testing.expectEqualDeep(committed, frame.result);
+
+    fixture.calls = 0;
+    fixture.sheets[1] = second[0 .. second.len - 1];
+    var failing = std.testing.FailingAllocator.init(a, .{ .fail_index = 0 });
+    try std.testing.expectError(error.OutOfMemory, buildWithPreferences(failing.allocator(), source, test_options, prefs, loader, &receipt, &frame));
+    try std.testing.expectEqual(@as(usize, 0), fixture.calls);
+    try std.testing.expectEqualDeep(committed, frame.result);
+}
+
+test "certified supports separates absent proprietary aliases from unknown grammar" {
+    const Feature = viewport_media.FeatureState;
+    for ([_][]const u8{
+        "-webkit-hyphens: none",
+        "-WEBKIT-HYPHENS: auto",
+        "-webkit-hyphens: inherit",
+        "-webkit-hyphens: var(--dynamic)",
+        "-moz-orient: horizontal",
+        "-MOZ-ORIENT: block",
+        "-moz-orient: inline !important",
+        "-moz-orient: var(--dynamic)",
+    }) |decl| try std.testing.expectEqual(Feature.rejected, certifiedDeclarationSupport(decl));
+    for ([_][]const u8{
+        "-webkit-text-size-adjust: 100%",
+        "-future-hyphens: auto",
+    }) |decl| try std.testing.expectEqual(Feature.unproven, certifiedDeclarationSupport(decl));
+    try std.testing.expectEqual(Feature.supported, certifiedDeclarationSupport("--moz-orient: horizontal"));
+
+    // Compound decisions use normal logic, not content matching or an
+    // assumption about the unknown declaration on the opposite side.
+    var out: [512]u8 = undefined;
+    const base = "p{color:green}";
+    const off = "@supports ((-webkit-hyphens: auto) and (-future-hyphens: auto)) or ((-MOZ-ORIENT: vertical) and (color: rgb(from blue b g r))){p{color:red}}";
+    const n = try viewport_media.flattenCertified(base ++ off, 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light);
+    try std.testing.expectEqualStrings(base, out[0..n]);
+    const on = "@supports not ((-moz-orient: inline) and (-future-hyphens: auto)){p{color:green}}";
+    const m = try viewport_media.flattenCertified(on, 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light);
+    try std.testing.expectEqualStrings(base, out[0..m]);
+    try std.testing.expectError(error.FeatureQueryUnproven, viewport_media.flattenCertified("@supports (-moz-orient: inline) or (-future-hyphens: auto){p{color:red}}", 800, 600, &out, certifiedDeclarationSupport, .no_preference, .light));
 }

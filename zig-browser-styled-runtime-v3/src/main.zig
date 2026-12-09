@@ -10,7 +10,7 @@ pub fn main(init: std.process.Init) u8 {
         var buffer: [256]u8 = undefined;
         var stderr = std.Io.File.stderr().writer(init.io, &buffer);
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--capture-origin HTTPS_ORIGIN [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -31,6 +31,7 @@ fn run(init: std.process.Init) !void {
     var capture_origin: ?transport.CaptureOrigin = null;
     var capture_routes: [paint.max_captured_linked_stylesheets][]const u8 = undefined;
     var capture_route_count: usize = 0;
+    var expanded_capture_css_budget = false;
     var foreign_sheets: [paint.max_captured_linked_stylesheets]transport.ForeignStylesheet = undefined;
     var foreign_count: usize = 0;
     var motion: ?paint.MotionPreference = null;
@@ -72,6 +73,9 @@ fn run(init: std.process.Init) !void {
         } else if (std.mem.eql(u8, args[i], "--capture-origin") and capture_origin == null and i + 1 < args.len) {
             capture_origin = try transport.CaptureOrigin.parse(args[i + 1]);
             i += 2;
+        } else if (std.mem.eql(u8, args[i], "--expand-captured-css-budget") and !expanded_capture_css_budget) {
+            expanded_capture_css_budget = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--capture-sheet") and i + 1 < args.len) {
             if (capture_route_count == capture_routes.len) return error.InvalidCaptureStylesheetRoute;
             const route = args[i + 1];
@@ -203,6 +207,8 @@ fn run(init: std.process.Init) !void {
     var owned: []u8 = undefined;
     const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
     if (port == null and document_path != null) return error.InvalidViewportArgument;
+    if (expanded_capture_css_budget and capture_route_count + foreign_count == 0)
+        return error.InvalidCaptureStylesheetIdentity;
     if ((capture_route_count != 0 or foreign_count != 0) and capture_origin == null) return error.InvalidCaptureOrigin;
     if (capture_route_count + foreign_count > paint.max_captured_linked_stylesheets) return error.InvalidCaptureStylesheetIdentity;
     if (capture_origin) |origin| for (foreign_sheets[0..foreign_count]) |sheet| {
@@ -274,6 +280,7 @@ fn run(init: std.process.Init) !void {
             .recovered_static_xhtml = use_static_xhtml,
             .pinned_ahem = if (ahem) |*registration| registration else null,
             .capture_sheet_budget = capture_route_count != 0 or foreign_count != 0,
+            .expanded_capture_css_budget = expanded_capture_css_budget,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {

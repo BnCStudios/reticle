@@ -1,0 +1,137 @@
+{
+  "props": {
+    "-webkit-hyphens": [
+      {
+        "value": "none",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "auto",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "manual",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "inherit",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "initial",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "var(--fallback)",
+        "supported": false,
+        "retained": ""
+      }
+    ],
+    "-moz-orient": [
+      {
+        "value": "inline",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "block",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "horizontal",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "vertical",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "inherit",
+        "supported": false,
+        "retained": ""
+      },
+      {
+        "value": "var(--fallback)",
+        "supported": false,
+        "retained": ""
+      }
+    ],
+    "hyphens": [
+      {
+        "value": "none",
+        "supported": true,
+        "retained": "none"
+      },
+      {
+        "value": "auto",
+        "supported": true,
+        "retained": "auto"
+      },
+      {
+        "value": "manual",
+        "supported": true,
+        "retained": "manual"
+      },
+      {
+        "value": "inherit",
+        "supported": true,
+        "retained": "inherit"
+      },
+      {
+        "value": "initial",
+        "supported": true,
+        "retained": "initial"
+      },
+      {
+        "value": "var(--fallback)",
+        "supported": true,
+        "retained": "var(--fallback)"
+      }
+    ],
+    "margin-trim": [
+      {
+        "value": "inline",
+        "supported": false,
+        "retained": ""
+      }
+    ],
+    "color": [
+      {
+        "value": "rgb(from red r g b)",
+        "supported": true,
+        "retained": "rgb(from red r g b)"
+      }
+    ]
+  },
+  "leading": "(((-webkit-hyphens:none)) and (not (margin-trim:inline))) or ((-moz-orient:inline) and (not (color:rgb(from red r g b))))",
+  "leadingMatch": false,
+  "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.107 Safari/537.36",
+  "chromium_version": "158.0.8127.107",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "registry_sha256": "19a14c7ce775e3f010c959aa7e468009aafacd5e909f86016a480a427d7d69d1",
+  "tailwind_css_sha256": "c4870da5ca1efe37273ba6a706c47825413c72bc2c9c553623f6f7e56027a40e",
+  "registry": {
+    "-webkit-hyphens": false,
+    "-moz-orient": false,
+    "hyphens": true,
+    "margin-trim": true,
+    "color": true
+  },
+  "escapeControl": {
+    "rules": 2,
+    "inside": 1,
+    "colors": [
+      "rgb(0, 0, 255)",
+      "rgb(0, 128, 0)"
+    ],
+    "source": "@media screen { .\\'quoted\\\"\\{literal\\}\\[x\\]\\(y\\).a\\3a b{color:blue} }#plain{color:green}"
+  }
+}
