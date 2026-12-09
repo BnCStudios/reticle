@@ -1,0 +1,347 @@
+{
+  "document_sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+  "document_size": 113342,
+  "previous_sha256": "20d8d7290ebd3604a7ac572e77170bac3ebf4b8ab54d60c1a61f589451ec6304",
+  "candidate_sha256": "3387791498ebe0fba8c2861eda4711c5c97c6780a348a3c01c3df381d384993e",
+  "allowed": [
+    "/media/css/protocol-mozilla.eafbcba9bb2a.css",
+    "/media/css/m24-navigation-and-footer.038277dadfff.css",
+    "/media/css/m24-root.12db9edf7537.css",
+    "/media/css/m24-base.c3746f2411e1.css",
+    "/media/css/m24-home.b76e8efd70d8.css"
+  ],
+  "public_assets": {
+    "/media/css/common-old-ie.4d14f7a84a19.css": {
+      "sha256": "308807e8884734b41428f2ee4453db532044432729f6868663db01b46225b7b3",
+      "bytes": 45143
+    },
+    "/media/css/protocol-mozilla.eafbcba9bb2a.css": {
+      "sha256": "10bf039cf7a2dd3d7fd2fe732ab038955b9435a0731ce3775684818b0d6e5605",
+      "bytes": 63734
+    },
+    "/media/css/m24-navigation-and-footer.038277dadfff.css": {
+      "sha256": "52ecfde7bf1f7b286423a30b951e63f78adf9f839e77796883b2bf4fb5cf0e5f",
+      "bytes": 39257
+    },
+    "/media/css/m24-root.12db9edf7537.css": {
+      "sha256": "c2db272c5c967ceef49d6cee07c3e738fe0e729e15e5153a9c4c4085b4080668",
+      "bytes": 2346
+    },
+    "/media/css/m24-base.c3746f2411e1.css": {
+      "sha256": "e95420911c217a8037cc47d588f0d3acf966021597ece9cbbae656ba362374f4",
+      "bytes": 11737
+    },
+    "/media/css/m24-home.b76e8efd70d8.css": {
+      "sha256": "8ddd9eb29ba218cfd2630901567ad2f1a8569439537d83dc481cb99f3aebf22b",
+      "bytes": 13164
+    }
+  },
+  "controls": {
+    "eight-listed-sheets-paint-in-order": {
+      "state": "painted_green",
+      "returncode": 0,
+      "stdout_sha256": "37a8e637048b447bca8dd2efb7a0ed503c3aa4196ca317553f37d46c66ddee92",
+      "requests": [
+        {
+          "path": "/en-US/",
+          "status": 200,
+          "kind": "text/html",
+          "accept": "text/html"
+        },
+        {
+          "path": "/media/sheet0.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet1.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet2.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet3.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet4.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet5.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet6.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet7.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        }
+      ]
+    },
+    "ninth-link-refuses-atomically": {
+      "state": "StylesheetLimit",
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n",
+      "requests": [
+        {
+          "path": "/en-US/",
+          "status": 200,
+          "kind": "text/html",
+          "accept": "text/html"
+        },
+        {
+          "path": "/media/sheet0.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet1.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet2.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet3.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet4.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet5.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet6.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet7.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        }
+      ]
+    },
+    "default-four-cap-is-unchanged": {
+      "state": "StylesheetLimit",
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n",
+      "requests": [
+        {
+          "path": "/en-US/",
+          "status": 200,
+          "kind": "text/html",
+          "accept": "text/html"
+        },
+        {
+          "path": "/media/sheet0.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet1.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet2.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        },
+        {
+          "path": "/media/sheet3.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        }
+      ]
+    },
+    "unlisted-same-origin-never-fetched": {
+      "state": "UnlistedCaptureStylesheet",
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: UnlistedCaptureStylesheet\nzig-styled-browser: UnlistedCaptureStylesheet\n",
+      "requests": [
+        {
+          "path": "/en-US/",
+          "status": 200,
+          "kind": "text/html",
+          "accept": "text/html"
+        },
+        {
+          "path": "/media/sheet0.css",
+          "status": 200,
+          "kind": "text/css",
+          "accept": "text/css"
+        }
+      ]
+    },
+    "duplicate-route-is-invalid": {
+      "state": "DuplicateCaptureStylesheetRoute",
+      "returncode": 1,
+      "stderr": "zig-styled-browser: DuplicateCaptureStylesheetRoute\n",
+      "requests": []
+    },
+    "reject-allowlist-media/sheet0.css": {
+      "state": "InvalidCaptureStylesheetRoute",
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureStylesheetRoute\n",
+      "requests": []
+    },
+    "reject-allowlist-/media/../sheet0.css": {
+      "state": "InvalidCaptureStylesheetRoute",
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureStylesheetRoute\n",
+      "requests": []
+    },
+    "reject-allowlist-/media/sheet0.css?v=2": {
+      "state": "InvalidCaptureStylesheetRoute",
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureStylesheetRoute\n",
+      "requests": []
+    },
+    "reject-allowlist-/media/%2esheet0.css": {
+      "state": "InvalidCaptureStylesheetRoute",
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureStylesheetRoute\n",
+      "requests": []
+    },
+    "reject-allowlist-//media/sheet0.css": {
+      "state": "InvalidCaptureStylesheetRoute",
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureStylesheetRoute\n",
+      "requests": []
+    },
+    "route-cannot-enable-itself": {
+      "state": "InvalidCaptureOrigin",
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureOrigin\n",
+      "requests": []
+    },
+    "more-than-eight-routes-rejected": {
+      "state": "InvalidCaptureStylesheetRoute",
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureStylesheetRoute\n",
+      "requests": []
+    }
+  },
+  "mozilla_stage1": {
+    "state": "StylesheetLimit",
+    "returncode": 1,
+    "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n",
+    "requests": [
+      {
+        "path": "/en-US/",
+        "status": 200,
+        "kind": "text/html",
+        "accept": "text/html"
+      },
+      {
+        "path": "/media/css/protocol-mozilla.eafbcba9bb2a.css",
+        "status": 200,
+        "kind": "text/css",
+        "accept": "text/css"
+      },
+      {
+        "path": "/media/css/m24-navigation-and-footer.038277dadfff.css",
+        "status": 200,
+        "kind": "text/css",
+        "accept": "text/css"
+      },
+      {
+        "path": "/media/css/m24-root.12db9edf7537.css",
+        "status": 200,
+        "kind": "text/css",
+        "accept": "text/css"
+      },
+      {
+        "path": "/media/css/m24-base.c3746f2411e1.css",
+        "status": 200,
+        "kind": "text/css",
+        "accept": "text/css"
+      }
+    ]
+  },
+  "mozilla_stage2": {
+    "state": "UnsupportedAtRule",
+    "returncode": 1,
+    "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+    "requests": [
+      {
+        "path": "/en-US/",
+        "status": 200,
+        "kind": "text/html",
+        "accept": "text/html"
+      },
+      {
+        "path": "/media/css/protocol-mozilla.eafbcba9bb2a.css",
+        "status": 200,
+        "kind": "text/css",
+        "accept": "text/css"
+      },
+      {
+        "path": "/media/css/m24-navigation-and-footer.038277dadfff.css",
+        "status": 200,
+        "kind": "text/css",
+        "accept": "text/css"
+      },
+      {
+        "path": "/media/css/m24-root.12db9edf7537.css",
+        "status": 200,
+        "kind": "text/css",
+        "accept": "text/css"
+      },
+      {
+        "path": "/media/css/m24-base.c3746f2411e1.css",
+        "status": 200,
+        "kind": "text/css",
+        "accept": "text/css"
+      },
+      {
+        "path": "/media/css/m24-home.b76e8efd70d8.css",
+        "status": 200,
+        "kind": "text/css",
+        "accept": "text/css"
+      }
+    ]
+  }
+}

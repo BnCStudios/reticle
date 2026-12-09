@@ -23,6 +23,7 @@ pub const Receipt = struct {
     rules_admitted: usize = 0,
     exact_compact_rules: usize = 0,
     fixed_scroll_declarations: usize = 0,
+    static_cursor_declarations: usize = 0,
     custom_declarations_examined: usize = 0,
     custom_declarations_retained: usize = 0,
     absent: [32]Trace = undefined,

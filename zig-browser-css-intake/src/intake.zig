@@ -82,6 +82,9 @@ pub const max_captured_linked_stylesheets = 8;
 pub const StylesheetLoader = struct {
     ctx: *anyopaque,
     load: *const fn (*anyopaque, []const u8, usize) anyerror![]const u8,
+    /// Optional exact-capture anonymous stylesheet authority. Must perform
+    /// public response policy, MIME and body identity checks before return.
+    load_anonymous_capture: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
 };
 const max_attributes = 2048;
 
@@ -619,7 +622,8 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
         var reject_unmodeled = first.style;
         if (!std.meta.eql(reject_unmodeled.font_family, origin.style.font_family) or
             reject_unmodeled.color_scheme != origin.style.color_scheme or
-            reject_unmodeled.text_align != origin.style.text_align)
+            reject_unmodeled.text_align != origin.style.text_align or
+            reject_unmodeled.text_transform != origin.style.text_transform)
             return error.UnsupportedFirstLetter;
         reject_unmodeled.color = null;
         reject_unmodeled.color_scheme = null;
@@ -629,6 +633,7 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
         reject_unmodeled.line_height = null;
         reject_unmodeled.vertical_align = null;
         reject_unmodeled.text_align = null;
+        reject_unmodeled.text_transform = null;
         if (!std.meta.eql(reject_unmodeled, cascade.Style{})) return error.UnsupportedFirstLetter;
         result.first_letter = .{ .font_px = first.font_px, .style = .{
             .font_family = origin.style.font_family,
@@ -675,6 +680,7 @@ const State = struct {
     // UA text defaults are only presentation, not authored cascade input.
     ua_text_color: ?cascade.Color = null,
     ws: ?cascade.WhiteSpace = null,
+    turkic_case: bool = false,
     hidden: bool = false,
     disabled: bool = false,
     button: bool = false,
@@ -1352,6 +1358,38 @@ fn normalize(bytes: []u8, span: *Span, raw: []const u8, mode: layout.WhiteSpace,
     }
 }
 
+fn languageAttribute(element: cascade.Element, xhtml: bool) ?[]const u8 {
+    var html: ?[]const u8 = null;
+    for (element.attributes) |attr| {
+        if (xhtml and dom.eq(attr.name, "xml:lang")) return attr.value;
+        if (dom.eq(attr.name, "lang")) html = attr.value;
+    }
+    return html;
+}
+
+fn turkicLanguage(lang: []const u8) bool {
+    const primary = lang[0 .. std.mem.indexOfScalar(u8, lang, '-') orelse lang.len];
+    return isAny(primary, &.{ "tr", "az" });
+}
+
+/// Mutate only the owned, normalized visual run. Byte positions, whitespace
+/// fragments, DOM source and ownership remain unchanged. Layout and paint
+/// consume these same mapped glyphs. Multi-byte and locale-specific casing
+/// are not approximated by the admitted ASCII typography path.
+fn mapVisualText(bytes: []u8, transform: cascade.TextTransform, turkic: bool) !void {
+    if (transform == .none) return;
+    for (bytes) |ch| {
+        if (ch > 0x7f or (turkic and ((transform == .uppercase and ch == 'i') or
+            (transform == .lowercase and ch == 'I'))))
+            return error.UnsupportedUnicodeTextTransform;
+    }
+    for (bytes) |*ch| ch.* = switch (transform) {
+        .none => unreachable,
+        .uppercase => std.ascii.toUpper(ch.*),
+        .lowercase => std.ascii.toLower(ch.*),
+    };
+}
+
 fn asciiEntity(source: []const u8) !?struct { byte: u8, consumed: usize } {
     if (source.len < 2 or !(std.ascii.isAlphabetic(source[1]) or source[1] == '#')) return null;
     var end: usize = 2;
@@ -1447,6 +1485,51 @@ fn projectFixedScrollSheet(sheet: []u8) !usize {
     }
 }
 
+fn projectStaticCursorBody(body: []u8) !usize {
+    if (std.ascii.findIgnoreCase(body, "cursor") == null) return 0;
+    var rest = body;
+    var projected: usize = 0;
+    while (rest.len != 0) {
+        const end = try cascade.declarationEnd(rest);
+        const raw = rest[0..end];
+        rest = if (end < rest.len) rest[end + 1 ..] else rest[rest.len..];
+        const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
+        const key = std.mem.trim(u8, raw[0..colon], css_spaces);
+        if (!std.ascii.eqlIgnoreCase(key, "cursor")) continue;
+        var value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
+        if (try cascade.declarationImportantAt(value)) |bang| {
+            if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, value[bang + 1 ..], css_spaces), "important"))
+                return error.UnsupportedStaticCursorValue;
+            value = std.mem.trim(u8, value[0..bang], css_spaces);
+        }
+        // Deliberately exclude image cursors (which can fetch), dynamic or
+        // unknown values, and shorthands. Cursor chrome is not page ink.
+        if (!isAny(value, &.{ "auto", "default", "pointer", "text", "move", "none", "crosshair", "help", "wait", "not-allowed", "grab", "grabbing", "initial", "inherit", "unset", "revert", "revert-layer" }))
+            return error.UnsupportedStaticCursorValue;
+        @memset(raw, ' ');
+        projected += 1;
+    }
+    return projected;
+}
+
+fn projectStaticCursorSheet(sheet: []u8) !usize {
+    if (std.ascii.findIgnoreCase(sheet, "cursor") == null) return 0;
+    var rest = sheet;
+    var count: usize = 0;
+    while (true) {
+        rest = rest[rest.len - std.mem.trimStart(u8, rest, css_spaces).len ..];
+        if (rest.len == 0) return count;
+        if (std.mem.startsWith(u8, rest, "/*")) {
+            const end = std.mem.indexOfPos(u8, rest, 2, "*/") orelse return error.InvalidSyntax;
+            rest = rest[end + 2 ..];
+            continue;
+        }
+        const rule = try cascade.findRule(rest);
+        count += try projectStaticCursorBody(rest[rule.open + 1 .. rule.close]);
+        rest = rest[rule.close + 1 ..];
+    }
+}
+
 fn certifiedDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
     return switch (cascade.declarationEvidence(raw)) {
         .supported => .supported,
@@ -1495,6 +1578,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const stock_ahem = link and prefs.pinned_ahem != null and
             std.mem.eql(u8, tag.attrs.href orelse "", ahem_resource.stylesheet_route) and
             std.ascii.eqlIgnoreCase(dom.trim(tag.attrs.rel orelse ""), "stylesheet");
+        var anonymous_capture = false;
         if (link) {
             var rels = std.mem.tokenizeAny(u8, tag.attrs.rel orelse "", " \t\r\n\x0c");
             var stylesheet = false;
@@ -1503,13 +1587,21 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 stylesheet = stylesheet or dom.eq(rel, "stylesheet");
                 alternate = alternate or dom.eq(rel, "alternate");
             }
-            if (!stylesheet) continue;
+            if (!stylesheet or tag.attrs.href == null) continue;
+            // Missing href does not create a stylesheet request. Keep the
+            // link in the DOM, and never use custom data attributes as URLs.
+            // A present but empty href remains a distinct fail-closed case.
             // For pure callers keep the established external-resource boundary.
             if (loader == null and !stock_ahem) return error.UnsupportedExternalStylesheet;
             if (tag.attrs.disabled) continue;
-            if (alternate or tag.attrs.title != null or
-                tag.attrs.crossorigin != null or tag.attrs.referrerpolicy != null or has_base)
+            if (alternate or tag.attrs.title != null or tag.attrs.referrerpolicy != null or has_base)
                 return error.UnsupportedStylesheetPolicy;
+            if (tag.attrs.crossorigin) |mode| {
+                if (!dom.eq(dom.trim(mode), "anonymous") or stock_ahem or receipt == null or
+                    !prefs.capture_sheet_budget or loader == null or loader.?.load_anonymous_capture == null)
+                    return error.UnsupportedStylesheetPolicy;
+                anonymous_capture = true;
+            }
         }
         if (tag.attrs.kind) |kind| {
             if (dom.trim(kind).len != 0 and !dom.eq(dom.trim(kind), "text/css")) continue;
@@ -1544,7 +1636,8 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (imported == imported_limit) return error.StylesheetLimit;
                 if (remaining == 0) return error.SourceLimit;
                 imported += 1;
-                const remote = try loader.?.load(loader.?.ctx, href, remaining);
+                const load = if (anonymous_capture) loader.?.load_anonymous_capture.? else loader.?.load;
+                const remote = try load(loader.?.ctx, href, remaining);
                 if (remote.len > remaining) return error.StylesheetLimit;
                 if (metadata) |expected| {
                     if (!expected.matches(remote)) return error.StylesheetIntegrityMismatch;
@@ -1582,6 +1675,12 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = "FeatureQueryUnproven" };
             return error.UnsupportedScrollBehaviorFeatureQuery;
         }
+        if (prefs.scroll_behavior == .static_fixed_offset and prefs.initial_pointer_outside and
+            std.ascii.findIgnoreCase(body, "cursor") != null and std.ascii.findIgnoreCase(body, "@supports") != null)
+        {
+            if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = "FeatureQueryUnproven" };
+            return error.UnsupportedStaticCursorFeatureQuery;
+        }
         const written = if (receipt) |trace| viewport_media.flattenCertified(
             body,
             options.width,
@@ -1615,6 +1714,13 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 return err;
             };
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
+            if (prefs.initial_pointer_outside) {
+                const cursor = projectStaticCursorSheet(part) catch |err| {
+                    if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
+                    return err;
+                };
+                if (receipt) |trace| trace.static_cursor_declarations += cursor;
+            }
         }
         if (parsed_sheet) |sheet| try cascade.parseInto(part, profile, sheet);
         len += written;
@@ -1641,9 +1747,25 @@ pub fn buildWithCertificate(allocator: std.mem.Allocator, source: []const u8, op
     return buildWithPreferences(allocator, source, options, .{ .motion = motion }, loader, receipt, out);
 }
 
-fn blockDocumentScope(trace: *Certification) error{UncertifiedStylesheet} {
-    trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "DocumentScopeUnproven" };
+fn blockNamedDocumentScope(trace: *Certification, reason: []const u8) error{UncertifiedStylesheet} {
+    trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = reason };
     return error.UncertifiedStylesheet;
+}
+
+fn blockDocumentScope(trace: *Certification) error{UncertifiedStylesheet} {
+    return blockNamedDocumentScope(trace, "DocumentScopeUnproven");
+}
+
+fn passiveScopeAttributes(source: []const u8, node: dom.Node) bool {
+    var attributes: [32]cascade.Attribute = undefined;
+    var decoded: [512]u8 = undefined;
+    var buffer: AttributeBuffer = .{ .storage = &attributes, .decoded = &decoded };
+    _ = opening(source, node.value, &buffer) catch return false;
+    for (attributes[0..buffer.used]) |attr| {
+        if (isAny(attr.name, &.{ "id", "class" }) or std.ascii.startsWithIgnoreCase(attr.name, "data-")) continue;
+        return false;
+    }
+    return true;
 }
 
 /// Limited static HTML scope admission. Retain hosts in the live selector
@@ -1651,7 +1773,7 @@ fn blockDocumentScope(trace: *Certification) error{UncertifiedStylesheet} {
 /// loader, layout, or action planner. The strict source tree and its original
 /// byte slices have already been validated. Other insertion modes and
 /// declarative shadow or browsing contexts are not covered by this proof.
-fn isolateDocumentScopes(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, trace: *Certification) !?dom.Document {
+fn isolateDocumentScopes(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, admit_body_fallback: bool, trace: *Certification) !?dom.Document {
     var needs_projection = false;
     for (doc.nodes) |node| {
         if (node.kind == .element and isAny(node.value, &.{ "noscript", "template", "iframe", "object", "embed" })) {
@@ -1668,6 +1790,7 @@ fn isolateDocumentScopes(allocator: std.mem.Allocator, source: []const u8, doc: 
     errdefer kept.deinit(allocator);
     var ordinary_template: ?usize = null;
     var empty_head_noscript: ?usize = null;
+    var passive_body_noscript: ?usize = null;
     for (doc.nodes, 0..) |node, i| {
         if (ordinary_template) |ancestor| {
             if (isDescendant(doc, i, ancestor)) {
@@ -1688,24 +1811,42 @@ fn isolateDocumentScopes(allocator: std.mem.Allocator, source: []const u8, doc: 
                 // not template content. Preserve it for selector semantics.
             } else empty_head_noscript = null;
         }
+        if (passive_body_noscript) |ancestor| {
+            if (isDescendant(doc, i, ancestor)) {
+                if (node.kind == .element) {
+                    if (isAny(node.value, &.{ "img", "source", "picture", "iframe", "embed", "object", "video", "audio", "link", "script", "style" }))
+                        return blockNamedDocumentScope(trace, "NoscriptFallbackResourceUnproven");
+                    const parent = node.parent orelse return blockNamedDocumentScope(trace, "NoscriptFallbackMarkupUnproven");
+                    const parent_tag = doc.nodes[parent].value;
+                    const permitted_shape = if (isAny(node.value, &.{ "div", "p" }))
+                        isAny(parent_tag, &.{ "noscript", "div" })
+                    else if (isAny(node.value, &.{ "span", "b", "strong" }))
+                        isAny(parent_tag, &.{ "p", "span", "b", "strong" })
+                    else
+                        false;
+                    // A balanced source tree is not sufficient to prove
+                    // HTML tree construction across illegal flow/phrasing
+                    // mixtures, e.g. p>div would close the paragraph.
+                    if (!permitted_shape or !passiveScopeAttributes(source, node))
+                        return blockNamedDocumentScope(trace, "NoscriptFallbackMarkupUnproven");
+                }
+            } else passive_body_noscript = null;
+        }
         if (node.kind == .element and isAny(node.value, &.{ "iframe", "object", "embed" }))
             return blockDocumentScope(trace);
         if (node.kind == .element and isAny(node.value, &.{ "template", "noscript" })) {
-            var attributes: [32]cascade.Attribute = undefined;
-            var decoded: [512]u8 = undefined;
-            var buffer: AttributeBuffer = .{ .storage = &attributes, .decoded = &decoded };
-            _ = opening(source, node.value, &buffer) catch return blockDocumentScope(trace);
-            for (attributes[0..buffer.used]) |attr| {
-                // Includes no shadowroot*, event, URL, or style attributes.
-                if (isAny(attr.name, &.{ "id", "class" }) or std.ascii.startsWithIgnoreCase(attr.name, "data-")) continue;
-                return blockDocumentScope(trace);
-            }
+            // No shadowroot*, event, URL, or style attributes on scope hosts.
+            if (!passiveScopeAttributes(source, node)) return blockDocumentScope(trace);
             const parent = node.parent orelse return blockDocumentScope(trace);
             const host = doc.nodes[parent];
             const in_head = dom.eq(host.value, "head");
             if (dom.eq(node.value, "noscript")) {
-                if (!in_head) return blockDocumentScope(trace);
-                empty_head_noscript = i;
+                if (in_head) {
+                    empty_head_noscript = i;
+                } else {
+                    if (!admit_body_fallback) return blockDocumentScope(trace);
+                    passive_body_noscript = i;
+                }
             } else {
                 ordinary_template = i;
             }
@@ -1777,7 +1918,7 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
         var digest: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
         trace.document_sha256 = std.fmt.bytesToHex(digest, .lower);
-        if (try isolateDocumentScopes(allocator, source, doc, trace)) |projected| {
+        if (try isolateDocumentScopes(allocator, source, doc, standards_body and !prefs.navigation_links, trace)) |projected| {
             defer projected.deinit(allocator);
             return buildDocument(allocator, source, projected, null, options, prefs, loader, receipt, out);
         }
@@ -2520,7 +2661,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             trace.source_sha256 = std.fmt.bytesToHex(digest, .lower);
         }
         for (indexes) |*entry| if (entry.attrs.style) |style| {
-            if (!fixedScrollKeyPresent(style)) continue;
+            const project_cursor = prefs.initial_pointer_outside and std.ascii.findIgnoreCase(style, "cursor") != null;
+            if (!fixedScrollKeyPresent(style) and !project_cursor) continue;
             if (style.len > max_inline) return error.InlineStyleLimit;
             if (std.mem.indexOfAny(u8, style, "{}&") != null) return error.UnsupportedInlineSyntax;
             const copy = try proof_storage.allocator().dupe(u8, style);
@@ -2528,7 +2670,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
                 return err;
             };
-            if (projected != 0) entry.attrs.style = copy;
+            const cursor = if (project_cursor) projectStaticCursorBody(copy) catch |err| {
+                if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
+                return err;
+            } else 0;
+            if (receipt) |trace| trace.static_cursor_declarations += cursor;
+            if (projected != 0 or cursor != 0) entry.attrs.style = copy;
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
         };
     }
@@ -2673,10 +2820,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if ((host.style.display orelse .none) != .none or generated.active())
                     return blockDocumentScope(receipt.?);
             }
-            if ((!dom.eq(tag, "svg") and inert(tag)) or isAny(tag, &.{ "head", "style" })) {
+            const body_fallback = receipt != null and attrs == null and standards_body and !prefs.navigation_links and
+                dom.eq(tag, "noscript") and node.parent != null and !dom.eq(doc.nodes[node.parent.?].value, "head");
+            if ((!dom.eq(tag, "svg") and !body_fallback and inert(tag)) or isAny(tag, &.{ "head", "style" })) {
                 state.hidden = true;
             } else {
                 const node_attrs = indexes[i].attrs;
+                const element = indexes[i].element.?;
+                const lang = languageAttribute(element, prefs.recovered_static_xhtml);
+                if (lang) |local| state.turkic_case = turkicLanguage(local);
                 var generated: GeneratedBoxes = .{};
                 var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated);
                 const direct_body_inline = trusted and standards_body and isDirectBodyChild(doc, i, body_index) and
@@ -2691,6 +2843,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
+                // Visible scripting-disabled noscript is not inert. Admit its
+                // actual author-specified block only in ordinary body flow.
+                // A default inline containing block children requires inline
+                // fragmentation; do not flatten it or silently drop its text.
+                if (body_fallback and style.display != .none and
+                    (style.display != .block or state.owner != null or flex_item or grid_item or
+                        !isDirectBodyChild(doc, i, body_index) or generated.active() or
+                        generated.first_letter != null or (style.position orelse .static) != .static or
+                        (style.float orelse .none) != .none or (style.clear orelse .none) != .none or
+                        hasTranslation(style) or style.hasColumns() or (style.opacity orelse 1) != 1))
+                    return blockNamedDocumentScope(receipt.?, "NoscriptFallbackDisplayUnproven");
                 // Head/body metadata participates in resource loading and
                 // selectors, but is not a UA-visible layout child. Refuse an
                 // authored attempt to display it rather than assuming no box.
@@ -2971,7 +3134,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
                             hasTranslation(style) or hasTranslation(owner_style) or
                             generated.active() or generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
-                            (!normalBlockTag(parent_tag) and !plans[owner].flow_root) or (owner_style.display != null and owner_style.display != .block) or
+                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root) or (owner_style.display != null and owner_style.display != .block) or
                             !(normalBlockTag(tag) or dom.eq(tag, "p") or style.display == .block) or
                             marginIsNegative(style.margin_bottom))
                             break :parent null;
@@ -2985,7 +3148,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and !heading and !relative_bold and !local_anchor and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and !heading and !relative_bold and !local_anchor and !body_fallback and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -3005,7 +3168,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         state.owner = owner;
                     } else if (inline_break) {
                         if (state.owner == null or hasBoxStyle(style) or style.display == .block) return error.UnsupportedElement;
-                    } else if (button or horizontal_rule or flex_item or href != null or position != .static or isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) or
+                    } else if (body_fallback or button or horizontal_rule or flex_item or href != null or position != .static or isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) or
                         nested_parent != null or
                         (trusted and standards_body and state.owner == null and !generated.active() and
                             isDirectBodyChild(doc, i, body_index) and normalBlockTag(tag) and style.display == null and hasOnlyInlineChildren(doc, i)) or
@@ -3177,6 +3340,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             const old_pending = spans[owner].pending;
             const old_weight = spans[owner].pending_weight;
             try normalize(next.labels[next.used..], &spans[owner], node.value, plans[owner].white_space, attrs != null);
+            try mapVisualText(next.labels[start .. next.used + spans[owner].len], state.computed.style.text_transform orelse .none, state.turkic_case);
             // The fixed glyph rasterizer has no authored font metrics. Do not
             // return a convincing-looking but wrongly sized text frame.
             if (start != next.used + spans[owner].len) {
@@ -5132,7 +5296,7 @@ test "limited static document scopes retain the live hosts and isolate template 
     const doc = try dom.parse(std.testing.allocator, source, .{});
     defer doc.deinit(std.testing.allocator);
     var trace: Certification = .{};
-    const projected = (try isolateDocumentScopes(std.testing.allocator, source, doc, &trace)).?;
+    const projected = (try isolateDocumentScopes(std.testing.allocator, source, doc, false, &trace)).?;
     defer projected.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 8), projected.nodes.len);
     try std.testing.expectEqualStrings("template", projected.nodes[5].value);
@@ -5244,4 +5408,85 @@ test "certified linked byte budget is per document and retains late reachable wi
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_admitted);
     try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
     try std.testing.expectEqualStrings("New", frame.labels[0..frame.used]);
+}
+
+test "cursor projection is literal and only part of a pointer-absent first frame" {
+    var source = "cursor: pointer !important;background:green".*;
+    try std.testing.expectEqual(@as(usize, 1), try projectStaticCursorBody(&source));
+    try std.testing.expect(std.mem.indexOf(u8, &source, "background:green") != null);
+    var unsafe = "cursor:url(/cursor.cur), pointer".*;
+    try std.testing.expectError(error.UnsupportedStaticCursorValue, projectStaticCursorBody(&unsafe));
+    const html = "<!doctype html><style>main{cursor:pointer}</style><main>Page</main>";
+    var trace: Certification = .{};
+    var frame: Frame = .{};
+    const fixed: Preferences = .{ .scroll_behavior = .static_fixed_offset };
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, html, test_options, fixed, null, &trace, &frame));
+    trace = .{};
+    const outside: Preferences = .{ .scroll_behavior = .static_fixed_offset, .initial_pointer_outside = true };
+    try buildWithPreferences(a, html, test_options, outside, null, &trace, &frame);
+    try std.testing.expectEqual(@as(usize, 1), trace.static_cursor_declarations);
+}
+
+test "ASCII text transform preserves normalized spans, layout and authored input" {
+    var visual: Frame = .{};
+    var literal: Frame = .{};
+    var source = "<style>button{text-transform:uppercase}span{text-transform:none} b{text-transform:lowercase}</style><button> aB &amp; <span>cD</span> <b>EF</b> Gh </button>".*;
+    const authored = source;
+    try build(a, &source, test_options, &visual);
+    try build(a, "<style>button{text-transform:none}</style><button> AB &amp; <span>cD</span> <b>ef</b> GH </button>", test_options, &literal);
+    try std.testing.expectEqualSlices(u8, &authored, &source);
+    const box = visual.boxes[0];
+    try std.testing.expectEqualStrings("AB & cD ef GH", visual.label(box.geometry.id).?);
+    try std.testing.expectEqual(literal.boxes[0].geometry, box.geometry);
+    try std.testing.expectEqual(literal.lines[0], visual.lines[0]);
+    try std.testing.expectEqual(box.geometry.id, visual.hit(8, 8).?);
+}
+
+test "unsupported contextual or multi-byte case mapping fails atomically" {
+    var frame: Frame = .{};
+    try build(a, "<button>Preserved</button>", test_options, &frame);
+    try std.testing.expectError(error.UnsupportedUnicodeTextTransform, build(a, "<button style='text-transform:uppercase' lang='tr-TR'><span>i</span></button>", test_options, &frame));
+    try std.testing.expectEqualStrings("Preserved", frame.label(frame.boxes[0].geometry.id).?);
+    try std.testing.expectError(error.UnsupportedUnicodeTextTransform, build(a, "<button style='text-transform:lowercase' lang='az-Latn'><span>I</span></button>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedUnicodeTextTransform, build(a, "<button style='text-transform:uppercase'>é</button>", test_options, &frame));
+    try build(a, "<button style='text-transform:uppercase' lang='tr-TR'><span lang='en'>i</span></button>", test_options, &frame);
+    try std.testing.expectEqualStrings("I", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "certified scripts-off block fallback retains actual child text in the body frame" {
+    const source = "<!doctype html><html><head><style>body{margin:0;font-family:'Owned Fixture';font-weight:700;font-size:12px}noscript{display:block;width:250px}" ++
+        "noscript p{display:block;margin:0;color:#123456;line-height:20px}</style></head>" ++
+        "<body><noscript><p>Enable JavaScript to use the map.</p><p>The text remains visible.</p></noscript></body></html>";
+    var frame: Frame = .{};
+    var trace: Certification = .{};
+    const opts: layout.Options = .{ .width = 1280, .height = 800, .outer = 0, .padding = 0, .gap = 0 };
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture, .text_metrics = test_metrics_provider };
+    try buildWithPreferences(std.testing.allocator, source, opts, prefs, null, &trace, &frame);
+    try std.testing.expectEqualStrings("Enable JavaScript to use the map.", frame.label(frame.boxes[1].geometry.id).?);
+    try std.testing.expectEqualStrings("The text remains visible.", frame.label(frame.boxes[2].geometry.id).?);
+    try std.testing.expect(!frame.boxes[1].geometry.actionable and !frame.boxes[2].geometry.actionable);
+}
+
+test "certified scripts-off scope rejects unproved resources and malformed or inline fallback atomically" {
+    const cases = [_]struct { head: []const u8, body: []const u8, reason: []const u8 }{
+        .{ .head = "", .body = "<noscript><p>Visible fallback</p></noscript>", .reason = "NoscriptFallbackDisplayUnproven" },
+        .{ .head = "<style>noscript{display:block}</style>", .body = "<div><noscript><p>Visible fallback</p></noscript></div>", .reason = "NoscriptFallbackDisplayUnproven" },
+        .{ .head = "<style>noscript{display:block}</style>", .body = "<noscript><p><div>Unbalanced tree construction</div></p></noscript>", .reason = "NoscriptFallbackMarkupUnproven" },
+        .{ .head = "<style>noscript{display:block}</style>", .body = "<noscript><p onclick='x()'>Visible</p></noscript>", .reason = "NoscriptFallbackMarkupUnproven" },
+        .{ .head = "<style>noscript{display:block}</style>", .body = "<noscript><p><img src='https://example.invalid/x'></p></noscript>", .reason = "NoscriptFallbackResourceUnproven" },
+        .{ .head = "<style>noscript{display:block}</style>", .body = "<noscript><iframe src='/never'></iframe></noscript>", .reason = "NoscriptFallbackResourceUnproven" },
+    };
+    var frame: Frame = .{};
+    try build(std.testing.allocator, "<p>Baseline</p>", test_options, &frame);
+    const before = frame.result;
+    const opts: layout.Options = .{ .width = 1280, .height = 800, .outer = 0, .padding = 0, .gap = 0 };
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture };
+    for (cases) |case| {
+        var buf: [512]u8 = undefined;
+        const source = try std.fmt.bufPrint(&buf, "<!doctype html><html><head>{s}</head><body>{s}</body></html>", .{ case.head, case.body });
+        var trace: Certification = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(std.testing.allocator, source, opts, prefs, null, &trace, &frame));
+        try std.testing.expectEqualStrings(case.reason, trace.blocked.?.reason);
+        try std.testing.expectEqualDeep(before, frame.result);
+    }
 }

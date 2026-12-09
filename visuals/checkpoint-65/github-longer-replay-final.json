@@ -1,0 +1,288 @@
+{
+  "binary_sha256": "3387791498ebe0fba8c2861eda4711c5c97c6780a348a3c01c3df381d384993e",
+  "html_sha256": "742250f946bef387f4fe06b772ffa602ca51d1c641d9a40050d7efddf37a3a8e",
+  "attempts": {
+    "4": {
+      "state": "UnlistedCaptureStylesheet",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/.captured-foreign-css/48274bfb031a179e501b1e5993669168479ba2eac5f9b6568c575a6ca99ce0f2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/c226178e181514c39bfdd7dbc9aed1dd6cb080c06804e88f71aaf18c198712ad.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/b3250c35c4295bd556d28e94f9baec8f7d810952ba807acd82cb12d79b6a6ac2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/de481acd3181c4c76d5ca711c5ef3c4382ac3d21aaad539a964c36a8443489dd.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: UnlistedCaptureStylesheet\nzig-styled-browser: UnlistedCaptureStylesheet\n"
+    },
+    "5": {
+      "state": "UnlistedCaptureStylesheet",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/.captured-foreign-css/48274bfb031a179e501b1e5993669168479ba2eac5f9b6568c575a6ca99ce0f2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/c226178e181514c39bfdd7dbc9aed1dd6cb080c06804e88f71aaf18c198712ad.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/b3250c35c4295bd556d28e94f9baec8f7d810952ba807acd82cb12d79b6a6ac2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/de481acd3181c4c76d5ca711c5ef3c4382ac3d21aaad539a964c36a8443489dd.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/d963da6c9c91a41c4a94514cd5aac7a96a2a345e396aff4d2461bf6073cc5d98.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: UnlistedCaptureStylesheet\nzig-styled-browser: UnlistedCaptureStylesheet\n"
+    },
+    "6": {
+      "state": "UnlistedCaptureStylesheet",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/.captured-foreign-css/48274bfb031a179e501b1e5993669168479ba2eac5f9b6568c575a6ca99ce0f2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/c226178e181514c39bfdd7dbc9aed1dd6cb080c06804e88f71aaf18c198712ad.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/b3250c35c4295bd556d28e94f9baec8f7d810952ba807acd82cb12d79b6a6ac2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/de481acd3181c4c76d5ca711c5ef3c4382ac3d21aaad539a964c36a8443489dd.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/d963da6c9c91a41c4a94514cd5aac7a96a2a345e396aff4d2461bf6073cc5d98.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/b16d38bb8a7643c6f50c3f18a9fd3d2584c296a91dda9fea6daea08df177f8d8.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: UnlistedCaptureStylesheet\nzig-styled-browser: UnlistedCaptureStylesheet\n"
+    },
+    "7": {
+      "state": "StylesheetLimit",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/.captured-foreign-css/48274bfb031a179e501b1e5993669168479ba2eac5f9b6568c575a6ca99ce0f2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/c226178e181514c39bfdd7dbc9aed1dd6cb080c06804e88f71aaf18c198712ad.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/b3250c35c4295bd556d28e94f9baec8f7d810952ba807acd82cb12d79b6a6ac2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/de481acd3181c4c76d5ca711c5ef3c4382ac3d21aaad539a964c36a8443489dd.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/d963da6c9c91a41c4a94514cd5aac7a96a2a345e396aff4d2461bf6073cc5d98.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/b16d38bb8a7643c6f50c3f18a9fd3d2584c296a91dda9fea6daea08df177f8d8.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/a5e30f06c7689674d7cbc0ae04d12e810c22e076cb273783cb5de575bf2a955a.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n"
+    },
+    "8": {
+      "state": "StylesheetLimit",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/.captured-foreign-css/48274bfb031a179e501b1e5993669168479ba2eac5f9b6568c575a6ca99ce0f2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/c226178e181514c39bfdd7dbc9aed1dd6cb080c06804e88f71aaf18c198712ad.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/b3250c35c4295bd556d28e94f9baec8f7d810952ba807acd82cb12d79b6a6ac2.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/de481acd3181c4c76d5ca711c5ef3c4382ac3d21aaad539a964c36a8443489dd.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/d963da6c9c91a41c4a94514cd5aac7a96a2a345e396aff4d2461bf6073cc5d98.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/b16d38bb8a7643c6f50c3f18a9fd3d2584c296a91dda9fea6daea08df177f8d8.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/.captured-foreign-css/a5e30f06c7689674d7cbc0ae04d12e810c22e076cb273783cb5de575bf2a955a.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n"
+    },
+    "9": {
+      "state": "InvalidCaptureStylesheetIdentity",
+      "requests": [],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureStylesheetIdentity\n"
+    }
+  },
+  "assets": [
+    {
+      "url": "https://github.githubassets.com/assets/light-3ee16b3ea60adc77.css",
+      "sha256": "48274bfb031a179e501b1e5993669168479ba2eac5f9b6568c575a6ca99ce0f2",
+      "content_md5_valid": true,
+      "response_headers_sha256": "1cde6989140d81033f146d80b1617c9ba314c50659f3cf998758712914cac470",
+      "bytes": 87305
+    },
+    {
+      "url": "https://github.githubassets.com/assets/light_high_contrast-bb77a780db30c175.css",
+      "sha256": "c226178e181514c39bfdd7dbc9aed1dd6cb080c06804e88f71aaf18c198712ad",
+      "content_md5_valid": true,
+      "response_headers_sha256": "149fbea6fbee7c9568cb5bee10bacff1c7ff9cbfcc2b50ca0809008b91e579b2",
+      "bytes": 87975
+    },
+    {
+      "url": "https://github.githubassets.com/assets/dark-534def0b30583f22.css",
+      "sha256": "b3250c35c4295bd556d28e94f9baec8f7d810952ba807acd82cb12d79b6a6ac2",
+      "content_md5_valid": true,
+      "response_headers_sha256": "c2372072cabf8c613c5e5c8e48daea61947c53dc4f6238ae58344e218b02aa72",
+      "bytes": 87137
+    },
+    {
+      "url": "https://github.githubassets.com/assets/dark_high_contrast-0f67518b61ff9e26.css",
+      "sha256": "de481acd3181c4c76d5ca711c5ef3c4382ac3d21aaad539a964c36a8443489dd",
+      "content_md5_valid": true,
+      "response_headers_sha256": "373dc6288ad48c3b389b30b6b74114b0c103459a75eaa717c626587c4c8c51fd",
+      "bytes": 87869
+    },
+    {
+      "url": "https://github.githubassets.com/assets/primer-primitives-7b6f781f48ff31c6.css",
+      "sha256": "d963da6c9c91a41c4a94514cd5aac7a96a2a345e396aff4d2461bf6073cc5d98",
+      "content_md5_valid": true,
+      "response_headers_sha256": "b082d2800bdf4b768172cf34a64867b8b9c90c2c1036563195d0ccf222e31af6",
+      "bytes": 11009
+    },
+    {
+      "url": "https://github.githubassets.com/assets/primer-8b6d8039ccdd4132.css",
+      "sha256": "b16d38bb8a7643c6f50c3f18a9fd3d2584c296a91dda9fea6daea08df177f8d8",
+      "content_md5_valid": true,
+      "response_headers_sha256": "4b637aec9f9e5d619dceaabc19011f17458de0caba4697b0b3287cda3c406c6b",
+      "bytes": 414880
+    },
+    {
+      "url": "https://github.githubassets.com/assets/global-007b689e12d361d7.css",
+      "sha256": "a5e30f06c7689674d7cbc0ae04d12e810c22e076cb273783cb5de575bf2a955a",
+      "content_md5_valid": true,
+      "response_headers_sha256": "825353a07b7f0d3c278ce363a35621ba98b8523875f3e2c0f836dd4e65b152a8",
+      "bytes": 286220
+    },
+    {
+      "url": "https://github.githubassets.com/assets/github-3fa7bbc9c92d8416.css",
+      "sha256": "5e810a71bed045c39bfe5663e4e96aed6f6ff419a1515285149183ecb3c23ea9",
+      "content_md5_valid": true,
+      "response_headers_sha256": "33357f4e267d6bd680764d31928d80a76675ae9a7e24c484649f3341cb1407c6",
+      "bytes": 128831
+    },
+    {
+      "url": "https://github.githubassets.com/assets/marketing-479e118e755e46b3.css",
+      "sha256": "55a490132bd3d6d1981c77e48996aa534ebab3e2321a65b41c8a952c5704a915",
+      "content_md5_valid": true,
+      "response_headers_sha256": "93e6034af3eca7b23d555afc0beb30fff0c4cbaf576541855dbd70eebb0bc57d",
+      "bytes": 5439
+    }
+  ]
+}

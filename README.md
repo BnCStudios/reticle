@@ -1,28 +1,26 @@
-# Checkpoint 64: iterative ten-site loading fixes
+# Checkpoint 65: replay further real site-loading gates
 
-[See the ten-site blocker matrix and replay evidence](visuals/checkpoint-64/README.md).
-The unchanged archive still produces zero usable Zig frames; this cut advances
-real first blockers on four document-scope sites and on the bounded Bootstrap,
-Mozilla, Tailwind, and Three.js resource profiles.
+[See the next ten-site replay and actual first-frame images](visuals/checkpoint-65/README.md).
+The same ten top-level-only archives still do not render. The separate,
+explicitly resource-enriched scripts-off Three.js replay now emits a static
+1280×800 frame matching pinned Chromium exactly. This is the expected black
+frame, not the interactive WebGL scene.
 
 | Pinned suite | Verified | Change |
 | --- | ---: | ---: |
-| CSS WPT original variants | 2,459 / 40,514 (6.07%) | +31 |
+| CSS WPT original variants | 2,464 / 40,514 (6.08%) | +5 |
 | JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) | Unchanged |
 | WPT inert HTML tree records | 1,810 / 1,973 (91.74%) | Unchanged |
 
-Every previously verified CSS variant survives the exact release build. The 31
-additions are actual vertical-align render results against unchanged original
-WPT and pinned Chromium. No case is credited for a rejection, a partially
-admitted site, or an authored control. [CSS release ledger](zig-browser-compliance-v5/standards/goal-css64/release-css-progress.json).
+All 2,459 previously verified CSS variants held. The five new tests are
+unchanged originals for measured ASCII CSS case transformation. Unchanged
+site replays, screenshots, authored witnesses, and incorrect references do not
+count toward spec coverage. [CSS ledger](zig-browser-compliance-v5/standards/goal-css65/release-css-progress.json).
 
-The runtime contains only Zig production changes. Fixed-first-frame projection
-of literal overscroll boundary policies is limited to a static viewport with
-no scroll input; it does not implement interactive overscroll. The linked
-stylesheet transport remains loopback-only with explicit authorized capture
-identity and count, byte, and compiled cascade bounds.
-
-Renderer SHA-256
-`29ebb917d95cb63c1b3cacac8dc394c1e4733d1a95e572f338598b82ccf45495`;
-pinned Chromium Headless Shell `158.0.8127.107`.
-CSS release-safe: 159 cascade, 140 intake, 58 layout tests.
+This cut adds scoped ASCII text transformation, cursor projection solely on
+verified pointer-absent first frames, proof of absence for a few form control
+types, actual bounded inert visible fallback layout, and explicit hash-bound
+anonymous CSS sourced through loopback only. It does not fetch external URLs
+directly, silently promote data-href, disable containment, or implement
+general input, CORS, SVG or WebGL. Renderer SHA-256
+`3387791498ebe0fba8c2861eda4711c5c97c6780a348a3c01c3df381d384993e`.

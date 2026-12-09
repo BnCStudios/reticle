@@ -42,6 +42,7 @@ pub const TypeAnchors = struct {
         a,
         b,
         blockquote,
+        button,
         cite,
         code,
         dd,
@@ -57,6 +58,7 @@ pub const TypeAnchors = struct {
         h5,
         h6,
         header,
+        input,
         kbd,
         li,
         main,
@@ -66,6 +68,7 @@ pub const TypeAnchors = struct {
         pre,
         samp,
         section,
+        select,
         small,
         span,
         strong,
@@ -84,7 +87,11 @@ pub const TypeAnchors = struct {
             return .{};
         var result: TypeAnchors = .{ .ready = true };
         inline for (@typeInfo(Type).@"enum".field_names, 0..) |field, i| {
-            if (std.ascii.findIgnoreCase(source, "<" ++ field) != null)
+            const direct = std.ascii.findIgnoreCase(source, "<" ++ field) != null;
+            // Treat legacy isindex opener as a possible input source even
+            // though contemporary HTML does not synthesize an input for it.
+            const legacy_input = comptime std.mem.eql(u8, field, "input");
+            if (direct or (legacy_input and std.ascii.findIgnoreCase(source, "<isindex") != null))
                 result.candidates |= @as(u64, 1) << i;
         }
         return result;
@@ -551,4 +558,15 @@ test "hover list projection honors nested commas, missing branches and rejected 
         "p, a:not([href]):not([class])/*comment*/:hover",
     }) |invalid| try std.testing.expectEqual(null, projectPositiveHoverList(invalid, &buffer, 16, sub.supports));
     try std.testing.expectEqual(null, projectPositiveHoverList(selector, &buffer, 3, sub.supports));
+}
+
+test "static button input and select absence is never inferred from a present opener" {
+    const empty = TypeAnchors.fromStaticHtml("<!doctype html><body><p>Hi</p></body>");
+    try std.testing.expect(!empty.couldContain("button"));
+    try std.testing.expect(!empty.couldContain("input"));
+    try std.testing.expect(!empty.couldContain("select"));
+    const present = TypeAnchors.fromStaticHtml("<!doctype html><BUTTON></BUTTON><select></select><isindex>");
+    try std.testing.expect(present.couldContain("button") and present.couldContain("select") and present.couldContain("input"));
+    try std.testing.expect(TypeAnchors.fromStaticHtml("<script>const s = '<button';</script>").couldContain("button"));
+    try std.testing.expect(TypeAnchors.fromStaticHtml("<p>Hi\x00</p>").couldContain("input"));
 }

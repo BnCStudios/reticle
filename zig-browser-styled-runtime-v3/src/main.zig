@@ -10,7 +10,7 @@ pub fn main(init: std.process.Init) u8 {
         var buffer: [256]u8 = undefined;
         var stderr = std.Io.File.stderr().writer(init.io, &buffer);
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--capture-origin HTTPS_ORIGIN [--capture-sheet ROOT_RELATIVE_PATH]...] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--capture-origin HTTPS_ORIGIN [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -31,6 +31,8 @@ fn run(init: std.process.Init) !void {
     var capture_origin: ?transport.CaptureOrigin = null;
     var capture_routes: [paint.max_captured_linked_stylesheets][]const u8 = undefined;
     var capture_route_count: usize = 0;
+    var foreign_sheets: [paint.max_captured_linked_stylesheets]transport.ForeignStylesheet = undefined;
+    var foreign_count: usize = 0;
     var motion: ?paint.MotionPreference = null;
     var color: ?paint.ColorPreference = null;
     var certify_static = false;
@@ -80,6 +82,15 @@ fn run(init: std.process.Init) !void {
             capture_routes[capture_route_count] = route;
             capture_route_count += 1;
             i += 2;
+        } else if (std.mem.eql(u8, args[i], "--capture-foreign-sheet") and i + 2 < args.len) {
+            if (foreign_count == foreign_sheets.len) return error.InvalidCaptureStylesheetIdentity;
+            const item = try transport.ForeignStylesheet.parse(args[i + 1], args[i + 2]);
+            for (foreign_sheets[0..foreign_count]) |earlier| {
+                if (item.aliases(earlier)) return error.DuplicateCaptureStylesheetRoute;
+            }
+            foreign_sheets[foreign_count] = item;
+            foreign_count += 1;
+            i += 3;
         } else if (std.mem.eql(u8, args[i], "--reduced-motion") and motion == null and i + 1 < args.len) {
             const value = args[i + 1];
             motion = if (std.mem.eql(u8, value, "reduce")) .reduce else if (std.mem.eql(u8, value, "no-preference"))
@@ -192,7 +203,11 @@ fn run(init: std.process.Init) !void {
     var owned: []u8 = undefined;
     const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
     if (port == null and document_path != null) return error.InvalidViewportArgument;
-    if (capture_route_count != 0 and capture_origin == null) return error.InvalidCaptureOrigin;
+    if ((capture_route_count != 0 or foreign_count != 0) and capture_origin == null) return error.InvalidCaptureOrigin;
+    if (capture_route_count + foreign_count > paint.max_captured_linked_stylesheets) return error.InvalidCaptureStylesheetIdentity;
+    if (capture_origin) |origin| for (foreign_sheets[0..foreign_count]) |sheet| {
+        if (sheet.hasOrigin(origin)) return error.InvalidCaptureStylesheetIdentity;
+    };
     if (capture_origin != null and (port == null or document_path == null or !certify_static or
         use_scripted_view or use_stable_view or count != 0 or local_journey or recover_static_html or use_static_xhtml))
         return error.InvalidViewportArgument;
@@ -230,9 +245,13 @@ fn run(init: std.process.Init) !void {
     defer init.gpa.free(owned);
     var snapshot: std.Io.Writer.Allocating = .init(init.gpa);
     defer snapshot.deinit();
-    var assets: LocalStylesheets = .{ .io = init.io, .allocator = init.gpa, .port = port orelse 0, .document_path = path, .capture_origin = capture_origin, .capture_routes = capture_routes[0..capture_route_count] };
+    var assets: LocalStylesheets = .{ .io = init.io, .allocator = init.gpa, .port = port orelse 0, .document_path = path, .capture_origin = capture_origin, .capture_routes = capture_routes[0..capture_route_count], .foreign_sheets = foreign_sheets[0..foreign_count] };
     defer assets.deinit();
-    const loader: ?paint.StylesheetLoader = if (port != null) .{ .ctx = &assets, .load = LocalStylesheets.load } else null;
+    const loader: ?paint.StylesheetLoader = if (port != null) .{
+        .ctx = &assets,
+        .load = LocalStylesheets.load,
+        .load_anonymous_capture = if (foreign_count != 0) LocalStylesheets.loadForeign else null,
+    } else null;
     if (use_stable_view) {
         var page = try stable.Page.initWithStyles(init.gpa, html, loader);
         defer page.deinit();
@@ -254,7 +273,7 @@ fn run(init: std.process.Init) !void {
             .recovered_static_html = recover_static_html,
             .recovered_static_xhtml = use_static_xhtml,
             .pinned_ahem = if (ahem) |*registration| registration else null,
-            .capture_sheet_budget = capture_route_count != 0,
+            .capture_sheet_budget = capture_route_count != 0 or foreign_count != 0,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {
@@ -399,26 +418,40 @@ const LocalStylesheets = struct {
     allocator: std.mem.Allocator,
     capture_origin: ?transport.CaptureOrigin = null,
     capture_routes: []const []const u8 = &.{},
+    foreign_sheets: []const transport.ForeignStylesheet = &.{},
     scratch: ?[]u8 = null,
 
     fn deinit(self: *LocalStylesheets) void {
         if (self.scratch) |owned| self.allocator.free(owned);
     }
 
-    fn load(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror![]const u8 {
-        const self: *LocalStylesheets = @ptrCast(@alignCast(ctx));
+    fn buffer(self: *LocalStylesheets, remaining: usize) ![]u8 {
         // Intake passes only its unspent document aggregate; never exceed the widest cap.
         if (remaining > paint.certified_stylesheet_byte_limit) return error.StylesheetLimit;
         if (self.scratch == null) self.scratch = try self.allocator.alloc(u8, remaining);
         const scratch = self.scratch.?;
         if (remaining > scratch.len) return error.StylesheetLimit;
-        if (self.capture_routes.len == 0)
-            return transport.fetchCapturedStylesheetAt(self.io, self.port, self.document_path, self.capture_origin, href, scratch[0..remaining]);
+        return scratch[0..remaining];
+    }
+
+    fn loadForeign(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror![]const u8 {
+        const self: *LocalStylesheets = @ptrCast(@alignCast(ctx));
+        for (self.foreign_sheets) |sheet| {
+            if (try sheet.matches(href)) return sheet.fetch(self.io, self.port, try self.buffer(remaining));
+        }
+        return error.UnlistedCaptureStylesheet;
+    }
+
+    fn load(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror![]const u8 {
+        const self: *LocalStylesheets = @ptrCast(@alignCast(ctx));
+        const scratch = try self.buffer(remaining);
+        if (self.capture_routes.len == 0 and self.foreign_sheets.len == 0)
+            return transport.fetchCapturedStylesheetAt(self.io, self.port, self.document_path, self.capture_origin, href, scratch);
         var storage: [513]u8 = undefined;
         const path = try transport.capturedStylesheetPath(self.document_path, self.capture_origin, href, &storage);
         for (self.capture_routes) |allowed| {
             if (std.mem.eql(u8, path, allowed))
-                return transport.fetchStylesheetAt(self.io, self.port, "/", path, scratch[0..remaining]);
+                return transport.fetchStylesheetAt(self.io, self.port, "/", path, scratch);
         }
         return error.UnlistedCaptureStylesheet;
     }

@@ -94,6 +94,7 @@ pub const GeneratedContent = @import("generated_content.zig").Value;
 
 const TextStyle = @import("text_style.zig");
 pub const TextAlign = TextStyle.Align;
+pub const TextTransform = enum { none, uppercase, lowercase };
 pub const TextDecorationLine = enum { none, underline };
 pub const FontFamily = @import("font_family.zig");
 pub const LineHeight = @import("line_height.zig");
@@ -222,6 +223,7 @@ pub const Style = struct {
     font_size: ?f64 = null,
     font_weight: ?f64 = null,
     text_align: ?TextAlign = null,
+    text_transform: ?TextTransform = null,
     text_decoration_line: ?TextDecorationLine = null,
     /// Null leaves the renderer default policy unchanged, not a font match.
     font_family: ?FontFamily.Computed = null,
@@ -726,7 +728,7 @@ pub const Program = struct {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
-        var out: Style = .{};
+        var out: Style = .{ .text_transform = parent.style.text_transform };
         var priorities: [field_count]Importance = @splat(.{});
         var pending: [field_count]?Deferred = @splat(null);
         var text_color_inherits = false;
@@ -1832,6 +1834,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
     if (comptime @FieldType(Style, field) == ?Overflow) return .visible;
     if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
+    if (comptime std.mem.eql(u8, field, "text_transform")) return .none;
     if (comptime isOffset(field)) return .auto;
     if (comptime @FieldType(Style, field) == ?Height) return if (std.mem.eql(u8, field, "max_height")) .none else .auto;
     if (comptime @FieldType(Style, field) == ?MarginLength) return .{ .px = 0 };
@@ -1868,7 +1871,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         while (end < unsigned.len and std.ascii.isDigit(unsigned[end])) : (end += 1) {}
         if (end == 0) return error.UnsupportedValue;
         const unit = unsigned[end..];
-        const amount = std.fmt.parseInt(i32, value[0..value.len - unit.len], 10) catch return error.UnsupportedValue;
+        const amount = std.fmt.parseInt(i32, value[0 .. value.len - unit.len], 10) catch return error.UnsupportedValue;
         if (amount == 0) {
             for ([_][]const u8{ "", "%", "px", "pt", "pc", "cm", "mm", "q", "in", "em", "ex", "ch", "rem", "lh", "rlh", "vw", "vh", "vmin", "vmax" }) |name|
                 if (std.ascii.eqlIgnoreCase(unit, name)) return .baseline;
@@ -1878,6 +1881,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     }
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     return switch (T) {
+        TextTransform => try keyword(value, TextTransform, &.{ .{ "none", .none }, .{ "uppercase", .uppercase }, .{ "lowercase", .lowercase } }),
         Float => try keyword(value, Float, &.{ .{ "none", .none }, .{ "left", .left }, .{ "right", .right } }),
         Clear => try keyword(value, Clear, &.{ .{ "none", .none }, .{ "left", .left }, .{ "right", .right }, .{ "both", .both } }),
         Columns.Count => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .integer = try Columns.integer(value) },
@@ -2513,7 +2517,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -2688,6 +2692,12 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime std.mem.eql(u8, field, "text_decoration_line"))
         return putDecoration(declarations, value, false, deferred, important);
     if (deferred) return declarations.putDeferred(field, index, .{ .variable = value }, important);
+    if (comptime std.mem.eql(u8, field, "text_transform")) {
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, .none, important);
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime std.mem.eql(u8, field, "overflow_wrap")) {
         if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, .normal, important);
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))

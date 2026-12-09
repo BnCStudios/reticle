@@ -78,7 +78,7 @@ pub fn fetchDocument(io: std.Io, port: u16, body: []u8) ![]const u8 {
 
 pub fn fetchDocumentAt(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
     if (!validDocumentPath(path)) return error.InvalidDocumentPath;
-    return fetchBounded(io, port, path, .document, body);
+    return fetchBounded(io, port, path, .document, false, body);
 }
 
 pub fn fetchStylesheet(io: std.Io, port: u16, href: []const u8, body: []u8) ![]const u8 {
@@ -95,7 +95,8 @@ pub fn fetchStylesheetAt(io: std.Io, port: u16, document_path: []const u8, href:
 pub fn fetchCapturedStylesheetAt(io: std.Io, port: u16, document_path: []const u8, origin: ?CaptureOrigin, href: []const u8, body: []u8) ![]const u8 {
     var path_buffer: [513]u8 = undefined;
     const path = try capturedStylesheetPath(document_path, origin, href, &path_buffer);
-    return fetchBounded(io, port, path, .stylesheet, body);
+    if (std.mem.startsWith(u8, path, foreign_route_prefix)) return error.ReservedCaptureStylesheetRoute;
+    return fetchBounded(io, port, path, .stylesheet, false, body);
 }
 
 pub fn capturedStylesheetPath(document_path: []const u8, origin: ?CaptureOrigin, href: []const u8, storage: *[513]u8) ![]const u8 {
@@ -165,6 +166,66 @@ fn replayHref(origin: ?CaptureOrigin, href: []const u8) ![]const u8 {
     return tail[slash..];
 }
 
+// Foreign identities are resolved against an explicit record, never used as
+// a request target. A private route namespace prevents confused reuse by the
+// ordinary same-origin stylesheet loader.
+const foreign_route_prefix = "/.captured-foreign-css/";
+pub const ForeignStylesheet = struct {
+    origin: CaptureOrigin,
+    path: []const u8,
+    sha256: [32]u8,
+
+    pub fn parse(url: []const u8, digest: []const u8) !ForeignStylesheet {
+        if (!CaptureOrigin.startsHttps(url)) return error.InvalidCaptureStylesheetIdentity;
+        const resource = try identity(url);
+        if (std.mem.indexOfScalar(u8, url, '#') != null) return error.InvalidCaptureStylesheetIdentity;
+        var value: [32]u8 = undefined;
+        if (digest.len != 64) return error.InvalidCaptureStylesheetIdentity;
+        _ = std.fmt.hexToBytes(&value, digest) catch return error.InvalidCaptureStylesheetIdentity;
+        return .{ .origin = resource.origin, .path = resource.path, .sha256 = value };
+    }
+
+    pub fn hasOrigin(self: ForeignStylesheet, other: CaptureOrigin) bool {
+        return self.origin.port == other.port and std.ascii.eqlIgnoreCase(self.origin.host, other.host);
+    }
+
+    pub fn aliases(self: ForeignStylesheet, other: ForeignStylesheet) bool {
+        return (self.hasOrigin(other.origin) and std.mem.eql(u8, self.path, other.path)) or std.mem.eql(u8, &self.sha256, &other.sha256);
+    }
+
+    pub fn matches(self: ForeignStylesheet, href: []const u8) !bool {
+        const resource = try identity(href);
+        return self.hasOrigin(resource.origin) and std.mem.eql(u8, self.path, resource.path);
+    }
+
+    fn identity(raw: []const u8) !struct { origin: CaptureOrigin, path: []const u8 } {
+        if (raw.len > 780) return error.InvalidCaptureStylesheetIdentity;
+        const no_fragment = raw[0 .. std.mem.indexOfScalar(u8, raw, '#') orelse raw.len];
+        const start: usize = if (CaptureOrigin.startsHttps(no_fragment)) 8 else if (std.mem.startsWith(u8, no_fragment, "//")) 2 else return error.InvalidCaptureStylesheetIdentity;
+        const rest = no_fragment[start..];
+        const slash = std.mem.indexOfScalar(u8, rest, '/') orelse return error.InvalidCaptureStylesheetIdentity;
+        const origin = CaptureOrigin.parseAuthority(rest[0..slash]) orelse return error.InvalidCaptureStylesheetIdentity;
+        const path = rest[slash..];
+        validateCaptureStylesheetRoute(path) catch return error.InvalidCaptureStylesheetIdentity;
+        if (std.mem.startsWith(u8, path, foreign_route_prefix)) return error.InvalidCaptureStylesheetIdentity;
+        return .{ .origin = origin, .path = path };
+    }
+
+    pub fn fetch(self: ForeignStylesheet, io: std.Io, port: u16, body: []u8) ![]const u8 {
+        const hex = std.fmt.bytesToHex(self.sha256, .lower);
+        var route_buffer: [foreign_route_prefix.len + 64 + ".css".len]u8 = undefined;
+        const route = try std.fmt.bufPrint(&route_buffer, foreign_route_prefix ++ "{s}.css", .{&hex});
+        // This bounded tranche captures only proven wildcard CORS with
+        // anonymous, credential-free requests. Specific-origin and opaque
+        // no-CORS responses are not evidence for this operation.
+        const received = try fetchBounded(io, port, route, .stylesheet, true, body);
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(received, &digest, .{});
+        if (!std.mem.eql(u8, &digest, &self.sha256)) return error.CapturedStylesheetIdentityMismatch;
+        return received;
+    }
+};
+
 fn validDocumentPath(path: []const u8) bool {
     if (path.len == 0 or path.len > 512 or path[0] != '/') return false;
     const end = if (path[path.len - 1] == '/') path.len - 1 else path.len;
@@ -195,13 +256,13 @@ fn stylesheetPath(document_path: []const u8, href: []const u8, storage: *[513]u8
     return storage[0 .. dir.len + bare.len];
 }
 
-fn fetchBounded(io: std.Io, port: u16, path: []const u8, kind: Kind, body: []u8) ![]const u8 {
+fn fetchBounded(io: std.Io, port: u16, path: []const u8, kind: Kind, capture_public_cors: bool, body: []u8) ![]const u8 {
     if (port < 1024) return error.InvalidPort;
     var host_buf: [21]u8 = undefined;
     const host = try std.fmt.bufPrint(&host_buf, "127.0.0.1:{d}", .{port});
     var request_scratch: [8192]u8 = undefined;
     var header_scratch: [wire.header_bytes_max]u8 = undefined;
-    var sink: DocumentSink = .{ .writer = .fixed(body), .kind = kind };
+    var sink: DocumentSink = .{ .writer = .fixed(body), .kind = kind, .capture_public_cors = capture_public_cors };
     const response = client.requestHttp1(
         io,
         .{ .ip_v4 = .{ 127, 0, 0, 1 }, .port = port },
@@ -234,10 +295,26 @@ fn fetchBounded(io: std.Io, port: u16, path: []const u8, kind: Kind, body: []u8)
 const DocumentSink = struct {
     writer: std.Io.Writer,
     kind: Kind,
+    capture_public_cors: bool,
 
     fn select(ctx: *anyopaque, head: *const client.ResponseHead) anyerror!*std.Io.Writer {
         const self: *DocumentSink = @ptrCast(@alignCast(ctx));
         try checkContent(head, self.kind);
+        if (self.capture_public_cors) {
+            var proven = false;
+            var mime_seen = false;
+            for (head.parsed.headers[0..head.parsed.header_count]) |h| {
+                if (std.ascii.eqlIgnoreCase(h.name, "Content-Type")) {
+                    if (mime_seen) return error.NotStylesheet;
+                    mime_seen = true;
+                    continue;
+                }
+                if (!std.ascii.eqlIgnoreCase(h.name, "Access-Control-Allow-Origin")) continue;
+                if (proven or !std.mem.eql(u8, std.mem.trim(u8, h.value, " \t"), "*")) return error.CapturedStylesheetCorsUnproven;
+                proven = true;
+            }
+            if (!proven) return error.CapturedStylesheetCorsUnproven;
+        }
         return &self.writer;
     }
 };
