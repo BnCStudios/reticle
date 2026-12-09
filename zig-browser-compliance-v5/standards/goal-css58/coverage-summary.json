@@ -1,0 +1,28 @@
+{
+  "new_by_proof": {
+    "first-letter": 98,
+    "visible-overflow": 13,
+    "alpha": 12,
+    "stock-ahem": 2,
+    "specified-v58": 9,
+    "computed-v58": 8
+  },
+  "targeted_render_groups": {
+    "ahem-discovery": 1,
+    "alpha": 12,
+    "border": 0,
+    "first-letter": 98,
+    "floats": 1,
+    "flow-root": 0,
+    "visible-overflow": 13
+  },
+  "retention": {
+    "render": 1181,
+    "physical": 1,
+    "specified": 538,
+    "computed": 163,
+    "color": 27
+  },
+  "prior": 1910,
+  "total": 2052
+}

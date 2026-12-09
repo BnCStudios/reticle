@@ -1,4 +1,5 @@
 const std = @import("std");
+pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
 pub const GridTemplate = struct { columns: []const grid.Track, rows: []const grid.Track, column_gap: u32 = 0, row_gap: u32 = 0 };
@@ -198,6 +199,15 @@ pub const AutoMargins = struct {
     }
 };
 
+/// A computed font/line-height override over an exact normalized UTF-8 run.
+/// The provider's non-ASCII glyph offsets are relative to this slice.
+pub const InlineMetricRun = struct {
+    start: usize,
+    end: usize,
+    metrics: *const TextMetrics,
+};
+const max_inline_metric_runs = 32;
+
 pub const Block = struct {
     id: u32,
     text: []const u8,
@@ -228,26 +238,82 @@ pub const Block = struct {
     /// Optional exact ASCII advance by normalized byte index. Zero delegates
     /// to the block strut face. Slices are borrowed for this layout only.
     inline_advances_64: []const u32 = &.{},
+    inline_metric_runs: []const InlineMetricRun = &.{},
     /// Preorder index of the direct normal-flow containing block.
     flow_parent: ?usize = null,
     grid_template: ?GridTemplate = null,
     grid_item: ?grid.Item = null,
     columns: ?multicol.Columns = null,
+    floating: ?floats.Side = null,
+    clear_float: floats.Clear = .none,
     break_before: multicol.Break = .auto,
     break_after: multicol.Break = .auto,
     avoid_inner_break: bool = false,
     /// The caller has proved a carrier for solid color only. A physical
     /// continuation never reuses a UI action, border or decorated subtree.
     plain_column_slice: bool = false,
+    /// Opt-in after style intake has ruled out clipping, transforms and
+    /// overlapping action/stacking contexts. Only fixed-height block parents
+    /// with decorative overflowing leaves participate.
+    allow_visible_child_overflow: bool = false,
 
     flex_row: ?FlexRow = null,
     flex_item: bool = false,
     flex_sizing: ?FlexSizing = null,
     flex_overflow: FlexOverflow = .visible,
+    pub fn unicodeGlyphAt(block: Block, cursor: usize) ?UnicodeGlyph {
+        for (block.inline_metric_runs) |run| {
+            if (cursor < run.start) break;
+            if (cursor < run.end) return run.metrics.face.unicodeAt(cursor - run.start);
+        }
+        return (block.font orelse return null).face.unicodeAt(cursor);
+    }
+
     pub fn clusterAt(block: Block, cursor: usize) ?Cluster {
-        return overrideCluster(block.font orelse return null, block.text, block.inline_advances_64, cursor);
+        return clusterInRuns(block.font orelse return null, block.text, block.inline_advances_64, block.inline_metric_runs, cursor);
     }
 };
+
+fn clusterInRuns(font: *const TextMetrics, text: []const u8, overrides: []const u32, runs: []const InlineMetricRun, cursor: usize) ?Cluster {
+    // Bounded list; a single run lookup is cheaper than a per-byte font
+    // assignment, and the stage-one path doesn't duplicate glyph storage.
+    for (runs) |run| {
+        if (cursor < run.start) break;
+        if (cursor < run.end) {
+            if (run.end > text.len) return null;
+            return run.metrics.face.clusterAt(text[run.start..run.end], cursor - run.start);
+        }
+    }
+    return overrideCluster(font, text, overrides, cursor);
+}
+
+const LineExtent = struct {
+    above: i64,
+    below: i64,
+
+    fn fontExtent(font: *const TextMetrics) LineExtent {
+        const line_height = font.advanceY();
+        const baseline = font.baseline(0);
+        return .{ .above = baseline, .below = @as(i64, line_height) - baseline };
+    }
+
+    fn height(extent: LineExtent) u32 {
+        return @intCast(extent.above + extent.below);
+    }
+};
+
+fn spanExtent(block: Block, span: Span, opt: Options) LineExtent {
+    const font = block.font orelse return .{ .above = 0, .below = lineHeight64(block, opt) };
+    var extent = LineExtent.fontExtent(font);
+    for (block.inline_metric_runs) |run| {
+        if (run.start >= span.end) break;
+        if (span.start >= run.end or span.start == span.end) continue;
+        const local = LineExtent.fontExtent(run.metrics);
+        extent.above = @max(extent.above, local.above);
+        extent.below = @max(extent.below, local.below);
+    }
+    return extent;
+}
 
 fn overrideCluster(font: *const TextMetrics, text: []const u8, overrides: []const u32, cursor: usize) ?Cluster {
     const cluster = font.face.clusterAt(text, cursor) orelse return null;
@@ -403,6 +469,7 @@ pub const Result = struct {
     collapsed_after: MarginStrut = .{},
     collapses_through: bool = false,
     document_height_64: ?u32 = null,
+    visible_child_overflow_end_64: ?u32 = null,
 };
 pub const LayoutError = error{
     UnsupportedFractionalMargin,
@@ -420,7 +487,8 @@ pub const LayoutError = error{
     BufferCapacity,
     UnsupportedGridScope,
     UnsupportedMulticolScope,
-} || flex_rows.Error || grid.Error || multicol.Error;
+    UnsupportedFloatScope,
+} || flex_rows.Error || grid.Error || multicol.Error || floats.Error;
 
 /// Boxes and lines use document coordinates; only Box.visible uses viewport coordinates.
 /// Both caller-owned output arrays remain unchanged on every rejected layout.
@@ -433,15 +501,17 @@ pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) 
         const placed = prepared[index];
         const model = placed.model;
         const box_x = placed.x;
-        const line_height_64 = lineHeight64(block, opt);
         const box_height_64 = placed.height_64;
         const y_64 = placed.y_64;
         const first = next_line;
         const text_model = placed.lineModel();
         var spans = spansFor(block, text_model, opt);
+        var accumulated_y_64: u32 = 0;
         while (spans.next() catch unreachable) |span| {
+            const extent = spanExtent(block, span, opt);
+            const line_height_64 = extent.height();
             const offset = @as(u32, @intCast(next_line - first));
-            const fragment = if (placed.column_lines) |column_lines| column_lines.placement(offset) else multicol.Placement{ .column = 0, .y_64 = offset * line_height_64 };
+            const fragment = if (placed.column_lines) |column_lines| column_lines.placement(offset) else multicol.Placement{ .column = 0, .y_64 = accumulated_y_64 };
             const column_x = if (placed.columns) |columns| columns.x(fragment.column) catch unreachable else 0;
             const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + fragment.y_64;
             const origin_x = box_x + model.content_inset.left + column_x;
@@ -463,7 +533,7 @@ pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) 
                 .font = if (block.font) |font| .{
                     .face_id = font.face.face_id,
                     .font_px = font.font_px,
-                    .baseline_64 = font.baseline(line_y_64),
+                    .baseline_64 = @as(i64, line_y_64) + extent.above,
                     .x_64 = line_x_64,
                     .advance_64 = span.advance_64,
                     .top_64 = line_y_64,
@@ -471,6 +541,7 @@ pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) 
                 } else null,
             };
             next_line += 1;
+            accumulated_y_64 += line_height_64;
         }
         const vertical: VerticalGeometry = .{ .y_64 = y_64, .height_64 = box_height_64 };
         const rect = vertical.toRect(box_x, model.content_width + model.content_inset.horizontal());
@@ -517,6 +588,7 @@ const Prepared = struct {
     column_decoration: ?ColumnDecoration = null,
     used_margin: Margins = .{},
     used_after: MarginStrut = .{},
+    extends_parent: bool = false,
     parent: ?usize = null,
 
     fn lineModel(self: Prepared) BoxModel {
@@ -933,10 +1005,38 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         if (block.text.len > max_text_bytes - bytes) return error.InputLimit;
         bytes += block.text.len;
         if (block.inline_advances_64.len != 0 and (block.font == null or block.inline_advances_64.len != block.text.len)) return error.InvalidMetrics;
+        if (block.inline_metric_runs.len != 0) {
+            if (block.font == null or block.kind != .text or block.flex_item or block.flow_parent != null or
+                block.flex_row != null or block.grid_template != null or block.columns != null or block.inline_advances_64.len != 0)
+                return error.InvalidMetrics;
+            if (block.inline_metric_runs.len > max_inline_metric_runs) return error.InputLimit;
+            var past: usize = 0;
+            for (block.inline_metric_runs) |run| {
+                if (run.start < past or run.start >= run.end or run.end > block.text.len or !run.metrics.valid() or
+                    !std.unicode.utf8ValidateSlice(block.text[run.start..run.end]) or
+                    std.mem.indexOfScalar(u8, block.text[run.start..run.end], '\n') != null)
+                    return error.InvalidMetrics;
+                past = run.end;
+            }
+        }
         if (block.font) |font| {
             if (!font.valid()) return error.InvalidMetrics;
             var cursor: usize = 0;
             var glyphs: usize = 0;
+            var expected_glyphs: usize = 0;
+            if (font.face.unicode_count > font.face.unicode.len) return error.UnsupportedText;
+            for (font.face.unicode[0..font.face.unicode_count]) |glyph| {
+                const index = glyph.byte_start;
+                var represented = false;
+                for (block.inline_metric_runs) |run| {
+                    if (run.start <= index and index < run.end) {
+                        represented = true;
+                        break;
+                    }
+                }
+                expected_glyphs += @intFromBool(!represented);
+            }
+            for (block.inline_metric_runs) |run| expected_glyphs += run.metrics.face.unicode_count;
             while (cursor < block.text.len) {
                 if (block.text[cursor] == '\n') {
                     if (!block.forced_break and block.white_space != .pre and block.white_space != .pre_wrap) return error.UnsupportedText;
@@ -948,7 +1048,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 glyphs += @intFromBool(cluster.byte_len > 1);
                 cursor += cluster.byte_len;
             }
-            if (glyphs != font.face.unicode_count) return error.UnsupportedText;
+            if (glyphs != expected_glyphs) return error.UnsupportedText;
         } else {
             if (block.text.len != 0 and block.white_space == .normal and block.overflow_wrap != .normal)
                 return error.UnsupportedTextWrapping;
@@ -1021,15 +1121,19 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         var spans = spansFor(block, text_model, local);
         const max_columns = text_model.content_width / opt.cell_width;
         var count: usize = 0;
+        var content_64: u32 = 0;
         // A flex item's tentative block width isn't its used width. The
         // flex solver reflows supported text after main sizing has finished.
         if (flex_inline == null) while (try spans.next()) |span| {
             if (block.font == null and span.end - span.start > max_columns) return error.InvalidMetrics;
+            const height = spanExtent(block, span, local).height();
+            if (height > max_metric * subpixels_per_px) return error.InvalidMetrics;
+            content_64 = std.math.add(u32, content_64, height) catch return error.InputLimit;
             count += 1;
         };
         const line_height_64 = lineHeight64(block, opt);
         if (columns == null and !model.ratio_auto_min) if (model.content_height) |n| {
-            if (@as(u64, n) * subpixels_per_px < @as(u64, count) * line_height_64) return error.InvalidMetrics;
+            if (@as(u64, n) * subpixels_per_px < content_64) return error.InvalidMetrics;
         };
         const column_lines = if (columns) |geometry| try multicol.planLines(
             block.columns.?,
@@ -1038,7 +1142,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             line_height_64,
             if (model.content_height) |height| height * subpixels_per_px else null,
         ) else null;
-        const content_64: u32 = if (column_lines) |p| p.height_64 else @as(u32, @intCast(count)) * line_height_64;
+        if (column_lines) |column| content_64 = column.height_64;
         var box_height_64 = try model.boxHeight64(content_64);
         if (block.grid_template) |template| {
             var end = i + 1;
@@ -1077,13 +1181,40 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, blocks.len, blocks, prepared, opt);
     try measureNestedFlow(blocks, opt, prepared);
     var flow = try MarginFlow.init(blocks, opt, prepared);
+    var floating: floats.Flow = .{ .width = opt.width - 2 * opt.outer };
     var flow_count: usize = 0;
     for (blocks, 0..) |block, i| {
         const item = &prepared[i];
         if (item.parent orelse block.flow_parent) |parent| {
             item.x += prepared[parent].x;
             item.y_64 += prepared[parent].y_64;
+        } else if (block.floating) |side| {
+            if (opt.margin_collapse == null or block.relative_width != null or block.content_width == null or
+                block.kind != .text or block.columns != null or block.flex_item or block.flex_row != null or block.grid_template != null or
+                block.auto_margin.left or block.auto_margin.right or item.used_margin.top < 0 or item.used_margin.bottom < 0 or
+                item.used_margin.left < 0 or item.used_margin.right < 0)
+                return error.UnsupportedFloatScope;
+            const top = flow.y + @as(i64, flow.pending.value()) * subpixels_per_px;
+            if (top < 0 or top > max_document_height * subpixels_per_px) return error.UnsupportedFloatScope;
+            const m = item.used_margin;
+            const margin_width: u32 = @intCast(m.left + m.right);
+            const margin_height_64: u32 = @as(u32, @intCast(m.top + m.bottom)) * subpixels_per_px;
+            const outer_width = item.model.content_width + item.model.content_inset.horizontal() + margin_width;
+            const outer_height = item.height_64 + margin_height_64;
+            const area = try floating.place(side, outer_width, outer_height, @intCast(top), block.clear_float);
+            item.x = area.x + opt.outer + @as(u32, @intCast(m.left));
+            item.y_64 = area.y_64 + @as(u32, @intCast(m.top)) * subpixels_per_px;
         } else {
+            const floor = floating.clearance(block.clear_float);
+            const had_floats = floating.clearance(.both) > flow.y;
+            if (had_floats) {
+                // A normal-flow block that would intersect any float needs
+                // line-wrap exclusion or block shortening, not a fake wrap.
+                if (floor < floating.clearance(.both) or item.used_margin.top != 0 or flow.pending.value() != 0 or i < flow.leading_count)
+                    return error.UnsupportedFloatScope;
+                flow.y = floor;
+                flow.all_empty = false;
+            }
             item.x = item.model.x;
             item.y_64 = try flow.place(i, block, item.used_margin, item.used_after, item.height_64);
             flow_count += 1;
@@ -1104,7 +1235,13 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     }
     var result = try flow.finish(flow_count);
     result.boxes_written = blocks.len;
-    for (prepared[0..blocks.len]) |item| result.lines_written += item.line_count;
+    for (prepared[0..blocks.len]) |item| {
+        result.lines_written += item.line_count;
+        if (item.extends_parent) {
+            const edge = item.y_64 + item.height_64;
+            result.visible_child_overflow_end_64 = @max(result.visible_child_overflow_end_64 orelse 0, edge);
+        }
+    }
     return result;
 }
 
@@ -1175,17 +1312,30 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                     return error.UnsupportedAspectRatio;
             }
         }
-        owner.height_64 = owner.model.boxHeight64(children_height) catch |err| switch (err) {
-            error.UnsupportedHeightOverflow => return error.UnsupportedNestedFlow,
-            else => return err,
-        };
-        // Bounded admission does not yet model overflowing descendants or
-        // overlapping sibling layers inside this formatting context.
+        const allow_overflow = blocks[p].allow_visible_child_overflow and (owner.model.content_height orelse 0) > 0 and
+            !owner.model.ratio_auto_min;
+        if (allow_overflow) {
+            // Used block height is definite, independently of the measured
+            // descendant cursor. Let safe leaves contribute visual overflow
+            // without expanding the parent's box or moving its next sibling.
+            owner.height_64 = (owner.model.content_height.? + inset.vertical()) * subpixels_per_px;
+        } else {
+            owner.height_64 = owner.model.boxHeight64(children_height) catch |err| switch (err) {
+                error.UnsupportedHeightOverflow => return error.UnsupportedNestedFlow,
+                else => return err,
+            };
+        }
+        const content_end = owner.height_64 - inset.bottom * subpixels_per_px;
         for (blocks[p + 1 ..], p + 1..) |block, i| {
             if (block.flow_parent != p) continue;
-            if (@as(u64, prepared[i].y_64) + prepared[i].height_64 >
-                @as(u64, owner.height_64) - inset.bottom * subpixels_per_px)
+            const child = &prepared[i];
+            if (@as(u64, child.y_64) + child.height_64 <= content_end) continue;
+            if (!allow_overflow or parents[i] or block.kind != .text or block.text.len != 0 or
+                block.flex_item or block.flex_row != null or block.grid_template != null or block.columns != null)
                 return error.UnsupportedNestedFlow;
+            // Zero-area border boxes need not enlarge scrolling overflow.
+            child.extends_parent = child.height_64 != 0 and
+                child.model.content_width + child.model.content_inset.horizontal() != 0;
         }
     }
 }
@@ -1289,6 +1439,11 @@ const MarginFlow = struct {
         if (!policy.before) return result;
         for (blocks, 0..) |block, index| {
             if (block.flow_parent != null or prepared[index].parent != null) continue;
+            if (block.floating != null) {
+                // Do not collapse float margins or look past them when
+                // deciding leading clearance for a following flow box.
+                break;
+            }
             result.leading_margin = result.leading_margin.include(prepared[index].used_margin.top);
             result.leading_count = index + 1;
             if (block.kind != .text or block.text.len != 0 or block.flex_row != null or prepared[index].height_64 != 0) break;
@@ -1536,6 +1691,7 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
         .simple_wrap = simpleWrap(block.text, block.forced_break),
         .forced_break = block.forced_break,
         .inline_advances_64 = block.inline_advances_64,
+        .inline_metric_runs = block.inline_metric_runs,
     } };
     return .{ .legacy = .{
         .text = block.text,
@@ -1634,6 +1790,7 @@ const TrustedSpans = struct {
     simple_wrap: bool,
     forced_break: bool,
     inline_advances_64: []const u32,
+    inline_metric_runs: []const InlineMetricRun,
     offset: usize = 0,
 
     fn next(self: *TrustedSpans) LayoutError!?Span {
@@ -1653,7 +1810,7 @@ const TrustedSpans = struct {
                 // second empty line after it.
                 return .{ .start = start, .end = end, .advance_64 = width };
             }
-            const cluster = overrideCluster(self.font, self.text, self.inline_advances_64, end) orelse return error.UnsupportedText;
+            const cluster = clusterInRuns(self.font, self.text, self.inline_advances_64, self.inline_metric_runs, end) orelse return error.UnsupportedText;
             if (ch == ' ' and end > start) {
                 last_break = .{ .start = start, .end = end, .advance_64 = width };
             }
@@ -2409,4 +2566,41 @@ test "continued column boxes publish each physical paint rect without creating a
     refused[2].plain_column_slice = false;
     try std.testing.expectError(error.UnsupportedColumnGeometry, layout(&refused, options, &boxes, &lines));
     try std.testing.expectEqualDeep(old_boxes, boxes);
+}
+
+test "mixed inline Unicode cluster uses its own font, contributes line ascent and descender, and reflows next line" {
+    const unit = subpixels_per_px;
+    const base: TextMetrics = .{
+        .face = .{ .face_id = 1, .ascent_64 = 8 * unit, .descent_64 = 2 * unit, .normal_line_height = 10, .advances_64 = @splat(5 * unit) },
+        .font_px = 10,
+        .line_height = 10,
+    };
+    var large: TextMetrics = .{
+        .face = .{ .face_id = 1, .ascent_64 = 18 * unit, .descent_64 = 8 * unit, .normal_line_height = 26, .advances_64 = @splat(10 * unit) },
+        .font_px = 20,
+        .line_height = 28,
+    };
+    large.face.unicode[0] = .{ .byte_start = 1, .byte_len = 2, .advance_64 = 9 * unit, .glyph_id = 123 };
+    large.face.unicode_count = 1;
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "AéB\nC", .font = &base, .inline_metric_runs = &.{.{ .start = 0, .end = 3, .metrics = &large }}, .forced_break = true },
+        .{ .id = 2, .text = "E", .font = &base },
+    };
+    const o: Options = .{ .width = 120, .height = 200, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [2]Box = undefined;
+    var lines: [3]Line = undefined;
+    const r = try layout(&blocks, o, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 3), r.lines_written);
+    try std.testing.expectEqual(Cluster{ .byte_len = 2, .advance_64 = 9 * unit }, blocks[0].clusterAt(1).?);
+    try std.testing.expectEqual(@as(u32, 24 * unit), lines[0].font.?.advance_64);
+    try std.testing.expectEqual(@as(u32, 28 * unit), lines[0].font.?.line_height_64);
+    try std.testing.expectEqual(@as(i64, 19 * unit), lines[0].font.?.baseline_64);
+    try std.testing.expectEqual(@as(u32, 28 * unit), lines[1].font.?.top_64);
+    try std.testing.expectEqual(@as(i64, 36 * unit), lines[1].font.?.baseline_64);
+    try std.testing.expectEqual(@as(u32, 38), boxes[1].rect.y);
+    const prior = boxes[1].rect;
+    var invalid = blocks;
+    invalid[0].inline_metric_runs = &.{.{ .start = 2, .end = 3, .metrics = &large }};
+    try std.testing.expectError(error.InvalidMetrics, layout(&invalid, o, &boxes, &lines));
+    try std.testing.expectEqual(prior, boxes[1].rect);
 }

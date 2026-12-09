@@ -116,13 +116,14 @@ const enums = [_]Entry{
 pub fn descriptor(name: []const u8) ?Descriptor {
     if (word(name, "grid-auto-columns grid-auto-rows") != null) return .{ .initial = "auto" };
     if (eq(name, "border-spacing")) return .{ .initial = "0px", .inherited = true };
+    if (eq(name, "text-size-adjust")) return .{ .initial = "auto", .inherited = true };
     if (word(name, "text-fit counter-reset counter-set counter-increment") != null) return .{ .initial = "none" };
     if (word(name, "margin-trim view-transition-group") != null) return .{ .initial = "none" };
     if (eq(name, "scroll-marker-group")) return .{ .initial = "none" };
     if (eq(name, "offset-anchor") or eq(name, "offset-rotate")) return .{ .initial = "auto" };
     if (eq(name, "offset-position")) return .{ .initial = "normal" };
     if (eq(name, "offset-distance")) return .{ .initial = "0px" };
-    if (eq(name, "offset-path")) return .{ .initial = "none" };
+    if (word(name, "offset-path clip-path shape-outside") != null) return .{ .initial = "none" };
     if (word(name, "animation-name grid-template-areas text-box-trim white-space-trim") != null) return .{ .initial = "none", .inherited = eq(name, "white-space-trim") };
     if (word(name, "text-box-edge text-box block-step-align frame-sizing") != null)
         return .{ .initial = if (eq(name, "text-box")) "normal" else "auto", .inherited = eq(name, "text-box-edge") };
@@ -713,6 +714,8 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);
     if (eq(name, "border-spacing")) return V.computedTableSpacing(raw, c);
     if (eq(name, "text-fit")) return V.computedTextFit(raw, c);
+    if (eq(name, "text-size-adjust")) return V.textSizeAdjust(raw, c);
+    if (word(name, "clip-path shape-outside") != null) return V.computedBasicShape(name, raw, c);
     if (word(name, "offset-anchor offset-rotate offset-position offset-distance offset-path") != null) return V.computedMotion(name, raw, c);
     if (word(name, "counter-reset counter-set counter-increment") != null) return V.counterValue(name, raw, c);
     if (word(name, "margin-trim view-transition-group") != null) return switch (V.specified(name, raw)) {

@@ -51,6 +51,9 @@ pub const ParseError = error{
     ComputedTextStyleLimit,
 };
 
+pub const Float = enum { none, left, right };
+pub const Clear = enum { none, left, right, both };
+
 pub const Display = enum { block, inline_box, inline_block, none, flex, grid };
 pub const Grid = @import("grid_values.zig");
 const Flex = @import("flex_values.zig");
@@ -63,7 +66,7 @@ pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap };
 pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const BoxSizing = enum { content_box, border_box };
-pub const Color = struct { r: u8, g: u8, b: u8 };
+pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
 const Visual = @import("visual_values.zig");
 pub const BorderSide = Visual.Side;
 pub const BorderStyle = Visual.Style;
@@ -84,7 +87,8 @@ pub const Borders = struct {
 pub const Width = union(enum) { px: u32, percent: u32, min_content, max_content, fit_content };
 pub const Height = union(enum) { px: u32, percent: u32, auto, none };
 
-pub const GeneratedTarget = enum { before, after };
+pub const GeneratedTarget = enum { before, after, first_letter };
+pub const directPunctuation = @import("unicode_punctuation.zig").directPunctuation;
 pub const GeneratedContent = @import("generated_content.zig").Value;
 
 const TextStyle = @import("text_style.zig");
@@ -154,6 +158,8 @@ pub const MarginLength = union(enum) {
 pub const AspectRatio = @import("aspect_ratio.zig").Value;
 
 pub const Style = struct {
+    float: ?Float = null,
+    clear: ?Clear = null,
     position: ?Position = null,
     border_top_left_radius: ?PaintRadius.Pair = null,
     border_top_right_radius: ?PaintRadius.Pair = null,
@@ -531,6 +537,16 @@ fn resolvePaintColor(paint: ColorPaint, current: Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2] };
 }
 
+fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
+    var color_buffer: [8]u8 = undefined;
+    const text = if (current) |c| blk: {
+        const rgb = @as(u32, c.r) << 16 | @as(u32, c.g) << 8 | @as(u32, c.b);
+        break :blk std.fmt.bufPrint(&color_buffer, "#{x:0>6}", .{rgb}) catch unreachable;
+    } else null;
+    const c = ColorCSSOM.paintSolidBackground(paint.raw, .{ .current = text, .scheme = paint.scheme, .font_px = paint.font_px }) orelse return error.UncertifiedComputedValue;
+    return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
+}
+
 const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, width_reset };
 
 pub const Computed = struct {
@@ -626,6 +642,7 @@ pub fn checkInline(raw: []const u8) ParseError!void {
 pub const Program = struct {
     certify_values: bool = false,
     has_generated: bool = false,
+    has_first_letter: bool = false,
     font_viewport: ?FontViewport = null,
     color_scheme_options: ColorScheme.Options = .{},
     compact_variables: bool = false,
@@ -675,6 +692,16 @@ pub const Program = struct {
     /// rather than accumulating resolver scratch in the revision arena.
     pub fn computeResolvedWithScratch(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator);
+    }
+
+    pub fn matchesFirstLetter(self: *const Program, element: Element, ancestors: []const Element) ParseError!bool {
+        if (!self.has_first_letter) return false;
+        for (self.selectors[0..self.selectors_count]) |selector| {
+            if (selector.generated == .first_letter and
+                try matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors))
+                return true;
+        }
+        return false;
     }
 
     /// Compute only rules targeting this originating element's generated box.
@@ -816,11 +843,11 @@ pub const Program = struct {
             switch (specified) {
                 .paint_color => |raw| {
                     const paint: ColorPaint = .{ .raw = raw, .scheme = palette, .font_px = font_px };
-                    out.background_color = try resolvePaintColor(paint, ink);
+                    out.background_color = try resolveBackgroundPaint(paint, ink);
                     retained_background_paint = paint;
                 },
                 .inherited_paint_color => |paint| {
-                    out.background_color = try resolvePaintColor(paint, ink);
+                    out.background_color = try resolveBackgroundPaint(paint, ink);
                     retained_background_paint = paint;
                 },
                 .variable => |raw| blk: {
@@ -828,7 +855,7 @@ pub const Program = struct {
                     const expansion = (try resolver.resolve(raw, 0, &scratch)) orelse break :blk;
                     if (std.ascii.eqlIgnoreCase(expansion, "inherit")) {
                         if (parent.background_color_paint) |paint| {
-                            out.background_color = try resolvePaintColor(paint, ink);
+                            out.background_color = try resolveBackgroundPaint(paint, ink);
                             retained_background_paint = paint;
                             break :blk;
                         }
@@ -836,8 +863,7 @@ pub const Program = struct {
                     if (ColorCSSOM.isPaintFunction(expansion) and ColorCSSOM.specified(expansion) == .valid) {
                         // The expanded buffer cannot be borrowed into descendants.
                         // Context-dependent expressions require durable parse storage.
-                        if (ColorCSSOM.paintFunctionWithContext(expansion, .{ .scheme = palette, .font_px = font_px }) == null) return error.UncertifiedComputedValue;
-                        out.background_color = try resolvePaintColor(.{ .raw = expansion, .scheme = palette, .font_px = font_px }, ink);
+                        out.background_color = try resolveBackgroundPaint(.{ .raw = expansion, .scheme = palette, .font_px = font_px }, null);
                         break :blk;
                     }
                     out.background_color = try resolveDeferred("background_color", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, out.color_scheme, null);
@@ -1244,7 +1270,7 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                 const double = i.* < s.len and s[i.*] == ':';
                 if (double) i.* += 1;
                 const name = try ident(s, i);
-                const pseudo_target = keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after } }) catch null;
+                const pseudo_target = keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after }, .{ "first-letter", .first_letter } }) catch null;
                 if (pseudo_target) |target| {
                     if (i.* < s.len and !space(s[i.*]) and s[i.*] != ',') return error.UnsupportedSelector;
                     generated.* = target;
@@ -1374,6 +1400,7 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
         program.selectors[program.selectors_count] = .{ .parts = .{ .start = parts_start, .end = program.parts_count }, .rank = rank + @as(u32, @intFromBool(generated != null)), .generated = generated };
         program.selectors_count += 1;
         program.has_generated = program.has_generated or generated != null;
+        program.has_first_letter = program.has_first_letter or generated == .first_letter;
         if (i == s.len) break;
         i += 1; // separator; next iteration rejects a trailing comma.
     }
@@ -1542,7 +1569,8 @@ pub fn supportsDeclaration(raw: []const u8) bool {
     if (std.ascii.eqlIgnoreCase(name, "color") or std.ascii.eqlIgnoreCase(name, "background") or std.ascii.eqlIgnoreCase(name, "background-color")) {
         const value = trim(raw[sep + 1 ..]);
         if (ColorCSSOM.isPaintFunction(value)) return ColorCSSOM.specified(value) == .valid;
-        if (@import("rgb.zig").analyze(value)) |result| return result == .opaque_rgb;
+        if (@import("rgb.zig").analyze(value)) |result| return result == .opaque_rgb or
+            (result == .translucent and (std.ascii.eqlIgnoreCase(name, "background") or std.ascii.eqlIgnoreCase(name, "background-color")));
     }
     if (std.ascii.eqlIgnoreCase(name, "font-size")) {
         const value = trim(raw[sep + 1 ..]);
@@ -1596,6 +1624,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "flex_basis") or std.mem.eql(u8, field, "align_self")) return .auto;
     if (comptime std.mem.eql(u8, field, "flex_grow") or std.mem.eql(u8, field, "order")) return 0;
     if (comptime std.mem.eql(u8, field, "flex_shrink")) return 1;
+    if (comptime @FieldType(Style, field) == ?Float or @FieldType(Style, field) == ?Clear) return .none;
     if (comptime @FieldType(Style, field) == ?Columns.Gap) return .normal;
     if (comptime @FieldType(Style, field) == ?Columns.Count or @FieldType(Style, field) == ?Columns.Width or @FieldType(Style, field) == ?Columns.Break) return .auto;
     if (comptime @FieldType(Style, field) == ?Columns.Fill) return .balance;
@@ -1614,6 +1643,8 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     return switch (T) {
+        Float => try keyword(value, Float, &.{ .{ "none", .none }, .{ "left", .left }, .{ "right", .right } }),
+        Clear => try keyword(value, Clear, &.{ .{ "none", .none }, .{ "left", .left }, .{ "right", .right }, .{ "both", .both } }),
         Columns.Count => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .integer = try Columns.integer(value) },
         Columns.Width => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else error.UnsupportedValue,
         Columns.Gap => if (std.ascii.eqlIgnoreCase(value, "normal")) .normal else error.UnsupportedValue,
@@ -1654,7 +1685,12 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         WhiteSpace => try keyword(value, WhiteSpace, &.{
             .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap },
         }),
-        Color => try parseColor(value),
+        Color => if (comptime std.mem.eql(u8, field, "background_color")) blk: {
+            if (parseColor(value)) |old| break :blk old else |err| {
+                const c = ColorCSSOM.paintSolidBackground(value, .{}) orelse return err;
+                break :blk .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
+            }
+        } else try parseColor(value),
         ColorScheme.Scheme, LineHeight.Computed, FontFamily.Computed, TextAlign, TextDecorationLine => unreachable,
         Grid.List => try Grid.List.parse(value),
         Grid.Line => try Grid.Line.parse(value),
@@ -2349,7 +2385,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (SystemColor.lookup(value)) |system| return systemRgb(system, used_scheme orelse scheme_options.browser_default);
         if (@import("rgb.zig").analyze(value)) |result| return switch (result) {
             .opaque_rgb => |rgb| .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] },
-            .translucent => error.UnsupportedAlphaColor,
+            .translucent => if (comptime std.mem.eql(u8, field, "background_color")) try parseLonghand(field, value) else error.UnsupportedAlphaColor,
             .unsupported => error.UncertifiedComputedValue,
             .invalid => blk: {
                 if (color_inherits) |flag| flag.* = true;
@@ -2421,6 +2457,10 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     }
     if (std.ascii.eqlIgnoreCase(value, "inherit") or
         ((std.mem.eql(u8, field, "font_size") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color")) and std.ascii.eqlIgnoreCase(value, "unset"))) return declarations.putInherit(field, index, important);
+    if (comptime @FieldType(Style, field) == ?Float or @FieldType(Style, field) == ?Clear) {
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, .none, important);
+    }
     if (comptime isMulticol(field)) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or (std.ascii.eqlIgnoreCase(value, "unset") and !isFragmentLineCount(field)))
             return declarations.put(field, index, initialLonghand(field), important);
@@ -3070,6 +3110,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.has_generated = false;
+    program.has_first_letter = false;
     program.font_viewport = null;
     program.color_scheme_options = .{};
     program.compact_variables = compact_arena != null;
@@ -4530,4 +4571,13 @@ test "columns shorthand resets omitted components and fragment line counts inher
     try std.testing.expect(!child.style.hasColumns());
     try std.testing.expectEqual(@as(u16, 2), child.style.orphans.?.count);
     try std.testing.expectEqual(@as(u16, 3), child.style.widows.?.count);
+}
+
+test "solid CSS background alpha remains distinct from opaque text and borders" {
+    const fragment = try parse("div{color:green;background:rgb(255 0 0 / 50%)}");
+    const computed = try fragment.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(Color{ .r = 255, .g = 0, .b = 0, .a = 128 }, computed.background_color.?);
+    try std.testing.expectEqual(Color{ .r = 0, .g = 128, .b = 0 }, computed.color.?);
+    try std.testing.expect(supportsDeclaration("background-color:rgb(0 0 0 / .5)"));
+    try std.testing.expect(!supportsDeclaration("color:rgb(0 0 0 / .5)"));
 }

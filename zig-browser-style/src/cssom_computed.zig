@@ -16,6 +16,8 @@ pub const Context = struct {
     viewport_width: u32 = 1280,
     viewport_height: u32 = 720,
     target_tag: []const u8 = "div",
+    target_sibling_index: ?u32 = null,
+    target_sibling_count: ?u32 = null,
     target_parent: []const u8 = "body",
     target_ancestry: []const []const u8 = &.{},
     setup: []const Declaration = &.{},
@@ -476,6 +478,10 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
         const px = parent_font.slice();
         const em = number(px[0 .. px.len - 2]) orelse return error.Unsupported;
         var lengths: values.LengthContext = .{ .em = em, .rem = root_font, .viewport_width = @floatFromInt(ctx.viewport_width), .viewport_height = @floatFromInt(ctx.viewport_height) };
+        if (node + 1 == path.count) {
+            lengths.sibling_index = ctx.target_sibling_index;
+            lengths.sibling_count = ctx.target_sibling_count;
+        }
         const font_raw = winning(ctx, path, node, "font-size", if (prop.mode == .font_size) raw else null);
         const node_font = cascadeValue(font, font_raw, parent_font, lengths) catch |err| return if (prop.mode == .font_size and node + 1 == path.count) err else error.Unsupported;
         const size = node_font.slice();
@@ -810,4 +816,10 @@ test "computed value lanes do not depend on invented layout boxes" {
     try check("grid-auto-rows", "fit-content(2em) minmax(calc(20px - 1em), 1fr)", ctx, "fit-content(80px) minmax(0px, 1fr)");
     try check("offset-anchor", "right 10% bottom 2em", ctx, "90% calc(100% - 80px)");
     try check("offset-path", "shape(from 1em 50px, vline to 20px)", ctx, "shape(from 40px 50px, vline to 20px)");
+}
+
+test "computed text size adjustment requires resolved target tree metadata" {
+    try check("text-size-adjust", "none", .{}, "100%");
+    try check("text-size-adjust", "calc(10% * sibling-index())", .{ .target_sibling_index = 4 }, "40%");
+    try std.testing.expectEqual(Status.unsupported, computed("text-size-adjust", "calc(10% * sibling-index())", .{}).status);
 }

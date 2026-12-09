@@ -98,9 +98,11 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
     defer events.deinit(allocator);
     var decorated = false;
     var drew_latin = false;
+    var drew_direct_punctuation = false;
     // The viewport canvas is exported separately. Paint the clipped body
     // backdrop before descendants, without inventing a DOM/action identity.
     if (page.body_paint) |body| {
+        decorated = decorated or body.color.a != 255;
         try instances.pushVerticalRect(body.rect, body.precise, colorOf(body.color), 0);
         decorated = body.precise != null;
     }
@@ -124,6 +126,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 item.border_width != 0 or item.border_edges != null)
                 return error.InconsistentLayout;
             const fill = if (item.background_color) |color| colorOf(color) else continue;
+            decorated = decorated or fill[3] != 1;
             if (box.visible) |first| {
                 try instances.pushVerticalRect(first, box.visible_precise, fill, box.id);
                 decorated = decorated or box.visible_precise != null;
@@ -149,6 +152,9 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             }
         }
         if (item.opacity != 1) {
+            // Rounded 8-bit group intermediates have not reconciled with
+            // Chromium when a separate translucent background is present.
+            if (item.background_color) |bg| if (bg.a != 255) return error.UnverifiedTranslucentOpacityGroup;
             decorated = true;
             try addEvent(&events, allocator, instances.count, .{ .open_group = item.opacity });
         }
@@ -160,6 +166,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             decorated = decorated or painted_corners;
         } else {
             if (item.background_color) |rgb| {
+                decorated = decorated or rgb.a != 255;
                 try instances.pushVerticalRect(rect, box.visible_precise, colorOf(rgb), box.id);
             } else if (control) {
                 try instances.pushVerticalRect(rect, box.visible_precise, if (item.disabled) muted else primary, box.id);
@@ -229,9 +236,13 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 if (line.font) |font| {
                     if (fonts == null) return error.TrustedFontBindingMissing;
                     drew_latin = drew_latin or direct != null;
+                    if (direct != null) {
+                        const cp = std.unicode.utf8Decode(line_text[offset..cursor]) catch return error.InvalidTrustedUnicodeSpan;
+                        drew_direct_punctuation = drew_direct_punctuation or cascade.directPunctuation(cp) != null;
+                    }
                     try addEvent(&events, allocator, instances.count, .{ .glyph = .{
                         .face_id = page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id),
-                        .font_px = font.font_px,
+                        .font_px = page.inlineGlyphSize(box_index, line.byte_start + offset, font.font_px),
                         .x_64 = page.glyphX64(box_index, line.byte_start + offset),
                         .y_64 = font.baseline_64 - @as(i64, options.scroll_y) * 64,
                         .byte = byte,
@@ -301,7 +312,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         .generation = generation,
         .viewport = .{ .width = options.width, .height = options.height },
         .body_geometry = page.body_geometry,
-        .typography = @as(?[]const u8, if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
+        .typography = @as(?[]const u8, if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
         .compositing = @as(?[]const u8, if (decorated) "ordered-border-and-leaf-opacity/1" else null),
         .actions = actions[0..action_count],
         .certificate = certificate,
@@ -457,6 +468,9 @@ fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Al
         .content_box => report_content,
     };
     if (visible_border) |edge| {
+        // The existing opaque anti-alias seam optimization paints the
+        // border under the inner contour. Translucent fill cannot reuse it.
+        if (bg != null and bg.?.a != 255) return error.UnsupportedRoundedBorderTransparency;
         if (bg != null and item.background_clip != .content_box) {
             // Opaque ring plus opaque interior share one contour. Paint
             // under the adjacent inner boundary to avoid a false AA seam.
@@ -702,7 +716,9 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.print("\" height=\"{d}\" fill=\"#{s}\"/>\n", .{ u.thickness, colorHex(u.color) });
                 },
                 .rounded => |paint| {
-                    try w.print("<path data-kind=\"rounded-box\" fill=\"#{s}\" fill-rule=\"evenodd\" d=\"", .{colorHex(paint.color)});
+                    try w.print("<path data-kind=\"rounded-box\" fill=\"#{s}\" fill-rule=\"evenodd\"", .{colorHex(paint.color)});
+                    try writeFillAlpha(w, paint.color[3]);
+                    try w.writeAll(" d=\"");
                     try writeRoundedContour(w, paint.outer);
                     if (paint.inner) |inner| try writeRoundedContour(w, inner);
                     try w.writeAll("\"/>\n");
@@ -741,12 +757,14 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
             );
             continue;
         }
-        if (r.kind != @backingInt(Kind.rect) or r.flags != 0 or r.border_width != 0 or r.fill_rgba[3] != 1)
+        if (r.kind != @backingInt(Kind.rect) or r.flags != 0 or r.border_width != 0)
             return error.UnsupportedTrustedPaint;
         if (r.rect[1] == @trunc(r.rect[1]) and r.rect[3] == @trunc(r.rect[3]))
-            try w.print("<rect x=\"{d:.3}\" y=\"{d:.3}\" width=\"{d:.3}\" height=\"{d:.3}\" fill=\"#{s}\"/>\n", .{ r.rect[0], r.rect[1], r.rect[2], r.rect[3], colorHex(r.fill_rgba) })
+            try w.print("<rect x=\"{d:.3}\" y=\"{d:.3}\" width=\"{d:.3}\" height=\"{d:.3}\" fill=\"#{s}\"", .{ r.rect[0], r.rect[1], r.rect[2], r.rect[3], colorHex(r.fill_rgba) })
         else
-            try w.print("<rect x=\"{d:.3}\" y=\"{d:.6}\" width=\"{d:.3}\" height=\"{d:.6}\" fill=\"#{s}\"/>\n", .{ r.rect[0], r.rect[1], r.rect[2], r.rect[3], colorHex(r.fill_rgba) });
+            try w.print("<rect x=\"{d:.3}\" y=\"{d:.6}\" width=\"{d:.3}\" height=\"{d:.6}\" fill=\"#{s}\"", .{ r.rect[0], r.rect[1], r.rect[2], r.rect[3], colorHex(r.fill_rgba) });
+        try writeFillAlpha(w, r.fill_rgba[3]);
+        try w.writeAll("/>\n");
     }
     if (p != placed.len or in_group) return error.InconsistentTrustedPaintOrder;
     try w.writeAll("</g></svg>\n");
@@ -788,8 +806,13 @@ fn float(value: anytype) f32 {
     return @floatFromInt(value);
 }
 
+fn writeFillAlpha(w: *std.Io.Writer, alpha: f32) !void {
+    if (!std.math.isFinite(alpha) or alpha < 0 or alpha > 1) return error.UnsupportedTrustedPaint;
+    if (alpha != 1) try w.print(" fill-opacity=\"{d:.8}\"", .{alpha});
+}
+
 fn colorOf(value: anytype) [4]f32 {
-    return .{ float(value.r) / 255.0, float(value.g) / 255.0, float(value.b) / 255.0, 1 };
+    return .{ float(value.r) / 255.0, float(value.g) / 255.0, float(value.b) / 255.0, float(value.a) / 255.0 };
 }
 
 fn paintBorder(queue: *PaintQueue, box: layout.Rect, width: u32, options: layout.Options, fill: [4]f32, id: u32) !void {

@@ -29,6 +29,7 @@ pub const FontRequest = struct {
     /// opt-in at the caller; the provider must attest the whole run.
     text: []const u8,
     allow_latin: bool = false,
+    punctuation: ?*const fn (u21) bool = null,
     allow_ahem: bool = false,
 };
 pub const TextMetricsProvider = struct {
@@ -106,7 +107,7 @@ pub const StyledBox = struct {
     column_rule: ?ColumnRule = null,
     paint_order: i64 = 0,
 };
-const GlyphFaceRun = struct { start: usize, end: usize, face_id: u32 };
+const GlyphFaceRun = struct { start: usize, end: usize, face_id: u32, font_px: ?f64 = null };
 const TextColorRun = struct { start: usize, end: usize, color: ?cascade.Color };
 const HrefSpan = struct { start: u16, len: u16 };
 const Span = struct {
@@ -152,20 +153,28 @@ pub const Frame = struct {
     navigation_href_spans: [layout.max_blocks]?HrefSpan = @splat(null),
 
     pub fn inlineGlyphFace(self: *const Frame, box_index: usize, byte_index: usize, default: u32) u32 {
+        return if (self.inlineGlyphRun(box_index, byte_index)) |run| run.face_id else default;
+    }
+
+    pub fn inlineGlyphSize(self: *const Frame, box_index: usize, byte_index: usize, default: f64) f64 {
+        return if (self.inlineGlyphRun(box_index, byte_index)) |run| run.font_px orelse default else default;
+    }
+
+    fn inlineGlyphRun(self: *const Frame, box_index: usize, byte_index: usize) ?GlyphFaceRun {
         const index = self.spans[box_index].start + byte_index;
         var low: usize = 0;
         var high = self.inline_glyph_face_count;
         while (low < high) {
             const mid = low + (high - low) / 2;
             const run = self.inline_glyph_faces[mid];
-            if (index < run.start) high = mid else if (index >= run.end) low = mid + 1 else return run.face_id;
+            if (index < run.start) high = mid else if (index >= run.end) low = mid + 1 else return run;
         }
-        return default;
+        return null;
     }
 
-    fn appendInlineGlyphFace(self: *Frame, start: usize, end: usize, face_id: u32) !void {
+    fn appendInlineGlyphFace(self: *Frame, start: usize, end: usize, face_id: u32, font_px: ?f64) !void {
         if (self.inline_glyph_face_count == self.inline_glyph_faces.len) return error.InputLimit;
-        self.inline_glyph_faces[self.inline_glyph_face_count] = .{ .start = start, .end = end, .face_id = face_id };
+        self.inline_glyph_faces[self.inline_glyph_face_count] = .{ .start = start, .end = end, .face_id = face_id, .font_px = font_px };
         self.inline_glyph_face_count += 1;
     }
 
@@ -557,6 +566,7 @@ fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const 
 const GeneratedBoxes = struct {
     before: ?cascade.Style = null,
     after: ?cascade.Style = null,
+    first_letter: ?cascade.Computed = null,
 
     fn active(self: GeneratedBoxes) bool {
         return self.before != null or self.after != null;
@@ -569,6 +579,28 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
     var result: GeneratedBoxes = .{};
     var storage: std.heap.ArenaAllocator = .init(scratch_allocator);
     defer storage.deinit();
+    if (try program.matchesFirstLetter(element, ancestors)) {
+        const first = try program.computeGeneratedWithScratch(.first_letter, element, ancestors, origin, storage.allocator(), scratch_allocator);
+        var reject_unmodeled = first.style;
+        if (!std.meta.eql(reject_unmodeled.font_family, origin.style.font_family) or
+            reject_unmodeled.color_scheme != origin.style.color_scheme or
+            reject_unmodeled.text_align != origin.style.text_align)
+            return error.UnsupportedFirstLetter;
+        reject_unmodeled.color = null;
+        reject_unmodeled.color_scheme = null;
+        reject_unmodeled.font_size = null;
+        reject_unmodeled.font_weight = null;
+        reject_unmodeled.font_family = null;
+        reject_unmodeled.line_height = null;
+        reject_unmodeled.text_align = null;
+        if (!std.meta.eql(reject_unmodeled, cascade.Style{})) return error.UnsupportedFirstLetter;
+        result.first_letter = .{ .font_px = first.font_px, .style = .{
+            .font_family = origin.style.font_family,
+            .font_weight = first.style.font_weight,
+            .line_height = first.style.line_height,
+            .color = first.style.color,
+        } };
+    }
     inline for (.{ .before, .after }) |target| {
         const generated = try program.computeGeneratedWithScratch(target, element, ancestors, origin, storage.allocator(), scratch_allocator);
         if (generated.style.display != .none) {
@@ -615,6 +647,7 @@ const State = struct {
     grid_parent: ?usize = null,
     within_flex_item: bool = false,
     positioned_parent: ?usize = null,
+    mixed_size: bool = false,
 };
 
 const Plan = struct {
@@ -622,6 +655,7 @@ const Plan = struct {
     id: u32,
     generated: bool = false,
     anonymous_body: bool = false,
+    first_letter: ?cascade.Computed = null,
     color: ?cascade.Color,
     block: bool,
     disabled: bool,
@@ -1052,7 +1086,7 @@ fn mapColumnBreak(value: ?cascade.Columns.Break) layout.multicol.Break {
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
+    return (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasPhysicalBorder(style) or
@@ -1700,6 +1734,7 @@ const BodyFlow = struct {
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
         if (style.hasColumns() or (style.column_span orelse .none) == .all) return error.UnsupportedMulticolScope;
+        if ((style.float orelse .none) != .none or (style.clear orelse .none) != .none) return error.UnsupportedFloatScope;
         if (preferredAspectRatio(style) != null) return error.UnsupportedAspectRatio;
         if (hasTranslation(style)) return error.UnsupportedTranslationScope;
         if (style.hasCornerPaint()) return error.UnsupportedCornerPaintScope;
@@ -1806,8 +1841,14 @@ const BodyFlow = struct {
                 font.baseline_64 += @as(i64, y) * scale;
             }
         }
-        result.document_height = layout.ceilPx(@intCast(flow_height_64));
-        result.document_height_64 = if (flow_height_64 % scale != 0) @intCast(flow_height_64) else null;
+        var scroll_end: i64 = flow_height_64;
+        if (result.visible_child_overflow_end_64) |end| {
+            const shifted = @as(i64, end) + @as(i64, y) * scale;
+            result.visible_child_overflow_end_64 = @intCast(shifted);
+            scroll_end = @max(scroll_end, shifted);
+        }
+        result.document_height = layout.ceilPx(@intCast(scroll_end));
+        result.document_height_64 = if (@mod(scroll_end, scale) != 0) @intCast(scroll_end) else null;
         return result;
     }
 
@@ -2014,6 +2055,10 @@ fn standardsRootBackground(style: cascade.Style) !?cascade.Color {
     without_background.box_sizing = null;
     if (hasBoxStyle(without_background) or (style.display != null and style.display != .block and style.display != .none))
         return error.UnsupportedBodyGeometryRoot;
+    if (style.background_color) |bg| {
+        if (bg.a == 0) return null;
+        if (bg.a != 255) return error.UnsupportedAlphaColor;
+    }
     return style.background_color;
 }
 
@@ -2043,6 +2088,14 @@ fn compatibleTextRun(owner: cascade.Computed, descendant: cascade.Computed) !voi
 }
 
 fn resolveTrustedMetrics(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8, allow_breaks: bool, allow_ahem: bool) !layout.TextMetrics {
+    return resolveTrustedMetricsWithPunctuation(provider, computed, text, allow_breaks, allow_ahem, false);
+}
+
+fn directPunctuationScalar(cp: u21) bool {
+    return cascade.directPunctuation(cp) != null;
+}
+
+fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8, allow_breaks: bool, allow_ahem: bool, allow_punctuation: bool) !layout.TextMetrics {
     if (text.len == 0) return error.UnsupportedTrustedTypographyScope;
     var has_latin = false;
     var contains_break = false;
@@ -2072,6 +2125,7 @@ fn resolveTrustedMetrics(provider: TextMetricsProvider, computed: cascade.Comput
         .weight = weightFor(computed),
         .text = run,
         .allow_latin = has_latin,
+        .punctuation = if (allow_punctuation) directPunctuationScalar else null,
         .allow_ahem = allow_ahem,
     }) orelse return if (has_latin) error.UnsupportedText else error.UnsupportedFontFamilyMetrics;
     if (contains_break) {
@@ -2260,10 +2314,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         else
             html_style;
         if (html_style.style.display != .none) {
-            if ((try observeGenerated(sheet, fragment_html, &.{}, html_style, allocator)).active()) return error.UnsupportedGeneratedBox;
-            if (implied_shell == .html_and_body and fragment_state.computed.style.display != .none and
-                (try observeGenerated(sheet, fragment_body, &.{fragment_html}, fragment_state.computed, allocator)).active())
-                return error.UnsupportedGeneratedBox;
+            const root_generated = try observeGenerated(sheet, fragment_html, &.{}, html_style, allocator);
+            if (root_generated.active()) return error.UnsupportedGeneratedBox;
+            if (root_generated.first_letter != null) return error.UnsupportedFirstLetter;
+            if (implied_shell == .html_and_body and fragment_state.computed.style.display != .none) {
+                const body_generated = try observeGenerated(sheet, fragment_body, &.{fragment_html}, fragment_state.computed, allocator);
+                if (body_generated.active()) return error.UnsupportedGeneratedBox;
+                if (body_generated.first_letter != null) return error.UnsupportedFirstLetter;
+            }
         }
         fragment_state.color = fragment_state.computed.style.color orelse html_style.style.color;
         const live_root = !standards_body or html_style.style.display != .none;
@@ -2380,6 +2438,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const position = style.position orelse .static;
                     if ((style.column_span orelse .none) == .all) return error.UnsupportedMulticolScope;
                     const is_multicol = style.hasColumns();
+                    const is_float = (style.float orelse .none) != .none;
+                    const clear = (style.clear orelse .none) != .none;
+                    if ((is_float or clear) and (!standards_body or !trusted or unproved_direction or button or horizontal_rule or flex_item or is_flex or is_multicol or
+                        position != .static or opacity != 1 or style.hasCornerPaint() or hasTranslation(style) or
+                        generated.active() or generated_scope_count != 0 or state.owner != null or
+                        !isDirectBodyChild(doc, i, body_index) or
+                        (style.display != null and style.display != .block) or
+                        (!normalBlockTag(tag) and !dom.eq(tag, "p"))))
+                        return error.UnsupportedFloatScope;
+                    if (is_float and (style.width == null or style.width.? != .px)) return error.UnsupportedFloatScope;
                     if (is_multicol and (!standards_body or !trusted or unproved_direction or button or horizontal_rule or flex_item or is_flex or
                         position != .static or opacity != 1 or style.hasCornerPaint() or hasTranslation(style) or
                         generated.active() or generated_scope_count != 0 or style.text_decoration_line == .underline or
@@ -2454,6 +2522,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (state.owner) |owner| {
                         if ((plans[owner].style.opacity orelse 1) != 1 and !isAny(tag, &.{ "span", "br" }))
                             return error.UnsupportedOpacityGroup;
+                    }
+                    if (generated.first_letter != null) {
+                        const child = i + 1;
+                        if (!trusted or !standards_body or unproved_direction or button or horizontal_rule or state.owner != null or
+                            is_flex or generated.active() or position != .static or (style.white_space orelse .normal) != .normal or
+                            !(normalBlockTag(tag) or dom.eq(tag, "p")) or
+                            !isDirectBodyChild(doc, i, body_index) or child >= doc.nodes.len or
+                            doc.nodes[child].parent != @as(u16, @intCast(i)) or doc.nodes[child].kind != .text or
+                            (child + 1 < doc.nodes.len and doc.nodes[child + 1].parent == @as(u16, @intCast(i))))
+                            return error.UnsupportedFirstLetter;
                     }
                     if (generated.active()) {
                         if (options.gap != 0 or options.padding != 0 or state.owner != null or hasBoxStyle(style) or
@@ -2533,6 +2611,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const nested_parent: ?usize = if (state.owner) |owner| parent: {
                         const parent_tag = if (node.parent) |parent| doc.nodes[parent].value else break :parent null;
                         const owner_style = plans[owner].style;
+                        if ((owner_style.float orelse .none) != .none) break :parent null;
                         if (!standards_body or unproved_direction or state.button or button or flex_item or state.within_flex_item or
                             position == .absolute or owner_style.position == .absolute or
                             (if (owner_style.z_index) |z| z == .level else false) or
@@ -2611,6 +2690,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         state.button = button;
                         state.disabled = button and indexes[i].element.?.disabled;
                         state.owner = try addPlan(&plans, &count, i, state, button, style);
+                        plans[state.owner.?].first_letter = generated.first_letter;
                         plans[state.owner.?].flow_parent = nested_parent;
                         if (is_multicol) plans[state.owner.?].columns = try mapColumns(style, computed.font_px);
                         plans[state.owner.?].flex_item = flex_item;
@@ -2630,7 +2710,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedDimensionTarget;
                     } else if (state.owner) |owner_index| {
                         if (trusted) {
-                            try compatibleTextRun(ownerComputed(plans[owner_index], states, if (body_index) |body| states[body] else fragment_state), computed);
+                            compatibleTextRun(ownerComputed(plans[owner_index], states, if (body_index) |body| states[body] else fragment_state), computed) catch {
+                                const plan = plans[owner_index];
+                                if (!standards_body or !dom.eq(tag, "span") or plan.anonymous_body or plan.block or
+                                    plan.flex_item or plan.flow_parent != null or plan.navigation_href != null or
+                                    node.parent == null or plan.id != node.parent.? + 1 or
+                                    plan.style.text_decoration_line == .underline or (state.ws orelse .normal) != .normal)
+                                    return error.UnsupportedMixedFontRun;
+                                state.mixed_size = true;
+                            };
                         } else {
                             if (style.font_family != null) return error.UnsupportedFontFamilyMetrics;
                             if ((style.font_weight orelse 400) != 400) return error.UnsupportedFontWeightMetrics;
@@ -2677,6 +2765,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // A zero entry means the strut's own face/weight. Absolute byte
     // indexing preserves the single normalized run shared by layout and paint.
     var inline_weights: ?[]f64 = null;
+    const MixedRun = struct { start: usize, end: usize, computed: *const cascade.Computed };
+    var mixed_runs: [layout.max_blocks]?MixedRun = @splat(null);
     var active: ?usize = null;
     for (doc.nodes, 0..) |node, i| {
         const state = states[i];
@@ -2728,24 +2818,39 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             // return a convincing-looking but wrongly sized text frame.
             if (start != next.used + spans[owner].len) {
                 if (trusted) {
-                    try compatibleTextRun(owner_computed, state.computed);
                     const end = next.used + spans[owner].len;
-                    const weight = weightFor(state.computed);
-                    const owner_weight = weightFor(owner_computed);
-                    // The first emitted collapsible space belongs to the
-                    // preceding run, not the next visible glyph's weight.
-                    const prior_space = old_pending and next.labels[start] == ' ';
-                    if (weight != owner_weight or (prior_space and old_weight != owner_weight)) {
-                        const entries = inline_weights orelse create: {
-                            const allocated = try variable_storage.allocator().alloc(f64, layout.max_text_bytes);
-                            @memset(allocated, 0);
-                            inline_weights = allocated;
-                            break :create allocated;
-                        };
-                        if (weight != owner_weight) @memset(entries[start..end], weight);
-                        if (prior_space) entries[start] = if (old_weight != owner_weight) old_weight else 0;
+                    if (plans[owner].first_letter) |*first| {
+                        if (line_break or old_pending or mixed_runs[owner] != null) return error.UnsupportedFirstLetter;
+                        const interval = try @import("first_letter_ascii.zig").firstLetter(next.labels[start..end]);
+                        if (interval) |range| {
+                            if (std.mem.indexOfScalar(u8, next.labels[start + range.start .. start + range.end], ' ') != null)
+                                return error.UnsupportedFirstLetter;
+                            mixed_runs[owner] = .{ .start = start + range.start, .end = start + range.end, .computed = first };
+                            if (first.style.color) |color| try next.appendTextColor(start + range.start, start + range.end, color);
+                        }
+                    } else if (state.mixed_size) {
+                        if (line_break or old_pending or mixed_runs[owner] != null) return error.UnsupportedMixedFontRun;
+                        try @import("first_letter_ascii.zig").validateTypography(next.labels[start..end]);
+                        mixed_runs[owner] = .{ .start = start, .end = end, .computed = &states[i].computed };
+                    } else {
+                        try compatibleTextRun(owner_computed, state.computed);
+                        const weight = weightFor(state.computed);
+                        const owner_weight = weightFor(owner_computed);
+                        // The first emitted collapsible space belongs to the
+                        // preceding run, not the next visible glyph's weight.
+                        const prior_space = old_pending and next.labels[start] == ' ';
+                        if (weight != owner_weight or (prior_space and old_weight != owner_weight)) {
+                            const entries = inline_weights orelse create: {
+                                const allocated = try variable_storage.allocator().alloc(f64, layout.max_text_bytes);
+                                @memset(allocated, 0);
+                                inline_weights = allocated;
+                                break :create allocated;
+                            };
+                            if (weight != owner_weight) @memset(entries[start..end], weight);
+                            if (prior_space) entries[start] = if (old_weight != owner_weight) old_weight else 0;
+                        }
+                        spans[owner].pending_weight = weight;
                     }
-                    spans[owner].pending_weight = weight;
                 } else {
                     if (state.computed.font_px != cascade.initial_font_px) return error.UnsupportedFontMetrics;
                     try requireTextMetrics(owner_computed, options);
@@ -2776,7 +2881,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (any_vertical_margin and anonymous_control_sibling) return error.UnsupportedBodyMarginCollapse;
     }
     var weights_to_advances: ?[]u32 = null;
-    for (plans[0..count], spans[0..count], blocks[0..count]) |plan, span, *block| {
+    for (plans[0..count], spans[0..count], blocks[0..count], mixed_runs[0..count]) |plan, span, *block, mixed| {
         const intrinsic: ?layout.IntrinsicWidth = if (plan.style.width) |w| switch (w) {
             .min_content => .min_content,
             .max_content => .max_content,
@@ -2803,7 +2908,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (text.len == 0) break :metrics null;
             if (plan.block) return error.UnsupportedTrustedControlTypography;
             const stored = try variable_storage.allocator().create(layout.TextMetrics);
-            stored.* = try resolveTrustedMetrics(provider, ownerComputed(plan, states, body_strut), text, allow_breaks, loaded_ahem);
+            stored.* = try resolveTrustedMetricsWithPunctuation(provider, ownerComputed(plan, states, body_strut), text, allow_breaks, loaded_ahem, mixed != null);
             break :metrics stored;
         } else null;
         const weights = if (inline_weights) |entries| entries[span.start..][0..span.len] else &.{};
@@ -2842,12 +2947,25 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (width == 0) return error.UnsupportedMixedFontRun;
                         used[j] = width;
                     }
-                    try next.appendInlineGlyphFace(span.start + run_start, span.start + run_end, alternate.face.face_id);
+                    try next.appendInlineGlyphFace(span.start + run_start, span.start + run_end, alternate.face.face_id, null);
                 }
                 run_start = run_end;
             }
             break :override used;
         };
+        const typed_runs: []const layout.InlineMetricRun = if (mixed) |run| mapped: {
+            if (metrics == null or advances.len != 0 or allow_breaks or plan.style.position == .absolute)
+                return error.UnsupportedMixedFontRun;
+            const alternate = try variable_storage.allocator().create(layout.TextMetrics);
+            alternate.* = resolveTrustedMetricsWithPunctuation(prefs.text_metrics.?, run.computed.*, next.labels[run.start..run.end], false, loaded_ahem, true) catch |err| switch (err) {
+                error.UnsupportedFontFamilyMetrics => return error.UnsupportedMixedFontRun,
+                else => return err,
+            };
+            const order = try variable_storage.allocator().alloc(layout.InlineMetricRun, 1);
+            order[0] = .{ .start = run.start - span.start, .end = run.end - span.start, .metrics = alternate };
+            try next.appendInlineGlyphFace(run.start, run.end, alternate.face.face_id, alternate.font_px);
+            break :mapped order;
+        } else &.{};
         const containing_width: ?u32 = if (plan.flex_item or plan.flow_parent != null or plan.style.position == .absolute)
             null
         else if (body_flow) |flow| flow.width else null;
@@ -2856,12 +2974,24 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .text = text,
             .font = metrics,
             .inline_advances_64 = advances,
+            .inline_metric_runs = typed_runs,
             .kind = if (plan.block) .control else if (plan.navigation_href != null) .link else .text,
             .flow_parent = plan.flow_parent,
             .flex_row = plan.flex_row,
             .grid_template = plan.grid_template,
             .grid_item = plan.grid_item,
             .columns = plan.columns,
+            .floating = switch (plan.style.float orelse .none) {
+                .none => null,
+                .left => .left,
+                .right => .right,
+            },
+            .clear_float = switch (plan.style.clear orelse .none) {
+                .none => .none,
+                .left => .left,
+                .right => .right,
+                .both => .both,
+            },
             .break_before = mapColumnBreak(plan.style.break_before),
             .break_after = mapColumnBreak(plan.style.break_after),
             .avoid_inner_break = mapColumnBreak(plan.style.break_inside) == .avoid_column,
@@ -2927,10 +3057,29 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         any_positioned = any_positioned or placement.position != .static;
     }
     if (any_positioned) for (plans[0..count]) |plan| {
-        if (plan.generated or plan.columns != null or (plan.style.opacity orelse 1) != 1)
+        if (plan.generated or plan.columns != null or (plan.style.float orelse .none) != .none or
+            (plan.style.clear orelse .none) != .none or (plan.style.opacity orelse 1) != 1)
             return error.UnsupportedPositionScope;
         if (plan.flex_item and plan.style.z_index != null)
             return error.UnsupportedPositionScope;
+    };
+    // The existing source-order painter is enough for empty opaque boxes
+    // in ordinary block flow, but not a substitute for a general
+    // overflow/stacking/selection implementation.
+    const simple_overflow_scope = if (standards_body and !any_positioned) eligible: {
+        for (plans[0..count], blocks[0..count]) |plan, block| {
+            if (plan.generated or block.kind != .text or plan.flex_item or plan.flex_row != null or
+                plan.grid_template != null or plan.columns != null or hasTranslation(plan.style) or
+                block.floating != null or block.clear_float != .none or
+                (if (plan.style.background_color) |paint| paint.a != 0 and paint.a != 255 else false) or
+                (plan.style.opacity orelse 1) != 1 or block.margin.top < 0 or block.margin.bottom < 0)
+                break :eligible false;
+        }
+        break :eligible true;
+    } else false;
+    if (simple_overflow_scope) for (blocks[0..count]) |*block| {
+        block.allow_visible_child_overflow = block.content_height != null and block.text.len == 0 and
+            block.aspect_ratio == null and block.flex_overflow == .visible;
     };
     next.result = if (body_flow) |flow|
         try flow.applyPositioned(blocks[0..count], placements[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
@@ -2955,19 +3104,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             next.result.document_height_64 = if (end % unit != 0) end else null;
         }
     }
-    if (body_background) |color| {
+    if (body_background) |color| if (color.a != 0) {
         // With a transparent root, the first body background is used as
         // canvas background instead of being painted again on the body.
         // An opaque root is the canvas and leaves the body paint local.
         if (root_background == null) {
+            if (color.a != 255 and color.a != 0) return error.UnsupportedAlphaColor;
             next.canvas_color = color;
         } else if (next.body_geometry) |body_rect| {
             if (layout.clipVertical(body_rect, next.body_geometry_precision, options.height, options.scroll_y)) |clip|
                 next.body_paint = .{ .rect = clip.rect, .color = color, .precise = clip.precise };
         }
-    }
+    };
     for (plans[0..count], geometry[0..count], blocks[0..count], 0..) |plan, box, block, i| {
-        if (block.font) |metrics| {
+        if (block.font != null) {
             for (next.lines[box.first_line..][0..box.line_count]) |line| {
                 var x_64 = line.font.?.x_64;
                 var j = line.byte_start;
@@ -2977,7 +3127,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     next.glyph_origins_64[absolute] = x_64;
                     if (cluster.byte_len > 1) {
                         if (next.unicode_glyph_count == next.unicode_glyphs.len) return error.InputLimit;
-                        var glyph = metrics.face.unicodeAt(j) orelse return error.UnsupportedText;
+                        var glyph = block.unicodeGlyphAt(j) orelse return error.UnsupportedText;
                         if (next.unicode_glyph_count > 0 and next.unicode_glyphs[next.unicode_glyph_count - 1].byte_start >= absolute)
                             return error.UnsupportedText;
                         glyph.byte_start = absolute;
@@ -4087,7 +4237,7 @@ test "nested flow refuses escaping margins and overflow without replacing the co
     const previous = frame.boxes[0].geometry.rect;
     for ([_][]const u8{
         "<!doctype html><style>section{width:64px}div{height:8px;margin-top:2px}</style><section><div></div></section>",
-        "<!doctype html><style>section{width:64px;height:4px}div{height:8px}</style><section><div></div></section>",
+        "<!doctype html><style>section{width:64px;height:4px}div{height:16px}</style><section><div>abc</div></section>",
     }) |source| {
         try std.testing.expectError(error.UnsupportedNestedFlow, buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame));
         try std.testing.expectEqualDeep(previous, frame.boxes[0].geometry.rect);
@@ -4230,4 +4380,47 @@ test "body anonymous line refuses incompatible font struts and mixed controls at
     try std.testing.expectError(error.UnsupportedBodyAnonymousLine, buildWithPreferences(a, css ++ "Inline<button></button>", body_fixture_options, prefs, null, null, &frame));
     try std.testing.expectEqualDeep(prior, frame.boxes[0].geometry);
     try std.testing.expectEqualStrings("Stable", frame.label(prior.id).?);
+}
+
+test "visible empty leaf overflow can cross its fixed parent's border without affecting normal flow" {
+    const css = "<!doctype html><style>body{margin:0}section{width:40px;height:24px;border-top:1px solid red;border-bottom:4px solid red}" ++
+        "div{width:40px;height:8px;margin-top:20px;background:green}footer{width:20px;height:10px;background:blue}</style>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, css ++ "<section><div></div></section><footer></footer>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 0, .width = 40, .height = 29 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 21, .width = 40, .height = 8 }, frame.boxes[1].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 29, .width = 20, .height = 10 }, frame.boxes[2].geometry.rect);
+    try std.testing.expectEqual(@as(u32, 39), frame.body_geometry.?.height);
+}
+
+test "visible overflow extends scroll reach but not the body or fixed parent height" {
+    const css = "<!doctype html><style>body{margin:0}section{width:40px;height:24px;border:2px solid red}" ++
+        "div{width:40px;height:76px;background:green}</style><section><div></div></section>";
+    var frame: Frame = .{};
+    var opts = body_fixture_options;
+    opts.height = 20;
+    opts.scroll_y = 45;
+    try buildWithPreferences(a, css, opts, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 28), frame.body_geometry.?.height);
+    try std.testing.expectEqual(@as(u32, 78), frame.result.document_height);
+    try std.testing.expectEqual(@as(?u32, 78 * layout.subpixels_per_px), frame.result.visible_child_overflow_end_64);
+    try std.testing.expectEqual(@as(?layout.Rect, null), frame.boxes[0].geometry.visible);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 2, .y = 0, .width = 40, .height = 20 }, frame.boxes[1].geometry.visible.?);
+}
+
+test "visible empty overflow stays closed with float clearance or translucent paint" {
+    const head = "<!doctype html><style>body{margin:0}section{width:40px;height:24px;border:2px solid red}div{width:40px;height:76px;background:green}";
+    const markup = "</style><section><div></div></section>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, head ++ markup, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    const previous = frame.result;
+    for ([_]struct { rule: []const u8, expected: anyerror }{
+        .{ .rule = "section{clear:left}", .expected = error.UnsupportedFloatScope },
+        .{ .rule = "div{background:rgb(0 128 0 / .5)}", .expected = error.UnsupportedNestedFlow },
+    }) |variant| {
+        const input = try std.mem.concat(a, u8, &.{ head, variant.rule, markup });
+        defer a.free(input);
+        try std.testing.expectError(variant.expected, buildWithPreferences(a, input, body_fixture_options, body_fixture_preferences, null, null, &frame));
+        try std.testing.expectEqualDeep(previous, frame.result);
+    }
 }

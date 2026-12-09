@@ -1530,17 +1530,36 @@ pub fn paintFunction(raw: []const u8) ?[3]u8 {
 
 pub fn paintFunctionWithContext(raw: []const u8, context: Context) ?[3]u8 {
     if (!isPaintFunction(raw)) return null;
+    const rgba = usedSdr(trim(raw), context) orelse return null;
+    if (rgba[3] != 1) return null;
+    return .{ quantize(rgba[0]), quantize(rgba[1]), quantize(rgba[2]) };
+}
+
+fn quantize(v: f64) u8 {
+    return @intFromFloat(@round(bound(v, 0, 1) * 255));
+}
+
+fn usedSdr(raw: []const u8, context: Context) ?[4]f64 {
     const value = parseData(raw, context, 0) catch return null;
-    if (value.value.a != 1) return null;
+    const alpha = value.value.a orelse return null;
+    if (!std.math.isFinite(alpha) or alpha < 0 or alpha > 1) return null;
+    if (alpha == 0) return @splat(0);
     for (value.value.channels) |c| if (c == null) return null;
     const samples = value.convert(.{ .rgb = .srgb }, false) catch return null;
-    var result: [3]u8 = undefined;
-    for (samples.value.channels, &result) |c, *b| {
+    var result: [4]f64 = .{ 0, 0, 0, alpha };
+    for (samples.value.channels, result[0..3]) |c, *b| {
         const v = c orelse return null;
         if (!std.math.isFinite(v) or v < -0.00005 or v > 1.00005) return null;
-        b.* = @intFromFloat(@round(bound(v, 0, 1) * 255));
+        b.* = bound(v, 0, 1);
     }
     return result;
+}
+
+/// Bounded solid background sample. Text, borders, gamut mapping, root
+/// backgrounds and blend modes are not admitted by this entry point.
+pub fn paintSolidBackground(raw: []const u8, context: Context) ?[4]u8 {
+    const rgba = usedSdr(trim(raw), context) orelse return null;
+    return .{ quantize(rgba[0]), quantize(rgba[1]), quantize(rgba[2]), quantize(rgba[3]) };
 }
 
 test "wide-gamut and polar mixing use typed components rather than clipped RGB" {

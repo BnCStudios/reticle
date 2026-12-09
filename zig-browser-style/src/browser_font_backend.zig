@@ -64,6 +64,7 @@ pub const LatinResolution = union(enum) {
     run: LatinRun,
     rejected: latin.Rejection,
     unsupported_face,
+    unsupported_punctuation_pair,
     unsupported_outline: struct { byte_start: usize, byte_end: usize, glyph_id: u16, reason: outline.OutlineError },
 };
 
@@ -105,10 +106,17 @@ pub const FontSet = struct {
         const id = registeredFace(req, self.bold != null, self.ahem != null) orelse return .unsupported_face;
         const face = self.faceAt(id) orelse unreachable;
         var raw: [max_latin_clusters]latin.Cluster = undefined;
-        const clusters = switch (latin.inspect(req.text, face.metrics, &raw)) {
+        const clusters = switch (latin.inspectWithPunctuation(req.text, face.metrics, &raw, req.punctuation)) {
             .rejected => |reject| return .{ .rejected = reject },
             .run => |run| run,
         };
+        if (req.punctuation) |admit| {
+            if (clusters.clusters.len > 1) for (clusters.clusters[0 .. clusters.clusters.len - 1], clusters.clusters[1..]) |left, right| {
+                if (admit(left.scalar) or admit(right.scalar)) {
+                    if (@import("kern_guard.zig").rejects(id, left.glyph, right.glyph)) return .unsupported_punctuation_pair;
+                }
+            };
+        }
         if (clusters.clusters.len > out.len) return .{ .rejected = .{
             .reason = .output_capacity,
             .byte_start = 0,

@@ -1,0 +1,654 @@
+{
+  "catalog_sha256": "5dc253a7c5ede63ef7a5ba78dd38d1382632dfba7209f76cd2b101d4068a71da",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "denominator": 40514,
+  "lanes": {
+    "ahem-discovery": {
+      "already_v57": 0,
+      "archived_matches": 1,
+      "net_unique_added_to_roster": 1,
+      "path": "census/ahem-bold-v57b-compact.json.gz",
+      "sha256": "f35a62039062cfe25af40945593db83f13f6fb982e5b5d331a915ad7dc91377f"
+    },
+    "alpha": {
+      "already_v57": 0,
+      "archived_matches": 12,
+      "net_unique_added_to_roster": 12,
+      "path": "color/alpha-wpt-guarded.json.gz",
+      "sha256": "a1128ee07ff956332ffaaf33abe642c67ad8441586fa12bc88ae7d3eeac415c7"
+    },
+    "border": {
+      "already_v57": 0,
+      "archived_matches": 10,
+      "net_unique_added_to_roster": 10,
+      "path": "borders/smoke-with-bold.json.gz",
+      "sha256": "c68fb6470cd3c18eb22bc88b8d56688363b1e2d8e11eefe68db98629fa64d28f"
+    },
+    "first-letter": {
+      "already_v57": 0,
+      "archived_matches": 98,
+      "net_unique_added_to_roster": 98,
+      "path": "first-letter/guarded-unicode-final.json.gz",
+      "sha256": "b6de694a359462e2df4ec22f2e720237d49675e6f64f6f6f9abff79508ad0554"
+    },
+    "floats": {
+      "already_v57": 0,
+      "archived_matches": 1,
+      "net_unique_added_to_roster": 1,
+      "path": "floats/float-proof.json",
+      "sha256": "d9aa64ae6d34a2763dd6cc5e0e058cb1a07b60e91b71a0e49ab427a413a261ba"
+    },
+    "flow-root": {
+      "already_v57": 0,
+      "archived_matches": 3,
+      "net_unique_added_to_roster": 3,
+      "path": "flow-root/pinned-originals.json.gz",
+      "sha256": "0aaa2d9f3aee1e3cfef243b3ee5f35272075ee4deda38e92394cb3125cc3102e"
+    },
+    "visible-overflow": {
+      "already_v57": 0,
+      "archived_matches": 13,
+      "net_unique_added_to_roster": 13,
+      "path": "visible-block-overflow/pinned-flow-final.json.gz",
+      "sha256": "aa06e89e7bd886c7827a61128fb79816a80fc5e9e232aa899efcb2975e96b6ad"
+    }
+  },
+  "multi_lane_ids": [],
+  "origins_by_id": {
+    "/css/CSS2/borders/border-bottom-width-082.xht": [
+      "border"
+    ],
+    "/css/CSS2/borders/border-left-width-001.xht": [
+      "border"
+    ],
+    "/css/CSS2/borders/border-left-width-012.xht": [
+      "border"
+    ],
+    "/css/CSS2/borders/border-left-width-023.xht": [
+      "border"
+    ],
+    "/css/CSS2/borders/border-right-width-034.xht": [
+      "border"
+    ],
+    "/css/CSS2/borders/border-style-initial-001.xht": [
+      "border"
+    ],
+    "/css/CSS2/borders/border-top-width-079.xht": [
+      "border"
+    ],
+    "/css/CSS2/borders/border-top-width-081.xht": [
+      "border"
+    ],
+    "/css/CSS2/borders/border-top-width-082.xht": [
+      "border"
+    ],
+    "/css/CSS2/borders/shand-border-000.xht": [
+      "border"
+    ],
+    "/css/CSS2/floats/floats-wrap-bfc-with-margin-004.html": [
+      "flow-root"
+    ],
+    "/css/CSS2/floats/new-fc-beside-float-with-margin.html": [
+      "flow-root"
+    ],
+    "/css/CSS2/floats/new-fc-beside-float-with-min-width.html": [
+      "flow-root"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-007.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-008.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-019.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-020.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-031.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-032.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-043.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-044.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-055.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-056.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-067.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-068.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/margin-padding-clear/margin-bottom-113.xht": [
+      "visible-overflow"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-001.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-002.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-003.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-007.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-008.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-009.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-071.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-072.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-073.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-074.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-075.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-078.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-080.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-082.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-083.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-084.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-085.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-086.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-087.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-088.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-089.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-090.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-091.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-092.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-093.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-094.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-095.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-096.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-097.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-098.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-099.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-100.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-101.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-103.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-105.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-106.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-213.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-214.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-215.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-216.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-217.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-218.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-219.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-220.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-222.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-223.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-224.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-225.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-226.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-227.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-228.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-229.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-230.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-231.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-232.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-233.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-234.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-235.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-236.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-237.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-238.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-239.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-240.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-241.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-242.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-243.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-244.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-245.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-246.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-247.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-248.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-249.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-250.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-251.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-252.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-253.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-254.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-255.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-256.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-257.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-258.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-259.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-260.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-268.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-269.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-270.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-271.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-272.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-273.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-274.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-275.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-276.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-277.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-278.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-279.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-280.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-281.xht": [
+      "first-letter"
+    ],
+    "/css/CSS2/selectors/first-letter-punctuation-282.xht": [
+      "first-letter"
+    ],
+    "/css/css-color/background-color-hsl-001.html": [
+      "alpha"
+    ],
+    "/css/css-color/background-color-hsl-002.html": [
+      "alpha"
+    ],
+    "/css/css-color/background-color-hsl-003.html": [
+      "alpha"
+    ],
+    "/css/css-color/background-color-hsl-004.html": [
+      "alpha"
+    ],
+    "/css/css-color/background-color-rgb-001.html": [
+      "alpha"
+    ],
+    "/css/css-color/background-color-rgb-002.html": [
+      "alpha"
+    ],
+    "/css/css-color/background-color-rgb-003.html": [
+      "alpha"
+    ],
+    "/css/css-color/hex-002.html": [
+      "alpha"
+    ],
+    "/css/css-color/hex-004.html": [
+      "alpha"
+    ],
+    "/css/css-color/out-of-gamut-legacy-rgb.html": [
+      "alpha"
+    ],
+    "/css/css-color/t422-rgba-a0.6-a.xht": [
+      "alpha"
+    ],
+    "/css/css-color/t425-hsla-basic-a.xht": [
+      "alpha"
+    ],
+    "/css/css-multicol/multicol-fill-auto-001.xht": [
+      "floats"
+    ],
+    "/css/css-multicol/multicol-gap-000.xht": [
+      "ahem-discovery"
+    ]
+  },
+  "profile_groups": {
+    "ahem-role-bold": {
+      "flags": [
+        "--font-plain",
+        "--font-ahem-bold",
+        "--strict-ahem-role"
+      ],
+      "ids": [
+        "/css/css-multicol/multicol-fill-auto-001.xht",
+        "/css/css-multicol/multicol-gap-000.xht"
+      ]
+    },
+    "none": {
+      "flags": [],
+      "ids": [
+        "/css/css-color/background-color-hsl-001.html",
+        "/css/css-color/background-color-hsl-002.html",
+        "/css/css-color/background-color-hsl-003.html",
+        "/css/css-color/background-color-hsl-004.html",
+        "/css/css-color/background-color-rgb-001.html",
+        "/css/css-color/background-color-rgb-002.html",
+        "/css/css-color/background-color-rgb-003.html",
+        "/css/css-color/hex-002.html",
+        "/css/css-color/hex-004.html",
+        "/css/css-color/out-of-gamut-legacy-rgb.html",
+        "/css/css-color/t422-rgba-a0.6-a.xht",
+        "/css/css-color/t425-hsla-basic-a.xht"
+      ]
+    },
+    "plain-and-ahem-bold": {
+      "flags": [
+        "--font-plain",
+        "--font-ahem-bold"
+      ],
+      "ids": [
+        "/css/CSS2/borders/border-bottom-width-082.xht",
+        "/css/CSS2/borders/border-left-width-001.xht",
+        "/css/CSS2/borders/border-left-width-012.xht",
+        "/css/CSS2/borders/border-left-width-023.xht",
+        "/css/CSS2/borders/border-right-width-034.xht",
+        "/css/CSS2/borders/border-style-initial-001.xht",
+        "/css/CSS2/borders/border-top-width-079.xht",
+        "/css/CSS2/borders/border-top-width-081.xht",
+        "/css/CSS2/borders/border-top-width-082.xht",
+        "/css/CSS2/borders/shand-border-000.xht"
+      ]
+    },
+    "plain-bold": {
+      "flags": [
+        "--font-plain"
+      ],
+      "ids": [
+        "/css/CSS2/floats/floats-wrap-bfc-with-margin-004.html",
+        "/css/CSS2/floats/new-fc-beside-float-with-margin.html",
+        "/css/CSS2/floats/new-fc-beside-float-with-min-width.html",
+        "/css/CSS2/margin-padding-clear/margin-bottom-007.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-008.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-019.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-020.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-031.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-032.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-043.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-044.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-055.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-056.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-067.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-068.xht",
+        "/css/CSS2/margin-padding-clear/margin-bottom-113.xht"
+      ]
+    },
+    "regular": {
+      "flags": [
+        "--font-plain-regular-only"
+      ],
+      "ids": [
+        "/css/CSS2/selectors/first-letter-punctuation-001.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-002.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-003.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-007.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-008.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-009.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-071.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-072.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-073.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-074.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-075.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-078.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-080.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-082.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-083.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-084.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-085.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-086.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-087.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-088.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-089.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-090.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-091.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-092.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-093.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-094.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-095.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-096.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-097.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-098.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-099.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-100.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-101.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-103.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-105.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-106.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-213.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-214.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-215.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-216.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-217.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-218.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-219.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-220.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-222.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-223.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-224.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-225.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-226.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-227.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-228.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-229.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-230.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-231.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-232.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-233.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-234.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-235.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-236.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-237.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-238.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-239.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-240.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-241.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-242.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-243.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-244.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-245.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-246.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-247.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-248.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-249.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-250.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-251.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-252.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-253.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-254.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-255.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-256.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-257.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-258.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-259.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-260.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-268.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-269.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-270.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-271.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-272.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-273.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-274.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-275.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-276.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-277.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-278.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-279.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-280.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-281.xht",
+        "/css/CSS2/selectors/first-letter-punctuation-282.xht"
+      ]
+    }
+  },
+  "purpose": "verified source attestations for future exact candidate replay only",
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "score": false,
+  "unique_candidate_rows": 138,
+  "v57_ledger_sha256": "58ff9662f00e0fe6f13a8eaf88f391ce5be7019ab94626f521a6db5d39fed7f7"
+}

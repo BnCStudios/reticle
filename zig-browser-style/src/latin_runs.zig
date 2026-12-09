@@ -34,13 +34,20 @@ pub const Result = union(enum) { run: Run, rejected: Rejection };
 /// and advanceForGlyph(u16), returning ?u16. Source and destination must not
 /// overlap. An explicit .notdef index (zero) is not Unicode coverage.
 pub fn inspect(text: []const u8, font: anytype, out: []Cluster) Result {
+    return inspectWithPunctuation(text, font, out, null);
+}
+
+pub fn inspectWithPunctuation(text: []const u8, font: anytype, out: []Cluster, punct: ?*const fn (u21) bool) Result {
     if (text.len > max_bytes) return reject(.byte_limit, max_bytes, text.len, null);
     var count: usize = 0;
     var pen: u32 = 0;
     var pos: usize = 0;
     while (pos < text.len) {
         const decoded = decode(text, pos) orelse return reject(.invalid_utf8, pos, pos + 1, null);
-        if (classification(decoded.scalar)) |reason| return reject(reason, pos, decoded.end, decoded.scalar);
+        if (classification(decoded.scalar)) |reason| {
+            if (punct == null or !punct.?(decoded.scalar))
+                return reject(reason, pos, decoded.end, decoded.scalar);
+        }
         const glyph = font.glyphForCodepoint(decoded.scalar) orelse return reject(.missing_glyph, pos, decoded.end, decoded.scalar);
         if (glyph == 0) return reject(.missing_glyph, pos, decoded.end, decoded.scalar);
         const advance = font.advanceForGlyph(glyph) orelse return reject(.missing_advance, pos, decoded.end, decoded.scalar);
