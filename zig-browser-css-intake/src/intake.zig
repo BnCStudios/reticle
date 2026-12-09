@@ -1417,6 +1417,7 @@ fn styleTag(source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, in
     return opening(source, doc.nodes[index].value, null);
 }
 
+const author_layers = @import("layer_plan.zig");
 const css_spaces = " \t\r\n\x0c";
 
 fn scrollKeyword(raw: []const u8) bool {
@@ -1550,7 +1551,7 @@ fn legacySupportsDeclaration(raw: []const u8) bool {
     return cascade.supportsDeclaration(raw);
 }
 
-fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool) !usize {
+fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool, layer_plan: *author_layers.Plan) !usize {
     std.debug.assert(ignored.len == doc.nodes.len);
     const imported_limit: usize = if (prefs.capture_sheet_budget) limit: {
         if (receipt == null or loader == null) return error.UnsupportedStylesheetPolicy;
@@ -1669,19 +1670,11 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
     var len: usize = 0;
     for (admitted.items) |body| {
-        if (prefs.scroll_behavior == .static_fixed_offset and fixedScrollKeyPresent(body) and
-            std.ascii.findIgnoreCase(body, "@supports") != null)
-        {
-            if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = "FeatureQueryUnproven" };
-            return error.UnsupportedScrollBehaviorFeatureQuery;
-        }
-        if (prefs.scroll_behavior == .static_fixed_offset and prefs.initial_pointer_outside and
-            std.ascii.findIgnoreCase(body, "cursor") != null and std.ascii.findIgnoreCase(body, "@supports") != null)
-        {
-            if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = "FeatureQueryUnproven" };
-            return error.UnsupportedStaticCursorFeatureQuery;
-        }
-        const written = if (receipt) |trace| viewport_media.flattenCertified(
+        const projection: viewport_media.FeatureProjection = .{
+            .fixed_scroll = prefs.scroll_behavior == .static_fixed_offset,
+            .outside_cursor = prefs.scroll_behavior == .static_fixed_offset and prefs.initial_pointer_outside,
+        };
+        const written = if (receipt) |trace| viewport_media.flattenCertifiedWithLayers(
             body,
             options.width,
             options.height,
@@ -1689,13 +1682,20 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             certifiedDeclarationSupport,
             prefs.motion,
             prefs.color,
+            projection,
+            layer_plan,
+            len,
         ) catch |err| switch (err) {
             error.FeatureQueryUnproven, error.UnsupportedSupports => {
                 trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = "FeatureQueryUnproven" };
                 return error.UncertifiedStylesheet;
             },
+            error.UnsupportedScrollBehaviorFeatureQuery, error.UnsupportedStaticCursorFeatureQuery => {
+                trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = "FeatureQueryUnproven" };
+                return err;
+            },
             else => return err,
-        } else viewport_media.flattenWithPreferences(
+        } else viewport_media.flattenWithProjection(
             body,
             options.width,
             options.height,
@@ -1703,6 +1703,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (prefs.body_geometry == .standards_block_fixture) cascade.supportsDeclaration else legacySupportsDeclaration,
             prefs.motion,
             prefs.color,
+            projection,
         ) catch |err| return err;
         // Each candidate sheet is independently parsed; its rules then join the
         // shared cascade in document order, not in fetch completion order.
@@ -2619,7 +2620,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // Preserve the legacy parser's CSS error precedence.
     var original_css_hash: std.crypto.hash.sha2.Sha256 = .init(.{});
     var loaded_ahem = false;
-    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash, &loaded_ahem) else 0;
+    const marks: []author_layers.Mark = if (receipt != null) try allocator.alloc(author_layers.Mark, author_layers.max_layered_rules) else &.{};
+    defer if (marks.len != 0) allocator.free(marks);
+    var layer_plan = author_layers.Plan.init(marks);
+    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan) else 0;
     const indexes = try allocator.alloc(NodeInfo, doc.nodes.len);
     defer allocator.free(indexes);
     const attr_storage = try allocator.alloc(cascade.Attribute, if (attrs != null) max_attributes else @min(max_attributes, source.len));
@@ -2650,7 +2654,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
     }
-    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem) else raw_len;
+    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan) else raw_len;
     const sheet = try allocator.create(cascade.Program);
     defer allocator.destroy(sheet);
     var proof_storage: std.heap.ArenaAllocator = .init(allocator);
@@ -2679,11 +2683,33 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
         };
     }
+    var layered_proof = certified.Layers{
+        .plan = &layer_plan,
+        .out = try proof_storage.allocator().alloc(cascade.RuleLayer, layer_plan.marked),
+    };
     const compiler_source = if (receipt) |trace| proof: {
         const original_digest = trace.source_sha256;
-        defer if (prefs.scroll_behavior == .static_fixed_offset) {
-            trace.source_sha256 = original_digest;
-        };
+        defer {
+            if (prefs.scroll_behavior == .static_fixed_offset) trace.source_sha256 = original_digest;
+            if (layer_plan.count != 0) {
+                // The projected declaration bytes alone cannot witness layer
+                // precedence. Bind normalized rule offsets and semantic rank
+                // alongside the source digest (without changing legacy IDs).
+                var digest: std.crypto.hash.sha2.Sha256 = .init(.{});
+                digest.update("author-layer-order/v1");
+                digest.update(&trace.source_sha256);
+                const ranks = layer_plan.ranks();
+                for (layer_plan.storage[0..layer_plan.marked]) |mark| {
+                    var offset: [8]u8 = undefined;
+                    std.mem.writeInt(u64, &offset, mark.offset, .little);
+                    digest.update(&offset);
+                    digest.update(&.{ranks[mark.id]});
+                }
+                var result: [32]u8 = undefined;
+                digest.final(&result);
+                trace.source_sha256 = std.fmt.bytesToHex(result, .lower);
+            }
+        }
         for (doc.nodes, 0..) |node, i| {
             if (!ignored[i] or node.kind != .element or !isAny(node.value, &.{ "style", "link" })) continue;
             trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "NestedStylesheetScopeUnproven" };
@@ -2697,15 +2723,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             styles[count] = style_attr;
             count += 1;
         };
-        break :proof try certified.project(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
+        break :proof try certified.projectLayered(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
             .ctx = &selector_index,
             .contains = Presence.contains,
             .containsExactAttribute = Presence.containsExactAttribute,
             .initial_pointer_outside = prefs.initial_pointer_outside,
-        }, trace);
+        }, trace, if (layer_plan.count != 0) &layered_proof else null);
     } else css[0..css_len];
     const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
-    if (receipt != null)
+    if (receipt != null and layer_plan.count != 0)
+        try cascade.parseCompactLayeredInto(compiler_source, source_profile, sheet, proof_storage.allocator(), layered_proof.out[0..layered_proof.written])
+    else if (receipt != null)
         try cascade.parseCompactInto(compiler_source, source_profile, sheet, proof_storage.allocator())
     else
         try cascade.parseInto(compiler_source, source_profile, sheet);
@@ -5489,4 +5517,88 @@ test "certified scripts-off scope rejects unproved resources and malformed or in
         try std.testing.expectEqualStrings(case.reason, trace.blocked.?.reason);
         try std.testing.expectEqualDeep(before, frame.result);
     }
+}
+
+test "paint projection refuses real support declarations, never same-sheet text" {
+    var frame: Frame = .{};
+    const prefs: Preferences = .{ .scroll_behavior = .static_fixed_offset, .initial_pointer_outside = true };
+    const css = "<!doctype html><style>/* cursor @supports and scroll-behavior */ p{cursor:pointer;scroll-behavior:smooth;--quoted:'cursor:wait; @supports (scroll-behavior: smooth)';background:red} @supports (/* cursor:wait */ display/**/:/* scroll-behavior:smooth */block){p{background:green}}</style><p>Yes</p>";
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, css, test_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].background_color.?);
+    try std.testing.expectEqual(@as(usize, 1), receipt.fixed_scroll_declarations);
+    try std.testing.expectEqual(@as(usize, 1), receipt.static_cursor_declarations);
+
+    const before = frame.boxes[0].geometry.id;
+    const real_queries = .{
+        .{ "@supports not (/* note */ CuRsOr /**/:pointer){p{color:red}}", error.UnsupportedStaticCursorFeatureQuery },
+        .{ "@supports ((display:block) and (SCROLL-behavior:smooth)){p{color:red}}", error.UnsupportedScrollBehaviorFeatureQuery },
+        .{ "@media screen{@supports (overscroll-behavior-inline:contain){p{color:red}}}", error.UnsupportedScrollBehaviorFeatureQuery },
+        .{ "@supports (overscroll-behavior-block:contain){p{color:red}}", error.UnsupportedScrollBehaviorFeatureQuery },
+        .{ "@supports not (\\63 ursor:pointer){p{color:red}}", error.UncertifiedStylesheet },
+    };
+    inline for (real_queries) |case| {
+        try std.testing.expectError(case[1], buildWithPreferences(a, "<!doctype html><style>" ++ case[0] ++ "</style><p>No</p>", test_options, prefs, null, &receipt, &frame));
+        try std.testing.expectEqualStrings("Yes", frame.label(before).?);
+    }
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, "<!doctype html><style>@supports not selector(:unknown-proof){p{color:red}}</style><p>No</p>", test_options, prefs, null, &receipt, &frame));
+}
+
+test "certified author layers preserve normal and reversed important precedence before specificity" {
+    var frame: Frame = .{};
+    var trace: Certification = .{};
+    const red: cascade.Color = .{ .r = 255, .g = 0, .b = 0 };
+    const green: cascade.Color = .{ .r = 0, .g = 128, .b = 0 };
+    const blue: cascade.Color = .{ .r = 0, .g = 0, .b = 255 };
+    const ordinary =
+        "<!doctype html><style>@layer early,late;" ++
+        "@layer late{p{color:green}}" ++
+        "@layer early{#target{color:red}}</style><p id=target>Layered</p>";
+    try buildWithCertificate(a, ordinary, test_options, .no_preference, null, &trace, &frame);
+    try std.testing.expectEqual(green, frame.boxes[0].color.?);
+    const first_hash = trace.source_sha256;
+    trace = .{};
+    const reversed =
+        "<!doctype html><style>@layer late,early;" ++
+        "@layer late{p{color:green}}" ++
+        "@layer early{#target{color:red}}</style><p id=target>Layered</p>";
+    try buildWithCertificate(a, reversed, test_options, .no_preference, null, &trace, &frame);
+    try std.testing.expectEqual(red, frame.boxes[0].color.?);
+    try std.testing.expect(!std.mem.eql(u8, &first_hash, &trace.source_sha256));
+    trace = .{};
+    const important =
+        "<!doctype html><style>@layer early,late;" ++
+        "#target{color:red!important}" ++
+        "@layer late{#target{color:red!important}}" ++
+        "@layer early{p{color:green!important}}</style><p id=target style='color:blue'>Layered</p>";
+    try buildWithCertificate(a, important, test_options, .no_preference, null, &trace, &frame);
+    try std.testing.expectEqual(green, frame.boxes[0].color.?);
+    trace = .{};
+    const inline_style =
+        "<!doctype html><style>@layer early{p{color:green!important}}" ++
+        "</style><p style='color:blue!important'>Layered</p>";
+    try buildWithCertificate(a, inline_style, test_options, .no_preference, null, &trace, &frame);
+    try std.testing.expectEqual(blue, frame.boxes[0].color.?);
+    trace = .{};
+    const nested =
+        "<!doctype html><style>@layer a, b;" ++
+        "@layer a.nested{#target{color:red}}" ++
+        "@layer a{p{color:blue}}" ++
+        "@media(min-width:120px){@layer b{@supports(color:green){p{color:green}}}}" ++
+        "</style><p id=target>Layered</p>";
+    try buildWithCertificate(a, nested, test_options, .no_preference, null, &trace, &frame);
+    try std.testing.expectEqual(green, frame.boxes[0].color.?);
+    trace = .{};
+    var narrow = test_options;
+    narrow.width = 100;
+    try buildWithCertificate(a, nested, narrow, .no_preference, null, &trace, &frame);
+    try std.testing.expectEqual(blue, frame.boxes[0].color.?);
+    trace = .{};
+    const unsupported =
+        "<!doctype html><style>@layer a{p{color:red}}" ++
+        "p{color:revert-layer}</style><p>Must not commit</p>";
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithCertificate(a, unsupported, test_options, .no_preference, null, &trace, &frame));
+    try std.testing.expectEqualStrings("LayerRollbackUnproven", trace.blocked.?.reason);
+    try std.testing.expectEqualStrings("Layered", frame.labels[0..frame.used]);
+    try std.testing.expectEqual(blue, frame.boxes[0].color.?);
 }

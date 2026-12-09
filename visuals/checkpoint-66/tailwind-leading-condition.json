@@ -1,0 +1,29 @@
+{
+  "digest": "c4870da5ca1efe37273ba6a706c47825413c72bc2c9c553623f6f7e56027a40e",
+  "leading_block_offset": 0,
+  "leading_condition_offset": 18,
+  "leading_condition_end": 149,
+  "first_scroll_property": 117481,
+  "chromium_css_supports": [
+    [
+      "(((-webkit-hyphens:none)) and (not (margin-trim:inline))) or ((-moz-orient:inline) and (not (color:rgb(from red r g b))))",
+      false
+    ],
+    [
+      "(-webkit-hyphens:none)",
+      false
+    ],
+    [
+      "(margin-trim:inline)",
+      false
+    ],
+    [
+      "(-moz-orient:inline)",
+      false
+    ],
+    [
+      "(color:rgb(from red r g b))",
+      true
+    ]
+  ]
+}

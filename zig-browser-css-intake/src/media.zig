@@ -333,7 +333,9 @@ test "attributes resolve screen, inclusive viewport bounds, and orientation" {
     try std.testing.expectError(error.UnsupportedMedia, matches("screen and", 640, 480));
 }
 
-const GroupError = Error || keyframes.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, MediaDepth, SourceLimit };
+const layer = @import("layer_plan.zig");
+const LayerContext = struct { plan: *layer.Plan, parent: ?layer.Id, base: usize };
+const GroupError = Error || keyframes.Error || layer.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, UnsupportedScrollBehaviorFeatureQuery, UnsupportedStaticCursorFeatureQuery, MediaDepth, SourceLimit };
 
 fn mark(source: []const u8, begin: usize, needles: []const u8) GroupError!?usize {
     var i = begin;
@@ -400,17 +402,53 @@ pub const FeatureState = enum {
     }
 };
 pub const CertifiedDeclarationSupport = *const fn ([]const u8) FeatureState;
+/// Static paint projections are not capability promises. Only an actual
+/// declaration operand can depend on a projected property's availability.
+pub const FeatureProjection = struct {
+    fixed_scroll: bool = false,
+    outside_cursor: bool = false,
+
+    fn check(self: FeatureProjection, property: []const u8) GroupError!void {
+        if (self.outside_cursor and eq(property, "cursor"))
+            return error.UnsupportedStaticCursorFeatureQuery;
+        if (self.fixed_scroll and (eq(property, "scroll-behavior") or
+            eq(property, "overscroll-behavior") or eq(property, "overscroll-behavior-x") or
+            eq(property, "overscroll-behavior-y") or eq(property, "overscroll-behavior-inline") or
+            eq(property, "overscroll-behavior-block")))
+            return error.UnsupportedScrollBehaviorFeatureQuery;
+    }
+
+    fn enabled(self: FeatureProjection) bool {
+        return self.fixed_scroll or self.outside_cursor;
+    }
+};
+
 const SupportProbe = union(enum) {
-    legacy: DeclarationSupport,
-    certified: CertifiedDeclarationSupport,
+    legacy: struct { function: DeclarationSupport, projection: FeatureProjection },
+    certified: struct { function: CertifiedDeclarationSupport, projection: FeatureProjection },
+
+    fn options(self: SupportProbe) FeatureProjection {
+        return switch (self) {
+            inline else => |probe| probe.projection,
+        };
+    }
 
     fn evaluate(self: SupportProbe, raw: []const u8) FeatureState {
         return switch (self) {
-            .legacy => |probe| FeatureState.resolved(probe(raw)),
-            .certified => |probe| probe(raw),
+            .legacy => |probe| FeatureState.resolved(probe.function(raw)),
+            .certified => |probe| probe.function(raw),
         };
     }
 };
+
+fn supportsTrivia(source: []const u8) GroupError![]const u8 {
+    var rest = trim(source);
+    while (std.mem.startsWith(u8, rest, "/*")) {
+        const end = std.mem.indexOfPos(u8, rest, 2, "*/") orelse return error.InvalidSyntax;
+        rest = trim(rest[end + 2 ..]);
+    }
+    return rest;
+}
 
 fn takeWord(rest: *[]const u8, wanted: []const u8) bool {
     const s = rest.*;
@@ -426,7 +464,7 @@ fn supportsSyntaxFailure(probe: SupportProbe) GroupError {
 
 fn supportTerm(rest: *[]const u8, evaluate: SupportProbe, depth: usize) GroupError!FeatureState {
     if (depth > 8) return error.MediaDepth;
-    const source = rest.*;
+    const source = try supportsTrivia(rest.*);
     if (source.len == 0) return supportsSyntaxFailure(evaluate);
     var open: usize = 0;
     var fun: []const u8 = "";
@@ -458,8 +496,8 @@ fn supportTerm(rest: *[]const u8, evaluate: SupportProbe, depth: usize) GroupErr
         }
         return error.InvalidSyntax;
     };
-    const body = trim(source[open + 1 .. end]);
-    rest.* = trim(source[end + 1 ..]);
+    const body = try supportsTrivia(source[open + 1 .. end]);
+    rest.* = try supportsTrivia(source[end + 1 ..]);
     if (fun.len != 0) {
         if (eq(fun, "selector") or eq(fun, "font-tech") or eq(fun, "font-format") or
             eq(fun, "at-rule") or eq(fun, "named-feature")) return .unproven;
@@ -474,12 +512,34 @@ fn supportTerm(rest: *[]const u8, evaluate: SupportProbe, depth: usize) GroupErr
             else => return err,
         };
 
-    const colon = std.mem.indexOfScalar(u8, body, ':');
-    if (colon) |i| {
-        const property = trim(body[0..i]);
-        var ident = property;
-        if (mediaType(&ident).len == property.len and ident.len == 0 and property.len > 0)
-            return evaluate.evaluate(body);
+    // Only the first top-level colon introduced by an identifier can be
+    // a declaration separator. Delimiters in comments, strings and function
+    // operands are not property names.
+    if (try mark(body, 0, ":([")) |i| {
+        if (body[i] == ':') {
+            const raw_property = trim(body[0..i]);
+            var tail = raw_property;
+            const property = mediaType(&tail);
+            if (property.len != 0 and (try supportsTrivia(tail)).len == 0) {
+                try evaluate.options().check(property);
+                const value = try supportsTrivia(body[i + 1 ..]);
+                if (property.len == raw_property.len and trim(body[i + 1 ..]).len == value.len)
+                    return evaluate.evaluate(body);
+                // Canonicalize only the two trivia boundaries. Never splice
+                // a comment that split a property identifier or a value token.
+                var normalized: [1024]u8 = undefined;
+                if (property.len + 1 + value.len > normalized.len) return error.UnsupportedSupports;
+                @memcpy(normalized[0..property.len], property);
+                normalized[property.len] = ':';
+                @memcpy(normalized[property.len + 1 ..][0..value.len], value);
+                return evaluate.evaluate(normalized[0 .. property.len + 1 + value.len]);
+            }
+            if (evaluate.options().enabled()) {
+                // Escaped/non-ASCII property spellings are outside this
+                // tokenizer's proof. Never let them become true via not().
+                for (raw_property) |c| if (c == '\\' or c >= 128) return error.UnsupportedSupports;
+            }
+        }
     }
     if (evaluate != .certified) return error.UnsupportedSupports;
     // A parenthesized unknown function also falls into general-enclosed,
@@ -499,7 +559,7 @@ fn supportTerm(rest: *[]const u8, evaluate: SupportProbe, depth: usize) GroupErr
 }
 
 fn supportCondition(raw: []const u8, evaluate: SupportProbe, depth: usize) GroupError!FeatureState {
-    var rest = trim(raw);
+    var rest = try supportsTrivia(raw);
     const negate = takeWord(&rest, "not");
     var answer = try supportTerm(&rest, evaluate, depth);
     if (negate) {
@@ -552,6 +612,7 @@ fn group(
     evaluate: ?SupportProbe,
     motion: MotionPreference,
     scheme: ColorPreference,
+    layer_context: ?LayerContext,
 ) GroupError!void {
     if (depth > 8) return error.MediaDepth;
     var rest = trim(source);
@@ -575,6 +636,13 @@ fn group(
         const certified = if (evaluate) |probe| probe == .certified else false;
         const recover_conditional = certified and (eq(at_kind, "supports") or eq(at_kind, "media"));
         const open = (try groupOpening(rest, recover_conditional)) orelse return error.InvalidSyntax;
+        if (layer_context) |ctx| if (eq(at_kind, "layer") and rest[open] == ';') {
+            if (at_kind.ptr != rest[1..].ptr) return error.UnsupportedLayerName;
+            const layer_name = rest[1 + at_kind.len .. open];
+            if (active) try ctx.plan.statement(ctx.parent, layer_name);
+            rest = trim(rest[open + 1 ..]);
+            continue;
+        };
         if (rest[open] != '{') {
             if (recover_conditional and rest[open] == ';') {
                 rest = trim(rest[open + 1 ..]);
@@ -587,7 +655,18 @@ fn group(
         if (rest[0] == '@') {
             var rule = rest[1..open];
             const kind = word(&rule);
+            if (eq(kind, "layer")) {
+                const ctx = layer_context orelse return error.UnsupportedAtRule;
+                if (kind.ptr != rest[1..].ptr) return error.UnsupportedLayerName;
+                const parent = if (active) try ctx.plan.block(ctx.parent, rule) else ctx.parent;
+                try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active, evaluate, motion, scheme, .{ .plan = ctx.plan, .parent = parent, .base = ctx.base });
+                rest = trim(rest[end + 1 ..]);
+                continue;
+            }
             if (eq(kind, "keyframes")) {
+                // @keyframes definitions have distinct layer order rules; this
+                // author declaration projection does not model layered ones.
+                if (active and layer_context != null and layer_context.?.parent != null) return error.UnsupportedAtRule;
                 // Named definitions are not declarations in the ordinary
                 // cascade. Validate their structure separately; animation
                 // declarations still fail closed until playback is supported.
@@ -606,8 +685,9 @@ fn group(
                 .rejected => false,
                 .unproven => if (active) return error.FeatureQueryUnproven else false,
             } else return error.UnsupportedAtRule;
-            try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active and selected, evaluate, motion, scheme);
+            try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active and selected, evaluate, motion, scheme, layer_context);
         } else if (active) {
+            if (layer_context) |ctx| if (ctx.parent) |id| try ctx.plan.mark(ctx.base + len.*, id);
             if (end + 1 > out.len - len.*) return error.SourceLimit;
             @memcpy(out[len.*..][0 .. end + 1], rest[0 .. end + 1]);
             len.* += end + 1;
@@ -619,7 +699,7 @@ fn group(
 /// Extract only matching media rules; each stylesheet is independently scoped.
 pub fn flatten(source: []const u8, width: u32, height: u32, out: []u8) GroupError!usize {
     var len: usize = 0;
-    try group(source, width, height, out, &len, 0, true, null, .no_preference, .light);
+    try group(source, width, height, out, &len, 0, true, null, .no_preference, .light, null);
     return len;
 }
 
@@ -632,8 +712,12 @@ pub fn flattenWithMotion(source: []const u8, width: u32, height: u32, out: []u8,
 }
 
 pub fn flattenWithPreferences(source: []const u8, width: u32, height: u32, out: []u8, evaluate: DeclarationSupport, motion: MotionPreference, scheme: ColorPreference) GroupError!usize {
+    return flattenWithProjection(source, width, height, out, evaluate, motion, scheme, .{});
+}
+
+pub fn flattenWithProjection(source: []const u8, width: u32, height: u32, out: []u8, evaluate: DeclarationSupport, motion: MotionPreference, scheme: ColorPreference, projection: FeatureProjection) GroupError!usize {
     var len: usize = 0;
-    try group(source, width, height, out, &len, 0, true, .{ .legacy = evaluate }, motion, scheme);
+    try group(source, width, height, out, &len, 0, true, .{ .legacy = .{ .function = evaluate, .projection = projection } }, motion, scheme, null);
     return len;
 }
 
@@ -780,8 +864,31 @@ pub fn flattenCertified(
     motion: MotionPreference,
     scheme: ColorPreference,
 ) GroupError!usize {
+    return flattenCertifiedWithProjection(source, width, height, out, evaluate, motion, scheme, .{});
+}
+
+pub fn flattenCertifiedWithProjection(source: []const u8, width: u32, height: u32, out: []u8, evaluate: CertifiedDeclarationSupport, motion: MotionPreference, scheme: ColorPreference, projection: FeatureProjection) GroupError!usize {
     var len: usize = 0;
-    try group(source, width, height, out, &len, 0, true, .{ .certified = evaluate }, motion, scheme);
+    try group(source, width, height, out, &len, 0, true, .{ .certified = .{ .function = evaluate, .projection = projection } }, motion, scheme, null);
+    return len;
+}
+
+/// Return flat declarations plus source-offset layer marks. A single plan
+/// must be passed in document order across every approved stylesheet.
+pub fn flattenCertifiedWithLayers(
+    source: []const u8,
+    width: u32,
+    height: u32,
+    out: []u8,
+    evaluate: CertifiedDeclarationSupport,
+    motion: MotionPreference,
+    scheme: ColorPreference,
+    projection: FeatureProjection,
+    plan: *layer.Plan,
+    output_base: usize,
+) GroupError!usize {
+    var len: usize = 0;
+    try group(source, width, height, out, &len, 0, true, .{ .certified = .{ .function = evaluate, .projection = projection } }, motion, scheme, .{ .plan = plan, .parent = null, .base = output_base });
     return len;
 }
 

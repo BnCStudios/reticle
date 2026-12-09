@@ -1,0 +1,645 @@
+{
+  "native_sha256": "99d1971f429dd7fe641a814cfd28ab34e702d04f84b6facc8c0142f376812c72",
+  "baseline_sha256": "3387791498ebe0fba8c2861eda4711c5c97c6780a348a3c01c3df381d384993e",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "results": {
+    "normal-specificity": {
+      "chromium": {
+        "png": "normal-specificity-chromium.png",
+        "sha256": "3e5773c0eb5d53b0c59236a3ecb6bdfdf5794260fd1dd351fa2ef4b75267535e",
+        "sheets": [
+          "https://fixture.invalid/first.css",
+          "https://fixture.invalid/last.css"
+        ],
+        "requests": [
+          [
+            "https://fixture.invalid/fixture.html",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/first.css",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/last.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "exit": 0,
+        "stderr": "",
+        "stdout_bytes": 1171,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ],
+        "native_snapshot": "normal-specificity-body-native.json"
+      },
+      "baseline": {
+        "exit": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      }
+    },
+    "important-reversed": {
+      "chromium": {
+        "png": "important-reversed-chromium.png",
+        "sha256": "3e5773c0eb5d53b0c59236a3ecb6bdfdf5794260fd1dd351fa2ef4b75267535e",
+        "sheets": [
+          "https://fixture.invalid/first.css",
+          "https://fixture.invalid/last.css"
+        ],
+        "requests": [
+          [
+            "https://fixture.invalid/fixture.html",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/first.css",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/last.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "exit": 0,
+        "stderr": "",
+        "stdout_bytes": 1171,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ],
+        "native_snapshot": "important-reversed-body-native.json"
+      },
+      "baseline": {
+        "exit": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      }
+    },
+    "unlayered-normal": {
+      "chromium": {
+        "png": "unlayered-normal-chromium.png",
+        "sha256": "3e5773c0eb5d53b0c59236a3ecb6bdfdf5794260fd1dd351fa2ef4b75267535e",
+        "sheets": [
+          "https://fixture.invalid/first.css",
+          "https://fixture.invalid/last.css"
+        ],
+        "requests": [
+          [
+            "https://fixture.invalid/fixture.html",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/first.css",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/last.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "exit": 0,
+        "stderr": "",
+        "stdout_bytes": 1171,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ],
+        "native_snapshot": "unlayered-normal-body-native.json"
+      },
+      "baseline": {
+        "exit": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      }
+    },
+    "custom-important": {
+      "chromium": {
+        "png": "custom-important-chromium.png",
+        "sha256": "3e5773c0eb5d53b0c59236a3ecb6bdfdf5794260fd1dd351fa2ef4b75267535e",
+        "sheets": [
+          "https://fixture.invalid/first.css",
+          "https://fixture.invalid/last.css"
+        ],
+        "requests": [
+          [
+            "https://fixture.invalid/fixture.html",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/first.css",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/last.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "exit": 0,
+        "stderr": "",
+        "stdout_bytes": 1171,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ],
+        "native_snapshot": "custom-important-body-native.json"
+      },
+      "baseline": {
+        "exit": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      }
+    },
+    "border-important": {
+      "chromium": {
+        "png": "border-important-chromium.png",
+        "sha256": "0be6c9862373ed27656dbb4ba09b10532dd5b9fb6e10323a106fcbe79e3374a3",
+        "sheets": [
+          "https://fixture.invalid/first.css",
+          "https://fixture.invalid/last.css"
+        ],
+        "requests": [
+          [
+            "https://fixture.invalid/fixture.html",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/first.css",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/last.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "exit": 0,
+        "stderr": "",
+        "stdout_bytes": 1321,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ],
+        "native_snapshot": "border-important-body-native.json"
+      },
+      "baseline": {
+        "exit": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      }
+    },
+    "nested-normal": {
+      "chromium": {
+        "png": "nested-normal-chromium.png",
+        "sha256": "3e5773c0eb5d53b0c59236a3ecb6bdfdf5794260fd1dd351fa2ef4b75267535e",
+        "sheets": [
+          "https://fixture.invalid/first.css",
+          "https://fixture.invalid/last.css"
+        ],
+        "requests": [
+          [
+            "https://fixture.invalid/fixture.html",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/first.css",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/last.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "exit": 0,
+        "stderr": "",
+        "stdout_bytes": 1171,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ],
+        "native_snapshot": "nested-normal-body-native.json"
+      },
+      "baseline": {
+        "exit": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      }
+    },
+    "ordered-resize": {
+      "chromium": {
+        "png": "ordered-resize-chromium.png",
+        "sha256": "3e5773c0eb5d53b0c59236a3ecb6bdfdf5794260fd1dd351fa2ef4b75267535e",
+        "sheets": [
+          "https://fixture.invalid/first.css",
+          "https://fixture.invalid/last.css"
+        ],
+        "requests": [
+          [
+            "https://fixture.invalid/fixture.html",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/first.css",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/last.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "exit": 0,
+        "stderr": "",
+        "stdout_bytes": 1171,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ],
+        "native_snapshot": "ordered-resize-body-native.json"
+      },
+      "baseline": {
+        "exit": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      }
+    },
+    "inline-important": {
+      "chromium": {
+        "png": "inline-important-chromium.png",
+        "sha256": "3e5773c0eb5d53b0c59236a3ecb6bdfdf5794260fd1dd351fa2ef4b75267535e",
+        "sheets": [
+          "https://fixture.invalid/first.css",
+          "https://fixture.invalid/last.css"
+        ],
+        "requests": [
+          [
+            "https://fixture.invalid/fixture.html",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/first.css",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/last.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "exit": 0,
+        "stderr": "",
+        "stdout_bytes": 1171,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ],
+        "native_snapshot": "inline-important-body-native.json"
+      },
+      "baseline": {
+        "exit": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      }
+    },
+    "leading-query-unproven": {
+      "chromium": {
+        "png": "leading-query-unproven-chromium.png",
+        "sha256": "3e5773c0eb5d53b0c59236a3ecb6bdfdf5794260fd1dd351fa2ef4b75267535e",
+        "sheets": [
+          "https://fixture.invalid/first.css",
+          "https://fixture.invalid/last.css"
+        ],
+        "requests": [
+          [
+            "https://fixture.invalid/fixture.html",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/first.css",
+            "served"
+          ],
+          [
+            "https://fixture.invalid/last.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "exit": 1,
+        "stderr": "CSS admission refused: normalized rule 0, byte 70: FeatureQueryUnproven\nzig-styled-browser: UncertifiedStylesheet\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      },
+      "baseline": {
+        "exit": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/fixture.html",
+            200
+          ],
+          [
+            "/first.css",
+            200
+          ],
+          [
+            "/last.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--standards-body-flow"
+        ]
+      }
+    }
+  }
+}

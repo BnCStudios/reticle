@@ -2,6 +2,7 @@
 //! CSSOM, mutation or animation. Unknown potential winners fail closed.
 const std = @import("std");
 const cascade = @import("cascade");
+const layer = @import("layer_plan.zig");
 const reach = @import("selector_reach.zig");
 
 pub const Index = reach.Index;
@@ -45,6 +46,24 @@ fn trim(raw: []const u8) []const u8 {
 }
 
 pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, index: Index, receipt: *Receipt) ![]const u8 {
+    return projectLayered(allocator, scratch_backing, source, style_attributes, index, receipt, null);
+}
+
+pub const Layers = struct {
+    plan: *const layer.Plan,
+    out: []cascade.RuleLayer,
+    written: usize = 0,
+
+    fn publish(self: *Layers, offset: usize, rank: ?u5) ProofError!void {
+        if (rank) |id| {
+            if (self.written == self.out.len) return error.CertificationLimit;
+            self.out[self.written] = .{ .offset = offset, .rank = id };
+            self.written += 1;
+        }
+    }
+};
+
+pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, index: Index, receipt: *Receipt, layers: ?*Layers) ![]const u8 {
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     receipt.source_sha256 = std.fmt.bytesToHex(digest, .lower);
@@ -57,6 +76,12 @@ pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator,
     refs[0] = source;
     @memcpy(refs[1..], style_attributes);
     for (refs) |raw| {
+        // The existing unlayered rollback projection is not a general
+        // rollback across named author layers. Reject until modeled.
+        if (layers != null and std.ascii.findIgnoreCase(raw, "revert-layer") != null) {
+            receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "LayerRollbackUnproven" };
+            return error.UncertifiedStylesheet;
+        }
         if (std.mem.indexOfScalar(u8, raw, '\\') != null) {
             receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "EscapedTokensUnproven" };
             return error.UncertifiedStylesheet;
@@ -78,6 +103,8 @@ pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator,
     var scratch: std.heap.ArenaAllocator = .init(scratch_backing);
     defer scratch.deinit();
     var written: usize = 0;
+    var next_mark: usize = 0;
+    const ranks = if (layers) |l| l.plan.ranks() else undefined;
     var rest = trim(source);
     while (rest.len != 0) {
         if (std.mem.startsWith(u8, rest, "/*")) {
@@ -88,6 +115,13 @@ pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator,
         if (receipt.rules_examined == 4096) return error.CertificationLimit;
         receipt.rules_examined += 1;
         const trace: Trace = .{ .index = receipt.rules_examined, .offset = source.len - rest.len };
+        var rank: ?u5 = null;
+        if (layers) |l| if (next_mark < l.plan.marked and l.plan.storage[next_mark].offset <= trace.offset) {
+            const mark = l.plan.storage[next_mark];
+            if (mark.offset != trace.offset) return error.UncertifiedStylesheet;
+            rank = ranks[mark.id];
+            next_mark += 1;
+        };
         const boundary = cascade.findRule(rest) catch |err| {
             receipt.blocked = .{ .rule = trace, .reason = @errorName(err) };
             return error.UncertifiedStylesheet;
@@ -133,6 +167,7 @@ pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator,
                 pointer_pruned = projection.removed;
             }
         }
+        if (layers) |l| try l.publish(written, rank);
         if (cascade.parseInto(rule, .linked, parsed)) |_| {
             if (rule.len > out.len - written) return error.CertificationLimit;
             @memcpy(out[written..][0..rule.len], rule);
@@ -182,6 +217,7 @@ pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator,
         receipt.rules_admitted += 1;
         receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
     }
+    if (layers) |l| if (next_mark != l.plan.marked) return error.UncertifiedStylesheet;
     // Caller uses the navigation arena for this returned slice.
     return out[0..written];
 }

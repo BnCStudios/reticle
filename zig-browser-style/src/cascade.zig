@@ -519,6 +519,22 @@ const Importance = struct {
 };
 const important_bit = @as(u32, 1) << 31;
 const inline_bit = @as(u32, 1) << 30;
+const layer_shift = 24;
+const specificity_bound = @as(u32, 1) << layer_shift;
+
+/// Author-layer rank occupies bits above full selector specificity and
+/// below inline precedence. Earlier named/anonymous ranks reverse under
+/// !important; unlayered goes last normally and first under !important.
+fn declarationOrder(rank: u32, layer: ?u5, layer_aware: bool, important: bool) u32 {
+    const priority = if (important) important_bit else @as(u32, 0);
+    if (!layer_aware or rank == inline_bit) return rank | priority;
+    const ordinal: u32 = if (important)
+        (if (layer) |id| 31 - @as(u32, id) else 0)
+    else
+        (if (layer) |id| @as(u32, id) else 31);
+    return rank | priority | (ordinal << layer_shift);
+}
+
 const style_fields = blk: {
     const fields = @typeInfo(Style).@"struct".field_names;
     var result: [fields.len - 1][]const u8 = undefined;
@@ -614,10 +630,10 @@ const Declarations = struct {
         }
     }
 
-    fn apply(self: Declarations, priority: u32, parent: Computed, out: *Style, winners: *[field_count]Importance, pending: *[field_count]?Deferred, resolver: *vars.Resolver, text_color_inherits: *bool, borders: *BorderCascade, weight_authored: *bool) ParseError!void {
+    fn apply(self: Declarations, priority: u32, layer: ?u5, layer_aware: bool, parent: Computed, out: *Style, winners: *[field_count]Importance, pending: *[field_count]?Deferred, resolver: *vars.Resolver, text_color_inherits: *bool, borders: *BorderCascade, weight_authored: *bool) ParseError!void {
         inline for (style_fields, 0..) |field, i| {
             if (@field(self.style, field) != null or self.inherit[i] or self.deferred[i] != null) {
-                const candidate: Importance = .{ .order = priority | if (self.important[i]) important_bit else @as(u32, 0), .present = true };
+                const candidate: Importance = .{ .order = declarationOrder(priority, layer, layer_aware, self.important[i]), .present = true };
                 if (candidate.outranks(winners[i])) {
                     @field(out, field) = if (self.inherit[i]) @field(parent.style, field) else @field(self.style, field);
                     winners[i] = candidate;
@@ -632,14 +648,15 @@ const Declarations = struct {
                 }
             }
         }
-        borders.merge(self.borders, priority);
+        borders.merge(self.borders, priority, layer, layer_aware);
         const inputs = if (self.compact_custom.len != 0) self.compact_custom else self.declarations[0..self.custom_count];
         for (inputs) |declaration| {
-            try resolver.put(declaration, priority | declaration.priority);
+            try resolver.put(declaration, declarationOrder(priority, layer, layer_aware, declaration.priority == important_bit));
         }
     }
 };
-const Rule = struct { selectors: Span, declarations: Declarations };
+const Rule = struct { selectors: Span, declarations: Declarations, layer: ?u5 = null };
+pub const RuleLayer = struct { offset: usize, rank: u5 };
 
 /// Borrows selector spelling from immutable source bytes. Keep those bytes
 /// alive and unchanged for the lifetime of this program and its copies.
@@ -659,6 +676,7 @@ pub const Program = struct {
     font_viewport: ?FontViewport = null,
     color_scheme_options: ColorScheme.Options = .{},
     compact_variables: bool = false,
+    layer_aware: bool = false,
     rules: [max_rules]Rule = undefined,
     count: usize = 0,
     selectors: [max_program_selectors]Selector = undefined,
@@ -748,7 +766,7 @@ pub const Program = struct {
                 if (try matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors)) best = selector.rank;
             }
             if (best) |rank| {
-                try rule.declarations.apply(rank, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
+                try rule.declarations.apply(rank, rule.layer, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
                 local = local or rule.declarations.custom_count != 0;
             }
         }
@@ -779,7 +797,7 @@ pub const Program = struct {
         if (inline_style) |raw| {
             if (raw.len > max_source) return error.SourceLimit;
             const inline_declarations = try parseDeclarations(raw);
-            try inline_declarations.apply(inline_bit, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
+            try inline_declarations.apply(inline_bit, null, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
             local = local or inline_declarations.custom_count != 0;
         }
         // Font size computes before every ordinary font-relative longhand.
@@ -2306,13 +2324,13 @@ const BorderCascade = struct {
         }
     }
 
-    fn merge(self: *BorderCascade, from: BorderCascade, rank: u32) void {
+    fn merge(self: *BorderCascade, from: BorderCascade, rank: u32, layer: ?u5, layer_aware: bool) void {
         self.active = self.active or from.active;
         self.all_inherit = self.all_inherit or from.all_inherit;
         for (from.candidates, 0..) |side, i| for (side, 0..) |maybe, j| {
             if (maybe) |source| {
                 var entry = source;
-                entry.order |= rank;
+                entry.order = declarationOrder(rank, layer, layer_aware, entry.order == important_bit);
                 const slot = &self.candidates[i][j];
                 if (slot.* == null or slot.*.?.order <= entry.order) slot.* = entry;
             }
@@ -3499,7 +3517,7 @@ pub const SourceProfile = enum { inline_only, linked };
 /// Linked input must have been admitted by the caller under a separate
 /// transport capability. Rule, selector and value limits are identical.
 pub fn parseInto(source: []const u8, profile: SourceProfile, program: *Program) ParseError!void {
-    parseIntoPolicy(source, profile, program, null) catch |err| switch (err) {
+    parseIntoPolicy(source, profile, program, null, null) catch |err| switch (err) {
         error.OutOfMemory => unreachable,
         else => |known| return known,
     };
@@ -3507,10 +3525,16 @@ pub fn parseInto(source: []const u8, profile: SourceProfile, program: *Program) 
 
 /// The arena and source bytes must outlive this compiled Program.
 pub fn parseCompactInto(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!void {
-    return parseIntoPolicy(source, profile, program, arena);
+    return parseIntoPolicy(source, profile, program, arena, null);
 }
 
-fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator) (ParseError || error{OutOfMemory})!void {
+/// Mark offsets refer to exact retained rule beginnings in certified bytes.
+/// A non-null empty list still distinguishes a source with declared layers.
+pub fn parseCompactLayeredInto(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator, marks: []const RuleLayer) (ParseError || error{OutOfMemory})!void {
+    return parseIntoPolicy(source, profile, program, arena, marks);
+}
+
+fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator, marks: ?[]const RuleLayer) (ParseError || error{OutOfMemory})!void {
     const byte_limit: usize = if (profile == .linked) max_linked_source else max_source;
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
@@ -3519,6 +3543,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.font_viewport = null;
     program.color_scheme_options = .{};
     program.compact_variables = compact_arena != null;
+    program.layer_aware = marks != null;
+    var mark_index: usize = 0;
     program.count = 0;
     program.selectors_count = 0;
     program.parts_count = 0;
@@ -3534,10 +3560,24 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
             error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarations(body, arena) else return err,
             else => return err,
         };
-        program.rules[program.count] = .{ .selectors = selectors, .declarations = declarations };
+        var selected_layer: ?u5 = null;
+        if (marks) |layers| {
+            for (program.selectors[selectors.start..selectors.end]) |sel| {
+                if (sel.rank >= specificity_bound) return error.SelectorLimit;
+            }
+            const offset = source.len - rest.len;
+            if (mark_index < layers.len and layers[mark_index].offset <= offset) {
+                const mark = layers[mark_index];
+                if (mark.offset != offset or mark.rank == 31) return error.InvalidSyntax;
+                selected_layer = mark.rank;
+                mark_index += 1;
+            }
+        }
+        program.rules[program.count] = .{ .selectors = selectors, .declarations = declarations, .layer = selected_layer };
         program.count += 1;
         rest = try betweenRules(rest[close + 1 ..]);
     }
+    if (marks) |layers| if (mark_index != layers.len) return error.InvalidSyntax;
 }
 
 test "higher specificity wins independently per property" {
