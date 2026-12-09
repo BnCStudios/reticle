@@ -1,0 +1,217 @@
+//! Bounded CSS flex flexible-length resolution. Sizes are box extents in
+//! 1/64 CSS pixel; callers reject unsupported intrinsic or paint geometries.
+const std = @import("std");
+const legacy = @import("flex_row.zig");
+const max = legacy.max_items;
+pub const Error = legacy.Error;
+
+pub const Direction = enum { row, row_reverse, column, column_reverse };
+pub const ContentAlign = enum { stretch, start, end, center, space_between, space_around, space_evenly };
+
+pub const Settings = struct {
+    main: ?u32,
+    cross: ?u32,
+    main_gap: u32 = 0,
+    cross_gap: u32 = 0,
+    wrap: bool = false,
+    reverse: bool = false,
+    cross_reverse: bool = false,
+    justify: ContentAlign = .start,
+    align_content: ContentAlign = .stretch,
+    align_items: legacy.Align = .stretch,
+};
+
+pub const Item = struct {
+    base: u32,
+    inner_base: u32,
+    min_main: u32,
+    max_main: u32,
+    cross: u32,
+    cross_auto: bool,
+    grow: f64,
+    shrink: f64,
+    order: i32,
+    main_before: u32,
+    main_after: u32,
+    cross_before: u32,
+    cross_after: u32,
+    alignment_override: ?legacy.Align,
+};
+
+pub const Slot = struct { main: u32, cross: u32, main_size: u32, cross_size: u32 };
+pub const Result = struct { main: u32, cross: u32 };
+const Line = struct { lo: usize, hi: usize, main: u32, cross: u32 };
+
+fn clamp(item: Item, n: f64) f64 {
+    return @min(@max(n, @as(f64, @floatFromInt(item.min_main))), @as(f64, @floatFromInt(item.max_main)));
+}
+
+fn hypothetical(item: Item) u32 {
+    return @min(@max(item.base, item.min_main), item.max_main);
+}
+
+fn fixed(n: f64) Error!u32 {
+    if (!std.math.isFinite(n) or n < -0.000001 or n > 33554432) return error.UnsupportedFlexOverflow;
+    return @intFromFloat(@max(0, @round(n)));
+}
+
+fn lineSizes(items: []const Item, order: []const usize, axis: u32, gap_px: u32, output: *[max]u32) Error!u32 {
+    var targets: [max]f64 = undefined;
+    var frozen: [max]bool = @splat(false);
+    var hypothetical_total: u64 = @as(u64, gap_px) * (order.len - 1);
+    var external = hypothetical_total;
+    for (order) |index| {
+        const item = items[index];
+        const margins = @as(u64, item.main_before) + item.main_after;
+        hypothetical_total += @as(u64, hypothetical(item)) + margins;
+        external += margins;
+    }
+    const growing = hypothetical_total < axis;
+    const available: f64 = @as(f64, @floatFromInt(axis)) - @as(f64, @floatFromInt(external));
+    var initial = available;
+    for (order, 0..) |index, i| {
+        const item = items[index];
+        const factor = if (growing) item.grow else item.shrink;
+        const hypo = hypothetical(item);
+        frozen[i] = factor == 0 or (if (growing) item.base > hypo else item.base < hypo);
+        targets[i] = @floatFromInt(if (frozen[i]) hypo else item.base);
+        initial -= targets[i];
+    }
+    for (0..order.len + 1) |_| {
+        var remaining = available;
+        var sum_factors: f64 = 0;
+        var sum_weights: f64 = 0;
+        var active: usize = 0;
+        for (order, 0..) |index, i| {
+            const item = items[index];
+            remaining -= if (frozen[i]) targets[i] else @as(f64, @floatFromInt(item.base));
+            if (frozen[i]) continue;
+            active += 1;
+            const factor = if (growing) item.grow else item.shrink;
+            sum_factors += factor;
+            sum_weights += if (growing) factor else factor * @as(f64, @floatFromInt(item.inner_base));
+        }
+        if (active == 0) break;
+        if (sum_factors < 1 and @abs(initial * sum_factors) < @abs(remaining)) remaining = initial * sum_factors;
+        var violations: [max]f64 = undefined;
+        var total: f64 = 0;
+        for (order, 0..) |index, i| {
+            if (frozen[i]) continue;
+            const item = items[index];
+            const weighted = if (growing) item.grow else item.shrink * @as(f64, @floatFromInt(item.inner_base));
+            const raw = @as(f64, @floatFromInt(item.base)) + if (sum_weights > 0) remaining * weighted / sum_weights else 0;
+            targets[i] = clamp(item, raw);
+            violations[i] = targets[i] - raw;
+            total += violations[i];
+        }
+        var frozen_any = false;
+        for (order, 0..) |_, i| {
+            if (frozen[i]) continue;
+            if (@abs(total) < 0.000001 or (total > 0 and violations[i] > 0) or (total < 0 and violations[i] < 0)) {
+                frozen[i] = true;
+                frozen_any = true;
+            }
+        }
+        if (!frozen_any) return error.InvalidFlex;
+    } else return error.InvalidFlex;
+    var occupied = external;
+    for (order, 0..) |j, i| {
+        output[j] = try fixed(targets[i]);
+        occupied += output[j];
+    }
+    if (occupied > axis) return error.UnsupportedFlexOverflow;
+    return @intCast(occupied);
+}
+
+fn offset(alignment_override: ContentAlign, free: u32, n: usize, i: usize) f64 {
+    const total: f64 = @floatFromInt(free);
+    const count: f64 = @floatFromInt(n);
+    const index: f64 = @floatFromInt(i);
+    return switch (alignment_override) {
+        .stretch, .start => 0,
+        .end => total,
+        .center => total / 2,
+        .space_between => if (n > 1) total * index / (count - 1) else 0,
+        .space_around => total * (index + 0.5) / count,
+        .space_evenly => total * (index + 1) / (count + 1),
+    };
+}
+
+pub fn place(items: []const Item, settings: Settings, output: []Slot) Error!Result {
+    if (items.len > max or output.len < items.len) return error.FlexLimit;
+    if (items.len == 0) return .{ .main = settings.main orelse 0, .cross = settings.cross orelse 0 };
+    var ordered: [max]usize = undefined;
+    var auto_main: u64 = @as(u64, settings.main_gap) * (items.len - 1);
+    for (items, 0..) |item, index| {
+        if (item.min_main > item.max_main or !std.math.isFinite(item.grow) or !std.math.isFinite(item.shrink) or
+            item.grow < 0 or item.shrink < 0) return error.InvalidFlex;
+        auto_main += @as(u64, hypothetical(item)) + item.main_before + item.main_after;
+        var at = index;
+        while (at > 0 and items[ordered[at - 1]].order > item.order) : (at -= 1)
+            ordered[at] = ordered[at - 1];
+        ordered[at] = index;
+    }
+    if (auto_main > 33554432) return error.FlexLimit;
+    const main = settings.main orelse @as(u32, @intCast(auto_main));
+    var measured: [max]u32 = undefined;
+    var lines: [max]Line = undefined;
+    var used_lines: usize = 0;
+    var cross_natural: u64 = 0;
+    var lo: usize = 0;
+    while (lo < items.len) {
+        var hi = lo;
+        var hypothesized: u64 = 0;
+        var line_cross: u64 = 0;
+        while (hi < items.len) : (hi += 1) {
+            const item = items[ordered[hi]];
+            const next = hypothesized + hypothetical(item) + item.main_before + item.main_after + (if (hi == lo) @as(u32, 0) else settings.main_gap);
+            if (settings.wrap and hi != lo and next > main) break;
+            hypothesized = next;
+            line_cross = @max(line_cross, @as(u64, item.cross) + item.cross_before + item.cross_after);
+        }
+        if (line_cross > 33554432) return error.FlexLimit;
+        const occupied = try lineSizes(items, ordered[lo..hi], main, settings.main_gap, &measured);
+        lines[used_lines] = .{ .lo = lo, .hi = hi, .main = occupied, .cross = @intCast(line_cross) };
+        cross_natural += line_cross + (if (used_lines == 0) @as(u32, 0) else settings.cross_gap);
+        used_lines += 1;
+        lo = hi;
+    }
+    if (cross_natural > 33554432) return error.FlexLimit;
+    const cross = settings.cross orelse @as(u32, @intCast(cross_natural));
+    if (cross < cross_natural) return error.UnsupportedFlexOverflow;
+    const free_cross = cross - @as(u32, @intCast(cross_natural));
+    const cross_stretch = !settings.wrap or settings.align_content == .stretch;
+    const each_cross: f64 = if (cross_stretch) @as(f64, @floatFromInt(free_cross)) / @as(f64, @floatFromInt(used_lines)) else 0;
+    var staged: [max]Slot = undefined;
+    var origin: f64 = 0;
+    for (lines[0..used_lines], 0..) |line, l| {
+        const extra = if (cross_stretch) 0 else offset(settings.align_content, free_cross, used_lines, l);
+        const cross_line = @as(f64, @floatFromInt(line.cross)) + each_cross;
+        const free = main - line.main;
+        var cursor: f64 = 0;
+        for (ordered[line.lo..line.hi], 0..) |index, i| {
+            const item = items[index];
+            const main_i = measured[index];
+            const main_offset = cursor + offset(settings.justify, free, line.hi - line.lo, i) + @as(f64, @floatFromInt(item.main_before));
+            const available_cross = cross_line - @as(f64, @floatFromInt(item.cross_before + item.cross_after));
+            const alignment_override = item.alignment_override orelse settings.align_items;
+            const size_cross = if (item.cross_auto and alignment_override == .stretch) available_cross else @as(f64, @floatFromInt(item.cross));
+            const free_item = available_cross - size_cross;
+            const cross_offset = origin + extra + @as(f64, @floatFromInt(item.cross_before)) + switch (alignment_override) {
+                .start, .stretch => @as(f64, 0),
+                .center => free_item / 2,
+                .end => free_item,
+            };
+            staged[index] = .{
+                .main = try fixed(if (settings.reverse) @as(f64, @floatFromInt(main - main_i)) - main_offset else main_offset),
+                .cross = try fixed(if (settings.cross_reverse) @as(f64, @floatFromInt(cross)) - cross_offset - size_cross else cross_offset),
+                .main_size = main_i,
+                .cross_size = try fixed(size_cross),
+            };
+            cursor += @floatFromInt(main_i + item.main_before + item.main_after + settings.main_gap);
+        }
+        origin += cross_line + @as(f64, @floatFromInt(settings.cross_gap));
+    }
+    @memcpy(output[0..items.len], staged[0..items.len]);
+    return .{ .main = main, .cross = cross };
+}

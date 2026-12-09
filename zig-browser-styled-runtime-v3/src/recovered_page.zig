@@ -1,0 +1,93 @@
+const std = @import("std");
+const recovered_html = @import("browser_tree");
+const dom = @import("dom");
+const cascade = @import("cascade");
+const intake = @import("intake");
+const layout = @import("layout");
+
+pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: intake.Preferences, receipt: *intake.Certification, page: *intake.Frame) !void {
+    // Conservative byte prefilter also sees dropped or inert tokens. This
+    // lane has neither active document semantics nor a stylesheet loader.
+    for ([_][]const u8{ "<script", "<noscript", "<template", "<iframe", "<object", "<embed", "<frameset", "<base" }) |deny| {
+        if (std.ascii.findIgnoreCase(source, deny) != null) return error.UnsupportedRecoveredDocumentScope;
+    }
+    if (std.mem.indexOfScalar(u8, source, 0) != null) return error.UnsupportedRecoveredDocumentScope;
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const parsed = try recovered_html.parseDomWithMode(a, source, .{ .bytes = intake.max_input, .nodes = intake.max_snapshot_nodes, .depth = 64 });
+    if (parsed.mode != .standards) {
+        receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "StandardsDoctypeRequired" };
+        return error.UncertifiedStylesheet;
+    }
+    const nodes = try a.alloc(dom.Node, parsed.rows.len);
+    const attrs = try a.alloc(intake.TreeAttrs, parsed.rows.len);
+    for (parsed.rows, 0..) |row, i| {
+        if (row.namespace) |ns| if (!std.mem.eql(u8, ns, "http://www.w3.org/1999/xhtml")) return error.UnsupportedRecoveredNamespace;
+        const props = try a.alloc(cascade.Attribute, row.attributes.len);
+        for (row.attributes, props) |attr, *prop| {
+            if (attr.namespace != null or std.ascii.startsWithIgnoreCase(attr.name, "on") or
+                std.ascii.eqlIgnoreCase(attr.name, "src") or std.ascii.eqlIgnoreCase(attr.name, "srcset") or
+                std.ascii.eqlIgnoreCase(attr.name, "srcdoc") or
+                (std.ascii.eqlIgnoreCase(attr.name, "href") and !std.mem.eql(u8, row.value, "link")))
+                return error.UnsupportedRecoveredExternalResource;
+            if (std.mem.eql(u8, row.value, "link") and std.mem.eql(u8, attr.name, "rel")) {
+                var tokens = std.mem.tokenizeAny(u8, attr.value, " \t\r\n\x0c");
+                while (tokens.next()) |token| {
+                    var allowed = false;
+                    for ([_][]const u8{ "help", "author", "reviewer", "match", "mismatch", "bookmark" }) |rel|
+                        allowed = allowed or std.ascii.eqlIgnoreCase(token, rel);
+                    if (!allowed) return error.UnsupportedRecoveredExternalResource;
+                }
+            }
+            if (std.mem.eql(u8, row.value, "meta") and std.mem.eql(u8, attr.name, "http-equiv"))
+                return error.UnsupportedRecoveredExternalResource;
+            prop.* = .{ .name = attr.name, .value = attr.value };
+        }
+        if (row.kind == .element and std.mem.eql(u8, row.value, "style")) {
+            const tag = row.start_tag orelse return error.UnverifiedRecoveredStylesheet;
+            if (row.origin != .authored) return error.UnverifiedRecoveredStylesheet;
+            const raw = try intake.recoveredStyleBytes(source, tag.start, tag.end);
+            const child = if (i + 1 < parsed.rows.len and parsed.rows[i + 1].parent == @as(u16, @intCast(i)))
+                parsed.rows[i + 1]
+            else
+                null;
+            if (child) |part| {
+                if (part.kind != .text or !std.mem.eql(u8, raw, part.value)) return error.UnverifiedRecoveredStylesheet;
+            } else if (raw.len != 0) return error.UnverifiedRecoveredStylesheet;
+        }
+        nodes[i] = .{ .kind = row.kind, .parent = row.parent, .value = row.value };
+        attrs[i] = .{ .attributes = props };
+    }
+    try intake.buildCertifiedRecoveredTree(allocator, source, .{ .nodes = nodes }, attrs, options, prefs, receipt, page);
+}
+
+test "recovered static paragraph close preserves bytes and stylesheet" {
+    const source = "<!-- license --><!doctype html><style>body{margin:0}p{width:48px;height:24px;margin:0;background:red}</style><p><p>";
+    const a = std.testing.allocator;
+    const opts: layout.Options = .{ .width = 800, .height = 600, .outer = 0, .padding = 0, .gap = 0 };
+    const frame = try a.create(intake.Frame);
+    defer a.destroy(frame);
+    frame.* = .{};
+    var receipt: intake.Certification = .{};
+    try prepare(a, source, opts, .{ .body_geometry = .standards_block_fixture, .recovered_static_html = true }, &receipt, frame);
+    try std.testing.expectEqual(@as(usize, 2), frame.result.boxes_written);
+    try std.testing.expectEqualStrings("static-css-admission-v1/standards-body/recovered-html", receipt.scope);
+    var expect: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &expect, .{});
+    try std.testing.expectEqual(std.fmt.bytesToHex(expect, .lower), receipt.document_sha256);
+}
+
+test "recover gates risky scope before preparing any frame" {
+    const a = std.testing.allocator;
+    const opts: layout.Options = .{ .width = 800, .height = 600, .outer = 0, .padding = 0, .gap = 0 };
+    const prefs: intake.Preferences = .{ .body_geometry = .standards_block_fixture, .recovered_static_html = true };
+    const frame = try a.create(intake.Frame);
+    defer a.destroy(frame);
+    frame.* = .{};
+    var r: intake.Certification = .{};
+    try std.testing.expectError(error.UnsupportedRecoveredDocumentScope, prepare(a, "<!doctype html><div></div><SCRIPT></SCRIPT>", opts, prefs, &r, frame));
+    try std.testing.expectError(error.UnsupportedRecoveredExternalResource, prepare(a, "<!doctype html><link rel=stylesheet href=x>", opts, prefs, &r, frame));
+    try std.testing.expectError(error.UncertifiedStylesheet, prepare(a, "<div></div>", opts, prefs, &r, frame));
+    try std.testing.expectEqual(@as(usize, 0), frame.result.boxes_written);
+}

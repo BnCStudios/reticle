@@ -10,8 +10,14 @@ const max_axis = 32_768;
 
 pub const Justify = enum { start, center, end, space_between, space_around, space_evenly };
 pub const Align = enum { start, center, end, stretch };
+pub const Direction = enum { row, row_reverse, column, column_reverse };
+pub const Distribute = enum { stretch, start, end, center, space_between, space_around, space_evenly };
 pub const Row = struct {
+    direction: Direction = .row,
     wrap: bool = false,
+    wrap_reverse: bool = false,
+    align_content: ?Distribute = null,
+    justify_physical: bool = false,
     column_gap: u32 = 0,
     row_gap: u32 = 0,
     justify: Justify = .start,

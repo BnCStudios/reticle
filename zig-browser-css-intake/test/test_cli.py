@@ -28,7 +28,7 @@ class StyledSnapshot(unittest.TestCase):
         run = self.invoke("<button>Yes</button><style>button{position:absolute}</style>")
         self.assertNotEqual(run.returncode, 0)
         self.assertEqual(run.stdout, b"")
-        self.assertIn(b"UnsupportedProperty", run.stderr)
+        self.assertIn(b"UnsupportedPositionScope", run.stderr)
 
 
     def snapshot(self, html):

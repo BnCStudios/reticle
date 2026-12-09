@@ -1,4 +1,5 @@
 const std = @import("std");
+const recovered = @import("recovered_page.zig");
 const intake = @import("intake");
 const layout = @import("layout");
 const burin = @import("burin");
@@ -62,7 +63,10 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
     const page = try allocator.create(intake.Frame);
     defer allocator.destroy(page);
     page.* = .{};
-    try intake.buildWithPreferences(allocator, source, options, prefs, loader, receipt, page);
+    if (prefs.recovered_static_html) {
+        if (loader != null) return error.UnsupportedRecoveredExternalResource;
+        try recovered.prepare(allocator, source, options, prefs, receipt orelse return error.InvalidStageTree, page);
+    } else try intake.buildWithPreferences(allocator, source, options, prefs, loader, receipt, page);
     // The named standards fixture models a browser's opaque default canvas,
     // not the legacy prototype's tinted paper. Explicit and propagated ink
     // from intake wins; author paint on a hidden root has already been removed.
@@ -94,7 +98,18 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         try instances.pushVerticalRect(body.rect, body.precise, colorOf(body.color), 0);
         decorated = body.precise != null;
     }
-    for (page.boxes[0..page.result.boxes_written], 0..) |item, box_index| {
+    var paint_indices: [layout.max_blocks]usize = undefined;
+    const painted = paint_indices[0..page.result.boxes_written];
+    for (painted, 0..) |*entry, i| entry.* = i;
+    for (painted, 0..) |index, i| {
+        var at = i;
+        while (at > 0 and page.boxes[painted[at - 1]].paint_order > page.boxes[index].paint_order) : (at -= 1) {
+            painted[at] = painted[at - 1];
+        }
+        painted[at] = index;
+    }
+    for (painted) |box_index| {
+        const item = page.boxes[box_index];
         const box = item.geometry;
         const rect = box.visible orelse continue;
         const label = page.label(box.id) orelse return error.InconsistentLayout;
@@ -331,6 +346,27 @@ fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.
     const r = x1 - @as(i64, edges[1].width) * 64;
     const t = y0 + @as(i64, edges[0].width) * 64;
     const b = y1 - @as(i64, edges[2].width) * 64;
+    // Same-color solid integral borders have no visible miter boundary.
+    // Use four disjoint orthogonal bands so independent SVG antialiasing
+    // cannot expose background color between diagonal side polygons.
+    if (@mod(y0, 64) == 0 and @mod(y1, 64) == 0 and edges[0].color[3] == 1 and
+        std.meta.eql(edges[0].color, edges[1].color) and std.meta.eql(edges[0].color, edges[2].color) and
+        std.meta.eql(edges[0].color, edges[3].color))
+    {
+        try polygon(events, allocator, index, edges[0], .{
+            .{ .x = x0, .y = y0 }, .{ .x = x1, .y = y0 }, .{ .x = x1, .y = t }, .{ .x = x0, .y = t },
+        });
+        try polygon(events, allocator, index, edges[1], .{
+            .{ .x = r, .y = t }, .{ .x = x1, .y = t }, .{ .x = x1, .y = b }, .{ .x = r, .y = b },
+        });
+        try polygon(events, allocator, index, edges[2], .{
+            .{ .x = x0, .y = b }, .{ .x = x1, .y = b }, .{ .x = x1, .y = y1 }, .{ .x = x0, .y = y1 },
+        });
+        try polygon(events, allocator, index, edges[3], .{
+            .{ .x = x0, .y = t }, .{ .x = l, .y = t }, .{ .x = l, .y = b }, .{ .x = x0, .y = b },
+        });
+        return;
+    }
     // Draw each side as one closed color patch. Adjacent sides meet along
     // the line between their outer corner and inner padding-box corner.
     try polygon(events, allocator, index, edges[0], .{

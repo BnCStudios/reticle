@@ -58,6 +58,9 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     tree.addImport("dom", intake.import_table.get("dom").?);
+    painter.addImport("browser_tree", tree);
+    painter.addImport("dom", intake.import_table.get("dom").?);
+    painter.addImport("cascade", intake.import_table.get("cascade").?);
     const stable = b.createModule(.{
         .root_source_file = b.path("src/stable_page.zig"),
         .target = target,

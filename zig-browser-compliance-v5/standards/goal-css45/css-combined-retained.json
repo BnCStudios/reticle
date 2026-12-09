@@ -1,0 +1,3192 @@
+{
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "zig_sha256": "388052487966d5102a09879431ef8c91202f8a36c8b0e6fcce04a1555aa8a39b",
+  "verified_urls": [
+    "/css/css-cascade/all-prop-inherit-color.html",
+    "/css/css-color/color-001.html",
+    "/css/css-color/color-002.html",
+    "/css/css-conditional/at-supports-002.html",
+    "/css/css-conditional/at-supports-003.html",
+    "/css/css-conditional/at-supports-006.html",
+    "/css/css-conditional/at-supports-007.html",
+    "/css/css-conditional/at-supports-008.html",
+    "/css/css-conditional/at-supports-009.html",
+    "/css/css-conditional/at-supports-012.html",
+    "/css/css-conditional/at-supports-013.html",
+    "/css/css-conditional/at-supports-015.html",
+    "/css/css-conditional/at-supports-018.html",
+    "/css/css-conditional/at-supports-019.html",
+    "/css/css-conditional/at-supports-034.html",
+    "/css/css-conditional/at-supports-035.html",
+    "/css/css-conditional/at-supports-036.html",
+    "/css/css-conditional/at-supports-037.html",
+    "/css/css-conditional/at-supports-038.html",
+    "/css/css-conditional/at-supports-039.html",
+    "/css/css-flexbox/flexbox_justifycontent-stretch.html",
+    "/css/css-flexbox/flexbox_margin.html",
+    "/css/css-ruby/ruby-line-break-suppression-004.html",
+    "/css/css-text/text-align/text-align-006.html",
+    "/css/css-values/calc-rem-lang.html",
+    "/css/css-variables/variable-declaration-01.html",
+    "/css/css-variables/variable-declaration-02.html",
+    "/css/css-variables/variable-declaration-03.html",
+    "/css/css-variables/variable-declaration-04.html",
+    "/css/css-variables/variable-declaration-05.html",
+    "/css/css-variables/variable-declaration-06.html",
+    "/css/css-variables/variable-declaration-07.html",
+    "/css/css-variables/variable-declaration-08.html",
+    "/css/css-variables/variable-declaration-11.html",
+    "/css/css-variables/variable-declaration-12.html",
+    "/css/css-variables/variable-declaration-13.html",
+    "/css/css-variables/variable-declaration-14.html",
+    "/css/css-variables/variable-declaration-19.html",
+    "/css/css-variables/variable-declaration-20.html",
+    "/css/css-variables/variable-declaration-21.html",
+    "/css/css-variables/variable-declaration-22.html",
+    "/css/css-variables/variable-declaration-23.html",
+    "/css/css-variables/variable-declaration-26.html",
+    "/css/css-variables/variable-declaration-30.html",
+    "/css/css-variables/variable-declaration-37.html",
+    "/css/css-variables/variable-declaration-38.html",
+    "/css/css-variables/variable-declaration-39.html",
+    "/css/css-variables/variable-declaration-43.html",
+    "/css/css-variables/variable-declaration-44.html",
+    "/css/css-variables/variable-declaration-45.html",
+    "/css/css-variables/variable-declaration-46.html",
+    "/css/css-variables/variable-declaration-47.html",
+    "/css/css-variables/variable-declaration-48.html",
+    "/css/css-variables/variable-declaration-50.html",
+    "/css/css-variables/variable-declaration-51.html",
+    "/css/css-variables/variable-declaration-52.html",
+    "/css/css-variables/variable-declaration-53.html",
+    "/css/css-variables/variable-declaration-54.html",
+    "/css/css-variables/variable-declaration-55.html",
+    "/css/css-variables/variable-declaration-56.html",
+    "/css/css-variables/variable-declaration-57.html",
+    "/css/css-variables/variable-declaration-58.html",
+    "/css/css-variables/variable-declaration-60.html",
+    "/css/css-variables/variable-invalid-recovery.html",
+    "/css/css-variables/variable-reference-01.html",
+    "/css/css-variables/variable-reference-02.html",
+    "/css/css-variables/variable-reference-03.html",
+    "/css/css-variables/variable-reference-04.html",
+    "/css/css-variables/variable-reference-05.html",
+    "/css/css-variables/variable-reference-06.html",
+    "/css/css-variables/variable-reference-07.html",
+    "/css/css-variables/variable-reference-08.html",
+    "/css/css-variables/variable-reference-09.html",
+    "/css/css-variables/variable-reference-10.html",
+    "/css/css-variables/variable-reference-13.html",
+    "/css/css-variables/variable-reference-14.html",
+    "/css/css-variables/variable-reference-15.html",
+    "/css/css-variables/variable-reference-16.html",
+    "/css/css-variables/variable-reference-17.html",
+    "/css/css-variables/variable-reference-19.html",
+    "/css/css-variables/variable-reference-20.html",
+    "/css/css-variables/variable-reference-30.html",
+    "/css/css-variables/variable-reference-31.html",
+    "/css/css-variables/variable-reference-39.html",
+    "/css/css-variables/variable-supports-01.html",
+    "/css/css-variables/variable-supports-02.html",
+    "/css/css-variables/variable-supports-03.html",
+    "/css/css-variables/variable-supports-04.html",
+    "/css/css-variables/variable-supports-05.html",
+    "/css/css-variables/variable-supports-06.html",
+    "/css/css-variables/variable-supports-09.html",
+    "/css/css-variables/variable-supports-10.html",
+    "/css/css-variables/variable-supports-11.html",
+    "/css/css-variables/variable-supports-12.html",
+    "/css/css-variables/variable-supports-14.html",
+    "/css/css-variables/variable-supports-15.html",
+    "/css/css-variables/variable-supports-16.html",
+    "/css/css-variables/variable-supports-17.html",
+    "/css/css-variables/variable-supports-18.html",
+    "/css/css-variables/variable-supports-19.html",
+    "/css/css-variables/variable-supports-20.html",
+    "/css/css-variables/variable-supports-21.html",
+    "/css/css-variables/variable-supports-22.html",
+    "/css/css-variables/variable-supports-23.html",
+    "/css/css-variables/variable-supports-24.html",
+    "/css/css-variables/variable-supports-25.html",
+    "/css/css-variables/variable-supports-26.html",
+    "/css/css-variables/variable-supports-31.html",
+    "/css/css-variables/variable-supports-32.html",
+    "/css/css-variables/variable-supports-33.html",
+    "/css/css-variables/variable-supports-34.html",
+    "/css/css-variables/variable-supports-35.html",
+    "/css/css-variables/variable-supports-36.html",
+    "/css/css-variables/variable-supports-37.html",
+    "/css/css-variables/variable-supports-38.html",
+    "/css/css-variables/variable-supports-41.html",
+    "/css/css-variables/variable-supports-42.html",
+    "/css/css-variables/variable-supports-43.html",
+    "/css/css-variables/variable-supports-44.html",
+    "/css/css-variables/variable-supports-46.html",
+    "/css/css-variables/variable-supports-47.html",
+    "/css/css-variables/variable-supports-48.html",
+    "/css/css-variables/variable-supports-49.html",
+    "/css/css-variables/variable-supports-50.html",
+    "/css/css-variables/variable-supports-51.html",
+    "/css/css-variables/variable-supports-52.html",
+    "/css/css-variables/variable-supports-53.html",
+    "/css/css-variables/variable-supports-54.html",
+    "/css/css-variables/variable-supports-55.html",
+    "/css/css-variables/variable-supports-56.html",
+    "/css/css-variables/variable-supports-57.html",
+    "/css/css-variables/variable-supports-58.html",
+    "/css/css-variables/variable-supports-59.html",
+    "/css/css-variables/variable-supports-60.html",
+    "/css/css-variables/variable-supports-65.html",
+    "/css/css-variables/variable-supports-66.html",
+    "/css/css-variables/variable-supports-67.html",
+    "/css/css-variables/wide-keyword-fallback-002.html"
+  ],
+  "retained": 138,
+  "lost": [],
+  "reference_scope": "archived exact pinned Chromium renders and fresh native run",
+  "results": [
+    {
+      "url": "/css/css-conditional/at-supports-018.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-018.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "024c232f10ccf0904f5da972a2906cd72272ff43",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-56.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-56.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "21378f892d6dd8dacfffe733e8ad2865cf8d2c8a",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-09.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-09.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "f2128cf2cb1f46a84f471cc19f05ac571b0bcdf2",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-09.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-09.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "f82e8602961062163fb9c296fbb59fa8963620ca",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-60.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-60.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "438d23f84caa0dc87f71b00cbb2bb7beb5da7819",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-003.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-003.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "029ce3744ccaa8aace376539c5d79b51694c9128",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-006.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-006.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "4e6ea9bcf88b07fe350d19e02c01c05094a8ad90",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-012.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-012.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "e46e5a367d47f4fdf045ff8ecf5c8b696a17e6d8",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-034.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-034.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "d9b9612eecb1a99f0d7e3a41d53e0c18bc8479ad",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-invalid-recovery.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-invalid-recovery.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "2ec4d6e4808708f9ca52caaf8d9b9381256a5213",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-cascade/all-prop-inherit-color.html",
+      "reference": "css/css-cascade/reference/ref-green-text.html",
+      "test": "css/css-cascade/all-prop-inherit-color.html",
+      "reference_blob": "8183c04087037c66bb33def60bae0ea79ec964df",
+      "test_blob": "6cd8425cb9c8c725134de3583a2dd0effcf417a4",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "5aa6cf5d0b0c05ac6db7be0be25918b24d48310c58e9ad9bfcef45f0cbda36f1",
+        "status": "pass",
+        "test_rgb_sha256": "5aa6cf5d0b0c05ac6db7be0be25918b24d48310c58e9ad9bfcef45f0cbda36f1"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "5687d9677bb0d55761ae4c840a12696cb71a785bd6ee9d6b82d87fba11a07e67",
+        "reference_rgb_sha256": "5687d9677bb0d55761ae4c840a12696cb71a785bd6ee9d6b82d87fba11a07e67"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-11.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-11.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "ed011ad15b34afeb50544fe69a33518feb811d83",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-01.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-01.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "1737b2e6552c0d099c75ac5286fbd7a9726c35e7",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-10.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-10.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "73251154c92bc232086fe8ca583d5323feef40f2",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-20.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-20.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "9bffae2d5024b5d036bf61b3520152163025cb21",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-21.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-21.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "0a91196df00fce7b73b14bded5d8b0f0bfbd2609",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-33.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-33.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "f26eec2356cfc65034d82e0fc53fdf821f0a4fc2",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-36.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-36.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "14d5bc9e88f8db5fc888dead0528a6f681aa2a4b",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-47.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-47.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "946963fe4e49b26d1f5242cf0bbbf3c7baaa83e6",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-53.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-53.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "a40c2ffa636e37a224e473665c49da8e3fcbd029",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-038.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-038.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "868a1e1f98e34949af65c7a0f8ead5ecaabe8c65",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-01.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-01.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "8c3ff421cf3bc1ebfabefa326eaec93c1cd33e37",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-15.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-15.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "01cd29b2b28b3d61efd041d09eb26d7a78c5e879",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-31.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-31.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "bfe4677bd12880defab7210b9d8a96082b57b763",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-22.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-22.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "38d1edc558f1087c9b988892c6e82e871dc7bf08",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-25.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-25.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "7ba0aafb7135225e9dbaff177f1802c44f05a2db",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-46.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-46.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "c9d3f5b2ad317ddefe78dae388218377cb8399fa",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-51.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-51.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "0aa6d4397f87ea2aa5b917a99dacfb6ec2a48bf4",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-67.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-67.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "9425e2179ff5114d3ac2495fd1a4d6cd13b6bcac",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-035.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-035.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "23a706b32b8f1980d2135248f7921cc680905e79",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-02.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-02.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "92e4aedca6b5579b9950e50f2d205bc584e5a93a",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-06.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-06.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "8b5771d934d83602341849dc37c960b1f7855fe7",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-20.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-20.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "868a576949eebcc50c3b39d80c0cd173cadd0be0",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-26.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-26.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "b49df519647a90099e340db6969bf1f3b71adc7a",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-35.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-35.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "5966803871e1a4841b603668af5e22b9acc03130",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-41.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-41.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "aff08cd2bf6ddc56e523d83401b8745eee135a95",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-002.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-002.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "4b703951e5b0a4a375420d47b4874f3aa500d317",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-07.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-07.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "0199c301d81e031eb01e09f00d51a546e7fc906e",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-22.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-22.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "a96d9cf1893baf6b7116b7e20564921f5b3b5919",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-44.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-44.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "f2a968d250d3e53015dd1741678a1bb7dec004fb",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-12.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-12.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "3815754afd84f02c2cc9101c41e5025dcea11b8c",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-38.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-38.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "ece8cf8ffa43c084aa5a89a661e67b55abf2c9c8",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-23.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-23.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "6ab942132af0e50b676d078d24a45b23c0415df1",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-009.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-009.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "2d53fd8a5a65b0e44c2d69d24499897269608b9e",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-23.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-23.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "b3b1d18234bb251a9d980ea4cb14f60854683780",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-07.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-07.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "d557161edcfed90ae873ca8c078c09a6f6bc84f3",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-13.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-13.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "b7249981f3c32a56ef14a8c8d80c0e3952ebd6de",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-06.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-06.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "d83f60055c30ae41edfb24ba718d06528be181a9",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-44.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-44.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "4c18960f30069dd7b939cbb6270d0ba141ce182d",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-57.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-57.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "88b448a6b5cf2db7cde2d7fad2be90e41c202ea3",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-039.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-039.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "58e7ac2f00da80b9147e9dc7280292267a09ebad",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-008.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-008.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "f133c3725180bb620dd3c0f01e644c2ba99ae013",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-013.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-013.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "1c5f633614a6673705edc4ba5256f26cfb787b22",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-text/text-align/text-align-006.html",
+      "reference": "css/css-text/text-align/text-align-006-ref.html",
+      "test": "css/css-text/text-align/text-align-006.html",
+      "reference_blob": "550a03c3b36540933c784ab214c24c8d493e1950",
+      "test_blob": "4e8c097f819eeb98f80e146094904a428665a40c",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "aba26a8b7109b0e7826d58c3be0ca655a7dfc07515b768275a0bcdd29bc9b1f4",
+        "status": "pass",
+        "test_rgb_sha256": "aba26a8b7109b0e7826d58c3be0ca655a7dfc07515b768275a0bcdd29bc9b1f4"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "38ae297743dfb8728aa397fed5d2ae6d29c4fb850ca467a86ccb340525547b5d",
+        "reference_rgb_sha256": "38ae297743dfb8728aa397fed5d2ae6d29c4fb850ca467a86ccb340525547b5d"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-58.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-58.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "97a79a6f47b4e1374eb19633743fd94d8e8c6d90",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-036.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-036.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "f352d5dbcf6108e9dacfe419958e67f3fe85b4be",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-037.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-037.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "7f23db6fdd334467e278820c0123875b1a16ca7e",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-05.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-05.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "0403bcaec181757b9869e3453e400f0cea3fbe4c",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-51.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-51.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "eac02079bfa4c2014687871481c4846d27be8db7",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-17.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-17.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "2f677a6a1c14f9ee7d4e5fb329d7486b0ea7ce21",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-values/calc-rem-lang.html",
+      "reference": "css/css-values/calc-rem-lang-ref.html",
+      "test": "css/css-values/calc-rem-lang.html",
+      "reference_blob": "a0f6add684a57f394f2dd97b163a3ca9fc61a1ef",
+      "test_blob": "3994efc003b5a17bc1346aa77719d928a5d3ef79",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "dff9580f1f552701e5e6f41245208991fe1b0ab5dd62b43dbda3ae40aa1322b3",
+        "status": "pass",
+        "test_rgb_sha256": "dff9580f1f552701e5e6f41245208991fe1b0ab5dd62b43dbda3ae40aa1322b3"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "7419ccf306c45fd10372c1c351a6cd21fd9155450c27b86a6f9ff5220241a865",
+        "reference_rgb_sha256": "7419ccf306c45fd10372c1c351a6cd21fd9155450c27b86a6f9ff5220241a865"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-13.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-13.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "5c262b813f66c4f0ccf90ee91bd212f1590b342f",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-30.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-30.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "e354abb2d4b67c638a1089f3ac5229fa927d7582",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-30.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-30.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "9082c3058e10d2769077d410096a2be3a3b71f78",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-02.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-02.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "2b74a468fc21af80a727f5da56e1c49b0036aec4",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-17.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-17.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "88f7d4c408d1600f93e5e625a5c1932fc1bbbb11",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-42.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-42.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "ae90e57d7c81dd8f806bf1aaba59dc9e38ff7821",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-55.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-55.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "f4b92a2f674141537784ded3769473c134f01c55",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-46.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-46.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "c846b1cf979fa0e157773d078944a46c52f89cee",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-10.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-10.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "c8d77476b75e8a948c8308bedca453177edfdd93",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-15.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-15.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "205c86d97b4f2b78f7e823a6088300fea36efd52",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-38.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-38.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "97e019ea83ba7b59648b5ed5ae3f5ba62bf7cbb9",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-19.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-19.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "c3b0413e23a1173463f1b83a71cf59af8c258865",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-31.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-31.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "d6dec7b84385ffd2ba920220060352460fafbad1",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-32.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-32.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "1cc391d14ed39ae334e9c493201ca0fedd4c6197",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-06.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-06.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "bccb52da55519c5e7436bc12896276545ed2ce20",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-37.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-37.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "bd4b1c0f4b4afedba738fa00d80f3c3350e3c4df",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-53.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-53.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "b8b6a8cf5ca4b0f2f0fb5a5e2f77813a43eb6d04",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-52.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-52.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "9cc7d214896142efc0970b347470d3d7c0cf31ae",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-66.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-66.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "a38b044ad15bf0d8ddb8f7794907d95ecba38835",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-015.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-015.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "a8a9019f259eabab5b4da028603e6092db7c6f68",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-39.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-39.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "d1caabbd6d9dca1d500ba018c9ce02d41a94695b",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-05.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-05.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "858395bb1cf1006f3d99eb852a2d3308cb8e31ee",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-12.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-12.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "594e78e21d0b8142658efc28b26625082e6fb5ad",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-19.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-19.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "df9039956681606a006f89314d1fb8bbdae28397",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-65.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-65.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "4bc9c4e4d1ce1c819420a0171b4afb0185bf0b12",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-ruby/ruby-line-break-suppression-004.html",
+      "reference": "css/css-ruby/ruby-line-break-suppression-004-ref.html",
+      "test": "css/css-ruby/ruby-line-break-suppression-004.html",
+      "reference_blob": "5aa55829574cd3f395b00262b81b6292906ba6ab",
+      "test_blob": "0314237f07f61c30fa562aa86c3142aaa8057a06",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f5c2f531f4e1315d540425dc07dd6b89bb7461f9819d8f077d5f1fe38166367f",
+        "status": "pass",
+        "test_rgb_sha256": "f5c2f531f4e1315d540425dc07dd6b89bb7461f9819d8f077d5f1fe38166367f"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "89d826bb407d15876ae82444601a10347286e75f7a74dafc5cffa43250ad3018",
+        "reference_rgb_sha256": "89d826bb407d15876ae82444601a10347286e75f7a74dafc5cffa43250ad3018"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-04.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-04.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "52d5d31489769e71884858ecb779f2f6d27a3f19",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-08.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-08.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "e3cfd9c089ce813c576f478ab40a35f54213a71d",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-58.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-58.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "b05f967831536737c8409b0e6df8340184ad8466",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-08.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-08.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "d7aa58df6f9bb6486ad130df7d29e72ad0de79da",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-37.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-37.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "6cfb626e09cffc4042a85b6b27aef9d93c3bb3c1",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-007.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-007.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "975a84726d4e1a8daab0d35eece3781bf7c3342e",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-48.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-48.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "9abf328977fe83d50397e16bc918802b9dbfe40b",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-04.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-04.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "f8b0458eff926e9134dc39a748c36985b4ef2100",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-16.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-16.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "102d2c1cdfc04d97bec5ef3ffb0d3b0c0fe503cf",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-20.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-20.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "2673b380255e6ef08e1eb67d743ec8f81fd490b8",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-14.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-14.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "153cfb9948e6261064d0a18ea579ac5a49650c9e",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-43.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-43.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "73aaef2b89cc29b0121dbd3dc2f01e5a414de7a1",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-05.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-05.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "129e19f1d7420120677e95e962af8fabc1459a4f",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-34.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-34.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "aac50bf8be2f3c4a3212b642d6751d6868febc4c",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-conditional/at-supports-019.html",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "test": "css/css-conditional/at-supports-019.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test_blob": "7e6bf448d727875fed6f9beff67116c562a91c19",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-02.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-02.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "4ee52b586007e9864238d22a28253c1eb6ae6007",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-39.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-39.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "21b7fd820ff0a084a0596669a85e09e6b9c95e1a",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-21.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-21.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "67010c2edb1bc5388b4467bf8e7620cf7edbf61c",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-50.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-50.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "c2185c9571c86ed3a472bcd823ea3999faa70c05",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-color/color-002.html",
+      "reference": "css/css-color/blacktext-ref.html",
+      "test": "css/css-color/color-002.html",
+      "reference_blob": "ddfa9100cbef6094375df8b40eeb9673e690d4f7",
+      "test_blob": "7d2f5b318e6e885d54cf3fa1c1b21e53f48b4bac",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "b2dada629eb4db57aa3f3c63cf16af827bacfe728a4f780328f6c6206a9d8b39",
+        "status": "pass",
+        "test_rgb_sha256": "b2dada629eb4db57aa3f3c63cf16af827bacfe728a4f780328f6c6206a9d8b39"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "0cf303dfdc93f9aaa65b363b61d3ed4e1f8e7e88f90363e97434535d0b8c5e2a",
+        "reference_rgb_sha256": "0cf303dfdc93f9aaa65b363b61d3ed4e1f8e7e88f90363e97434535d0b8c5e2a"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-45.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-45.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "a5003d9a690d65a22352e7e706fd35d93806497c",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-47.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-47.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "2f06d093f7a1e4935908d41bb45b57b03ca0118c",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-50.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-50.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "0545b003d98ca3fd93b87f9dbef29020cf76f053",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-55.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-55.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "2fb68d516db52d54b68067bfad87a96750ac5043",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-60.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-60.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "3304eb4a38b29b934c8575e6618db4a5a65352bd",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-01.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-01.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "1b7872619c69dbbbc047b3a2de98c969deb8ff8a",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-11.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-11.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "835d06b52d6e91098f5013761ea7fc8471548647",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-56.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-56.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "07b188f76f01b442dc5fa549aeea4c9ab4ef601a",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-19.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-19.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "da0a82523773f1a4d5c13b06555222abbc1a0675",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-57.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-57.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "aa8d84c6ace158d5b94443392129f2f7d18a4624",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-03.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-03.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "bd50b9ab85fb9dc0b78778e3029d80425e888e92",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-04.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-04.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "060e55c9531c5da9fb56d804440986aa32629fc6",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-43.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-43.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "b5f176d0642b535af22914a1b45bac43c7de163c",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-59.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-59.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "16669e66c27c404d15770258fef1af9ed0dfa9cb",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-52.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-52.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "e913e2dcd92a8f38e26e18c4255ee2992215ea22",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-54.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-54.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "8e0b39c4c4c11920f578f12f12a7aabed71d0d85",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-16.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-16.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "f27108ce92530783da7d43769aece4bd975785d6",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-03.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-03.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "8d19666d91eb85963bfe5ddbbe6f3f406a96330d",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-48.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-48.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "7ab0c84556c497a85394ebadf0fff9536ffd61ed",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/wide-keyword-fallback-002.html",
+      "reference": "css/css-variables/wide-keyword-fallback-002-ref.html",
+      "test": "css/css-variables/wide-keyword-fallback-002.html",
+      "reference_blob": "404a3da9d5c5ebac67adee6eafd90b6eb10ae65a",
+      "test_blob": "315468a75ec040c23e8bfeeea061f7c25ce15441",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "b5da05a51b7c0209ce96d0fcd6944bf7b733a814b5a768b412342fa229043d38",
+        "status": "pass",
+        "test_rgb_sha256": "b5da05a51b7c0209ce96d0fcd6944bf7b733a814b5a768b412342fa229043d38"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "971021250453ca67340fdc35da0b0aaafd373538c4acb17baa7b6f2ffa0070bc",
+        "reference_rgb_sha256": "971021250453ca67340fdc35da0b0aaafd373538c4acb17baa7b6f2ffa0070bc"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-54.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-54.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "b6009e1f7682bdcbd50b7755f28aa9879a25a1d4",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-49.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-49.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "aa500b908283b57ebdd6ca281b8ee438e5fa2c82",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-color/color-001.html",
+      "reference": "css/css-color/greentext-ref.html",
+      "test": "css/css-color/color-001.html",
+      "reference_blob": "1f6d079700cb8ded587e86a9878aa0f261052886",
+      "test_blob": "580307ba0736edc113f594f2ae0dfe039d4f7a8d",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "955c1d2bd6c2fd47f537f1099ca89728f09d2b291d54b2db35fb7b5e0a673581",
+        "status": "pass",
+        "test_rgb_sha256": "955c1d2bd6c2fd47f537f1099ca89728f09d2b291d54b2db35fb7b5e0a673581"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "9430d7ba8bd422e4ebe6c3ae10add0d3e531945988953abdfd0ccb382c18fa92",
+        "reference_rgb_sha256": "9430d7ba8bd422e4ebe6c3ae10add0d3e531945988953abdfd0ccb382c18fa92"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-03.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-03.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "50aa2f3582517f1ded1d60ba0b1e2eae2596a020",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-declaration-26.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-declaration-26.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "79ff10d2b6476a50e5886fe402ca626cf548bf7d",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-reference-14.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-reference-14.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "7196f5879dcbad34e25796f70a8109b982a71709",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-14.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-14.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "831ee1b05709e969df2fff5f3814d9e9089ddd54",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-18.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-18.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "81423b4d1ac455b40910682785d9856e1edd9a98",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-variables/variable-supports-24.html",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "test": "css/css-variables/variable-supports-24.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test_blob": "18488cdab01d5e63167c90676c380d838f78c901",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": []
+    },
+    {
+      "url": "/css/css-flexbox/flexbox_margin.html",
+      "reference": "css/css-flexbox/flexbox_margin-ref.html",
+      "test": "css/css-flexbox/flexbox_margin.html",
+      "reference_blob": "6f2e6d6dd6b5d24d7b2870b7a44ef784d29165fc",
+      "test_blob": "af406340032741024b79bb5e69b41e0daa78f487",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8",
+        "status": "pass",
+        "test_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8",
+        "reference_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": [
+        "--certify-static",
+        "--standards-body-flow"
+      ]
+    },
+    {
+      "url": "/css/css-flexbox/flexbox_justifycontent-stretch.html",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html",
+      "test": "css/css-flexbox/flexbox_justifycontent-stretch.html",
+      "reference_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+      "test_blob": "d49689d1dc03b2fc7a4b7f1121bec1031ebaeb53",
+      "operator": "==",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc",
+        "reference_rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc"
+      },
+      "paired": "both_match_upstream_relationship",
+      "profile": [
+        "--certify-static",
+        "--standards-body-flow"
+      ]
+    }
+  ]
+}

@@ -1,43 +1,42 @@
-# Checkpoint 45: 6.73% of the pinned standalone Test262 suite
+# Checkpoint 46: CSS progress, 191 verified variants
 
-**3,621 of 53,832 files (6.7265%), up 1,187 from 2,434.**
-This exceeds the requested 6.5% threshold (3,500 files) by 121.
-All 2,434 previous files retained in 4,823 exact native mode reruns
-against the same pinned Chromium observations. The 294 support fixtures
-are not in the denominator. There is no change to the HTML or CSS
-scores in this JavaScript checkpoint.
+The combined browser verifies **191 of 40,514 pinned CSS WPT variants
+(0.4714%)**. That is **53 new exact pairs**: 52 CSS Color and one Flexbox,
+with **all 138 previously verified pairs retained**. This is an
+intermediate result, not the requested 1.5% checkpoint. There are
+**417 more** verified passes to reach 608. The score does not include
+authored controls, unsupported inputs, unrun tests, or timeouts.
 
-| Paired lane | Files passing all required modes | Unique new files |
-| --- | ---: | ---: |
-| Descriptors, prototypes, enumeration | 832 / 879 | 830 |
-| Arrays including synchronous Array.from | 811 / 822 | 273 |
-| String methods | 61 / 70 | 61 |
-| Number decimal formatting | 23 / 23 | 23 |
+The WPT pin is `87fa1c988337be8a0629c8f78d7a89c8d29d8c32`.
+The paired Chromium reference stays Headless Shell 158.0.8127.107.
+The scored native runtime is a Debug self-hosted Zig build, SHA-256
+`388052487966d5102a09879431ef8c91202f8a36c8b0e6fcce04a1555aa8a39b`.
+The complete deduplicated ledger and exact source/reference identity
+proofs are under `zig-browser-compliance-v5/standards/goal-css45/`.
+The JavaScript score remains **3,621 / 53,832 (6.7265%)**; no JS
+implementation changed in this CSS checkpoint.
 
-Each new score ID is verified against its original pinned Test262 Git
-blob with every metadata-required classic mode. Counts exclude authored
-checks and unsupported cases. Chromium Headless Shell 158.0.8127.107
-is the paired reference; the Test262 pin remains
-`169bb1606b2fa39589677883e833eb5ebf210cd9`. The final ReleaseSafe
-standards executable SHA-256 is
-`b03a9292c2b94b6e2859deadcc2ce413a95626507ca9647051ee9bc0a85bc6b4`.
-Source-verified union, reference diagnostics and exact enrollment are
-in `zig-browser-compliance-v5/standards/goal-v45/`.
+## Native changes
 
-New native features include own writable/enumerable/configurable data
-descriptors, sealed/frozen objects, prototype chains and inheritance,
-array length rules, synchronous Array.from, several Array mutation/copy
-methods, literal String splitting/replacement and Unicode default
-casing, and binary64-based Number decimal formatting. The isolated
-test harness executes real callbacks for exact branded assert.throws
-checking without handing out VM objects. Generic accessors, asynchronous
-iterables, arbitrary borrowed mutators, and cross-realm behavior remain
-outside this verified scope.
+- In-gamut modern color parsing and conversion, including Lab, LCH,
+  OKLab, OKLCH and supported RGB spaces. The final combined engine
+  reproduced 52 unchanged WPT CSS Color test/reference relations
+  with fresh Chromium.
+- Flex basis, grow/shrink, order, reverse directions, wrapping and
+  alignment. Eight authored geometric comparisons matched Chromium;
+  only the original `flex-order.html` recovery adds to the WPT score.
+- Sibling combinators, structural child/type selectors, and a bounded
+  set of compound-selector alternatives. Bounded physical positioning
+  and z-index are supported in the checked static scope.
+- Opt-in, source-bound standards-mode HTML recovery removes several
+  strict-parser failures without modifying the original page. The
+  667-pair markup cohort gained 34 successfully emitted sides, but no
+  new complete verified relation, so it adds zero to the score.
 
-ReleaseSafe passed 114 Zig tests, 16 public CLI tests, the AArch64
-freestanding gate, 13 styled-runtime Zig tests, 37 loopback/CLI tests,
-and three browser journeys. The native runtime is still pure Zig.
-
-**1,763 more files to 10%; 23,295 more to 50%.** Remaining unsupported
-cases in each admitted lane are preserved in the reports. Separate
-staged accessor and extended Math work is not counted here.
+The combined scored build passed all 37 styled-runtime CLI tests and
+all three loopback journeys. Inherited unsupported styles, general
+CSSOM, multi-line fragmentation, resource-bearing
+documents, and more complex layout are not implied by this checkpoint.
+The next goal is still at least 608 original CSS WPT variants; broader
+real CSSOM, typed style values, and complete layout semantics are
+needed instead of expanding the count by testing altered fixtures.

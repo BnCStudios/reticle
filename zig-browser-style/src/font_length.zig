@@ -20,7 +20,7 @@ pub const Length = struct {
 
 /// CSS decimal spelling with optional sign and exponent. Reject Zig-only
 /// spellings (underscores, hex, inf, NaN), including through var().
-fn number(raw: []const u8) ?f64 {
+pub fn number(raw: []const u8) ?f64 {
     var i: usize = 0;
     if (raw.len > 0 and (raw[0] == '+' or raw[0] == '-')) i += 1;
     const start = i;

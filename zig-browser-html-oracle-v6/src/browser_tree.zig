@@ -86,13 +86,24 @@ pub fn parseDomIncludingTemplateContents(allocator: Allocator, source: []const u
     return documentProjection(allocator, source, limits, true);
 }
 
+pub const DomProjection = struct { mode: DocumentMode, rows: []DomRow };
+
+/// Parse once and retain the actual tokenizer/tree-builder compatibility mode.
+pub fn parseDomWithMode(allocator: Allocator, source: []const u8, limits: Limits) !DomProjection {
+    return projectedDocument(allocator, source, limits, false);
+}
+
 fn documentProjection(allocator: Allocator, source: []const u8, limits: Limits, include_template_contents: bool) ![]DomRow {
+    return (try projectedDocument(allocator, source, limits, include_template_contents)).rows;
+}
+
+fn projectedDocument(allocator: Allocator, source: []const u8, limits: Limits, include_template_contents: bool) !DomProjection {
     var b = try buildDocument(allocator, source, limits, true, false, false);
     defer b.deinit();
     var out: std.ArrayList(DomRow) = .empty;
     errdefer out.deinit(allocator);
     try b.flattenDom(b.html, null, &out, 0, include_template_contents);
-    return out.toOwnedSlice(allocator);
+    return .{ .mode = b.document_mode, .rows = try out.toOwnedSlice(allocator) };
 }
 
 /// Parse an inert fragment with the supplied context element's namespace

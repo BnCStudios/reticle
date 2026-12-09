@@ -1,6 +1,16 @@
 const std = @import("std");
 const flex_rows = @import("flex_row.zig");
+const advanced_flex = @import("flex_advanced.zig");
 pub const FlexRow = flex_rows.Row;
+pub const FlexAlign = flex_rows.Align;
+pub const FlexBasis = union(enum) { auto, content, px: u32, percent: u32 };
+pub const FlexSizing = struct {
+    basis: FlexBasis = .auto,
+    grow: f64 = 0,
+    shrink: f64 = 1,
+    order: i32 = 0,
+    alignment_override: ?FlexAlign = null,
+};
 
 pub const max_blocks = 256;
 pub const max_text_bytes = 65_536;
@@ -153,6 +163,7 @@ pub const Block = struct {
     font: ?*const TextMetrics = null,
     flex_row: ?FlexRow = null,
     flex_item: bool = false,
+    flex_sizing: ?FlexSizing = null,
 };
 pub const MarginCollapse = struct {
     before: bool = false,
@@ -347,6 +358,11 @@ const Prepared = struct {
 
 fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared) LayoutError!void {
     const start = container + 1;
+    const row = blocks[container].flex_row.?;
+    const extended = for (blocks[start..end]) |block| {
+        if (block.flex_sizing != null or (block.content_width == null and block.relative_width == null)) break true;
+    } else row.direction != .row or row.wrap_reverse or row.align_content != null;
+    if (extended) return finishAdvancedFlex(container, end, blocks, prepared);
     var items: [max_blocks]flex_rows.Item = undefined;
     var slots: [max_blocks]flex_rows.Slot = undefined;
     for (blocks[start..end], prepared[start..end], items[0 .. end - start]) |block, item, *input| {
@@ -360,7 +376,6 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
             .margin_bottom = block.margin.bottom,
         };
     }
-    const row = blocks[container].flex_row.?;
     const model = prepared[container].model;
     const cross_size_64 = if (model.content_height) |height| height * subpixels_per_px else null;
     const content_height_64 = try flex_rows.place(items[0 .. end - start], model.content_width, cross_size_64, row, slots[0 .. end - start]);
@@ -371,6 +386,108 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
         item.x = model.content_inset.left + slot.x;
         item.y_64 = model.content_inset.top * subpixels_per_px + slot.y_64;
         item.height_64 = slot.height_64;
+        item.parent = container;
+    }
+}
+
+fn normalWidth(block: Block, containing: u32, inset: u32) LayoutError!?u32 {
+    const width = if (block.relative_width) |percent| try percentageWidth(percent, containing) else block.content_width;
+    return try innerSize(width, block.box_sizing, inset);
+}
+
+fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared) LayoutError!void {
+    const start = container + 1;
+    const row = blocks[container].flex_row.?;
+    const container_model = prepared[container].model;
+    const vertical = row.direction == .column or row.direction == .column_reverse;
+    const reverse = row.direction == .row_reverse or row.direction == .column_reverse;
+    const main_size = if (vertical) container_model.content_height else container_model.content_width;
+    const cross_size = if (vertical) container_model.content_width else container_model.content_height;
+    var inputs: [max_blocks]advanced_flex.Item = undefined;
+    var positions: [max_blocks]advanced_flex.Slot = undefined;
+    for (blocks[start..end], prepared[start..end], inputs[0 .. end - start]) |block, item, *input| {
+        const sizing = block.flex_sizing orelse FlexSizing{};
+        const inset = if (vertical) item.model.content_inset.vertical() else item.model.content_inset.horizontal();
+        const specified = if (vertical) item.model.content_height else try normalWidth(block, container_model.content_width, inset);
+        const natural_height = item.height_64 - item.model.content_inset.vertical() * subpixels_per_px;
+        const auto_main = if (block.text.len == 0) @as(u32, 0) else if (vertical) (natural_height + subpixels_per_px - 1) / subpixels_per_px else item.model.content_width;
+        const inner = switch (sizing.basis) {
+            .auto => specified orelse auto_main,
+            .content => auto_main,
+            .px => |value| if (block.box_sizing == .border_box) value -| inset else value,
+            .percent => |ratio| if (main_size) |size| basis: {
+                const value = try percentageWidth(ratio, size);
+                break :basis if (block.box_sizing == .border_box) value -| inset else value;
+            } else auto_main,
+        };
+        const min = if (!vertical and block.min_width != null)
+            try widthBound(block.min_width.?, block.box_sizing, container_model.content_width, inset)
+        else
+            @as(u32, 0);
+        const max = if (!vertical and block.max_width != null)
+            @max(min, try widthBound(block.max_width.?, block.box_sizing, container_model.content_width, inset))
+        else
+            max_viewport_axis;
+        const automatic_cross = if (vertical) block.content_width == null and block.relative_width == null else block.content_height == null;
+        const natural_cross = if (vertical) (if (automatic_cross and block.text.len == 0) item.model.content_inset.horizontal() else item.model.content_inset.horizontal() + item.model.content_width) * subpixels_per_px else item.height_64;
+        const m = block.margin;
+        const before = if (vertical) m.top else @as(u32, @intCast(m.left));
+        const after = if (vertical) m.bottom else @as(u32, @intCast(m.right));
+        const cross_before = if (vertical) @as(u32, @intCast(m.left)) else m.top;
+        const cross_after = if (vertical) @as(u32, @intCast(m.right)) else m.bottom;
+        input.* = .{
+            .base = (inner + inset) * subpixels_per_px,
+            .inner_base = inner * subpixels_per_px,
+            .min_main = (min + inset) * subpixels_per_px,
+            .max_main = (max + inset) * subpixels_per_px,
+            .cross = natural_cross,
+            .cross_auto = automatic_cross,
+            .grow = sizing.grow,
+            .shrink = sizing.shrink,
+            .order = sizing.order,
+            .main_before = (if (reverse) after else before) * subpixels_per_px,
+            .main_after = (if (reverse) before else after) * subpixels_per_px,
+            .cross_before = (if (row.wrap_reverse) cross_after else cross_before) * subpixels_per_px,
+            .cross_after = (if (row.wrap_reverse) cross_before else cross_after) * subpixels_per_px,
+            .alignment_override = sizing.alignment_override,
+        };
+    }
+    const justify: advanced_flex.ContentAlign = switch (row.justify) {
+        .start => if (reverse and row.justify_physical) .end else .start,
+        .end => if (reverse and row.justify_physical) .start else .end,
+        .center => .center,
+        .space_between => .space_between,
+        .space_around => .space_around,
+        .space_evenly => .space_evenly,
+    };
+    const planned = try advanced_flex.place(inputs[0 .. end - start], .{
+        .main = if (main_size) |size| size * subpixels_per_px else null,
+        .cross = if (cross_size) |size| size * subpixels_per_px else null,
+        .main_gap = (if (vertical) row.row_gap else row.column_gap) * subpixels_per_px,
+        .cross_gap = (if (vertical) row.column_gap else row.row_gap) * subpixels_per_px,
+        .wrap = row.wrap,
+        .reverse = reverse,
+        .cross_reverse = row.wrap_reverse,
+        .justify = justify,
+        .align_content = if (row.align_content) |value| @fromBackingInt(@intCast(@backingInt(value))) else .stretch,
+        .align_items = row.alignment,
+    }, positions[0 .. end - start]);
+    prepared[container].height_64 = (if (vertical) planned.main else planned.cross) + container_model.content_inset.vertical() * subpixels_per_px;
+    for (blocks[start..end], prepared[start..end], positions[0 .. end - start]) |block, *item, slot| {
+        const x_64 = if (vertical) slot.cross else slot.main;
+        const width_64 = if (vertical) slot.cross_size else slot.main_size;
+        if (x_64 % subpixels_per_px != 0 or width_64 % subpixels_per_px != 0) return error.UnsupportedFractionalFlexGap;
+        const width = width_64 / subpixels_per_px;
+        const inset = item.model.content_inset.horizontal();
+        if (width < inset) return error.InvalidFlex;
+        const used_content_width = width - inset;
+        const height = if (vertical) slot.main_size else slot.cross_size;
+        if (block.text.len != 0 and (item.model.content_width != used_content_width or item.height_64 > height))
+            return error.InvalidFlex;
+        item.model.content_width = used_content_width;
+        item.x = container_model.content_inset.left + x_64 / subpixels_per_px;
+        item.y_64 = container_model.content_inset.top * subpixels_per_px + (if (vertical) slot.main else slot.cross);
+        item.height_64 = height;
         item.parent = container;
     }
 }
@@ -395,8 +512,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         var local = opt;
         if (block.flex_item) {
             const parent = container orelse return error.InvalidFlex;
-            if (block.flex_row != null or (block.content_width == null and block.relative_width == null) or
-                block.margin.left < 0 or block.margin.right < 0) return error.InvalidFlex;
+            if (block.flex_row != null or block.margin.left < 0 or block.margin.right < 0) return error.InvalidFlex;
             local.width = prepared[parent].model.content_width;
             local.outer = 0;
             local.padding = 0;
@@ -593,8 +709,8 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
     if (block.max_width) |max| width = @min(width, try widthBound(max, block.box_sizing, containing_width, inset.horizontal()));
     // CSS applies the minimum last, including when it exceeds the maximum.
     if (block.min_width) |min| width = @max(width, try widthBound(min, block.box_sizing, containing_width, inset.horizontal()));
-    if (width > available or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
-        x + width + inset.horizontal() > opt.width)
+    if ((!block.flex_item or block.text.len != 0) and width > available or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
+        ((!block.flex_item or block.text.len != 0) and x + width + inset.horizontal() > opt.width))
         return error.InvalidMetrics;
     return .{
         .content_inset = inset,
@@ -1154,4 +1270,34 @@ test "trusted Unicode bank measures verified scalars once and never admits conti
     try std.testing.expectEqual(null, font.face.clusterAt(blocks[0].text, 6));
     try std.testing.expectError(error.UnsupportedText, layout(&.{.{ .id = 3, .text = "A\xc3\x20 ẞ", .font = &font }}, options, &geom, &lines));
     try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{.{ .id = 4, .text = "Aé ẞ", .font = &font, .content_width = 11 }}, options, &geom, &lines));
+}
+
+test "flex lengths clamp and refreeze, preserving CSS order independent of node identity" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 125, .content_height = 30, .flex_row = .{} },
+        .{ .id = 2, .text = "", .flex_item = true, .content_height = 10, .max_width = .{ .px = 25 }, .flex_sizing = .{ .basis = .{ .px = 20 }, .grow = 1 } },
+        .{ .id = 3, .text = "", .flex_item = true, .content_height = 10, .flex_sizing = .{ .basis = .{ .px = 20 }, .grow = 1, .order = -1 } },
+        .{ .id = 4, .text = "", .flex_item = true, .content_height = 10, .flex_sizing = .{ .basis = .{ .px = 20 }, .grow = 1 } },
+    };
+    const opt: Options = .{ .width = 160, .height = 160, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [4]Box = undefined;
+    var lines: [0]Line = .{};
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqualDeep(Rect{ .x = 50, .y = 0, .width = 25, .height = 10 }, boxes[1].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 50, .height = 10 }, boxes[2].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 75, .y = 0, .width = 50, .height = 10 }, boxes[3].rect);
+}
+
+test "column reverse uses actual cross alignment and flexes definite heights" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 80, .content_height = 120, .flex_row = .{ .direction = .column_reverse, .alignment = .center } },
+        .{ .id = 2, .text = "", .flex_item = true, .content_width = 30, .flex_sizing = .{ .basis = .{ .px = 30 }, .grow = 1 } },
+        .{ .id = 3, .text = "", .flex_item = true, .content_width = 50, .flex_sizing = .{ .basis = .{ .px = 40 }, .grow = 1 } },
+    };
+    const opt: Options = .{ .width = 160, .height = 160, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [3]Box = undefined;
+    var lines: [0]Line = .{};
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqualDeep(Rect{ .x = 25, .y = 65, .width = 30, .height = 55 }, boxes[1].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 15, .y = 0, .width = 50, .height = 65 }, boxes[2].rect);
 }

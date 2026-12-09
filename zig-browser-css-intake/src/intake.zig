@@ -5,6 +5,7 @@ const layout = @import("layout");
 const viewport_media = @import("media.zig");
 const integrity = @import("integrity.zig");
 const certified = @import("certified.zig");
+const positioned = @import("positioned.zig");
 pub const Certification = certified.Receipt;
 
 pub const MotionPreference = viewport_media.MotionPreference;
@@ -43,6 +44,7 @@ pub const Preferences = struct {
     /// Expose authored same-origin path candidates for the certified static
     /// journey host. No network operation is authorized by this field.
     navigation_links: bool = false,
+    recovered_static_html: bool = false,
 };
 
 pub const max_input = dom.document_byte_limit;
@@ -91,6 +93,7 @@ pub const StyledBox = struct {
     border_edges: ?BorderEdges = null,
     opacity: f64 = 1,
     underline: bool = false,
+    paint_order: i64 = 0,
 };
 const TextColorRun = struct { start: usize, end: usize, color: ?cascade.Color };
 const HrefSpan = struct { start: u16, len: u16 };
@@ -417,10 +420,12 @@ fn indexElements(
             n += 1;
         }
         var first_child = true;
+        var preceding: ?usize = null;
         if (node.parent) |parent| {
             if (previous_element[parent]) |previous| {
                 indexes[previous].element.?.last_child = false;
                 first_child = false;
+                preceding = previous;
             }
             previous_element[parent] = i;
             if (dom.eq(node.value, "legend") and indexes[parent].first_legend == null)
@@ -435,6 +440,12 @@ fn indexElements(
             .first_child = first_child,
             .last_child = true,
         };
+        if (preceding) |previous| {
+            const older = if (indexes[previous].element) |*e| e else unreachable;
+            const current = if (info.element) |*e| e else unreachable;
+            older.next_element = current;
+            current.previous_element = older;
+        }
     }
     // Disabled fieldset inheritance is DOM state, not inherited CSS.
     for (doc.nodes, 0..) |node, i| {
@@ -551,6 +562,7 @@ const State = struct {
     /// Only immediate children become flex items.
     flex_parent: bool = false,
     within_flex_item: bool = false,
+    positioned_parent: ?usize = null,
 };
 
 const Plan = struct {
@@ -565,6 +577,7 @@ const Plan = struct {
     flex_row: ?layout.FlexRow = null,
     flex_item: bool = false,
     navigation_href: ?[]const u8 = null,
+    positioned_parent: ?usize = null,
 };
 
 fn addPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, state: State, button: bool, style: cascade.Style) !usize {
@@ -650,18 +663,40 @@ fn hasPhysicalBorder(style: cascade.Style) bool {
 }
 
 fn mapFlexRow(style: cascade.Style) !layout.FlexRow {
-    if ((style.flex_direction orelse .row) != .row) return error.UnsupportedFlexDirection;
+    const direction = style.flex_direction orelse .row;
+    const vertical = direction == .column or direction == .column_reverse;
+    const wrapping = style.flex_wrap orelse .nowrap;
+    const justification = style.justify_content orelse .normal;
+    if (wrapping == .wrap_reverse and (style.align_items == .start or style.align_items == .end or
+        style.align_items == .self_start or style.align_items == .self_end))
+        return error.UnsupportedFlexAlignment;
     return .{
-        .wrap = switch (style.flex_wrap orelse .nowrap) {
-            .nowrap => false,
-            .wrap => true,
-            .wrap_reverse => return error.UnsupportedFlexDirection,
+        .direction = switch (direction) {
+            .row => .row,
+            .row_reverse => .row_reverse,
+            .column => .column,
+            .column_reverse => .column_reverse,
         },
+        .wrap = wrapping != .nowrap,
+        .wrap_reverse = wrapping == .wrap_reverse,
+        .align_content = if (style.align_content) |value| switch (value) {
+            .normal, .stretch => .stretch,
+            .flex_start => .start,
+            .flex_end => .end,
+            .start, .left => if (wrapping == .wrap_reverse) .end else .start,
+            .end, .right => if (wrapping == .wrap_reverse) .start else .end,
+            .center => .center,
+            .space_between => .space_between,
+            .space_around => .space_around,
+            .space_evenly => .space_evenly,
+        } else null,
+        .justify_physical = justification == .start or justification == .end or justification == .left or justification == .right,
         .column_gap = style.column_gap orelse 0,
         .row_gap = style.row_gap orelse 0,
-        .justify = switch (style.justify_content orelse .normal) {
+        .justify = switch (justification) {
             .normal, .start, .flex_start, .left, .stretch => .start,
-            .end, .flex_end, .right => .end,
+            .end, .flex_end => .end,
+            .right => if (vertical) .start else .end,
             .center => .center,
             .space_between => .space_between,
             .space_around => .space_around,
@@ -674,6 +709,30 @@ fn mapFlexRow(style: cascade.Style) !layout.FlexRow {
             .center => .center,
             .baseline => return error.UnsupportedFlexAlignment,
         },
+    };
+}
+
+fn mapFlexItem(style: cascade.Style) !?layout.FlexSizing {
+    if (style.flex_basis == null and style.flex_grow == null and style.flex_shrink == null and
+        style.order == null and style.align_self == null) return null;
+    return .{
+        .basis = if (style.flex_basis) |basis| switch (basis) {
+            .auto => .auto,
+            .content => .content,
+            .px => |value| .{ .px = value },
+            .percent => |value| .{ .percent = value },
+        } else .auto,
+        .grow = style.flex_grow orelse 0,
+        .shrink = style.flex_shrink orelse 1,
+        .order = style.order orelse 0,
+        .alignment_override = if (style.align_self) |alignment| switch (alignment) {
+            .auto => null,
+            .normal, .stretch => .stretch,
+            .start, .flex_start, .self_start => .start,
+            .end, .flex_end, .self_end => .end,
+            .center => .center,
+            .baseline => return error.UnsupportedFlexAlignment,
+        } else null,
     };
 }
 
@@ -716,7 +775,7 @@ fn horizontalRuleDefaults(style: *cascade.Style, font_px: f64) !void {
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return style.width != null or style.min_width != null or style.max_width != null or style.height != null or
+    return (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or style.height != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasPhysicalBorder(style) or
@@ -1005,6 +1064,7 @@ pub fn buildWithCertificate(allocator: std.mem.Allocator, source: []const u8, op
 }
 
 pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
+    if (prefs.recovered_static_html) return error.InvalidStageTree;
     if (prefs.initial_pointer_outside and
         (receipt == null or prefs.scroll_behavior != .static_fixed_offset or options.scroll_y != 0))
         return error.UnsupportedInitialPointerScope;
@@ -1054,6 +1114,39 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
     try buildDocument(allocator, source, doc, null, options, prefs, loader, receipt, out);
 }
 
+/// Only the certified read-only browser parser projection uses this API.
+/// Text and attributes are DOM values; original source stays bound to its receipt.
+pub fn buildCertifiedRecoveredTree(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: []const TreeAttrs, options: layout.Options, prefs: Preferences, receipt: *Certification, out: *Frame) !void {
+    if (!prefs.recovered_static_html or prefs.navigation_links or prefs.initial_pointer_outside or
+        prefs.scroll_behavior != .reject or prefs.body_geometry != .standards_block_fixture or
+        options.outer != 0 or options.padding != 0 or options.gap != 0 or options.scroll_y != 0 or
+        doc.nodes.len == 0 or doc.nodes.len > max_snapshot_nodes or attrs.len != doc.nodes.len)
+        return error.InvalidStageTree;
+    for (doc.nodes, attrs, 0..) |node, props, i| {
+        if (node.parent) |parent| {
+            if (parent >= i or doc.nodes[parent].kind != .element) return error.InvalidStageTree;
+        } else if (i != 0 or node.kind != .element or !dom.eq(node.value, "html")) return error.InvalidStageTree;
+        if (props.hidden_override != null or (node.kind == .text and props.attributes.len != 0)) return error.InvalidStageTree;
+    }
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+    receipt.document_sha256 = std.fmt.bytesToHex(digest, .lower);
+    receipt.scope = if (prefs.text_metrics == null)
+        "static-css-admission-v1/standards-body/recovered-html"
+    else
+        "static-css-admission-v1/standards-body/recovered-html/trusted-typography";
+    try buildDocument(allocator, source, doc, attrs, options, prefs, null, receipt, out);
+}
+
+/// Source-bound CSS raw text witness from the actual authored style start tag.
+pub fn recoveredStyleBytes(source: []const u8, start: usize, after: usize) ![]const u8 {
+    if (start >= after or after > source.len or after - start < 7 or
+        !std.ascii.startsWithIgnoreCase(source[start..after], "<style") or
+        !isAny(source[start + 6 .. start + 7], &.{ ">", " ", "\t", "\r", "\n", "\x0c" }))
+        return error.UnverifiedRecoveredStylesheet;
+    return rawStyle(source, after);
+}
+
 /// Lay out one caller-owned, validated projection without reading HTML bytes.
 /// The caller keeps slices alive during this call; Frame retains none of them.
 pub fn buildTree(allocator: std.mem.Allocator, doc: dom.Document, attrs: []const TreeAttrs, options: layout.Options, out: *Frame) !void {
@@ -1078,6 +1171,7 @@ const Presence = struct {
     ids: std.StringHashMapUnmanaged(void) = .empty,
     classes_unknown: bool = false,
     ids_unknown: bool = false,
+    recovered: bool = false,
 
     fn add(allocator: std.mem.Allocator, map: *std.StringHashMapUnmanaged(void), unknown: *bool, value: []const u8) !void {
         if (unknown.* or value.len == 0) return;
@@ -1090,8 +1184,8 @@ const Presence = struct {
         try map.put(allocator, value, {});
     }
 
-    fn init(allocator: std.mem.Allocator, nodes: []const NodeInfo, source: []const u8) !Presence {
-        var self: Presence = .{ .nodes = nodes, .tags = certified.TypeAnchors.fromStaticHtml(source) };
+    fn init(allocator: std.mem.Allocator, nodes: []const NodeInfo, source: []const u8, recovered: bool) !Presence {
+        var self: Presence = .{ .nodes = nodes, .tags = certified.TypeAnchors.fromStaticHtml(source), .recovered = recovered };
         for (nodes) |node| {
             const element = node.element orelse continue;
             for (element.classes) |class| try add(allocator, &self.classes, &self.classes_unknown, class);
@@ -1114,10 +1208,17 @@ const Presence = struct {
         return false;
     }
 
+    fn recoveredContainsTag(self: *const Presence, value: []const u8) bool {
+        for (self.nodes) |node| if (node.element) |element| {
+            if (std.ascii.eqlIgnoreCase(element.tag, value)) return true;
+        };
+        return false;
+    }
+
     fn contains(ptr: *const anyopaque, kind: certified.Kind, value: []const u8) bool {
         const self: *const Presence = @ptrCast(@alignCast(ptr));
         return switch (kind) {
-            .tag => self.tags.couldContain(value),
+            .tag => self.tags.couldContain(value) or (self.recovered and self.recoveredContainsTag(value)),
             .class => self.classes_unknown or self.classes.contains(value),
             .id => self.ids_unknown or self.ids.contains(value),
         };
@@ -1245,6 +1346,7 @@ const BodyFlow = struct {
     fixed_height: ?u32,
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
+        if ((style.position orelse .static) != .static) return error.UnsupportedPositionContainingBlock;
         if ((style.display != null and style.display != .block) or
             style.min_width != null or style.max_width != null or hasPhysicalBorder(style) or
             (style.borders == null and (style.border_width != null or style.border_color != null)))
@@ -1337,9 +1439,111 @@ const BodyFlow = struct {
         result.document_height_64 = if (flow_height_64 % scale != 0) @intCast(flow_height_64) else null;
         return result;
     }
+
+    fn applyPositioned(self: BodyFlow, blocks: []const layout.Block, placements: []const positioned.Placement, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !layout.Result {
+        if (blocks.len != placements.len or boxes.len < blocks.len) return error.UnsupportedPositionScope;
+        var normal_blocks: [layout.max_blocks]layout.Block = undefined;
+        var normal_boxes: [layout.max_blocks]layout.Box = undefined;
+        var normal_indices: [layout.max_blocks]usize = undefined;
+        var count: usize = 0;
+        var any_positioned = false;
+        for (blocks, placements, 0..) |block, placement, index| {
+            if (placement.position != .static) any_positioned = true;
+            if (placement.position == .absolute) continue;
+            normal_blocks[count] = block;
+            normal_indices[count] = index;
+            count += 1;
+        }
+        if (!any_positioned) return self.apply(blocks, opt, boxes, lines, body, body_precise);
+        // Navigation and text selection are not claimed across overlapping layers.
+        for (blocks) |block| if (block.kind != .text) return error.UnsupportedPositionActions;
+        var result = try self.apply(normal_blocks[0..count], opt, normal_boxes[0..count], lines, body, body_precise);
+        for (normal_boxes[0..count], normal_indices[0..count]) |box, original| boxes[original] = box;
+        const unit = layout.subpixels_per_px;
+        for (placements, blocks, 0..) |placement, block, index| switch (placement.position) {
+            .static => {},
+            .relative => {
+                const l = try positioned.used(placement.left, self.width);
+                const r = try positioned.used(placement.right, self.width);
+                const t = try positioned.used(placement.top, self.fixed_height);
+                const b = try positioned.used(placement.bottom, self.fixed_height);
+                try positioned.shift(&boxes[index], lines, positioned.delta(l, r), positioned.delta(t, b), opt);
+            },
+            .absolute => {
+                var containing: layout.Rect = .{ .x = 0, .y = 0, .width = opt.width, .height = opt.height };
+                if (placement.parent) |parent| {
+                    if (parent >= index or placements[parent].position != .relative or placements[parent].level != null)
+                        return error.UnsupportedPositionContainingBlock;
+                    const border = blocks[parent].border_edges orelse layout.Insets{
+                        .top = blocks[parent].border_width,
+                        .right = blocks[parent].border_width,
+                        .bottom = blocks[parent].border_width,
+                        .left = blocks[parent].border_width,
+                    };
+                    const rect = boxes[parent].rect;
+                    if (boxes[parent].precise != null or rect.width < border.left + border.right or rect.height < border.top + border.bottom)
+                        return error.UnsupportedPositionContainingBlock;
+                    containing = .{ .x = rect.x + border.left, .y = rect.y + border.top, .width = rect.width - border.left - border.right, .height = rect.height - border.top - border.bottom };
+                }
+                const l = try positioned.used(placement.left, containing.width);
+                const r = try positioned.used(placement.right, containing.width);
+                const t = try positioned.used(placement.top, containing.height);
+                const b = try positioned.used(placement.bottom, containing.height);
+                if ((l == null and r == null) or (t == null and b == null)) return error.UnsupportedPositionStaticInset;
+                const margin = block.margin;
+                var spec = block;
+                spec.margin = .{};
+                if (spec.relative_width == null and spec.content_width == null) {
+                    if (l == null or r == null or block.min_width != null or block.max_width != null)
+                        return error.UnsupportedPositionIntrinsicWidth;
+                    const fill = @as(i64, containing.width) - l.? - r.? - margin.left - margin.right;
+                    if (fill < 0 or fill > layout.max_viewport_axis or spec.content_height != null)
+                        return error.UnsupportedPositionIntrinsicWidth;
+                    spec.content_width = @intCast(fill);
+                    spec.box_sizing = .border_box;
+                }
+                if (spec.content_height == null and t != null and b != null) {
+                    const fill = @as(i64, containing.height) - t.? - b.? - margin.top - margin.bottom;
+                    if (fill < 0 or fill > layout.max_viewport_axis or
+                        (block.content_width != null or block.relative_width != null)) return error.UnsupportedPositionIntrinsicHeight;
+                    spec.content_height = @intCast(fill);
+                    spec.box_sizing = .border_box;
+                }
+                var local = opt;
+                local.width = containing.width;
+                local.outer = 0;
+                local.gap = 0;
+                local.scroll_y = 0;
+                local.margin_collapse = null;
+                const line_start = result.lines_written;
+                var detached: [1]layout.Box = undefined;
+                const got = try layout.layout(&.{spec}, local, &detached, lines[line_start..]);
+                var box = detached[0];
+                box.first_line += line_start;
+                const x = if (l) |before| before + margin.left else @as(i64, containing.width) - r.? - margin.right - box.rect.width;
+                const y = if (t) |before| before + margin.top else @as(i64, containing.height) - b.? - margin.bottom - box.rect.height;
+                try positioned.shift(&box, lines, @as(i64, containing.x) + x, @as(i64, containing.y) + y, opt);
+                result.lines_written += got.lines_written;
+                boxes[index] = box;
+            },
+        };
+        result.boxes_written = blocks.len;
+        // Body box itself remains in-flow; only scroll extent can grow.
+        for (boxes[0..blocks.len], placements) |box, placement| if (placement.position != .static) {
+            const vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const end = vertical.y_64 + vertical.height_64;
+            const used = result.document_height_64 orelse result.document_height * unit;
+            if (end > used) {
+                result.document_height = layout.ceilPx(end);
+                result.document_height_64 = if (end % unit != 0) end else null;
+            }
+        };
+        return result;
+    }
 };
 
 fn standardsRootBackground(style: cascade.Style) !?cascade.Color {
+    if ((style.position orelse .static) != .static) return error.UnsupportedPositionContainingBlock;
     if ((style.opacity orelse 1) != 1) return error.UnsupportedOpacityGroup;
     var without_background = style;
     without_background.background_color = null;
@@ -1510,7 +1714,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             return error.UncertifiedStylesheet;
         }
         const proof_allocator = proof_storage.allocator();
-        const selector_index = try Presence.init(proof_allocator, indexes, source);
+        const selector_index = try Presence.init(proof_allocator, indexes, source, prefs.recovered_static_html);
         const styles = try proof_allocator.alloc([]const u8, indexes.len);
         var count: usize = 0;
         for (indexes) |entry| if (entry.attrs.style) |style_attr| {
@@ -1665,6 +1869,29 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                     const opacity = style.opacity orelse 1;
                     const is_flex = style.display == .flex;
+                    const position = style.position orelse .static;
+                    if (flex_item and style.z_index != null) {
+                        const stacking = style.z_index.?;
+                        if (stacking == .level) return error.UnsupportedPositionScope;
+                    }
+                    var position_parent: ?usize = null;
+                    if (position != .static) {
+                        if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
+                            generated.active() or generated_scope_count != 0 or opacity != 1 or
+                            !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" }))
+                            return error.UnsupportedPositionScope;
+                        if (!isDirectBodyChild(doc, i, body_index)) {
+                            const parent = state.positioned_parent orelse return error.UnsupportedPositionContainingBlock;
+                            if (position != .absolute or node.parent == null or plans[parent].id != node.parent.? + 1 or
+                                (if (plans[parent].style.z_index) |z| z == .level else false) or plans[parent].style.position != .relative)
+                                return error.UnsupportedPositionContainingBlock;
+                            position_parent = parent;
+                            state.owner = null;
+                        }
+                        if (position == .relative and (style.display == .inline_box or (dom.eq(tag, "span") and style.display != .block)))
+                            return error.UnsupportedPositionScope;
+                        if (position == .absolute and style.display == .inline_box) style.display = .block;
+                    }
                     if (is_flex and (!standards_body or flex_item or state.within_flex_item or
                         state.owner != null or generated.active() or opacity != 1 or
                         style.text_decoration_line == .underline or
@@ -1731,7 +1958,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         states[i] = state;
                         continue;
                     }
-                    if (flex_item and (style.width == null or (style.margin_left orelse 0) < 0 or (style.margin_right orelse 0) < 0 or
+                    if (flex_item and ((style.margin_left orelse 0) < 0 or (style.margin_right orelse 0) < 0 or
                         !isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" })))
                         return error.UnsupportedFlexItem;
                     var href: ?[]const u8 = null;
@@ -1763,7 +1990,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (button and state.button) return error.NestedButton;
                     if (inline_break) {
                         if (state.owner == null or hasBoxStyle(style) or style.display == .block) return error.UnsupportedElement;
-                    } else if (button or horizontal_rule or flex_item or href != null or isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) or
+                    } else if (button or horizontal_rule or flex_item or href != null or position != .static or isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) or
                         (state.owner == null and hasBoxStyle(style) and (style.display == .block or isAny(tag, &.{ "div", "section", "article", "main", "header", "footer" }))))
                     {
                         if (state.button or state.owner != null) return error.NestedLayoutBlock;
@@ -1773,7 +2000,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedGeneratedBox;
-                        if (standards_body and ((hasVerticalMargin(style) and !flex_item and (!isDirectBodyChild(doc, i, body_index) or
+                        if (standards_body and ((hasVerticalMargin(style) and !flex_item and position != .absolute and (!isDirectBodyChild(doc, i, body_index) or
                             (button and style.display != .block))) or
                             (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and
                                 (style.margin_top == null or style.margin_bottom == null))))
@@ -1785,6 +2012,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         state.owner = try addPlan(&plans, &count, i, state, button, style);
                         plans[state.owner.?].flex_item = flex_item;
                         plans[state.owner.?].navigation_href = href;
+                        plans[state.owner.?].positioned_parent = position_parent;
+                        if (position == .relative) state.positioned_parent = state.owner;
                         state.within_flex_item = flex_item;
                     } else if (style.text_decoration_line == .underline) {
                         return error.UnsupportedTextDecorationScope;
@@ -1897,6 +2126,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .kind = if (plan.block) .control else if (plan.navigation_href != null) .link else .text,
             .flex_row = plan.flex_row,
             .flex_item = plan.flex_item,
+            .flex_sizing = if (plan.flex_item) try mapFlexItem(plan.style) else null,
             .disabled = plan.disabled,
             .content_width = if (plan.style.width) |w| switch (w) {
                 .px => |n| n,
@@ -1922,8 +2152,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .white_space = plan.white_space,
         };
     }
+    var placements: [layout.max_blocks]positioned.Placement = undefined;
+    var any_positioned = false;
+    for (plans[0..count], placements[0..count]) |plan, *placement| {
+        placement.* = positioned.Placement.fromStyle(plan.style, plan.positioned_parent);
+        any_positioned = any_positioned or placement.position != .static;
+    }
+    if (any_positioned) for (plans[0..count]) |plan| {
+        if (plan.generated or (plan.style.opacity orelse 1) != 1)
+            return error.UnsupportedPositionScope;
+        if (plan.flex_item and plan.style.z_index != null)
+            return error.UnsupportedPositionScope;
+    };
     next.result = if (body_flow) |flow|
-        try flow.apply(blocks[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
+        try flow.applyPositioned(blocks[0..count], placements[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
     else
         try layout.layout(blocks[0..count], options, geometry[0..count], &next.lines);
     if (body_background) |color| {
@@ -1972,6 +2214,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .border_edges = plan.border_edges,
             .opacity = plan.style.opacity orelse 1,
             .underline = plan.style.text_decoration_line == .underline,
+            .paint_order = placements[i].paintOrder(),
         };
         next.spans[i] = spans[i];
         if (plan.navigation_href) |href| try next.appendNavigationHref(i, href);
@@ -2819,7 +3062,8 @@ test "flex profile refuses ambiguous shape and legacy capabilities stay gated" {
     wide.width = 180;
     try buildWithPreferences(a, source, wide, body_fixture_preferences, null, null, &frame);
     try std.testing.expectEqual(@as(u32, 90), frame.boxes[2].geometry.rect.x);
-    try std.testing.expectError(error.UnsupportedFlexDirection, buildWithPreferences(a, "<!doctype html><style>main{display:flex;flex-direction:column}div{width:30px}</style><main><div></div></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try buildWithPreferences(a, "<!doctype html><style>body{margin:0}main{display:flex;flex-direction:column}div{width:30px;height:10px}</style><main><div></div><div></div></main>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 10), frame.boxes[2].geometry.rect.y);
     try std.testing.expectError(error.UnsupportedFlexAnonymousItem, buildWithPreferences(a, "<!doctype html><style>main{display:flex}div{width:30px}</style><main>Anonymous<div></div></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
 }
 
@@ -2986,4 +3230,26 @@ test "ordinary UA paragraph participates in actual neighboring flex flow" {
     try std.testing.expectEqual(@as(u32, 16), frame.boxes[0].geometry.rect.y);
     try std.testing.expectEqual(@as(u32, 48), frame.boxes[1].geometry.rect.y);
     try std.testing.expectEqualDeep(layout.Rect{ .x = 58, .y = 48, .width = 50, .height = 100 }, frame.boxes[3].geometry.rect);
+}
+
+test "relative offsets preserve normal flow and absolute child resolves to parent padding box" {
+    var frame: Frame = .{};
+    try buildWithPreferences(a, "<!doctype html><style>body{margin:0}#panel{position:relative;left:3px;top:4px;width:100px;height:36px;border:2px solid blue}" ++
+        "#dot{position:absolute;right:4px;bottom:5px;width:20px;height:10px;background:green}#next{width:100px;height:10px;background:red}" ++
+        "</style><div id=panel><div id=dot></div></div><div id=next></div>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 3, .y = 4, .width = 104, .height = 40 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 81, .y = 27, .width = 20, .height = 10 }, frame.boxes[1].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 40, .width = 100, .height = 10 }, frame.boxes[2].geometry.rect);
+    try std.testing.expectEqual(@as(u32, 50), frame.body_geometry.?.height);
+    try std.testing.expect(frame.boxes[0].paint_order > frame.boxes[2].paint_order);
+}
+
+test "absolute root inset is viewport-relative and never participates in body margin collapse" {
+    var frame: Frame = .{};
+    try buildWithPreferences(a, "<!doctype html><style>body{margin:8px}#a{position:absolute;top:1px;left:2px;width:30px;height:20px;background:green;z-index:-1}" ++
+        "#b{width:60px;height:24px;margin-top:12px;background:blue}</style><div id=a></div><div id=b></div>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 2, .y = 1, .width = 30, .height = 20 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 12, .width = 60, .height = 24 }, frame.boxes[1].geometry.rect);
+    try std.testing.expectEqual(@as(u32, 24), frame.body_geometry.?.height);
+    try std.testing.expect(frame.boxes[0].paint_order < frame.boxes[1].paint_order);
 }

@@ -41,6 +41,8 @@ pub const FlexDirection = Flex.Direction;
 pub const FlexWrap = Flex.Wrap;
 pub const JustifyContent = Flex.Justify;
 pub const AlignItems = Flex.Align;
+pub const AlignSelf = Flex.SelfAlignment;
+pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8 };
@@ -74,7 +76,17 @@ pub const LineHeight = @import("line_height.zig");
 pub const ColorScheme = @import("color_scheme.zig");
 pub const SystemColor = @import("system_color.zig").SystemColor;
 
+pub const Position = enum { static, relative, absolute };
+pub const Offset = union(enum) { auto, px: i32, percent: i32 };
+pub const Stack = union(enum) { auto, level: i32 };
+
 pub const Style = struct {
+    position: ?Position = null,
+    top: ?Offset = null,
+    right: ?Offset = null,
+    bottom: ?Offset = null,
+    left: ?Offset = null,
+    z_index: ?Stack = null,
     content: ?GeneratedContent = null,
     // Used palette of an authored or inherited scheme; null preserves legacy defaults.
     color_scheme: ?ColorScheme.Scheme = null,
@@ -83,6 +95,12 @@ pub const Style = struct {
     flex_wrap: ?FlexWrap = null,
     justify_content: ?JustifyContent = null,
     align_items: ?AlignItems = null,
+    align_self: ?AlignSelf = null,
+    align_content: ?JustifyContent = null,
+    flex_basis: ?FlexBasis = null,
+    flex_grow: ?f64 = null,
+    flex_shrink: ?f64 = null,
+    order: ?i32 = null,
     // Bounded flex used gaps in CSS px (normal maps to 0 for flex).
     row_gap: ?u32 = null,
     column_gap: ?u32 = null,
@@ -137,6 +155,8 @@ pub const Element = struct {
     checked: bool = false,
     first_child: bool = false,
     last_child: bool = false,
+    previous_element: ?*const Element = null,
+    next_element: ?*const Element = null,
     pub fn validate(e: Element) error{ElementLimit}!void {
         if (e.tag.len > max_ident_bytes or
             (e.id != null and e.id.?.len > max_ident_bytes) or
@@ -155,7 +175,34 @@ pub const Element = struct {
     }
 };
 
-const Pseudo = enum { root, disabled, enabled, checked, first_child, last_child };
+const Pseudo = enum { root, disabled, enabled, checked, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type };
+const Nth = struct {
+    a: i32,
+    b: i32,
+    kind: enum { child, last_child, of_type, last_of_type },
+
+    fn matches(n: Nth, e: Element) bool {
+        var index: i32 = 1;
+        const backwards = n.kind == .last_child or n.kind == .last_of_type;
+        const of_type = n.kind == .of_type or n.kind == .last_of_type;
+        var sibling = if (backwards) e.next_element else e.previous_element;
+        while (sibling) |node| {
+            if (!of_type or std.ascii.eqlIgnoreCase(e.tag, node.tag)) index += 1;
+            sibling = if (backwards) node.next_element else node.previous_element;
+        }
+        if (n.a == 0) return index == n.b;
+        const delta = index - n.b;
+        return @rem(delta, n.a) == 0 and @divTrunc(delta, n.a) >= 0;
+    }
+};
+fn sameTypeSibling(e: Element, backwards: bool) bool {
+    var next = if (backwards) e.next_element else e.previous_element;
+    while (next) |n| {
+        if (std.ascii.eqlIgnoreCase(e.tag, n.tag)) return true;
+        next = if (backwards) n.next_element else n.previous_element;
+    }
+    return false;
+}
 
 const AttrOperator = enum { present, exact, includes, dash, prefix, suffix, substring };
 const AttrTest = struct {
@@ -191,8 +238,10 @@ const AttrTest = struct {
         };
     }
 };
-const Qualifier = union(enum) { attr: AttrTest, not_attr: AttrTest, pseudo: Pseudo };
-const Relation = enum { start, child, descendant };
+const LogicalKind = enum { any, where, not };
+const Logical = struct { kind: LogicalKind, args: []const u8, rank: u32 };
+const Qualifier = union(enum) { attr: AttrTest, not_attr: AttrTest, pseudo: Pseudo, nth: Nth, logical: Logical };
+const Relation = enum { start, child, descendant, adjacent, sibling };
 
 const Compound = struct {
     previous: Relation,
@@ -204,9 +253,16 @@ const Compound = struct {
     tests_count: usize = 0,
 
     fn rank(self: Compound) u32 {
-        return (@as(u32, @intFromBool(self.id != null)) << 16) +
-            (@as(u32, @intCast(self.class_count + self.tests_count)) << 8) +
+        var result = (@as(u32, @intFromBool(self.id != null)) << 16) +
+            (@as(u32, @intCast(self.class_count)) << 8) +
             @as(u32, @intFromBool(self.tag != null));
+        for (self.tests[0..self.tests_count]) |term| {
+            result += switch (term) {
+                .logical => |l| l.rank,
+                else => 256,
+            };
+        }
+        return result;
     }
 
     fn matches(self: Compound, element: Element) bool {
@@ -231,7 +287,13 @@ const Compound = struct {
                     .checked => element.checked,
                     .first_child => element.first_child,
                     .last_child => element.last_child,
+                    .only_child => element.first_child and element.last_child,
+                    .first_of_type => !sameTypeSibling(element, false),
+                    .last_of_type => !sameTypeSibling(element, true),
+                    .only_of_type => !sameTypeSibling(element, false) and !sameTypeSibling(element, true),
                 },
+                .nth => |nth| nth.matches(element),
+                .logical => |l| (l.kind != .not) == logicalMatches(l.args, element),
             }) return false;
         }
         return true;
@@ -263,7 +325,7 @@ const style_fields = blk: {
 };
 const field_count = style_fields.len;
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8 };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, flex_shorthand: []const u8 };
 
 pub const Computed = struct {
     font_px: f64 = font.initial_px,
@@ -431,7 +493,7 @@ pub const Program = struct {
             for (self.selectors[rule.selectors.start..rule.selectors.end]) |selector| {
                 if (selector.generated != target) continue;
                 if (best != null and best.? >= selector.rank) continue;
-                if (matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors)) best = selector.rank;
+                if (try matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors)) best = selector.rank;
             }
             if (best) |rank| {
                 try rule.declarations.apply(rank, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
@@ -510,6 +572,7 @@ pub const Program = struct {
         if (pending[decoration_index]) |specified| {
             out.text_decoration_line = try resolveDecoration(specified, parent.style.text_decoration_line, &resolver);
         }
+        @setEvalBranchQuota(8192); // Independent, finite longhand lanes share this dispatch.
         // Inherit transfers computed absolute values, never unresolved em/rem.
         inline for (style_fields, 0..) |field, i| {
             if (comptime !std.mem.eql(u8, field, "font_size") and !std.mem.eql(u8, field, "color_scheme") and !std.mem.eql(u8, field, "line_height") and !std.mem.eql(u8, field, "font_family") and !std.mem.eql(u8, field, "font_weight") and !std.mem.eql(u8, field, "text_align") and !std.mem.eql(u8, field, "opacity") and !std.mem.eql(u8, field, "text_decoration_line")) {
@@ -531,8 +594,12 @@ pub const Program = struct {
     }
 };
 
-fn matchesChain(parts: []const Compound, target: Element, parents: []const Element) bool {
+fn matchesChain(parts: []const Compound, target: Element, parents: []const Element) ParseError!bool {
     if (parts.len == 1) return parts[0].matches(target);
+    for (parts) |part| if (part.previous == .adjacent or part.previous == .sibling) {
+        var fuel: usize = 65_536;
+        return matchRelative(parts, target, parents, &fuel);
+    };
     // Bounded dynamic matching from outermost to innermost node. Retains all
     // possible matching ancestor paths without exponential backtracking.
     var previous: [max_ancestors + 1]bool = undefined;
@@ -545,6 +612,7 @@ fn matchesChain(parts: []const Compound, target: Element, parents: []const Eleme
                 .start => part_i == 0,
                 .child => previous_parent,
                 .descendant => any_previous,
+                .adjacent, .sibling => unreachable,
             };
             if (part_i != 0) {
                 previous_parent = previous[index];
@@ -554,6 +622,64 @@ fn matchesChain(parts: []const Compound, target: Element, parents: []const Eleme
         }
     }
     return previous[parents.len];
+}
+
+// Only invoked by sibling chains. Ancestor slices are retained when moving
+// horizontally, and are shortened precisely when moving up the tree.
+fn matchRelative(parts: []const Compound, target: Element, parents: []const Element, fuel: *usize) ParseError!bool {
+    if (fuel.* == 0) return error.SelectorLimit;
+    fuel.* -= 1;
+    const part = parts[parts.len - 1];
+    if (!part.matches(target)) return false;
+    if (parts.len == 1) return true;
+    const rest = parts[0 .. parts.len - 1];
+    switch (part.previous) {
+        .start => unreachable,
+        .child => if (parents.len != 0) return matchRelative(rest, parents[0], parents[1..], fuel),
+        .descendant => for (parents, 0..) |parent, i| {
+            if (try matchRelative(rest, parent, parents[i + 1 ..], fuel)) return true;
+        },
+        .adjacent => if (target.previous_element) |e| return matchRelative(rest, e.*, parents, fuel),
+        .sibling => {
+            var node = target.previous_element;
+            while (node) |e| : (node = e.previous_element) {
+                if (try matchRelative(rest, e.*, parents, fuel)) return true;
+            }
+        },
+    }
+    return false;
+}
+
+const nth_kinds = [_][]const u8{ "nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type" };
+fn parseNth(s: []const u8, i: *usize, kind: @FieldType(Nth, "kind")) ParseError!Nth {
+    if (i.* >= s.len or s[i.*] != '(') return error.UnsupportedSelector;
+    i.* += 1;
+    const close = std.mem.indexOfScalarPos(u8, s, i.*, ')') orelse return error.UnsupportedSelector;
+    const raw = trim(s[i.*..close]);
+    i.* = close + 1;
+    if (std.ascii.eqlIgnoreCase(raw, "odd")) return .{ .a = 2, .b = 1, .kind = kind };
+    if (std.ascii.eqlIgnoreCase(raw, "even")) return .{ .a = 2, .b = 0, .kind = kind };
+    const n = std.ascii.findIgnoreCase(raw, "n") orelse
+        return .{ .a = 0, .b = try nthInteger(raw), .kind = kind };
+    const prefix = raw[0..n];
+    const a: i32 = if (prefix.len == 0 or std.mem.eql(u8, prefix, "+")) 1 else if (std.mem.eql(u8, prefix, "-")) -1 else try nthInteger(prefix);
+    const tail = trim(raw[n + 1 ..]);
+    if (tail.len == 0) return .{ .a = a, .b = 0, .kind = kind };
+    if (tail[0] != '+' and tail[0] != '-') return error.UnsupportedSelector;
+    const digits = trim(tail[1..]);
+    if (digits.len == 0 or digits[0] == '-' or digits[0] == '+') return error.UnsupportedSelector;
+    const b = try nthInteger(digits);
+    return .{ .a = a, .b = if (tail[0] == '-') -b else b, .kind = kind };
+}
+
+fn nthInteger(raw: []const u8) ParseError!i32 {
+    if (raw.len == 0) return error.UnsupportedSelector;
+    const start: usize = @intFromBool(raw[0] == '+' or raw[0] == '-');
+    if (start == raw.len) return error.UnsupportedSelector;
+    for (raw[start..]) |ch| if (!std.ascii.isDigit(ch)) return error.UnsupportedSelector;
+    const value = std.fmt.parseInt(i32, raw, 10) catch return error.SelectorLimit;
+    if (value < -1_000_000 or value > 1_000_000) return error.SelectorLimit;
+    return value;
 }
 
 fn trim(raw: []const u8) []const u8 {
@@ -631,7 +757,65 @@ fn readAttribute(s: []const u8, i: *usize) ParseError!AttrTest {
     return out;
 }
 
+const max_logical_depth = 3;
+const max_logical_args = 8;
+
+fn logicalMatches(source: []const u8, element: Element) bool {
+    var i: usize = 0;
+    while (true) {
+        skipSpace(source, &i);
+        var generated: ?GeneratedTarget = null;
+        const arg = parseCompoundDepth(source, &i, .start, &generated, 0) catch return false;
+        if (arg.matches(element)) return true;
+        skipSpace(source, &i);
+        if (i == source.len) return false;
+        i += 1;
+    }
+}
+
+fn logicalArgumentSafe(arg: Compound) bool {
+    for (arg.tests[0..arg.tests_count]) |test_| switch (test_) {
+        .attr => |attr| {
+            if (attr.case_explicit and !attr.nocase) return false;
+            if (attr.operator == .present or attr.case_explicit or std.ascii.startsWithIgnoreCase(attr.name, "data-")) continue;
+            if (!std.ascii.eqlIgnoreCase(attr.name, "id") and !std.ascii.eqlIgnoreCase(attr.name, "class") and
+                !std.ascii.eqlIgnoreCase(attr.name, "href") and !std.ascii.eqlIgnoreCase(attr.name, "title")) return false;
+        },
+        else => {},
+    };
+    return true;
+}
+
+fn parseLogical(s: []const u8, i: *usize, kind: LogicalKind, depth: usize) ParseError!Logical {
+    if (depth == max_logical_depth or i.* >= s.len or s[i.*] != '(') return error.UnsupportedSelector;
+    i.* += 1;
+    const begin = i.*;
+    var rank: u32 = 0;
+    for (0..max_logical_args) |_| {
+        skipSpace(s, i);
+        if (i.* == s.len or s[i.*] == ')') return error.UnsupportedSelector;
+        var generated: ?GeneratedTarget = null;
+        const arg = try parseCompoundDepth(s, i, .start, &generated, depth + 1);
+        if (generated != null or !logicalArgumentSafe(arg)) return error.UnsupportedSelector;
+        rank = @max(rank, arg.rank());
+        skipSpace(s, i);
+        if (i.* == s.len) return error.UnsupportedSelector;
+        if (s[i.*] == ')') {
+            const args = s[begin..i.*];
+            i.* += 1;
+            return .{ .kind = kind, .args = args, .rank = if (kind == .where) 0 else rank };
+        }
+        if (s[i.*] != ',') return error.UnsupportedSelector;
+        i.* += 1;
+    }
+    return error.SelectorLimit;
+}
+
 fn parseCompound(s: []const u8, i: *usize, previous: Relation, generated: *?GeneratedTarget) ParseError!Compound {
+    return parseCompoundDepth(s, i, previous, generated, 0);
+}
+
+fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *?GeneratedTarget, depth: usize) ParseError!Compound {
     const start = i.*;
     var out: Compound = .{ .previous = previous };
     if (i.* == s.len) return error.InvalidSyntax;
@@ -643,7 +827,7 @@ fn parseCompound(s: []const u8, i: *usize, previous: Relation, generated: *?Gene
     }
     while (i.* < s.len) {
         const sigil = s[i.*];
-        if (space(sigil) or sigil == '>' or sigil == ',') break;
+        if (space(sigil) or sigil == '>' or sigil == '+' or sigil == '~' or sigil == ',' or (sigil == ')' and depth != 0)) break;
         i.* += 1;
         switch (sigil) {
             '.' => {
@@ -672,36 +856,38 @@ fn parseCompound(s: []const u8, i: *usize, previous: Relation, generated: *?Gene
                 }
                 if (double) return error.UnsupportedSelector;
                 if (out.tests_count == max_tests) return error.SelectorLimit;
-                if (std.ascii.eqlIgnoreCase(name, "not")) {
-                    if (i.* >= s.len or s[i.*] != '(') return error.UnsupportedSelector;
-                    i.* += 1;
-                    skipSpace(s, i);
-                    if (i.* >= s.len or s[i.*] != '[') return error.UnsupportedSelector;
-                    i.* += 1;
-                    const attr = try readAttribute(s, i);
-                    // HTML assigns enumerated attributes their own default
-                    // case semantics. Admit presence for any known attribute,
-                    // but compare values only with explicit or known modes.
-                    if (attr.operator != .present and !attr.case_explicit and
-                        !std.ascii.startsWithIgnoreCase(attr.name, "data-") and
-                        !std.ascii.eqlIgnoreCase(attr.name, "id") and
-                        !std.ascii.eqlIgnoreCase(attr.name, "class") and
-                        !std.ascii.eqlIgnoreCase(attr.name, "href") and
-                        !std.ascii.eqlIgnoreCase(attr.name, "title")) return error.UnsupportedSelector;
-                    skipSpace(s, i);
-                    if (i.* >= s.len or s[i.*] != ')') return error.UnsupportedSelector;
-                    i.* += 1;
-                    // Selectors 4 §4.3: only the argument contributes its
-                    // specificity. An attribute is one class-like test.
-                    out.tests[out.tests_count] = .{ .not_attr = attr };
+                const logical_kind = keyword(name, LogicalKind, &.{ .{ "is", .any }, .{ "where", .where }, .{ "not", .not } }) catch null;
+                if (logical_kind) |kind| {
+                    const logic = try parseLogical(s, i, kind, depth);
+                    // Preserve the historical single-attribute :not witness for
+                    // the separately audited static positive-hover projection.
+                    out.tests[out.tests_count] = if (kind == .not) single_not: {
+                        const argument = trim(logic.args);
+                        if (argument.len > 0 and argument[0] == '[') {
+                            var at: usize = 1;
+                            if (readAttribute(argument, &at)) |attr| {
+                                if (at == argument.len) break :single_not .{ .not_attr = attr };
+                            } else |_| {}
+                        }
+                        break :single_not .{ .logical = logic };
+                    } else .{ .logical = logic };
                     out.tests_count += 1;
                     continue;
                 }
-                out.tests[out.tests_count] = .{ .pseudo = keyword(name, Pseudo, &.{
-                    .{ "root", .root },         .{ "checked", .checked },         .{ "enabled", .enabled },
-                    .{ "disabled", .disabled }, .{ "first-child", .first_child }, .{ "last-child", .last_child },
-                }) catch return error.UnsupportedSelector };
-                out.tests_count += 1;
+                for (nth_kinds, 0..) |nth_name, n| {
+                    if (!std.ascii.eqlIgnoreCase(name, nth_name)) continue;
+                    out.tests[out.tests_count] = .{ .nth = try parseNth(s, i, @fromBackingInt(@intCast(n))) };
+                    out.tests_count += 1;
+                    break;
+                } else {
+                    out.tests[out.tests_count] = .{ .pseudo = keyword(name, Pseudo, &.{
+                        .{ "root", .root },                 .{ "checked", .checked },             .{ "enabled", .enabled },
+                        .{ "disabled", .disabled },         .{ "first-child", .first_child },     .{ "last-child", .last_child },
+                        .{ "only-child", .only_child },     .{ "first-of-type", .first_of_type }, .{ "last-of-type", .last_of_type },
+                        .{ "only-of-type", .only_of_type },
+                    }) catch return error.UnsupportedSelector };
+                    out.tests_count += 1;
+                }
             },
             else => return error.UnsupportedSelector,
         }
@@ -727,6 +913,7 @@ pub fn isSupportedElementCompoundSelector(selector: []const u8) bool {
                 if (attr.case_explicit and !attr.nocase) return false;
             },
             .pseudo => {},
+            .nth, .logical => return false, // do not strengthen a separate static projection witness
         }
     }
     return true;
@@ -755,12 +942,15 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
             skipSpace(s, &i);
             if (i == s.len or s[i] == ',') break;
             if (generated != null) return error.UnsupportedSelector;
-            if (s[i] == '>') {
-                relation = .child;
+            relation = switch (s[i]) {
+                '>' => .child,
+                '+' => .adjacent,
+                '~' => .sibling,
+                else => .descendant,
+            };
+            if (relation != .descendant) {
                 i += 1;
                 skipSpace(s, &i);
-            } else {
-                relation = .descendant;
             }
         }
         program.selectors[program.selectors_count] = .{ .parts = .{ .start = parts_start, .end = program.parts_count }, .rank = rank + @as(u32, @intFromBool(generated != null)), .generated = generated };
@@ -780,6 +970,7 @@ fn keyword(value: []const u8, comptime T: type, comptime names: []const struct {
 }
 
 fn parseColor(value: []const u8) ParseError!Color {
+    if (@import("absolute_color.zig").parse(value)) |rgb| return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] };
     if (@import("cylindrical_color.zig").parse(value)) |rgb| return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] };
     if (@import("rgb.zig").analyze(value)) |result| return switch (result) {
         .opaque_rgb => |rgb| .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] },
@@ -933,7 +1124,10 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "font_size")) return font.initial_px;
     if (comptime std.mem.eql(u8, field, "flex_direction")) return .row;
     if (comptime std.mem.eql(u8, field, "flex_wrap")) return .nowrap;
-    if (comptime std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items")) return .normal;
+    if (comptime std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items") or std.mem.eql(u8, field, "align_content")) return .normal;
+    if (comptime std.mem.eql(u8, field, "flex_basis") or std.mem.eql(u8, field, "align_self")) return .auto;
+    if (comptime std.mem.eql(u8, field, "flex_grow") or std.mem.eql(u8, field, "order")) return 0;
+    if (comptime std.mem.eql(u8, field, "flex_shrink")) return 1;
     if (comptime isGap(field)) return 0;
     return null;
 }
@@ -941,6 +1135,14 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     return switch (T) {
+        Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute } }),
+        Offset => if (std.ascii.eqlIgnoreCase(value, "auto"))
+            .auto
+        else if (std.mem.endsWith(u8, value, "%"))
+            .{ .percent = std.fmt.parseInt(i32, value[0 .. value.len - 1], 10) catch return error.UnsupportedValue }
+        else
+            .{ .px = try signedPixels(value) },
+        Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
         Display => try keyword(value, Display, &.{
             .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex },
         }),
@@ -950,14 +1152,20 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Color => try parseColor(value),
         ColorScheme.Scheme, LineHeight.Computed, FontFamily.Computed, TextAlign, TextDecorationLine => unreachable,
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
-        FlexDirection, FlexWrap, JustifyContent, AlignItems => Flex.word(T, value) orelse error.UnsupportedValue,
+        FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
         BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
         Width => try widthValue(value),
+        FlexBasis => try Flex.basisValue(value),
         f64 => blk: {
+            if (comptime std.mem.eql(u8, field, "flex_grow") or std.mem.eql(u8, field, "flex_shrink"))
+                break :blk try Flex.factor(value);
             if (std.ascii.eqlIgnoreCase(value, "medium")) break :blk font.initial_px;
             break :blk error.UnsupportedValue;
         },
-        i32 => try signedPixels(value),
+        i32 => if (comptime std.mem.eql(u8, field, "order"))
+            std.fmt.parseInt(i32, value, 10) catch error.UnsupportedValue
+        else
+            try signedPixels(value),
         u32 => try pixels(value, comptime !std.mem.eql(u8, field, "height")),
         else => unreachable,
     };
@@ -971,7 +1179,10 @@ fn isGap(comptime field: []const u8) bool {
 
 fn isScopedFlex(comptime field: []const u8) bool {
     return isGap(field) or std.mem.eql(u8, field, "flex_direction") or std.mem.eql(u8, field, "flex_wrap") or
-        std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items");
+        std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items") or
+        std.mem.eql(u8, field, "align_self") or std.mem.eql(u8, field, "align_content") or
+        std.mem.eql(u8, field, "flex_basis") or std.mem.eql(u8, field, "flex_grow") or
+        std.mem.eql(u8, field, "flex_shrink") or std.mem.eql(u8, field, "order");
 }
 
 fn gapLength(raw: []const u8) ParseError!font.Length {
@@ -987,7 +1198,8 @@ fn isLengthField(comptime field: []const u8) bool {
 }
 
 fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
-    if (comptime !isLengthField(field)) return null;
+    if (comptime !isLengthField(field) or std.mem.eql(u8, field, "flex_grow") or
+        std.mem.eql(u8, field, "flex_shrink") or std.mem.eql(u8, field, "order")) return null;
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     const length = font.parse(value) orelse return null;
     if (T != f64 and length.unit != .em and length.unit != .rem) return null;
@@ -1430,7 +1642,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
-        .variable, .flex_flow, .gap_shorthand => |raw| raw,
+        .variable, .flex_flow, .gap_shorthand, .flex_shorthand => |raw| raw,
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
@@ -1451,6 +1663,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (color_inherits) |flag| flag.* = true;
         if (comptime isScopedFlex(field)) return initialLonghand(field);
         return invalid;
+    }
+    if (deferred == .flex_shorthand) {
+        const result = Flex.sizing(value) catch return error.UncertifiedComputedValue;
+        if (comptime std.mem.eql(u8, field, "flex_basis")) return result.basis;
+        if (comptime std.mem.eql(u8, field, "flex_grow")) return result.grow;
+        if (comptime std.mem.eql(u8, field, "flex_shrink")) return result.shrink;
+        unreachable;
     }
     if (deferred == .flex_flow) {
         if (comptime !std.mem.eql(u8, field, "flex_direction") and !std.mem.eql(u8, field, "flex_wrap")) unreachable;
@@ -1677,6 +1896,7 @@ fn parseDeclarations(body: []const u8) ParseError!Declarations {
 }
 
 fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input) ParseError!Declarations {
+    @setEvalBranchQuota(10000);
     var declarations: Declarations = .{};
     var entries: DeclarationEntries = .{ .rest = body };
     var ordinary_or_legacy_count: usize = 0;
@@ -1754,6 +1974,21 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
             declarations.borders.all_inherit = true;
             continue;
         }
+        if (std.ascii.eqlIgnoreCase(name, "flex")) {
+            inline for (.{ "flex_grow", "flex_shrink", "flex_basis" }) |field| {
+                const index = comptime fieldIndex(field);
+                if (deferred) {
+                    declarations.putDeferred(field, index, .{ .flex_shorthand = value }, important);
+                } else if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                    try putLonghand(&declarations, field, index, value, false, important);
+                } else {
+                    const sizing = try Flex.sizing(value);
+                    const result = if (comptime std.mem.eql(u8, field, "flex_grow")) sizing.grow else if (comptime std.mem.eql(u8, field, "flex_shrink")) sizing.shrink else sizing.basis;
+                    declarations.put(field, index, result, important);
+                }
+            }
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "gap") or std.ascii.eqlIgnoreCase(name, "flex-flow")) {
             if (std.ascii.eqlIgnoreCase(name, "gap")) {
                 const row = comptime fieldIndex("row_gap");
@@ -1798,6 +2033,14 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
             // the color-only shorthand, not a best-effort part of other layers.
             const index = comptime fieldIndex("background_color");
             try putLonghand(&declarations, "background_color", index, value, deferred, important);
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "inset")) {
+            const css_wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+            const sizes = if (css_wide) @as([4][]const u8, @splat(value)) else try spacing(value);
+            if (deferred) return error.UnsupportedValue;
+            inline for (.{ "top", "right", "bottom", "left" }, 0..) |edge, i|
+                try putLonghand(&declarations, edge, comptime fieldIndex(edge), sizes[i], false, important);
             continue;
         }
         const is_padding = std.ascii.eqlIgnoreCase(name, "padding");
@@ -2965,7 +3208,7 @@ test "negated attributes honor case flags and do not broaden unsupported argumen
     try std.testing.expectEqual(Width{ .px = 5 }, live.width.?);
     const dead = try sheet.computeWithContext(.{ .tag = "a", .attributes = &.{.{ .name = "data-mode", .value = "INERT" }} }, &.{info}, null);
     try std.testing.expectEqual(null, dead.width);
-    for ([_][]const u8{ "a:not([href],[class]){}", "a:not(.ghost){}", "a:not([href] > b){}", "a:not ([href]){}", "a::not([href]){}", "a:not(:not([href])){}", "input:not([type=BUTTON]){}" }) |invalid| {
+    for ([_][]const u8{ "a:not([href] > b){}", "a:not ([href]){}", "a::not([href]){}", "input:not([type=BUTTON]){}" }) |invalid| {
         try std.testing.expectError(error.UnsupportedSelector, parse(invalid));
     }
 }
@@ -3003,8 +3246,8 @@ test "unsupported flex properties and gap effects refuse rather than falling thr
     for ([_][]const u8{ "display:inline-flex", "gap:12%", "row-gap:calc(10px + 4%)", "justify-content:safe center", "align-items:last baseline" }) |unsupported| {
         try std.testing.expectError(error.UnsupportedValue, checkInline(unsupported));
     }
-    for ([_][]const u8{ "flex:1", "flex-grow:2", "order:1", "flex-shrink:0", "flex-basis:30px" }) |unsupported| {
-        try std.testing.expectError(error.UnsupportedProperty, checkInline(unsupported));
+    for ([_][]const u8{ "flex:1 2 3 4", "flex-grow:-2", "order:1.1", "flex-shrink:negative", "flex-basis:max-content" }) |unsupported| {
+        try std.testing.expectError(error.UnsupportedValue, checkInline(unsupported));
     }
     const sheet = try parse("main{display:flex;gap:.5px}");
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.compute(.{ .tag = "main" }));
@@ -3013,4 +3256,51 @@ test "unsupported flex properties and gap effects refuse rather than falling thr
     const initial = try (try parse("main{display:flex;gap:14px;row-gap:normal;column-gap:unset}")).compute(.{ .tag = "main" });
     try std.testing.expectEqual(@as(?u32, 0), initial.row_gap);
     try std.testing.expectEqual(@as(?u32, 0), initial.column_gap);
+}
+
+test "siblings are constrained by their parent and structural positions count elements" {
+    var prior: Element = .{ .tag = "span", .first_child = true };
+    var between: Element = .{ .tag = "i", .previous_element = &prior };
+    var target: Element = .{ .tag = "span", .last_child = true, .previous_element = &between };
+    prior.next_element = &between;
+    between.next_element = &target;
+    const parents = [_]Element{.{ .tag = "main" }};
+    const sheet = try parse("main > span + i ~ span:nth-child(2n+1):nth-last-of-type(1){width:25px} span:nth-of-type(2){height:7px} span + span{width:70px} span:only-of-type{height:66px}");
+    const computed = try sheet.computeWithContext(target, &parents, null);
+    try std.testing.expectEqual(@as(u32, 25), computed.width.?.px);
+    try std.testing.expectEqual(@as(?u32, 7), computed.height);
+}
+
+test "nth rejects unsupported or malformed grammar and wrong negative progressions do not match" {
+    for ([_][]const u8{ "p:nth-child(2n of p){}", "p:nth-child(2 n){}", "p:nth-child(n + -2){}", "p:nth-child(n+){}", "p ~~ p{}" }) |source| {
+        try std.testing.expectError(error.UnsupportedSelector, parse(source));
+    }
+    try std.testing.expect(!(Nth{ .a = -2, .b = 2, .kind = .child }).matches(.{ .tag = "p" }));
+    try std.testing.expect((Nth{ .a = -2, .b = 3, .kind = .child }).matches(.{ .tag = "p" }));
+}
+
+test "compound is where not choose cascade specificity and preserve conjunction" {
+    const sheet = try parse("div:is(.a,#never) {width:15px} div.where {width:30px} div:where(.a,#id) {height:17px} div {height:19px} div:not(.b,span) {max-width:24px}");
+    const got = try sheet.compute(.{ .tag = "div", .classes = &.{ "a", "where" } });
+    try std.testing.expectEqual(@as(u32, 15), got.width.?.px);
+    try std.testing.expectEqual(@as(?u32, 19), got.height);
+    try std.testing.expectEqual(@as(u32, 24), got.max_width.?.px);
+    const excluded = try sheet.compute(.{ .tag = "div", .classes = &.{"b"} });
+    try std.testing.expectEqual(null, excluded.max_width);
+    for ([_][]const u8{ "div:is(p span){}", "div:is(.a,:hover){}", "div:not(.a,){}", "div:where([type=foo]){}" }) |css|
+        try std.testing.expectError(error.UnsupportedSelector, parse(css));
+}
+
+test "flex shorthand resolves independently, honors CSS-wide resets, and computes negative order" {
+    const sheet = try parse("main{--s:2 .5 30px;flex:var(--s);flex-shrink:1;order:-2;align-self:flex-end}");
+    const result = try sheet.compute(.{ .tag = "main" });
+    try std.testing.expectEqual(@as(f64, 2), result.flex_grow.?);
+    try std.testing.expectEqual(@as(f64, 1), result.flex_shrink.?);
+    try std.testing.expectEqualDeep(FlexBasis{ .px = 30 }, result.flex_basis.?);
+    try std.testing.expectEqual(@as(i32, -2), result.order.?);
+    try std.testing.expectEqual(AlignSelf.flex_end, result.align_self.?);
+    const reset = try (try parse("main{flex:3 0 20px;flex:unset}")).compute(.{ .tag = "main" });
+    try std.testing.expectEqual(@as(f64, 0), reset.flex_grow.?);
+    try std.testing.expectEqual(@as(f64, 1), reset.flex_shrink.?);
+    try std.testing.expectEqualDeep(FlexBasis.auto, reset.flex_basis.?);
 }
