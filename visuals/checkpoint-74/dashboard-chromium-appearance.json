@@ -1,0 +1,6494 @@
+{
+  "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "resources": {
+    "https://getbootstrap.com/docs/5.3/examples/dashboard/": {
+      "source": "exact SHA-verified v17 archived document",
+      "sha256": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+      "bytes": 21872
+    },
+    "https://getbootstrap.com/docs/5.3/dist/css/bootstrap.min.css": {
+      "source": "held v24 capture",
+      "sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+      "bytes": 232360,
+      "matches_html_sri": true
+    },
+    "https://getbootstrap.com/docs/5.3/examples/dashboard/dashboard.css": {
+      "source": "held v24 capture",
+      "sha256": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d",
+      "bytes": 639,
+      "matches_html_sri": null
+    }
+  },
+  "dashboard": {
+    "(1280, 800)": {
+      "original": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 1209.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 1014.0625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 1068.65625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 1137.765625,
+            "y": 71.6875,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          }
+        ]
+      },
+      "removed": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 1209.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 1014.0625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 1068.65625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 1137.765625,
+            "y": 71.6875,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          }
+        ]
+      },
+      "none": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 1209.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 1014.0625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 1068.65625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 1137.765625,
+            "y": 71.6875,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          }
+        ]
+      },
+      "auto": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 1209.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 1014.0625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 1068.65625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 1137.765625,
+            "y": 71.6875,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          }
+        ]
+      },
+      "standard_button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 1209.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 1014.0625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 1068.65625,
+            "y": 71.6875,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 1137.765625,
+            "y": 71.6875,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          }
+        ]
+      }
+    },
+    "(390, 800)": {
+      "original": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 319.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 294,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 342,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 32,
+            "x": 740,
+            "y": 15,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 12,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 66.59375,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 135.703125,
+            "y": 103.640625,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "28f500bf3d3329ebebc50c50b5fee35f8720222f056fc7be581145c0a24812f3",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle search",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle navigation",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle search",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle navigation",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "DIV",
+            "id": "",
+            "label": null,
+            "link": null
+          }
+        ]
+      },
+      "removed": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 319.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 294,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 342,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 32,
+            "x": 740,
+            "y": 15,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 12,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 66.59375,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 135.703125,
+            "y": 103.640625,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "28f500bf3d3329ebebc50c50b5fee35f8720222f056fc7be581145c0a24812f3",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle search",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle navigation",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle search",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle navigation",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "DIV",
+            "id": "",
+            "label": null,
+            "link": null
+          }
+        ]
+      },
+      "none": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 319.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 294,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 342,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 32,
+            "x": 740,
+            "y": 15,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 12,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 66.59375,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 135.703125,
+            "y": 103.640625,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "28f500bf3d3329ebebc50c50b5fee35f8720222f056fc7be581145c0a24812f3",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle search",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle navigation",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle search",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle navigation",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "DIV",
+            "id": "",
+            "label": null,
+            "link": null
+          }
+        ]
+      },
+      "auto": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 319.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 294,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 342,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 32,
+            "x": 740,
+            "y": 15,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 12,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 66.59375,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 135.703125,
+            "y": 103.640625,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "28f500bf3d3329ebebc50c50b5fee35f8720222f056fc7be581145c0a24812f3",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle search",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle navigation",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle search",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle navigation",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "DIV",
+            "id": "",
+            "label": null,
+            "link": null
+          }
+        ]
+      },
+      "standard_button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "bd-theme",
+            "cls": "btn btn-bd-primary py-2 dropdown-toggle d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(113, 44, 249)",
+            "bgImage": "none",
+            "border": "1px solid rgb(113, 44, 249)",
+            "width": 54.078125,
+            "height": 42,
+            "x": 319.921875,
+            "y": 742,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(33, 37, 41)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "dropdown-item d-flex align-items-center active",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(13, 110, 253)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 0,
+            "height": 0,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 294,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "nav-link px-3 text-white",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(255, 255, 255)",
+            "width": 48,
+            "height": 40,
+            "x": 342,
+            "y": 4,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn-close",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e\")",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 32,
+            "x": 740,
+            "y": 15,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 55.59375,
+            "height": 31,
+            "x": 12,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 61.109375,
+            "height": 31,
+            "x": 66.59375,
+            "y": 103.640625,
+            "tab": 0
+          },
+          {
+            "tag": "BUTTON",
+            "type": "button",
+            "id": "",
+            "cls": "btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1",
+            "display": "flex",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "1px solid rgb(108, 117, 125)",
+            "width": 118.234375,
+            "height": 31,
+            "x": 135.703125,
+            "y": 103.640625,
+            "tab": 0
+          }
+        ],
+        "screenshot_sha256": "28f500bf3d3329ebebc50c50b5fee35f8720222f056fc7be581145c0a24812f3",
+        "ax_buttons": [
+          {
+            "role": "button",
+            "name": "Toggle theme (auto)",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "This week",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Share",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Export",
+            "flags": [
+              [
+                "focusable",
+                true
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle search",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          },
+          {
+            "role": "button",
+            "name": "Toggle navigation",
+            "flags": [
+              [
+                "focusable",
+                true
+              ],
+              [
+                "expanded",
+                false
+              ]
+            ]
+          }
+        ],
+        "tab_sequence": [
+          {
+            "name": "BUTTON",
+            "id": "bd-theme",
+            "label": "Toggle theme (auto)",
+            "link": null
+          },
+          {
+            "name": "A",
+            "id": "",
+            "label": null,
+            "link": "#"
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle search",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": "Toggle navigation",
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "BUTTON",
+            "id": "",
+            "label": null,
+            "link": null
+          },
+          {
+            "name": "DIV",
+            "id": "",
+            "label": null,
+            "link": null
+          }
+        ]
+      }
+    }
+  },
+  "authored": {
+    "base": {
+      "": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "d1425fd81ea4dad37848601e37e55462040ab5afd2f37cb078c1161b15c66873",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "-webkit-appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "d1425fd81ea4dad37848601e37e55462040ab5afd2f37cb078c1161b15c66873",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "d1425fd81ea4dad37848601e37e55462040ab5afd2f37cb078c1161b15c66873",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:auto": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "d1425fd81ea4dad37848601e37e55462040ab5afd2f37cb078c1161b15c66873",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:none": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "d050f2139c0097d0224beedf82300c258122f70644cb21e632d4e5f337185543",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      }
+    },
+    "explicit_inline": {
+      "": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 17,
+            "x": 314.09375,
+            "y": 1,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 352.3125,
+            "y": 1,
+            "tab": -1
+          }
+        ],
+        "rgb": "d2ee1cd28787e5b8f1b2c49eac1a464faa940a3fc3af96717911cf673e428f1a",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "-webkit-appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 17,
+            "x": 314.09375,
+            "y": 1,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 352.3125,
+            "y": 1,
+            "tab": -1
+          }
+        ],
+        "rgb": "d2ee1cd28787e5b8f1b2c49eac1a464faa940a3fc3af96717911cf673e428f1a",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 17,
+            "x": 314.09375,
+            "y": 1,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 352.3125,
+            "y": 1,
+            "tab": -1
+          }
+        ],
+        "rgb": "d2ee1cd28787e5b8f1b2c49eac1a464faa940a3fc3af96717911cf673e428f1a",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:auto": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 17,
+            "x": 314.09375,
+            "y": 1,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 352.3125,
+            "y": 1,
+            "tab": -1
+          }
+        ],
+        "rgb": "d2ee1cd28787e5b8f1b2c49eac1a464faa940a3fc3af96717911cf673e428f1a",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:none": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 17,
+            "x": 314.09375,
+            "y": 1,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 352.3125,
+            "y": 1,
+            "tab": -1
+          }
+        ],
+        "rgb": "692f7634996bcdb4420f78b4630cb6776c256a5b94b623307b9252178006b66f",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      }
+    },
+    "author_bg": {
+      "": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "4d490143e3bcec4c12f899f916a085a19c1aec10f8467400125d9363e7d622eb",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "-webkit-appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "4d490143e3bcec4c12f899f916a085a19c1aec10f8467400125d9363e7d622eb",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "4d490143e3bcec4c12f899f916a085a19c1aec10f8467400125d9363e7d622eb",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:auto": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "4d490143e3bcec4c12f899f916a085a19c1aec10f8467400125d9363e7d622eb",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:none": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px inset rgb(118, 118, 118)",
+            "width": 205,
+            "height": 21,
+            "x": 54.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "2px outset rgb(0, 0, 0)",
+            "width": 54.546875,
+            "height": 21,
+            "x": 259.546875,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 21,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 39,
+            "tab": -1
+          }
+        ],
+        "rgb": "4d490143e3bcec4c12f899f916a085a19c1aec10f8467400125d9363e7d622eb",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      }
+    },
+    "author_border": {
+      "": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 18,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 36,
+            "tab": -1
+          }
+        ],
+        "rgb": "5ee9e27946f99bc1e9749e6f4bd2bda3d52387590e7a086a5bfaf8cbdaea675f",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "-webkit-appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 18,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 36,
+            "tab": -1
+          }
+        ],
+        "rgb": "5ee9e27946f99bc1e9749e6f4bd2bda3d52387590e7a086a5bfaf8cbdaea675f",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 18,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 36,
+            "tab": -1
+          }
+        ],
+        "rgb": "5ee9e27946f99bc1e9749e6f4bd2bda3d52387590e7a086a5bfaf8cbdaea675f",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:auto": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 18,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 36,
+            "tab": -1
+          }
+        ],
+        "rgb": "5ee9e27946f99bc1e9749e6f4bd2bda3d52387590e7a086a5bfaf8cbdaea675f",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:none": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(255, 255, 255)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgb(239, 239, 239)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 18,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 17,
+            "x": 0,
+            "y": 36,
+            "tab": -1
+          }
+        ],
+        "rgb": "5ee9e27946f99bc1e9749e6f4bd2bda3d52387590e7a086a5bfaf8cbdaea675f",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      }
+    },
+    "explicit_block": {
+      "": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 0,
+            "y": 17,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 34,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 51,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 69,
+            "tab": -1
+          }
+        ],
+        "rgb": "5596b5829dac8e77b69136e1fa3397d228fe196f6aaf69303b244cbff7e70bb7",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "-webkit-appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 0,
+            "y": 17,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 34,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 51,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 69,
+            "tab": -1
+          }
+        ],
+        "rgb": "5596b5829dac8e77b69136e1fa3397d228fe196f6aaf69303b244cbff7e70bb7",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 0,
+            "y": 17,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 34,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 51,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 69,
+            "tab": -1
+          }
+        ],
+        "rgb": "5596b5829dac8e77b69136e1fa3397d228fe196f6aaf69303b244cbff7e70bb7",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:auto": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 0,
+            "y": 17,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 34,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 51,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 69,
+            "tab": -1
+          }
+        ],
+        "rgb": "5596b5829dac8e77b69136e1fa3397d228fe196f6aaf69303b244cbff7e70bb7",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:none": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 0,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 0,
+            "y": 17,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 34,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 51,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 440,
+            "height": 18,
+            "x": 0,
+            "y": 69,
+            "tab": -1
+          }
+        ],
+        "rgb": "5596b5829dac8e77b69136e1fa3397d228fe196f6aaf69303b244cbff7e70bb7",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      }
+    },
+    "styled_inline_block": {
+      "": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 18,
+            "x": 302.09375,
+            "y": 0,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 18,
+            "x": 340.3125,
+            "y": 0,
+            "tab": -1
+          }
+        ],
+        "rgb": "29a7b38e60e836100bebabd26d40a97dfc0c7042d025eb3533f2207e8bb87574",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "-webkit-appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 18,
+            "x": 302.09375,
+            "y": 0,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 18,
+            "x": 340.3125,
+            "y": 0,
+            "tab": -1
+          }
+        ],
+        "rgb": "29a7b38e60e836100bebabd26d40a97dfc0c7042d025eb3533f2207e8bb87574",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:button": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 18,
+            "x": 302.09375,
+            "y": 0,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline-block",
+            "app": "button",
+            "webkit": "button",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 18,
+            "x": 340.3125,
+            "y": 0,
+            "tab": -1
+          }
+        ],
+        "rgb": "29a7b38e60e836100bebabd26d40a97dfc0c7042d025eb3533f2207e8bb87574",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:auto": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 18,
+            "x": 302.09375,
+            "y": 0,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline-block",
+            "app": "auto",
+            "webkit": "auto",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 18,
+            "x": 340.3125,
+            "y": 0,
+            "tab": -1
+          }
+        ],
+        "rgb": "29a7b38e60e836100bebabd26d40a97dfc0c7042d025eb3533f2207e8bb87574",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      },
+      "appearance:none": {
+        "rows": [
+          {
+            "tag": "BUTTON",
+            "type": "submit",
+            "id": "b",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 0,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "id": "t",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 201,
+            "height": 17,
+            "x": 50.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "INPUT",
+            "type": "button",
+            "id": "i",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 50.546875,
+            "height": 17,
+            "x": 251.546875,
+            "y": 1,
+            "tab": 0
+          },
+          {
+            "tag": "DIV",
+            "type": null,
+            "id": "d",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 38.21875,
+            "height": 18,
+            "x": 302.09375,
+            "y": 0,
+            "tab": -1
+          },
+          {
+            "tag": "SPAN",
+            "type": null,
+            "id": "s",
+            "cls": "",
+            "display": "inline-block",
+            "app": "none",
+            "webkit": "none",
+            "background": "rgba(0, 0, 0, 0)",
+            "bgImage": "none",
+            "border": "0px none rgb(0, 0, 0)",
+            "width": 32,
+            "height": 18,
+            "x": 340.3125,
+            "y": 0,
+            "tab": -1
+          }
+        ],
+        "rgb": "29a7b38e60e836100bebabd26d40a97dfc0c7042d025eb3533f2207e8bb87574",
+        "feature_check": {
+          "appearance:button": true,
+          "-webkit-appearance:button": true,
+          "appearance:auto": true,
+          "-webkit-appearance:auto": true,
+          "appearance:none": true,
+          "-webkit-appearance:none": true,
+          "appearance:textfield": true,
+          "-webkit-appearance:textfield": true
+        }
+      }
+    }
+  },
+  "alias_winner": {
+    "appearance:none; -webkit-appearance:button": {
+      "rows": [
+        {
+          "tag": "BUTTON",
+          "type": "submit",
+          "id": "b",
+          "cls": "",
+          "display": "inline-block",
+          "app": "button",
+          "webkit": "button",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 0,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "id": "t",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(255, 255, 255)",
+          "bgImage": "none",
+          "border": "2px inset rgb(118, 118, 118)",
+          "width": 205,
+          "height": 21,
+          "x": 54.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "button",
+          "id": "i",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 259.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "DIV",
+          "type": null,
+          "id": "d",
+          "cls": "",
+          "display": "block",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 440,
+          "height": 18,
+          "x": 0,
+          "y": 21,
+          "tab": -1
+        },
+        {
+          "tag": "SPAN",
+          "type": null,
+          "id": "s",
+          "cls": "",
+          "display": "inline",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 32,
+          "height": 17,
+          "x": 0,
+          "y": 39,
+          "tab": -1
+        }
+      ],
+      "rgb": "d1425fd81ea4dad37848601e37e55462040ab5afd2f37cb078c1161b15c66873",
+      "feature_check": {
+        "appearance:button": true,
+        "-webkit-appearance:button": true,
+        "appearance:auto": true,
+        "-webkit-appearance:auto": true,
+        "appearance:none": true,
+        "-webkit-appearance:none": true,
+        "appearance:textfield": true,
+        "-webkit-appearance:textfield": true
+      }
+    },
+    "-webkit-appearance:button; appearance:none": {
+      "rows": [
+        {
+          "tag": "BUTTON",
+          "type": "submit",
+          "id": "b",
+          "cls": "",
+          "display": "inline-block",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 0,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "id": "t",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(255, 255, 255)",
+          "bgImage": "none",
+          "border": "2px inset rgb(118, 118, 118)",
+          "width": 205,
+          "height": 21,
+          "x": 54.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "button",
+          "id": "i",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 259.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "DIV",
+          "type": null,
+          "id": "d",
+          "cls": "",
+          "display": "block",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 440,
+          "height": 18,
+          "x": 0,
+          "y": 21,
+          "tab": -1
+        },
+        {
+          "tag": "SPAN",
+          "type": null,
+          "id": "s",
+          "cls": "",
+          "display": "inline",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 32,
+          "height": 17,
+          "x": 0,
+          "y": 39,
+          "tab": -1
+        }
+      ],
+      "rgb": "0755098d2e3fd273486e138fd1280741da5475f4d44833b268ab64bdc8f7d6f7",
+      "feature_check": {
+        "appearance:button": true,
+        "-webkit-appearance:button": true,
+        "appearance:auto": true,
+        "-webkit-appearance:auto": true,
+        "appearance:none": true,
+        "-webkit-appearance:none": true,
+        "appearance:textfield": true,
+        "-webkit-appearance:textfield": true
+      }
+    },
+    "appearance:none!important; -webkit-appearance:button": {
+      "rows": [
+        {
+          "tag": "BUTTON",
+          "type": "submit",
+          "id": "b",
+          "cls": "",
+          "display": "inline-block",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 0,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "id": "t",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(255, 255, 255)",
+          "bgImage": "none",
+          "border": "2px inset rgb(118, 118, 118)",
+          "width": 205,
+          "height": 21,
+          "x": 54.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "button",
+          "id": "i",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 259.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "DIV",
+          "type": null,
+          "id": "d",
+          "cls": "",
+          "display": "block",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 440,
+          "height": 18,
+          "x": 0,
+          "y": 21,
+          "tab": -1
+        },
+        {
+          "tag": "SPAN",
+          "type": null,
+          "id": "s",
+          "cls": "",
+          "display": "inline",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 32,
+          "height": 17,
+          "x": 0,
+          "y": 39,
+          "tab": -1
+        }
+      ],
+      "rgb": "0755098d2e3fd273486e138fd1280741da5475f4d44833b268ab64bdc8f7d6f7",
+      "feature_check": {
+        "appearance:button": true,
+        "-webkit-appearance:button": true,
+        "appearance:auto": true,
+        "-webkit-appearance:auto": true,
+        "appearance:none": true,
+        "-webkit-appearance:none": true,
+        "appearance:textfield": true,
+        "-webkit-appearance:textfield": true
+      }
+    },
+    "appearance:none; -webkit-appearance:button!important": {
+      "rows": [
+        {
+          "tag": "BUTTON",
+          "type": "submit",
+          "id": "b",
+          "cls": "",
+          "display": "inline-block",
+          "app": "button",
+          "webkit": "button",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 0,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "id": "t",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(255, 255, 255)",
+          "bgImage": "none",
+          "border": "2px inset rgb(118, 118, 118)",
+          "width": 205,
+          "height": 21,
+          "x": 54.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "button",
+          "id": "i",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 259.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "DIV",
+          "type": null,
+          "id": "d",
+          "cls": "",
+          "display": "block",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 440,
+          "height": 18,
+          "x": 0,
+          "y": 21,
+          "tab": -1
+        },
+        {
+          "tag": "SPAN",
+          "type": null,
+          "id": "s",
+          "cls": "",
+          "display": "inline",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 32,
+          "height": 17,
+          "x": 0,
+          "y": 39,
+          "tab": -1
+        }
+      ],
+      "rgb": "d1425fd81ea4dad37848601e37e55462040ab5afd2f37cb078c1161b15c66873",
+      "feature_check": {
+        "appearance:button": true,
+        "-webkit-appearance:button": true,
+        "appearance:auto": true,
+        "-webkit-appearance:auto": true,
+        "appearance:none": true,
+        "-webkit-appearance:none": true,
+        "appearance:textfield": true,
+        "-webkit-appearance:textfield": true
+      }
+    },
+    "-webkit-appearance:button!important; appearance:none!important": {
+      "rows": [
+        {
+          "tag": "BUTTON",
+          "type": "submit",
+          "id": "b",
+          "cls": "",
+          "display": "inline-block",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 0,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "id": "t",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(255, 255, 255)",
+          "bgImage": "none",
+          "border": "2px inset rgb(118, 118, 118)",
+          "width": 205,
+          "height": 21,
+          "x": 54.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "button",
+          "id": "i",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 259.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "DIV",
+          "type": null,
+          "id": "d",
+          "cls": "",
+          "display": "block",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 440,
+          "height": 18,
+          "x": 0,
+          "y": 21,
+          "tab": -1
+        },
+        {
+          "tag": "SPAN",
+          "type": null,
+          "id": "s",
+          "cls": "",
+          "display": "inline",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 32,
+          "height": 17,
+          "x": 0,
+          "y": 39,
+          "tab": -1
+        }
+      ],
+      "rgb": "0755098d2e3fd273486e138fd1280741da5475f4d44833b268ab64bdc8f7d6f7",
+      "feature_check": {
+        "appearance:button": true,
+        "-webkit-appearance:button": true,
+        "appearance:auto": true,
+        "-webkit-appearance:auto": true,
+        "appearance:none": true,
+        "-webkit-appearance:none": true,
+        "appearance:textfield": true,
+        "-webkit-appearance:textfield": true
+      }
+    },
+    "appearance:none; -webkit-appearance:var(--a,button)": {
+      "rows": [
+        {
+          "tag": "BUTTON",
+          "type": "submit",
+          "id": "b",
+          "cls": "",
+          "display": "inline-block",
+          "app": "button",
+          "webkit": "button",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 0,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "id": "t",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(255, 255, 255)",
+          "bgImage": "none",
+          "border": "2px inset rgb(118, 118, 118)",
+          "width": 205,
+          "height": 21,
+          "x": 54.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "INPUT",
+          "type": "button",
+          "id": "i",
+          "cls": "",
+          "display": "inline-block",
+          "app": "auto",
+          "webkit": "auto",
+          "background": "rgb(239, 239, 239)",
+          "bgImage": "none",
+          "border": "2px outset rgb(0, 0, 0)",
+          "width": 54.546875,
+          "height": 21,
+          "x": 259.546875,
+          "y": 0,
+          "tab": 0
+        },
+        {
+          "tag": "DIV",
+          "type": null,
+          "id": "d",
+          "cls": "",
+          "display": "block",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 440,
+          "height": 18,
+          "x": 0,
+          "y": 21,
+          "tab": -1
+        },
+        {
+          "tag": "SPAN",
+          "type": null,
+          "id": "s",
+          "cls": "",
+          "display": "inline",
+          "app": "none",
+          "webkit": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "bgImage": "none",
+          "border": "0px none rgb(0, 0, 0)",
+          "width": 32,
+          "height": 17,
+          "x": 0,
+          "y": 39,
+          "tab": -1
+        }
+      ],
+      "rgb": "d1425fd81ea4dad37848601e37e55462040ab5afd2f37cb078c1161b15c66873",
+      "feature_check": {
+        "appearance:button": true,
+        "-webkit-appearance:button": true,
+        "appearance:auto": true,
+        "-webkit-appearance:auto": true,
+        "appearance:none": true,
+        "-webkit-appearance:none": true,
+        "appearance:textfield": true,
+        "-webkit-appearance:textfield": true
+      }
+    }
+  }
+}

@@ -656,7 +656,10 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
         if (generated.style.display != .none) {
             if (generated.style.content) |content| switch (content) {
                 .suppressed => {},
-                .empty => @field(result, @tagName(target)) = generated.style,
+                .empty => {
+                    if (generated.style.appearance != null) return error.UnsupportedAuthorAppearanceScope;
+                    @field(result, @tagName(target)) = generated.style;
+                },
                 .unrepresented => return error.UnsupportedGeneratedBox,
             };
         }
@@ -2640,6 +2643,26 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
     };
 }
 
+/// CSS UI compatibility values still participate in the canonical
+/// cascade. This narrow compositor accepts an actual button only when
+/// author paint disables the native skin and its declared block display
+/// cannot be changed by the native appearance adjustment. The existing
+/// button's action, disabled state, sizing and layout remain authoritative.
+fn authorButtonPaintProven(style: cascade.Style, tag: []const u8, fixed: bool) bool {
+    if (style.appearance == null or style.display == .none) return true;
+    if (!fixed or !dom.eq(tag, "button") or style.display != .block or
+        style.background_color == null or style.width == null or style.width.? != .px or fixedHeight(style.height) == null)
+        return false;
+    const edges = style.borders orelse return false;
+    if (edges.style_explicit_mask != 0b1111) return false;
+    // Independent nonuniform border-corner joins are not yet exact for
+    // these controls. This admission does not change the painter.
+    const top = edges.edges[0];
+    if (top.style != .none and top.style != .solid) return false;
+    for (edges.edges[1..]) |edge| if (!std.meta.eql(edge, top)) return false;
+    return true;
+}
+
 fn initialFocusAbsent(prefs: Preferences, source: []const u8) bool {
     if (prefs.initial_focus != .fresh_scripts_off) return false;
     // Scan the original validated bytes, not the projected tree. HTML
@@ -2830,6 +2853,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const states = try allocator.alloc(State, doc.nodes.len);
     defer allocator.free(states);
     const standards_body = prefs.body_geometry == .standards_block_fixture;
+    const fixed_author_control_scope = attrs == null and receipt != null and standards_body and initialFocusAbsent(prefs, source);
     var body_flow: ?BodyFlow = null;
     var body_index: ?usize = null;
     var body_seen = implied_shell == .html_and_body;
@@ -2846,6 +2870,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         else
             html_style;
         if (html_style.style.display != .none) {
+            if (html_style.style.appearance != null or
+                (fragment_state.computed.style.display != .none and fragment_state.computed.style.appearance != null))
+                return error.UnsupportedAuthorAppearanceScope;
             const root_generated = try observeGenerated(sheet, fragment_html, &.{}, html_style, allocator);
             if (root_generated.active()) return error.UnsupportedGeneratedBox;
             if (root_generated.first_letter != null) return error.UnsupportedFirstLetter;
@@ -2959,6 +2986,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const button = dom.eq(tag, "button");
                 const horizontal_rule = standards_body and dom.eq(tag, "hr");
                 state.hidden = node_attrs.hidden or style.display == .none;
+                if (style.appearance != null and style.display != .none) {
+                    const empty = i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i));
+                    if (node_attrs.hidden or !authorButtonPaintProven(style, tag, fixed_author_control_scope and empty and
+                        isDirectBodyChild(doc, i, body_index) and !generated.active() and generated.first_letter == null))
+                        return error.UnsupportedAuthorAppearanceScope;
+                }
                 if (style.color_scheme) |scheme| {
                     if (dom.eq(tag, "html") and node.parent == null and (!standards_body or !state.hidden)) {
                         next.canvas_color = cascade.systemRgb(.canvas, scheme);
@@ -5903,7 +5936,8 @@ fn tableBackground(next: *Frame, raw: auto_table.Rect, left: u32, top: u32, sour
 fn tableCompute(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, index: usize, parent: cascade.Computed) !cascade.Computed {
     var gen: GeneratedBoxes = .{};
     const result = try compute(sheet, doc, indexes, index, parent, arena, alloc, shell, &gen);
-    if (gen.active() or gen.first_letter != null) return error.UnsupportedTableStyle;
+    if (gen.active() or gen.first_letter != null or
+        (result.style.display != .none and result.style.appearance != null)) return error.UnsupportedTableStyle;
     return result;
 }
 
@@ -6329,4 +6363,29 @@ test "fixed HTML calendar attribute proof refuses live controls without replacin
     try std.testing.expectEqual(@as(usize, 0), trace.rules_requiring_attribute_name_absence);
     try std.testing.expectEqualStrings("UnsupportedSelector", trace.blocked.?.reason);
     try std.testing.expectEqualStrings("Retained", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "bounded CSS button appearance preserves paint and action across refusal" {
+    const prefs: Preferences = .{ .scroll_behavior = .static_fixed_offset, .initial_pointer_outside = true, .initial_focus = .fresh_scripts_off, .body_geometry = .standards_block_fixture };
+    const base = "<!doctype html><style>body{margin:0}button{display:block;width:32px;height:24px;margin:0;padding:0}" ++
+        "button{background:blue;border:2px solid red;-webkit-appearance:button}</style>";
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, base ++ "<button type=button></button>", body_fixture_options, prefs, null, &receipt, &frame);
+    const prior_id = frame.hit(4, 4).?;
+    const prior_bg = frame.boxes[0].background_color;
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0, .b = 255 }, prior_bg.?);
+    for ([_][]const u8{
+        base ++ "<button type=button>Native text</button>",
+        base ++ "<button type=button autofocus></button>",
+        "<!doctype html><style>button{display:block;width:32px;height:24px;-webkit-appearance:button}</style><button></button>",
+    }) |unsafe| {
+        receipt = .{};
+        try std.testing.expectError(error.UnsupportedAuthorAppearanceScope, buildWithPreferences(a, unsafe, body_fixture_options, prefs, null, &receipt, &frame));
+        try std.testing.expectEqual(prior_id, frame.hit(4, 4).?);
+        try std.testing.expectEqual(prior_bg, frame.boxes[0].background_color);
+    }
+    receipt = .{};
+    try buildWithPreferences(a, base ++ "<button type=button disabled></button>", body_fixture_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(?u32, null), frame.hit(4, 4));
 }

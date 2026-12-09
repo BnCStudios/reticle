@@ -1,0 +1,597 @@
+{
+  "renderer_sha256": "578d12d053591060ee0e0eb65b23bb7f3f7922a33836850543ceb8a729766aa2",
+  "baseline_sha256": "eba3c74f774937da4373f86a751d9bb5b176d1dd974f4c612c607c8b64af6748",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cases": {
+    "prefixed_solid": {
+      "sha256": "586661daf91de0b165b2030cfe6ce4a9c7ffd3b9d8253cb0bdae26cfe6b69252",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0,
+        "center_hit": true,
+        "tab_focus": true
+      },
+      "native_exit": 0,
+      "native_stderr": "",
+      "native_stdout": 1577,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "exact_rgb": true,
+      "diff_bbox": null,
+      "rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "chromium_rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "actions": [
+        {
+          "id": 5,
+          "name": "",
+          "rect": {
+            "x": 3,
+            "y": 3,
+            "width": 48,
+            "height": 24
+          }
+        }
+      ],
+      "expected_native": true
+    },
+    "standard_solid": {
+      "sha256": "18bf248910fa757f7c929f3f951b49fd763926dd65bc8705ff73ad673af93e13",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0,
+        "center_hit": true,
+        "tab_focus": true
+      },
+      "native_exit": 0,
+      "native_stderr": "",
+      "native_stdout": 1577,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "exact_rgb": true,
+      "diff_bbox": null,
+      "rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "chromium_rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "actions": [
+        {
+          "id": 5,
+          "name": "",
+          "rect": {
+            "x": 3,
+            "y": 3,
+            "width": 48,
+            "height": 24
+          }
+        }
+      ],
+      "expected_native": true
+    },
+    "transparent_zero": {
+      "sha256": "3c0cfe58d2aa1d82bb10f8577599b60b743d9e7f0e6ed544bed1af8ff35dce80",
+      "chrome": {
+        "appearance": "auto",
+        "webkit": "auto",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0,
+        "center_hit": true,
+        "tab_focus": true
+      },
+      "native_exit": 0,
+      "native_stderr": "",
+      "native_stdout": 1257,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "exact_rgb": true,
+      "diff_bbox": null,
+      "rgb_sha256": "a1a9f3f234fd046e93fc67a71fa0d70c4e3fe2ebf80a276e84d8daa0a62ae085",
+      "chromium_rgb_sha256": "a1a9f3f234fd046e93fc67a71fa0d70c4e3fe2ebf80a276e84d8daa0a62ae085",
+      "actions": [
+        {
+          "id": 5,
+          "name": "",
+          "rect": {
+            "x": 3,
+            "y": 3,
+            "width": 48,
+            "height": 24
+          }
+        }
+      ],
+      "expected_native": true
+    },
+    "blue_uniform": {
+      "sha256": "736ccfaa9341c95dacd50a7c6b70b254513be62a3876b218014362de99869747",
+      "chrome": {
+        "appearance": "none",
+        "webkit": "none",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0,
+        "center_hit": true,
+        "tab_focus": true
+      },
+      "native_exit": 0,
+      "native_stderr": "",
+      "native_stdout": 1577,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "exact_rgb": true,
+      "diff_bbox": null,
+      "rgb_sha256": "34b8bc50ec664118c63392a93a4bceb370d741c93cf38c1b75d3b21c141af7d7",
+      "chromium_rgb_sha256": "34b8bc50ec664118c63392a93a4bceb370d741c93cf38c1b75d3b21c141af7d7",
+      "actions": [
+        {
+          "id": 5,
+          "name": "",
+          "rect": {
+            "x": 3,
+            "y": 3,
+            "width": 48,
+            "height": 24
+          }
+        }
+      ],
+      "expected_native": true
+    },
+    "alias_order": {
+      "sha256": "4736add3a491b4b5213d6a372df6862bf0ae8ce0d7de1cc54cbd959905b3baac",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0,
+        "center_hit": true,
+        "tab_focus": true
+      },
+      "native_exit": 0,
+      "native_stderr": "",
+      "native_stdout": 1577,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "exact_rgb": true,
+      "diff_bbox": null,
+      "rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "chromium_rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "actions": [
+        {
+          "id": 5,
+          "name": "",
+          "rect": {
+            "x": 3,
+            "y": 3,
+            "width": 48,
+            "height": 24
+          }
+        }
+      ],
+      "expected_native": true
+    },
+    "alias_important": {
+      "sha256": "a07dc92f52b9cfd719927c2fced478fc319fac1d6597fa4ab15cc7a646ab7c23",
+      "chrome": {
+        "appearance": "none",
+        "webkit": "none",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0,
+        "center_hit": true,
+        "tab_focus": true
+      },
+      "native_exit": 0,
+      "native_stderr": "",
+      "native_stdout": 1577,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "exact_rgb": true,
+      "diff_bbox": null,
+      "rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "chromium_rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "actions": [
+        {
+          "id": 5,
+          "name": "",
+          "rect": {
+            "x": 3,
+            "y": 3,
+            "width": 48,
+            "height": 24
+          }
+        }
+      ],
+      "expected_native": true
+    },
+    "alias_variable": {
+      "sha256": "d2cb1a758bdcd9d0c9be8f4fcf55e6432b4e42fe1090d73143414dce4f19f8d3",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0,
+        "center_hit": true,
+        "tab_focus": true
+      },
+      "native_exit": 0,
+      "native_stderr": "",
+      "native_stdout": 1577,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "exact_rgb": true,
+      "diff_bbox": null,
+      "rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "chromium_rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "actions": [
+        {
+          "id": 5,
+          "name": "",
+          "rect": {
+            "x": 3,
+            "y": 3,
+            "width": 48,
+            "height": 24
+          }
+        }
+      ],
+      "expected_native": true
+    },
+    "disabled_control": {
+      "sha256": "fbb582bc66c9a370d21d95cd22e988f598e4c67f0bf33a57b6324dda51429465",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": true,
+        "label": "",
+        "tabIndex": 0,
+        "center_hit": true,
+        "tab_focus": false
+      },
+      "native_exit": 0,
+      "native_stderr": "",
+      "native_stdout": 1515,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "exact_rgb": true,
+      "diff_bbox": null,
+      "rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "chromium_rgb_sha256": "03e34243b2c2db50059e26323e1e7bfceab5a5dece785cf9839298ac423d085d",
+      "actions": [],
+      "expected_native": true
+    },
+    "asymmetric_edges": {
+      "sha256": "f87138e633d9ffae7a9467378646dda96280b652676d92b2930bf8e44e2e57ac",
+      "chrome": {
+        "appearance": "none",
+        "webkit": "none",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    },
+    "nonempty": {
+      "sha256": "1240596f80d714b00aed166b20c0c8f51d1c44a5f408891aafe73460bb1c1f45",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "TEXT",
+        "tabIndex": 0
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    },
+    "autofocus": {
+      "sha256": "8f216be4757a2be2f9fee8071457ad2eda1d9c426157f7458b456770c77b006c",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    },
+    "native_theme": {
+      "sha256": "8017a2fdc99c89cfae1eee4310d57fea4c92c1fbc392affa0c1aee2c2d0b097a",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    },
+    "border_missing": {
+      "sha256": "9694e9bef9f81290597699fc4bdcf7aa145bd1ceeeef20f58a2802e6e5060eb0",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    },
+    "display_inline": {
+      "sha256": "6c28c8ecbbc432307a746d87dd9d64779a0830ad30fd27cbf6dbefb98358042d",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "inline-block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    },
+    "other_element": {
+      "sha256": "0de5180818ffd036e179ed63b84ede5f4a5071130030b67123e6396ce66476b0",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": null,
+        "label": "",
+        "tabIndex": -1
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    },
+    "input_button": {
+      "sha256": "aa858943c6ec8c102eab6b83cb9208b9bcba0bb3cab4d62777fde18586ad4d4d",
+      "chrome": {
+        "appearance": "button",
+        "webkit": "button",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    },
+    "generated_target": {
+      "sha256": "feda3b0567385c1c4bd7eebfd94ac91e3fb21ddeb39abce5cb3d0d57cd44b183",
+      "chrome": {
+        "appearance": "auto",
+        "webkit": "auto",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission did not certify the frame: UnsupportedAuthorAppearanceScope\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAuthorAppearanceScope\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    },
+    "unsupported_keyword": {
+      "sha256": "2cfc59de849730b9b61d6db7d2b0a550821db62139f18d9c072fb56e84aaf820",
+      "chrome": {
+        "appearance": "textfield",
+        "webkit": "textfield",
+        "display": "block",
+        "x": 3,
+        "y": 3,
+        "w": 48,
+        "h": 24,
+        "disabled": false,
+        "label": "",
+        "tabIndex": 0
+      },
+      "native_exit": 1,
+      "native_stderr": "CSS admission refused: normalized rule 5, byte 263: UnsupportedValue\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "native_stdout": 0,
+      "baseline_exit": 1,
+      "without_contract_exit": 1,
+      "expected_native": false
+    }
+  },
+  "dashboard": {
+    "resources": {
+      "https://getbootstrap.com/docs/5.3/examples/dashboard/": {
+        "source": "exact SHA-verified v17 archived document",
+        "sha256": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+        "bytes": 21872
+      },
+      "https://getbootstrap.com/docs/5.3/dist/css/bootstrap.min.css": {
+        "source": "held v24 capture",
+        "sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+        "bytes": 232360,
+        "matches_html_sri": true
+      },
+      "https://getbootstrap.com/docs/5.3/examples/dashboard/dashboard.css": {
+        "source": "held v24 capture",
+        "sha256": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d",
+        "bytes": 639,
+        "matches_html_sri": null
+      }
+    },
+    "baseline": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 58, byte 8587: UnsupportedProperty\nCSS admission progress: 32 rules admitted (1 exact compact), 25 proven absent; 85 of 117 projected custom declarations retained\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "requests": [
+        [
+          "/docs/5.3/examples/dashboard/",
+          200
+        ],
+        [
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          200
+        ],
+        [
+          "/docs/5.3/examples/dashboard/dashboard.css",
+          200
+        ]
+      ],
+      "profile_args": [
+        "--certify-static",
+        "--fixed-first-frame"
+      ],
+      "source_rule": {
+        "rule": "[type=button],[type=reset],[type=submit],button{-webkit-appearance:button}",
+        "raw_offset": 8936,
+        "normalized_rule": 58,
+        "normalized_offset": 8587
+      }
+    },
+    "candidate": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 60, byte 8784: UnsupportedSelector\nCSS admission progress: 34 rules admitted (1 exact compact), 25 proven absent; 85 of 117 projected custom declarations retained\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "requests": [
+        [
+          "/docs/5.3/examples/dashboard/",
+          200
+        ],
+        [
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          200
+        ],
+        [
+          "/docs/5.3/examples/dashboard/dashboard.css",
+          200
+        ]
+      ],
+      "profile_args": [
+        "--certify-static",
+        "--fixed-first-frame"
+      ],
+      "source_rule": {
+        "rule": "::-moz-focus-inner{padding:0;border-style:none}",
+        "raw_offset": 9133,
+        "normalized_rule": 60,
+        "normalized_offset": 8784
+      }
+    }
+  }
+}

@@ -1,0 +1,340 @@
+{
+  "baseline_sha256": "eba3c74f774937da4373f86a751d9bb5b176d1dd974f4c612c607c8b64af6748",
+  "candidate_sha256": "578d12d053591060ee0e0eb65b23bb7f3f7922a33836850543ceb8a729766aa2",
+  "controls": {
+    "default-one-mib-unchanged": {
+      "state": "StylesheetLimit",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/a.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/b.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n"
+    },
+    "expanded-bound-exact-later-cascade-wins": {
+      "state": "green",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/a.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/b.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": "af717a098b5cfc1c847494a630f9e78f76013b64540346b3fe2e22c43ff58d06",
+      "returncode": 0,
+      "stderr": ""
+    },
+    "expanded-total-plus-one-atomic": {
+      "state": "StylesheetLimit",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/a.css",
+          "status": 200,
+          "accept": "text/css"
+        },
+        {
+          "path": "/b.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n"
+    },
+    "per-sheet-one-mib-still-atomic": {
+      "state": "StylesheetLimit",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/a.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n"
+    },
+    "per-sheet-exact-one-mib": {
+      "state": "green",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/a.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": "743a26e487e10a682dd101251b37ae3d04ea87cfac63635d997febeee22d1b97",
+      "returncode": 0,
+      "stderr": ""
+    },
+    "no-allowlist-expansion-refused": {
+      "state": "InvalidCaptureStylesheetIdentity",
+      "requests": [],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureStylesheetIdentity\n"
+    },
+    "no-origin-expansion-refused": {
+      "state": "InvalidCaptureOrigin",
+      "requests": [],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "zig-styled-browser: InvalidCaptureOrigin\n"
+    },
+    "unlisted-css-cannot-use-expanded-budget": {
+      "state": "UnlistedCaptureStylesheet",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/a.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: UnlistedCaptureStylesheet\nzig-styled-browser: UnlistedCaptureStylesheet\n"
+    },
+    "bad-integrity-publishes-nothing": {
+      "state": "StylesheetIntegrityMismatch",
+      "requests": [
+        {
+          "path": "/",
+          "status": 200,
+          "accept": "text/html"
+        },
+        {
+          "path": "/a.css",
+          "status": 200,
+          "accept": "text/css"
+        }
+      ],
+      "stdout_sha256": null,
+      "returncode": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetIntegrityMismatch\nzig-styled-browser: StylesheetIntegrityMismatch\n"
+    },
+    "duplicate-expansion-switch-refused": {
+      "state": "unknown",
+      "requests": [],
+      "stdout_sha256": null,
+      "returncode": 2,
+      "stderr": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n"
+    }
+  },
+  "original": {
+    "github": {
+      "html_sha256": "742250f946bef387f4fe06b772ffa602ca51d1c641d9a40050d7efddf37a3a8e",
+      "authorized_bytes": 1191226,
+      "baseline": {
+        "state": "StylesheetLimit",
+        "requests": [
+          {
+            "path": "/",
+            "status": 200,
+            "accept": "text/html"
+          },
+          {
+            "path": "/.captured-foreign-css/48274bfb031a179e501b1e5993669168479ba2eac5f9b6568c575a6ca99ce0f2.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/c226178e181514c39bfdd7dbc9aed1dd6cb080c06804e88f71aaf18c198712ad.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/b3250c35c4295bd556d28e94f9baec8f7d810952ba807acd82cb12d79b6a6ac2.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/de481acd3181c4c76d5ca711c5ef3c4382ac3d21aaad539a964c36a8443489dd.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/d963da6c9c91a41c4a94514cd5aac7a96a2a345e396aff4d2461bf6073cc5d98.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/b16d38bb8a7643c6f50c3f18a9fd3d2584c296a91dda9fea6daea08df177f8d8.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/a5e30f06c7689674d7cbc0ae04d12e810c22e076cb273783cb5de575bf2a955a.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/5e810a71bed045c39bfe5663e4e96aed6f6ff419a1515285149183ecb3c23ea9.css",
+            "status": 200,
+            "accept": "text/css"
+          }
+        ],
+        "stdout_sha256": null,
+        "returncode": 1,
+        "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n"
+      },
+      "candidate": {
+        "state": "StylesheetLimit",
+        "requests": [
+          {
+            "path": "/",
+            "status": 200,
+            "accept": "text/html"
+          },
+          {
+            "path": "/.captured-foreign-css/48274bfb031a179e501b1e5993669168479ba2eac5f9b6568c575a6ca99ce0f2.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/c226178e181514c39bfdd7dbc9aed1dd6cb080c06804e88f71aaf18c198712ad.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/b3250c35c4295bd556d28e94f9baec8f7d810952ba807acd82cb12d79b6a6ac2.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/de481acd3181c4c76d5ca711c5ef3c4382ac3d21aaad539a964c36a8443489dd.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/d963da6c9c91a41c4a94514cd5aac7a96a2a345e396aff4d2461bf6073cc5d98.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/b16d38bb8a7643c6f50c3f18a9fd3d2584c296a91dda9fea6daea08df177f8d8.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/a5e30f06c7689674d7cbc0ae04d12e810c22e076cb273783cb5de575bf2a955a.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/.captured-foreign-css/5e810a71bed045c39bfe5663e4e96aed6f6ff419a1515285149183ecb3c23ea9.css",
+            "status": 200,
+            "accept": "text/css"
+          }
+        ],
+        "stdout_sha256": null,
+        "returncode": 1,
+        "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n"
+      }
+    },
+    "vercel": {
+      "html_sha256": "a0ac46ffef8e41d8355951f6e13a9f72487b7faf4a2969838579cdd2d2624851",
+      "authorized_bytes": 1130552,
+      "baseline": {
+        "state": "UnsupportedAtRule",
+        "requests": [
+          {
+            "path": "/",
+            "status": 200,
+            "accept": "text/html"
+          },
+          {
+            "path": "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css",
+            "status": 200,
+            "accept": "text/css"
+          }
+        ],
+        "stdout_sha256": null,
+        "returncode": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n"
+      },
+      "candidate": {
+        "state": "UnsupportedAtRule",
+        "requests": [
+          {
+            "path": "/",
+            "status": 200,
+            "accept": "text/html"
+          },
+          {
+            "path": "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+            "status": 200,
+            "accept": "text/css"
+          },
+          {
+            "path": "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css",
+            "status": 200,
+            "accept": "text/css"
+          }
+        ],
+        "stdout_sha256": null,
+        "returncode": 1,
+        "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n"
+      }
+    }
+  }
+}

@@ -162,11 +162,14 @@ pub const AspectRatio = @import("aspect_ratio.zig").Value;
 pub const VerticalAlign = union(enum) { baseline, middle, top, px: i32 };
 pub const BorderCollapse = enum { separate, collapse };
 pub const CaptionSide = enum { top, bottom };
+/// Canonical computed CSS value. Native theme selection is a separate step.
+pub const Appearance = enum { none, auto, button };
 
 pub const Style = struct {
     vertical_align: ?VerticalAlign = null,
     border_collapse: ?BorderCollapse = null,
     caption_side: ?CaptionSide = null,
+    appearance: ?Appearance = null,
     float: ?Float = null,
     clear: ?Clear = null,
     position: ?Position = null,
@@ -1733,7 +1736,9 @@ fn definitelyInvalidBoxSize(name: []const u8, value: []const u8) ParseError!bool
 }
 
 fn canonicalProperty(name: []const u8) []const u8 {
-    return if (std.ascii.eqlIgnoreCase(name, "word-wrap")) "overflow-wrap" else name;
+    if (std.ascii.eqlIgnoreCase(name, "word-wrap")) return "overflow-wrap";
+    if (std.ascii.eqlIgnoreCase(name, "-webkit-appearance")) return "appearance";
+    return name;
 }
 
 fn cssName(comptime field: []const u8) []const u8 {
@@ -1896,6 +1901,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "column_rule_color")) return .{ .color = .current_color };
     if (comptime isGap(field)) return 0;
     if (comptime cornerIndex(field) != null) return .{};
+    if (comptime std.mem.eql(u8, field, "appearance")) return .none;
     if (comptime std.mem.eql(u8, field, "background_clip")) return .border_box;
     if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
     return null;
@@ -1949,6 +1955,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         ColumnRuleColor => try parseBorderColor(value),
         Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) try Translate.list(value) else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
+        Appearance => try keyword(value, Appearance, &.{ .{ "none", .none }, .{ "auto", .auto }, .{ "button", .button }, .{ "initial", .none }, .{ "unset", .none } }),
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
         Overflow => try overflowValue(value),
         Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute } }),
@@ -2591,11 +2598,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
+        if (comptime std.mem.eql(u8, field, "appearance")) return .none;
         if (color_inherits) |flag| flag.* = true;
         if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
     };
     if (std.ascii.eqlIgnoreCase(value, "inherit")) {
+        if (comptime std.mem.eql(u8, field, "appearance")) return error.UncertifiedComputedValue;
         if (color_inherits) |flag| flag.* = true;
         return @field(parent.style, field);
     }
@@ -2606,6 +2615,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         return initialLonghand(field);
     }
     if (std.ascii.eqlIgnoreCase(value, "unset")) {
+        if (comptime std.mem.eql(u8, field, "appearance")) return .none;
         if (color_inherits) |flag| flag.* = true;
         if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
@@ -2758,6 +2768,9 @@ fn widthReset(comptime field: []const u8, raw: []const u8) bool {
 fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
     if (comptime std.mem.eql(u8, field, "text_decoration_line"))
         return putDecoration(declarations, value, false, deferred, important);
+    if (comptime std.mem.eql(u8, field, "appearance")) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return error.UnsupportedValue;
+    }
     if (deferred) return declarations.putDeferred(field, index, .{ .variable = value }, important);
     if (comptime std.mem.eql(u8, field, "caption_side")) {
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
@@ -5202,4 +5215,28 @@ test "webkit match-parent computes from parent direction and retains absolute in
     try std.testing.expectEqual(TextAlign.start, (try program.compute(.{ .tag = "html", .root = true, .attributes = explicit_rtl.attributes })).text_align.?);
     try std.testing.expect(supportsDeclaration("text-align:-webkit-match-parent"));
     try std.testing.expect(!supportsDeclaration("text-align:match-parent"));
+}
+
+test "appearance spellings share a cascade slot for order importance and resolved variables" {
+    const elem: Element = .{ .tag = "button" };
+    const rows = [_]struct { css: []const u8, expected: Appearance }{
+        .{ .css = "appearance:none; -webkit-appearance:button", .expected = .button },
+        .{ .css = "-webkit-appearance:button; appearance:none", .expected = .none },
+        .{ .css = "appearance:none!important; -webkit-appearance:button", .expected = .none },
+        .{ .css = "appearance:none; -webkit-appearance:button!important", .expected = .button },
+        .{ .css = "-webkit-appearance:button!important; appearance:none!important", .expected = .none },
+        .{ .css = "appearance:none; -webkit-appearance:var(--a,button)", .expected = .button },
+        .{ .css = "appearance:button; -webkit-appearance:var(--missing)", .expected = .none },
+        .{ .css = "appearance:button; -webkit-appearance:initial", .expected = .none },
+        .{ .css = "-WEBKIT-APPEARANCE:auto", .expected = .auto },
+    };
+    var source: [256]u8 = undefined;
+    for (rows) |row| {
+        const raw = try std.fmt.bufPrint(&source, "button{{{s}}}", .{row.css});
+        const sheet = try parse(raw);
+        const style = try sheet.compute(elem);
+        try std.testing.expectEqual(@as(?Appearance, row.expected), style.appearance);
+    }
+    try std.testing.expectError(error.UnsupportedValue, parse("button{appearance:textfield}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("button{appearance:inherit}"));
 }
