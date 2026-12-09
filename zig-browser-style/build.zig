@@ -8,6 +8,17 @@ pub fn build(b: *std.Build) void {
     const run = b.addRunArtifact(b.addTest(.{ .root_module = module }));
     const tests = b.step("test-cascade", "Test CSS subset syntax, cascade, and enforced bounds");
     tests.dependOn(&run.step);
+    const cssom_module = b.createModule(.{ .root_source_file = b.path("src/cssom_values.zig"), .target = target, .optimize = optimize });
+    const cssom_unit = b.addRunArtifact(b.addTest(.{ .root_module = cssom_module }));
+    b.step("test-cssom", "Test specified CSSOM syntax and canonical serialization").dependOn(&cssom_unit.step);
+    tests.dependOn(&cssom_unit.step);
+    const cssom_probe = b.addExecutable(.{ .name = "zig-cssom-probe", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/cssom_probe.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    cssom_probe.root_module.addImport("cascade", module);
+    b.step("cssom-probe", "Build the bounded specified-value CSSOM probe").dependOn(&b.addInstallArtifact(cssom_probe, .{}).step);
     const line_height = b.createModule(.{
         .root_source_file = b.path("src/line_height.zig"),
         .target = target,

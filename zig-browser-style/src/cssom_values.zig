@@ -1,0 +1,1223 @@
+//! Specified declaration values. Paint support is deliberately a different
+//! question. A valid but unrepresented grammar/resource case must stay
+//! unsupported, never be turned into a CSSOM empty-style rejection.
+const std = @import("std");
+const Flex = @import("flex_values.zig");
+const Tokens = @import("visual_values.zig").Tokens;
+const number = @import("font_length.zig").number;
+
+pub const max_input = 1024;
+pub const max_serialized = 256;
+const Fault = error{ Invalid, Unsupported };
+pub const Serial = struct {
+    bytes: [max_serialized]u8 = undefined,
+    len: usize = 0,
+    pub fn slice(self: *const Serial) []const u8 {
+        return self.bytes[0..self.len];
+    }
+    fn add(self: *Serial, s: []const u8) Fault!void {
+        if (s.len > self.bytes.len - self.len) return error.Unsupported;
+        @memcpy(self.bytes[self.len..][0..s.len], s);
+        self.len += s.len;
+    }
+    fn num(self: *Serial, v: f64) Fault!void {
+        var scratch: [96]u8 = undefined;
+        if (!std.math.isFinite(v) or @abs(v) > 1e18) return error.Unsupported;
+        const out = std.fmt.bufPrint(&scratch, "{d}", .{if (v == 0) @as(f64, 0) else v}) catch return error.Unsupported;
+        try self.add(out);
+    }
+};
+pub const Answer = union(enum) { valid: Serial, invalid, unsupported };
+
+const Kind = enum {
+    groups,
+    time_list,
+    scalar_list,
+    opacity,
+    snap_type,
+    snap_align,
+    object_fit,
+    keyword_list,
+    text_indent,
+    text_wrap,
+    tab_size,
+    font_size,
+    font_weight,
+    flex_direction,
+    flex_wrap,
+    flex_flow,
+    flex_factor,
+    flex_basis,
+    flex,
+    integer,
+    integer_auto,
+    display,
+    align_content,
+    justify_content,
+    align_items,
+    justify_items,
+    align_self,
+    justify_self,
+    place_content,
+    place_items,
+    place_self,
+    gap_side,
+    gap,
+    length,
+    offset,
+    length_fit,
+    margin,
+    padding,
+    inset,
+    overflow,
+    box,
+    keyword,
+};
+const Property = struct { name: []const u8, kind: Kind, words: []const u8 = "" };
+const blend_modes = "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity";
+const properties = [_]Property{
+    .{ .name = "background-blend-mode", .kind = .keyword_list, .words = blend_modes },
+    .{ .name = "mix-blend-mode", .kind = .keyword, .words = blend_modes ++ " plus-darker plus-lighter" },
+    .{ .name = "opacity", .kind = .opacity },
+    .{ .name = "animation-delay", .kind = .time_list },
+    .{ .name = "animation-duration", .kind = .time_list, .words = "auto" },
+    .{ .name = "transition-delay", .kind = .time_list },
+    .{ .name = "transition-duration", .kind = .time_list },
+    .{ .name = "animation-direction", .kind = .keyword_list, .words = "normal reverse alternate alternate-reverse" },
+    .{ .name = "animation-fill-mode", .kind = .keyword_list, .words = "none forwards backwards both" },
+    .{ .name = "animation-composition", .kind = .keyword_list, .words = "replace add accumulate" },
+    .{ .name = "animation-iteration-count", .kind = .scalar_list, .words = "infinite" },
+    .{ .name = "transition-behavior", .kind = .keyword_list, .words = "normal allow-discrete" },
+    .{ .name = "scroll-snap-type", .kind = .snap_type },
+    .{ .name = "scroll-snap-align", .kind = .snap_align },
+    .{ .name = "scroll-snap-stop", .kind = .keyword, .words = "normal always before" },
+    .{ .name = "reading-flow", .kind = .keyword, .words = "normal source-order flex-visual flex-flow grid-rows grid-columns grid-order" },
+    .{ .name = "font-size", .kind = .font_size },
+    .{ .name = "font-weight", .kind = .font_weight },
+    .{ .name = "font-variant-numeric", .kind = .groups },
+    .{ .name = "font-variant-ligatures", .kind = .groups },
+    .{ .name = "font-variant-east-asian", .kind = .groups },
+    .{ .name = "font-variant-caps", .kind = .keyword, .words = "normal small-caps all-small-caps petite-caps all-petite-caps unicase titling-caps" },
+    .{ .name = "font-synthesis", .kind = .groups },
+    .{ .name = "font-synthesis-weight", .kind = .keyword, .words = "auto none" },
+    .{ .name = "font-synthesis-style", .kind = .keyword, .words = "auto none oblique-only" },
+    .{ .name = "font-synthesis-small-caps", .kind = .keyword, .words = "auto none" },
+    .{ .name = "font-synthesis-position", .kind = .keyword, .words = "auto none" },
+    .{ .name = "text-transform", .kind = .groups },
+    .{ .name = "text-autospace", .kind = .groups },
+    .{ .name = "hanging-punctuation", .kind = .groups },
+    .{ .name = "text-indent", .kind = .text_indent },
+    .{ .name = "text-wrap", .kind = .text_wrap },
+    .{ .name = "tab-size", .kind = .tab_size },
+    .{ .name = "line-break", .kind = .keyword, .words = "auto loose normal strict anywhere" },
+    .{ .name = "text-align-all", .kind = .keyword, .words = "start end left right center justify match-parent" },
+    .{ .name = "text-group-align", .kind = .keyword, .words = "none start end left right center" },
+    .{ .name = "text-spacing-trim", .kind = .keyword, .words = "normal auto space-all trim-both trim-all trim-start space-first" },
+    .{ .name = "field-sizing", .kind = .keyword, .words = "fixed content" },
+    .{ .name = "outline-style", .kind = .keyword, .words = "auto none dotted dashed solid double groove ridge inset outset" },
+    .{ .name = "outline-width", .kind = .length },
+    .{ .name = "outline-offset", .kind = .offset },
+    .{ .name = "letter-spacing", .kind = .offset },
+    .{ .name = "word-spacing", .kind = .offset },
+    .{ .name = "backface-visibility", .kind = .keyword, .words = "visible hidden" },
+    .{ .name = "transform-style", .kind = .keyword, .words = "flat preserve-3d" },
+    .{ .name = "isolation", .kind = .keyword, .words = "auto isolate" },
+    .{ .name = "table-layout", .kind = .keyword, .words = "auto fixed" },
+    .{ .name = "border-collapse", .kind = .keyword, .words = "separate collapse" },
+    .{ .name = "empty-cells", .kind = .keyword, .words = "show hide" },
+    .{ .name = "list-style-position", .kind = .keyword, .words = "inside outside" },
+    .{ .name = "vertical-align", .kind = .offset },
+    .{ .name = "background-attachment", .kind = .keyword_list, .words = "scroll fixed local" },
+    .{ .name = "box-decoration-break", .kind = .keyword, .words = "slice clone" },
+    .{ .name = "overflow-clip-margin", .kind = .length },
+    .{ .name = "line-height", .kind = .tab_size },
+    .{ .name = "break-inside", .kind = .keyword, .words = "auto avoid avoid-page avoid-column avoid-region" },
+    .{ .name = "break-before", .kind = .keyword, .words = "auto avoid avoid-page page left right recto verso avoid-column column avoid-region region always all" },
+    .{ .name = "break-after", .kind = .keyword, .words = "auto avoid avoid-page page left right recto verso avoid-column column avoid-region region always all" },
+    .{ .name = "flex-direction", .kind = .flex_direction },
+    .{ .name = "flex-wrap", .kind = .flex_wrap },
+    .{ .name = "flex-flow", .kind = .flex_flow },
+    .{ .name = "flex-grow", .kind = .flex_factor },
+    .{ .name = "flex-shrink", .kind = .flex_factor },
+    .{ .name = "flex-basis", .kind = .flex_basis },
+    .{ .name = "flex", .kind = .flex },
+    .{ .name = "order", .kind = .integer },
+    .{ .name = "z-index", .kind = .integer_auto },
+    .{ .name = "display", .kind = .display },
+    .{ .name = "align-content", .kind = .align_content },
+    .{ .name = "justify-content", .kind = .justify_content },
+    .{ .name = "align-items", .kind = .align_items },
+    .{ .name = "justify-items", .kind = .justify_items },
+    .{ .name = "align-self", .kind = .align_self },
+    .{ .name = "justify-self", .kind = .justify_self },
+    .{ .name = "place-content", .kind = .place_content },
+    .{ .name = "place-items", .kind = .place_items },
+    .{ .name = "place-self", .kind = .place_self },
+    .{ .name = "row-gap", .kind = .gap_side },
+    .{ .name = "column-gap", .kind = .gap_side },
+    .{ .name = "gap", .kind = .gap },
+    .{ .name = "grid-row-gap", .kind = .gap_side },
+    .{ .name = "grid-column-gap", .kind = .gap_side },
+    .{ .name = "grid-gap", .kind = .gap },
+    .{ .name = "top", .kind = .offset },
+    .{ .name = "right", .kind = .offset },
+    .{ .name = "bottom", .kind = .offset },
+    .{ .name = "left", .kind = .offset },
+    .{ .name = "inset-block-start", .kind = .offset },
+    .{ .name = "inset-inline-end", .kind = .offset },
+    .{ .name = "inset-block-end", .kind = .offset },
+    .{ .name = "inset-inline-start", .kind = .offset },
+    .{ .name = "inset", .kind = .inset },
+    .{ .name = "width", .kind = .length_fit },
+    .{ .name = "height", .kind = .length_fit },
+    .{ .name = "min-width", .kind = .length_fit },
+    .{ .name = "min-height", .kind = .length_fit },
+    .{ .name = "max-width", .kind = .length_fit },
+    .{ .name = "max-height", .kind = .length_fit },
+    .{ .name = "inline-size", .kind = .length_fit },
+    .{ .name = "block-size", .kind = .length_fit },
+    .{ .name = "min-inline-size", .kind = .length_fit },
+    .{ .name = "min-block-size", .kind = .length_fit },
+    .{ .name = "max-inline-size", .kind = .length_fit },
+    .{ .name = "max-block-size", .kind = .length_fit },
+    .{ .name = "margin", .kind = .margin },
+    .{ .name = "padding", .kind = .padding },
+    .{ .name = "margin-top", .kind = .offset },
+    .{ .name = "margin-right", .kind = .offset },
+    .{ .name = "margin-bottom", .kind = .offset },
+    .{ .name = "margin-left", .kind = .offset },
+    .{ .name = "padding-top", .kind = .length },
+    .{ .name = "padding-right", .kind = .length },
+    .{ .name = "padding-bottom", .kind = .length },
+    .{ .name = "padding-left", .kind = .length },
+    .{ .name = "overflow", .kind = .overflow },
+    .{ .name = "overflow-x", .kind = .keyword, .words = "visible hidden clip scroll auto overlay" },
+    .{ .name = "overflow-y", .kind = .keyword, .words = "visible hidden clip scroll auto overlay" },
+    .{ .name = "overflow-inline", .kind = .keyword, .words = "visible hidden clip scroll auto overlay" },
+    .{ .name = "overflow-block", .kind = .keyword, .words = "visible hidden clip scroll auto overlay" },
+    .{ .name = "position", .kind = .keyword, .words = "static relative absolute fixed sticky" },
+    .{ .name = "visibility", .kind = .keyword, .words = "visible hidden collapse" },
+    .{ .name = "box-sizing", .kind = .box, .words = "content-box border-box" },
+    .{ .name = "writing-mode", .kind = .keyword, .words = "horizontal-tb vertical-rl vertical-lr sideways-rl sideways-lr" },
+    .{ .name = "direction", .kind = .keyword, .words = "ltr rtl" },
+    .{ .name = "float", .kind = .keyword, .words = "none left right inline-start inline-end" },
+    .{ .name = "clear", .kind = .keyword, .words = "none left right both inline-start inline-end" },
+    .{ .name = "text-align", .kind = .keyword, .words = "start end left right center justify match-parent justify-all" },
+    .{ .name = "text-align-last", .kind = .keyword, .words = "auto start end left right center justify" },
+    .{ .name = "overflow-wrap", .kind = .keyword, .words = "normal break-word anywhere" },
+    .{ .name = "word-wrap", .kind = .keyword, .words = "normal break-word anywhere" },
+    .{ .name = "word-break", .kind = .keyword, .words = "normal break-all keep-all break-word auto-phrase manual" },
+    .{ .name = "white-space-collapse", .kind = .keyword, .words = "collapse discard preserve preserve-breaks preserve-spaces break-spaces" },
+    .{ .name = "text-wrap-mode", .kind = .keyword, .words = "wrap nowrap" },
+    .{ .name = "text-wrap-style", .kind = .keyword, .words = "auto balance stable pretty avoid-orphans" },
+    .{ .name = "text-justify", .kind = .keyword, .words = "auto none inter-word inter-character distribute" },
+    .{ .name = "hyphens", .kind = .keyword, .words = "none manual auto" },
+    .{ .name = "text-orientation", .kind = .keyword, .words = "mixed upright sideways sideways-right" },
+    .{ .name = "forced-color-adjust", .kind = .keyword, .words = "auto none preserve-parent-color" },
+    .{ .name = "print-color-adjust", .kind = .keyword, .words = "economy exact" },
+    .{ .name = "animation-play-state", .kind = .keyword_list, .words = "running paused" },
+    .{ .name = "scroll-behavior", .kind = .keyword, .words = "auto smooth" },
+    .{ .name = "resize", .kind = .keyword, .words = "none both horizontal vertical block inline" },
+    .{ .name = "user-select", .kind = .keyword, .words = "auto text none contain all" },
+    .{ .name = "pointer-events", .kind = .keyword, .words = "auto none visiblePainted visibleFill visibleStroke visible painted fill stroke all bounding-box" },
+    .{ .name = "object-fit", .kind = .object_fit },
+    .{ .name = "overflow-anchor", .kind = .keyword, .words = "auto none" },
+    .{ .name = "scrollbar-width", .kind = .keyword, .words = "auto thin none" },
+    .{ .name = "scrollbar-gutter", .kind = .keyword, .words = "auto stable" },
+    .{ .name = "font-kerning", .kind = .keyword, .words = "auto normal none" },
+    .{ .name = "font-optical-sizing", .kind = .keyword, .words = "auto none" },
+    .{ .name = "font-variant-position", .kind = .keyword, .words = "normal sub super" },
+    .{ .name = "font-variant-emoji", .kind = .keyword, .words = "normal text emoji unicode" },
+};
+
+fn getProperty(name: []const u8) ?Property {
+    for (properties) |p| if (std.ascii.eqlIgnoreCase(p.name, name)) return p;
+    return null;
+}
+
+fn same(a: []const u8, b: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(a, b);
+}
+fn word(raw: []const u8, list: []const u8) ?[]const u8 {
+    var choices = std.mem.tokenizeScalar(u8, list, ' ');
+    while (choices.next()) |piece| if (same(piece, raw)) return piece;
+    return null;
+}
+fn one(value: []const u8) Fault!Serial {
+    var out: Serial = .{};
+    try out.add(value);
+    return out;
+}
+fn sameSerial(a: Serial, b: Serial) bool {
+    return std.mem.eql(u8, a.slice(), b.slice());
+}
+
+const Unit = enum {
+    number,
+    percent,
+    cap,
+    ch,
+    cm,
+    cqb,
+    cqh,
+    cqi,
+    cqmax,
+    cqmin,
+    cqw,
+    dvb,
+    dvh,
+    dvi,
+    dvmax,
+    dvmin,
+    dvw,
+    em,
+    ex,
+    ic,
+    in,
+    lh,
+    lvb,
+    lvh,
+    lvi,
+    lvmax,
+    lvmin,
+    lvw,
+    mm,
+    pc,
+    pt,
+    px,
+    q,
+    rcap,
+    rch,
+    rem,
+    rex,
+    ric,
+    rlh,
+    svb,
+    svh,
+    svi,
+    svmax,
+    svmin,
+    svw,
+    vb,
+    vh,
+    vi,
+    vmax,
+    vmin,
+    vw,
+};
+const units = @typeInfo(Unit).@"enum".field_names;
+const Width = enum { number, length_percent };
+
+const Symbol = struct {
+    coefficient: f64,
+    unit: Unit,
+    argument: Serial,
+};
+
+const Expr = struct {
+    tag: Width,
+    coeff: [units.len]f64 = @splat(0),
+    first_unit: Unit,
+    had_percent: bool = false,
+    used_units: u64 = 0,
+    symbols: [4]Symbol = undefined,
+    symbol_count: u8 = 0,
+
+    fn scalar(n: f64, unit: Unit) Expr {
+        var value: Expr = .{ .tag = if (unit == .number) .number else .length_percent, .first_unit = unit, .had_percent = unit == .percent };
+        value.coeff[@backingInt(unit)] = n;
+        value.used_units = @as(u64, 1) << @intCast(@backingInt(unit));
+        return value;
+    }
+    fn attach(e: *Expr, part: Symbol) Fault!void {
+        if (part.coefficient == 0) return;
+        for (e.symbols[0..e.symbol_count]) |*existing| {
+            if (existing.unit == part.unit and sameSerial(existing.argument, part.argument)) {
+                existing.coefficient += part.coefficient;
+                if (!std.math.isFinite(existing.coefficient)) return error.Unsupported;
+                return;
+            }
+        }
+        if (e.symbol_count == e.symbols.len) return error.Unsupported;
+        e.symbols[e.symbol_count] = part;
+        e.symbol_count += 1;
+    }
+    fn add(a: Expr, b: Expr, negative: bool) Fault!Expr {
+        if (a.tag != b.tag) return error.Invalid;
+        var result = a;
+        result.had_percent = a.had_percent or b.had_percent;
+        result.used_units = a.used_units | b.used_units;
+        for (&result.coeff, b.coeff) |*v, n| {
+            v.* += if (negative) -n else n;
+            if (!std.math.isFinite(v.*)) return error.Unsupported;
+        }
+        for (b.symbols[0..b.symbol_count]) |part| {
+            var copy = part;
+            if (negative) copy.coefficient = -copy.coefficient;
+            try result.attach(copy);
+        }
+        return result;
+    }
+    fn scale(a: Expr, f: f64) Fault!Expr {
+        var result = a;
+        for (&result.coeff) |*v| {
+            v.* *= f;
+            if (!std.math.isFinite(v.*)) return error.Unsupported;
+        }
+        for (result.symbols[0..result.symbol_count]) |*part| {
+            part.coefficient *= f;
+            if (!std.math.isFinite(part.coefficient)) return error.Unsupported;
+        }
+        return result;
+    }
+    fn mult(a: Expr, b: Expr, div: bool) Fault!Expr {
+        if (div) {
+            if (b.tag != .number or b.symbol_count != 0) return error.Unsupported;
+            if (b.coeff[0] == 0) return error.Unsupported;
+            return a.scale(1 / b.coeff[0]);
+        }
+        if (a.tag == .length_percent and b.tag == .length_percent) return error.Invalid;
+        if (a.tag == .number and a.symbol_count == 0) return b.scale(a.coeff[0]);
+        if (b.tag == .number and b.symbol_count == 0) return a.scale(b.coeff[0]);
+        if (a.symbol_count != 0 and b.symbol_count != 0) return error.Unsupported;
+        const symbolic = if (a.symbol_count != 0) a else b;
+        const ordinary = if (a.symbol_count != 0) b else a;
+        if (symbolic.tag != .number) return error.Unsupported;
+        var result = try ordinary.scale(symbolic.coeff[0]);
+        if ((symbolic.used_units & 1) == 0) result.used_units = 0;
+        for (symbolic.symbols[0..symbolic.symbol_count]) |part| {
+            for (ordinary.coeff, 0..) |coef, i| {
+                try result.attach(.{ .coefficient = coef * part.coefficient, .unit = @fromBackingInt(@intCast(i)), .argument = part.argument });
+            }
+        }
+        return result;
+    }
+
+    fn count(e: Expr) usize {
+        var total: usize = 0;
+        total += @popCount(e.used_units);
+        for (e.symbols[0..e.symbol_count]) |part| if (part.coefficient != 0) {
+            total += 1;
+        };
+        return total;
+    }
+
+    fn emit(e: Expr, out: *Serial, math: bool) Fault!void {
+        if (math) try out.add("calc(");
+        var some = false;
+        for (e.coeff, 0..) |value, index| {
+            if ((e.used_units & (@as(u64, 1) << @intCast(index))) == 0) continue;
+            const unit: Unit = @fromBackingInt(@intCast(index));
+            if (some) try out.add(if (value < 0) " - " else " + ");
+            try out.num(if (some) @abs(value) else value);
+            try suffix(out, unit);
+            some = true;
+        }
+        const mixed = e.count() > 1;
+        for (e.symbols[0..e.symbol_count]) |part| {
+            if (part.coefficient == 0) continue;
+            const value = if (some) @abs(part.coefficient) else part.coefficient;
+            if (some) try out.add(if (part.coefficient < 0) " - " else " + ");
+            const product = part.unit != .number or value != 1;
+            if (product and mixed) try out.add("(");
+            if (product) {
+                try out.num(value);
+                try suffix(out, part.unit);
+                try out.add(" * ");
+            }
+            try out.add("sign(");
+            try out.add(part.argument.slice());
+            try out.add(")");
+            if (product and mixed) try out.add(")");
+            some = true;
+        }
+        if (!some) {
+            try out.add("0");
+            try suffix(out, e.first_unit);
+        }
+        if (math) try out.add(")");
+    }
+};
+
+fn suffix(out: *Serial, unit: Unit) Fault!void {
+    if (unit != .number) try out.add(if (unit == .percent) "%" else @tagName(unit));
+}
+
+fn atom(raw: []const u8) ?Expr {
+    if (number(raw)) |v| return .scalar(v, .number);
+    if (raw.len > 1 and raw[raw.len - 1] == '%')
+        return .scalar(number(raw[0 .. raw.len - 1]) orelse return null, .percent);
+    var end = raw.len;
+    while (end > 0 and std.ascii.isAlphabetic(raw[end - 1])) end -= 1;
+    if (end == raw.len) return null;
+    const n = number(raw[0..end]) orelse return null;
+    const spelling = raw[end..];
+    for (units, 0..) |key, i| {
+        if (i > 1 and same(key, spelling)) return .scalar(n, @fromBackingInt(@intCast(i)));
+    }
+    return null;
+}
+
+const Calc = struct {
+    raw: []const u8,
+    pos: usize = 0,
+    terms: u8 = 0,
+    depth: u8 = 0,
+
+    fn peek(p: *const Calc) u8 {
+        return if (p.pos < p.raw.len) p.raw[p.pos] else 0;
+    }
+    fn white(p: *Calc) Fault!bool {
+        const start = p.pos;
+        while (p.pos < p.raw.len) {
+            if (std.ascii.isWhitespace(p.peek())) p.pos += 1 else if (std.mem.startsWith(u8, p.raw[p.pos..], "/*")) {
+                p.pos = (std.mem.indexOfPos(u8, p.raw, p.pos + 2, "*/") orelse return error.Invalid) + 2;
+            } else break;
+        }
+        return p.pos != start;
+    }
+    fn take(p: *Calc, byte: u8) bool {
+        if (p.peek() != byte) return false;
+        p.pos += 1;
+        return true;
+    }
+    fn sum(p: *Calc) Fault!Expr {
+        var lhs = try p.product();
+        while (true) {
+            const pre = try p.white();
+            const c = p.peek();
+            if (c != '+' and c != '-') return lhs;
+            if (!pre) return error.Invalid;
+            p.pos += 1;
+            if (!try p.white()) return error.Invalid;
+            lhs = try lhs.add(try p.product(), c == '-');
+        }
+    }
+    fn product(p: *Calc) Fault!Expr {
+        var lhs = try p.primary();
+        while (true) {
+            const prev = p.pos;
+            _ = try p.white();
+            const c = p.peek();
+            if (c != '*' and c != '/') {
+                p.pos = prev;
+                return lhs;
+            }
+            p.pos += 1;
+            lhs = try lhs.mult(try p.primary(), c == '/');
+        }
+    }
+    fn grouped(p: *Calc) Fault!Expr {
+        if (p.depth == 8) return error.Unsupported;
+        p.depth += 1;
+        defer p.depth -= 1;
+        const result = try p.sum();
+        _ = try p.white();
+        if (!p.take(')')) return error.Invalid;
+        return result;
+    }
+    fn primary(p: *Calc) Fault!Expr {
+        _ = try p.white();
+        if (p.terms == 64) return error.Unsupported;
+        p.terms += 1;
+        if (p.take('(')) return p.grouped();
+        if (p.raw.len - p.pos >= 5 and same(p.raw[p.pos..][0..5], "calc(")) {
+            p.pos += 5;
+            return p.grouped();
+        }
+        if (p.raw.len - p.pos >= 5 and same(p.raw[p.pos..][0..5], "sign(")) {
+            p.pos += 5;
+            const input = try p.grouped();
+            if (input.symbol_count != 0) return error.Unsupported;
+            var arg: Serial = .{};
+            try input.emit(&arg, false);
+            var value = Expr.scalar(0, .number);
+            value.used_units = 0;
+            try value.attach(.{ .unit = .number, .coefficient = 1, .argument = arg });
+            return value;
+        }
+        const start = p.pos;
+        if (p.peek() == '+' or p.peek() == '-') p.pos += 1;
+        while (std.ascii.isDigit(p.peek())) p.pos += 1;
+        if (p.take('.')) while (std.ascii.isDigit(p.peek())) {
+            p.pos += 1;
+        };
+        if ((p.peek() == 'e' or p.peek() == 'E') and p.pos + 1 < p.raw.len) {
+            const next = p.raw[p.pos + 1];
+            if (std.ascii.isDigit(next) or next == '+' or next == '-') {
+                p.pos += 1;
+                if (p.peek() == '+' or p.peek() == '-') p.pos += 1;
+                while (std.ascii.isDigit(p.peek())) p.pos += 1;
+            }
+        }
+        while (std.ascii.isAlphabetic(p.peek())) p.pos += 1;
+        if (p.peek() == '(') return error.Unsupported;
+        _ = p.take('%');
+        const numerical = atom(p.raw[start..p.pos]) orelse return error.Invalid;
+        const ratio: f64 = switch (numerical.first_unit) {
+            .in => 96,
+            .cm => 96.0 / 2.54,
+            .mm => 96.0 / 25.4,
+            .q => 96.0 / 101.6,
+            .pc => 16,
+            .pt => 4.0 / 3.0,
+            else => return numerical,
+        };
+        return Expr.scalar(numerical.coeff[@backingInt(numerical.first_unit)] * ratio, .px);
+    }
+};
+
+fn calc(raw: []const u8) Fault!?Expr {
+    if (raw.len < 5 or !same(raw[0..5], "calc(")) return null;
+    var p: Calc = .{ .raw = raw, .pos = 5 };
+    const parsed = try p.grouped();
+    _ = try p.white();
+    if (p.pos != p.raw.len) return error.Invalid;
+    return parsed;
+}
+
+fn deferred(raw: []const u8) bool {
+    return std.mem.indexOfScalar(u8, raw, '(') != null or std.mem.indexOfScalar(u8, raw, '\\') != null;
+}
+
+fn length(raw: []const u8, negative: bool, keywords: []const u8) Fault!Serial {
+    if (word(raw, keywords)) |token| return one(token);
+    var output: Serial = .{};
+    if (try calc(raw)) |e| {
+        if (e.tag != .length_percent) return error.Invalid;
+        try e.emit(&output, true);
+        return output;
+    }
+    if (atom(raw)) |value| {
+        var e = value;
+        const n = e.coeff[@backingInt(e.first_unit)];
+        if (!negative and n < 0) return error.Invalid;
+        if (e.tag == .number) {
+            if (n != 0) return error.Invalid;
+            e = .scalar(0, .px);
+        }
+        try e.emit(&output, false);
+        return output;
+    }
+    return if (deferred(raw)) error.Unsupported else error.Invalid;
+}
+
+fn integer(raw: []const u8, auto: bool) Fault!Serial {
+    if (auto and same(raw, "auto")) return one("auto");
+    if (try calc(raw)) |e| {
+        if (e.tag != .number) return error.Invalid;
+        var out: Serial = .{};
+        try e.emit(&out, true);
+        return out;
+    }
+    if (deferred(raw)) return error.Unsupported;
+    const at: usize = if (raw.len > 0 and (raw[0] == '+' or raw[0] == '-')) 1 else 0;
+    if (at == raw.len) return error.Invalid;
+    for (raw[at..]) |c| if (!std.ascii.isDigit(c)) return error.Invalid;
+    const value = std.fmt.parseInt(i64, raw, 10) catch return error.Unsupported;
+    var out: Serial = .{};
+    try out.num(@floatFromInt(std.math.clamp(value, std.math.minInt(i32), std.math.maxInt(i32))));
+    return out;
+}
+
+fn factor(raw: []const u8) Fault!Serial {
+    var out: Serial = .{};
+    if (try calc(raw)) |e| {
+        if (e.tag != .number) return error.Invalid;
+        try e.emit(&out, true);
+        return out;
+    }
+    const n = number(raw) orelse return if (deferred(raw)) error.Unsupported else error.Invalid;
+    if (n < 0) return error.Invalid;
+    try out.num(n);
+    return out;
+}
+
+fn cssTag(out: *Serial, name: []const u8) Fault!void {
+    for (name) |c| try out.add(&.{if (c == '_') @as(u8, '-') else c});
+}
+
+fn basis(raw: []const u8) Fault!Serial {
+    if (raw.len >= 12 and same(raw[0..12], "anchor-size(")) return error.Invalid;
+    return length(raw, false, "auto content min-content max-content fit-content stretch stretch-fit contain");
+}
+
+fn flex(raw: []const []const u8) Fault!Serial {
+    if (raw.len == 1 and same(raw[0], "none")) return one("0 0 auto");
+    var factors: [2]Serial = undefined;
+    var count: usize = 0;
+    var base: ?Serial = null;
+    var closed = false;
+    for (raw) |token| {
+        if (count < 2 and !closed) {
+            if (factor(token)) |f| {
+                factors[count] = f;
+                count += 1;
+                continue;
+            } else |err| if (err == error.Unsupported) return err;
+        }
+        if (base != null) return error.Invalid;
+        base = try basis(token);
+        if (count != 0) closed = true;
+    }
+    var out: Serial = .{};
+    try out.add(if (count > 0) factors[0].slice() else "1");
+    try out.add(" ");
+    try out.add(if (count > 1) factors[1].slice() else "1");
+    try out.add(" ");
+    try out.add(if (base) |*b| b.slice() else "0%");
+    return out;
+}
+
+fn flow(raw: []const u8) Fault!Serial {
+    const parsed = Flex.flow(raw) catch return error.Invalid;
+    var out: Serial = .{};
+    if (parsed.direction != .row or parsed.wrap == .nowrap) try cssTag(&out, @tagName(parsed.direction));
+    if (parsed.wrap != .nowrap) {
+        if (out.len > 0) try out.add(" ");
+        try cssTag(&out, @tagName(parsed.wrap));
+    }
+    return out;
+}
+
+fn display(raw: []const []const u8) Fault!Serial {
+    if (raw.len == 1) {
+        const single = word(raw[0], "none contents table-row-group table-header-group table-footer-group table-row table-column-group table-column table-cell table-caption ruby-base ruby-text ruby-base-container ruby-text-container inline-block inline-table inline-flex inline-grid") orelse "";
+        if (single.len > 0) return one(single);
+    }
+    var outer: ?[]const u8 = null;
+    var inner: ?[]const u8 = null;
+    var list = false;
+    for (raw) |s| {
+        if (word(s, "block inline run-in")) |o| {
+            if (outer != null) return error.Invalid;
+            outer = o;
+        } else if (word(s, "flow flow-root table flex grid ruby math")) |i| {
+            if (inner != null) return error.Invalid;
+            inner = i;
+        } else if (same(s, "list-item")) {
+            if (list) return error.Invalid;
+            list = true;
+        } else return error.Invalid;
+    }
+    const i = inner orelse "flow";
+    const o = outer orelse if (same(i, "ruby") or same(i, "math")) "inline" else "block";
+    if (list and !(same(i, "flow") or same(i, "flow-root"))) return error.Invalid;
+    var out: Serial = .{};
+    if (list) {
+        if (!same(o, "block")) {
+            try out.add(o);
+            try out.add(" ");
+        }
+        if (!same(i, "flow")) {
+            try out.add(i);
+            try out.add(" ");
+        }
+        try out.add("list-item");
+        return out;
+    }
+    if (same(i, "flow")) return one(o);
+    if (same(o, "inline") and same(i, "flow-root")) return one("inline-block");
+    if (same(o, "inline") and word(i, "flex grid table") != null) {
+        try out.add("inline-");
+        try out.add(i);
+        return out;
+    }
+    if ((same(o, "block") and !same(i, "ruby") and !same(i, "math")) or (same(o, "inline") and word(i, "ruby math") != null)) return one(i);
+    try out.add(o);
+    try out.add(" ");
+    try out.add(i);
+    return out;
+}
+
+fn alignParts(kind: Kind, raw: []const []const u8) Fault!Serial {
+    const content = kind == .align_content or kind == .justify_content;
+    const justify = kind == .justify_content or kind == .justify_items or kind == .justify_self;
+    const self = kind == .align_self or kind == .justify_self;
+    const legacy = kind == .justify_items;
+    if (raw.len == 0 or raw.len > 2) return error.Invalid;
+    const name = raw[raw.len - 1];
+    if (raw.len == 1) {
+        if (word(name, "normal stretch") != null) return one(word(name, "normal stretch").?);
+        if (self and same(name, "auto")) return one("auto");
+        if (legacy and same(name, "legacy")) return one("legacy");
+        if (kind != .justify_content and same(name, "baseline")) return one("baseline");
+        if (content and word(name, "space-between space-around space-evenly") != null) return one(word(name, "space-between space-around space-evenly").?);
+    } else {
+        if (kind != .justify_content and same(name, "baseline")) {
+            if (same(raw[0], "first")) return one("baseline");
+            if (same(raw[0], "last")) return one("last baseline");
+            return error.Invalid;
+        }
+        if (legacy and (same(raw[0], "legacy") or same(name, "legacy"))) {
+            const direction = word(if (same(raw[0], "legacy")) name else raw[0], "left right center") orelse return error.Invalid;
+            var out = try one("legacy ");
+            try out.add(direction);
+            return out;
+        }
+    }
+    const pos = word(name, "center start end flex-start flex-end flow-start flow-end") orelse
+        (if (!content) word(name, "self-start self-end") else null) orelse
+        (if (justify) word(name, "left right") else null) orelse
+        (if (raw.len == 2 and !content and same(name, "normal")) @as(?[]const u8, "normal") else null) orelse return error.Invalid;
+    if (raw.len == 1) return one(pos);
+    const overflow = word(raw[0], "safe unsafe") orelse return error.Invalid;
+    var out = try one(overflow);
+    try out.add(" ");
+    try out.add(pos);
+    return out;
+}
+fn shorthandAlign(kind: Kind, raw: []const []const u8) Fault!Serial {
+    const left: Kind = switch (kind) {
+        .place_content => .align_content,
+        .place_items => .align_items,
+        .place_self => .align_self,
+        else => unreachable,
+    };
+    const right: Kind = switch (kind) {
+        .place_content => .justify_content,
+        .place_items => .justify_items,
+        .place_self => .justify_self,
+        else => unreachable,
+    };
+    if (alignParts(left, raw)) |single| {
+        if (alignParts(right, raw)) |_| return single else |_| {}
+        if (left == .align_content and (same(single.slice(), "baseline") or same(single.slice(), "last baseline"))) return single;
+    } else |_| {}
+    for (1..raw.len) |at| {
+        const a = alignParts(left, raw[0..at]) catch continue;
+        const b = alignParts(right, raw[at..]) catch continue;
+        if (sameSerial(a, b)) return a;
+        var out = a;
+        try out.add(" ");
+        try out.add(b.slice());
+        return out;
+    }
+    return error.Invalid;
+}
+
+fn quad(values: []const []const u8, kind: Kind) Fault!Serial {
+    if (values.len == 0 or values.len > 4) return error.Invalid;
+    var v: [4]Serial = undefined;
+    for (values, 0..) |value, i| v[i] = try length(value, kind != .padding, if (kind != .padding) "auto" else "");
+    if (values.len == 1) return v[0];
+    if (values.len == 2) {
+        v[2] = v[0];
+        v[3] = v[1];
+    }
+    if (values.len == 3) v[3] = v[1];
+    var n: usize = 4;
+    if (sameSerial(v[1], v[3])) {
+        n = 3;
+        if (sameSerial(v[0], v[2])) {
+            n = 2;
+            if (sameSerial(v[0], v[1])) n = 1;
+        }
+    }
+    var out = v[0];
+    for (v[1..n]) |piece| {
+        try out.add(" ");
+        try out.add(piece.slice());
+    }
+    return out;
+}
+
+const Groups = struct { exclusive: []const u8, alternatives: []const []const u8, required_any: u8 = 0 };
+fn groupsProperty(name: []const u8) ?Groups {
+    if (same(name, "font-variant-numeric")) return .{ .exclusive = "normal", .alternatives = &.{ "lining-nums oldstyle-nums", "proportional-nums tabular-nums", "diagonal-fractions stacked-fractions", "ordinal", "slashed-zero" } };
+    if (same(name, "font-variant-east-asian")) return .{ .exclusive = "normal", .alternatives = &.{ "jis78 jis83 jis90 jis04 simplified traditional", "full-width proportional-width", "ruby" } };
+    if (same(name, "font-variant-ligatures")) return .{ .exclusive = "normal none", .alternatives = &.{ "common-ligatures no-common-ligatures", "discretionary-ligatures no-discretionary-ligatures", "historical-ligatures no-historical-ligatures", "contextual no-contextual" } };
+    if (same(name, "font-synthesis")) return .{ .exclusive = "none", .alternatives = &.{ "weight", "style oblique-only", "small-caps", "position" } };
+    if (same(name, "text-transform")) return .{ .exclusive = "none math-auto", .alternatives = &.{ "capitalize uppercase lowercase", "full-width", "full-size-kana" } };
+    if (same(name, "text-autospace")) return .{ .exclusive = "normal auto no-autospace", .alternatives = &.{ "ideograph-alpha", "ideograph-numeric", "punctuation", "insert replace" }, .required_any = 0b0111 };
+    if (same(name, "hanging-punctuation")) return .{ .exclusive = "none", .alternatives = &.{ "first", "force-end allow-end", "last" } };
+    return null;
+}
+fn groupedWords(name: []const u8, tokens: []const []const u8) Fault!Serial {
+    const group = groupsProperty(name) orelse return error.Unsupported;
+    if (tokens.len == 1) if (word(tokens[0], group.exclusive)) |selected| return one(selected);
+    var contents: [8]?[]const u8 = @splat(null);
+    var set: u8 = 0;
+    for (tokens) |token| {
+        var chosen = false;
+        for (group.alternatives, 0..) |names, index| {
+            if (word(token, names)) |canonical| {
+                if (contents[index] != null) return error.Invalid;
+                contents[index] = canonical;
+                set |= @as(u8, 1) << @intCast(index);
+                chosen = true;
+                break;
+            }
+        }
+        if (!chosen) return error.Invalid;
+    }
+    if (group.required_any != 0 and (set & group.required_any) == 0) return error.Invalid;
+    var out: Serial = .{};
+    for (contents[0..group.alternatives.len]) |maybe| if (maybe) |token| {
+        if (out.len > 0) try out.add(" ");
+        try out.add(token);
+    };
+    return out;
+}
+fn textIndent(tokens: []const []const u8) Fault!Serial {
+    var indent: ?Serial = null;
+    var hanging = false;
+    var line = false;
+    for (tokens) |token| {
+        if (same(token, "hanging")) {
+            if (hanging) return error.Invalid;
+            hanging = true;
+        } else if (same(token, "each-line")) {
+            if (line) return error.Invalid;
+            line = true;
+        } else {
+            if (indent != null) return error.Invalid;
+            indent = try length(token, true, "");
+        }
+    }
+    var out = indent orelse return error.Invalid;
+    if (hanging) try out.add(" hanging");
+    if (line) try out.add(" each-line");
+    return out;
+}
+fn textWrap(tokens: []const []const u8) Fault!Serial {
+    var mode: ?[]const u8 = null;
+    var wrapping: ?[]const u8 = null;
+    for (tokens) |token| {
+        if (word(token, "wrap nowrap")) |valid| {
+            if (wrapping != null) return error.Invalid;
+            wrapping = valid;
+        } else if (word(token, "auto balance stable pretty")) |valid| {
+            if (mode != null) return error.Invalid;
+            mode = valid;
+        } else return error.Invalid;
+    }
+    if (same(mode orelse "auto", "auto")) return one(wrapping orelse "wrap");
+    if (same(wrapping orelse "wrap", "wrap")) return one(mode.?);
+    var out = try one("nowrap ");
+    try out.add(mode.?);
+    return out;
+}
+fn numberOrLength(raw: []const u8, name: []const u8) Fault!Serial {
+    if (same(raw, "normal") and same(name, "line-height")) return one("normal");
+    if (try calc(raw)) |e| {
+        if (same(name, "tab-size") and e.had_percent) return error.Invalid;
+        var out: Serial = .{};
+        try e.emit(&out, true);
+        return out;
+    }
+    if (number(raw)) |v| {
+        if (v < 0) return error.Invalid;
+        var out: Serial = .{};
+        try out.num(v);
+        return out;
+    }
+    if (same(name, "tab-size") and std.mem.endsWith(u8, raw, "%")) return error.Invalid;
+    return length(raw, false, "");
+}
+fn lengthFit(prop: Property, raw: []const u8) Fault!Serial {
+    const is_max = std.ascii.startsWithIgnoreCase(prop.name, "max-");
+    const keywords = if (is_max) "none min-content max-content fit-content stretch -webkit-fill-available -moz-available" else "auto min-content max-content fit-content stretch -webkit-fill-available -moz-available";
+    return length(raw, false, keywords);
+}
+fn offsetWords(prop: Property) []const u8 {
+    if (same(prop.name, "outline-offset")) return "";
+    if (same(prop.name, "letter-spacing") or same(prop.name, "word-spacing")) return "normal";
+    if (same(prop.name, "vertical-align")) return "baseline sub super text-top text-bottom middle top bottom";
+    return "auto";
+}
+fn noPercent(raw: []const u8) Fault!void {
+    if (try calc(raw)) |e| {
+        if (e.had_percent) return error.Invalid;
+    } else if (atom(raw)) |value| {
+        if (value.had_percent) return error.Invalid;
+    }
+}
+fn withOffset(prop: Property, raw: []const u8) Fault!Serial {
+    if (same(prop.name, "outline-offset")) try noPercent(raw);
+    return length(raw, true, offsetWords(prop));
+}
+fn commaList(input: []const u8, words: []const u8) Fault!Serial {
+    var list = std.mem.splitScalar(u8, input, ',');
+    var output: Serial = .{};
+    var count: usize = 0;
+    while (list.next()) |part| {
+        var tokens: Tokens = .{ .raw = part };
+        const token = (tokens.next() catch return error.Unsupported) orelse return error.Invalid;
+        if ((tokens.next() catch return error.Unsupported) != null) return error.Invalid;
+        if (deferred(token)) return error.Unsupported;
+        const choice = word(token, words) orelse return error.Invalid;
+        if (count == 16) return error.Unsupported;
+        if (count > 0) try output.add(", ");
+        try output.add(choice);
+        count += 1;
+    }
+    return output;
+}
+fn prefixedLength(prop: Property, raw: []const u8) Fault!Serial {
+    if (same(prop.name, "outline-width")) {
+        try noPercent(raw);
+        return length(raw, false, "thin medium thick");
+    }
+    return length(raw, false, "");
+}
+fn fontWeight(raw: []const u8) Fault!Serial {
+    if (word(raw, "normal bold bolder lighter")) |n| return one(n);
+    if (try calc(raw)) |e| {
+        if (e.tag != .number) return error.Invalid;
+        var out: Serial = .{};
+        try e.emit(&out, true);
+        return out;
+    }
+    const n = number(raw) orelse return if (deferred(raw)) error.Unsupported else error.Invalid;
+    if (n < 1 or n > 1000) return error.Invalid;
+    var out: Serial = .{};
+    try out.num(n);
+    return out;
+}
+
+fn singleScalar(raw: []const u8, prop: Property) Fault!Serial {
+    if (word(raw, prop.words)) |key| return one(key);
+    if (deferred(raw)) return error.Unsupported;
+    const nonnegative = std.mem.endsWith(u8, prop.name, "duration") or prop.kind == .scalar_list;
+    var value = raw;
+    var unit: []const u8 = "";
+    if (prop.kind == .time_list) {
+        var end = raw.len;
+        while (end > 0 and std.ascii.isAlphabetic(raw[end - 1])) end -= 1;
+        unit = word(raw[end..], "s ms") orelse return error.Invalid;
+        value = raw[0..end];
+    }
+    const n = number(value) orelse return error.Invalid;
+    if (nonnegative and n < 0) return error.Invalid;
+    var out: Serial = .{};
+    try out.num(n);
+    try out.add(unit);
+    return out;
+}
+
+fn scalarList(input: []const u8, prop: Property) Fault!Serial {
+    // Nested math/variables are a separate typed grammar, not invalid lists.
+    if (std.mem.indexOfScalar(u8, input, '(') != null or std.mem.indexOfScalar(u8, input, '\\') != null or std.mem.indexOf(u8, input, "/*") != null)
+        return error.Unsupported;
+    var values = std.mem.splitScalar(u8, input, ',');
+    var out: Serial = .{};
+    var count: usize = 0;
+    while (values.next()) |value| {
+        var parts: Tokens = .{ .raw = value };
+        const raw = (parts.next() catch return error.Unsupported) orelse return error.Invalid;
+        if ((parts.next() catch return error.Unsupported) != null) return error.Invalid;
+        if (count == 0 and values.index == null) if (word(raw, "inherit initial unset revert revert-layer")) |key| return one(key);
+        if (count == 16) return error.Unsupported;
+        if (count != 0) try out.add(", ");
+        const serial = try singleScalar(raw, prop);
+        try out.add(serial.slice());
+        count += 1;
+    }
+    return out;
+}
+
+fn opacity(raw: []const u8) Fault!Serial {
+    const percent = std.mem.endsWith(u8, raw, "%");
+    const n = number(if (percent) raw[0 .. raw.len - 1] else raw) orelse return if (deferred(raw)) error.Unsupported else error.Invalid;
+    var out: Serial = .{};
+    try out.num(if (percent) n / 100 else n);
+    return out;
+}
+
+fn snapPair(kind: Kind, parts: []const []const u8) Fault!Serial {
+    if (parts.len > 2) return error.Invalid;
+    if (kind == .snap_type) {
+        if (same(parts[0], "none")) return if (parts.len == 1) one("none") else error.Invalid;
+        const axis = word(parts[0], "x y block inline both pair") orelse return error.Invalid;
+        var out = try one(axis);
+        if (parts.len == 2) {
+            const strictness = word(parts[1], "mandatory proximity") orelse return error.Invalid;
+            if (same(strictness, "mandatory")) try out.add(" mandatory");
+        }
+        return out;
+    }
+    if (kind == .object_fit) {
+        const a = word(parts[0], "fill contain cover none scale-down") orelse return error.Invalid;
+        if (parts.len == 1) return one(a);
+        const other = if (same(a, "scale-down")) parts[1] else if (same(parts[1], "scale-down")) a else return error.Invalid;
+        if (same(other, "contain")) return one("scale-down");
+        if (same(other, "cover")) return one("cover scale-down");
+        return error.Invalid;
+    }
+    const accepted = "none start end center";
+    const a = word(parts[0], accepted) orelse return error.Invalid;
+    var out = try one(a);
+    if (parts.len == 2) {
+        const b = word(parts[1], accepted) orelse return error.Invalid;
+        if (!same(a, b)) {
+            try out.add(" ");
+            try out.add(b);
+        }
+    }
+    return out;
+}
+
+fn parse(prop: Property, input: []const u8) Fault!Serial {
+    if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    if (prop.kind == .time_list or prop.kind == .scalar_list) return scalarList(input, prop);
+    if (prop.kind == .keyword_list and std.mem.indexOfScalar(u8, input, ',') != null) return commaList(input, prop.words);
+    var it: Tokens = .{ .raw = input };
+    var list: [8][]const u8 = undefined;
+    var n: usize = 0;
+    while (it.next() catch return error.Unsupported) |piece| {
+        if (n == list.len) return error.Invalid;
+        if (piece.len >= 4 and same(piece[0..4], "var(")) return error.Unsupported;
+        if (piece.len >= 4 and same(piece[0..4], "env(")) return error.Unsupported;
+        list[n] = piece;
+        n += 1;
+    }
+    if (n == 0) return error.Invalid;
+    const tokens = list[0..n];
+    const first = list[0];
+    if (n == 1) if (word(first, "inherit initial unset revert revert-layer")) |wide| return one(wide);
+    if (std.mem.indexOfScalar(u8, input, '\\') != null) return error.Unsupported;
+    switch (prop.kind) {
+        .snap_type, .snap_align, .object_fit => return snapPair(prop.kind, tokens),
+        .groups => return groupedWords(prop.name, tokens),
+        .text_indent => return textIndent(tokens),
+        .text_wrap => return textWrap(tokens),
+        .flex_flow => return flow(input),
+        .flex => return flex(tokens),
+        .display => return display(tokens),
+        .align_content, .justify_content, .align_items, .justify_items, .align_self, .justify_self => return alignParts(prop.kind, tokens),
+        .place_content, .place_items, .place_self => return shorthandAlign(prop.kind, tokens),
+        .margin, .padding, .inset => return quad(tokens, prop.kind),
+        .gap, .overflow => {
+            if (n > 2) return error.Invalid;
+            const a = if (prop.kind == .gap) try length(first, false, "normal") else try one(word(first, "visible hidden clip scroll auto overlay") orelse return error.Invalid);
+            if (n == 1) return a;
+            const b = if (prop.kind == .gap) try length(list[1], false, "normal") else try one(word(list[1], "visible hidden clip scroll auto overlay") orelse return error.Invalid);
+            if (sameSerial(a, b)) return a;
+            var out = a;
+            try out.add(" ");
+            try out.add(b.slice());
+            return out;
+        },
+        .keyword, .keyword_list => {
+            if (same(prop.name, "scrollbar-gutter") and n == 2 and ((same(first, "stable") and same(list[1], "both-edges")) or
+                (same(first, "both-edges") and same(list[1], "stable")))) return one("stable both-edges");
+            if (n != 1) return error.Invalid;
+            return one(word(first, prop.words) orelse return error.Invalid);
+        },
+        else => {},
+    }
+    if (n != 1) return error.Invalid;
+    return switch (prop.kind) {
+        .opacity => opacity(first),
+        .flex_direction => one(word(first, "row row-reverse column column-reverse") orelse return error.Invalid),
+        .flex_wrap => one(word(first, "nowrap wrap wrap-reverse") orelse return error.Invalid),
+        .flex_factor => factor(first),
+        .flex_basis => basis(first),
+        .integer, .integer_auto => integer(first, prop.kind == .integer_auto),
+        .gap_side => length(first, false, "normal"),
+        .length => prefixedLength(prop, first),
+        .offset => withOffset(prop, first),
+        .length_fit => lengthFit(prop, first),
+        .tab_size => numberOrLength(first, prop.name),
+        .font_size => length(first, false, "xx-small x-small small medium large x-large xx-large xxx-large smaller larger math"),
+        .font_weight => fontWeight(first),
+        .box => one(word(first, prop.words) orelse return error.Invalid),
+        else => unreachable,
+    };
+}
+
+pub fn specified(property: []const u8, value: []const u8) Answer {
+    const p = getProperty(property) orelse return .unsupported;
+    const result = parse(p, value) catch |err| return switch (err) {
+        error.Invalid => .invalid,
+        error.Unsupported => .unsupported,
+    };
+    return .{ .valid = result };
+}
+
+fn expect(property: []const u8, input: []const u8, expected: []const u8) !void {
+    const answer = specified(property, input);
+    try std.testing.expectEqual(std.meta.Tag(Answer).valid, std.meta.activeTag(answer));
+    try std.testing.expectEqualStrings(expected, answer.valid.slice());
+    const restored = specified(property, answer.valid.slice());
+    try std.testing.expectEqual(std.meta.Tag(Answer).valid, std.meta.activeTag(restored));
+    try std.testing.expectEqualStrings(expected, restored.valid.slice());
+}
+
+test "specified flex CSSOM canonicalizes values without depending on render limits" {
+    try expect("flex-direction", "CoLuMn-ReVeRsE", "column-reverse");
+    try expect("flex-flow", "/* a */ wrap row", "wrap");
+    try expect("flex-flow", "nowrap column", "column");
+    try expect("flex", "none", "0 0 auto");
+    try expect("flex", "auto 5.25", "5.25 1 auto");
+    try expect("flex", "1 2 0", "1 2 0px");
+    try expect("flex", "1 2 calc(10px + 50%)", "1 2 calc(50% + 10px)");
+    try expect("flex-grow", "23.4e5", "2340000");
+    try expect("flex-basis", "calc(2em + 3ex)", "calc(2em + 3ex)");
+}
+
+test "content alignment and display use independent canonical grammar" {
+    try expect("align-items", "first baseline", "baseline");
+    try expect("justify-items", "right legacy", "legacy right");
+    try expect("align-self", "unsafe center", "unsafe center");
+    try expect("place-items", "end end", "end");
+    try expect("display", "flow-root inline list-item", "inline flow-root list-item");
+    try expect("display", "run-in table", "run-in table");
+    try expect("display", "ruby inline", "ruby");
+    try expect("gap", "calc(10px + 20%) calc(20% + 10px)", "calc(20% + 10px)");
+    try expect("inset", "auto 3px auto 3px", "auto 3px");
+}
+
+test "invalid and unrepresented values remain different, including typed calculations" {
+    for ([_][]const u8{ "1 2 3", "1 auto 1", "2e3.4", "1 2 calc(0)" }) |s|
+        try std.testing.expectEqual(std.meta.Tag(Answer).invalid, std.meta.activeTag(specified("flex", s)));
+    try std.testing.expectEqual(std.meta.Tag(Answer).invalid, std.meta.activeTag(specified("flex-basis", "-2%")));
+    try std.testing.expectEqual(std.meta.Tag(Answer).invalid, std.meta.activeTag(specified("display", "none flex")));
+    try std.testing.expectEqual(std.meta.Tag(Answer).invalid, std.meta.activeTag(specified("row-gap", "calc(2px+50%)")));
+    try std.testing.expectEqual(std.meta.Tag(Answer).unsupported, std.meta.activeTag(specified("row-gap", "min(2%, 1px)")));
+    try std.testing.expectEqual(std.meta.Tag(Answer).unsupported, std.meta.activeTag(specified("order", "var(--index)")));
+    try std.testing.expectEqual(std.meta.Tag(Answer).unsupported, std.meta.activeTag(specified("unknown-prop", "1")));
+}
+
+test "typed symbolic sign products serialize without evaluating relative inputs" {
+    try expect("flex", "calc(10 + (sign(20cqw - 10px) * 5)) 1 1px", "calc(10 + (5 * sign(20cqw - 10px))) 1 1px");
+    try expect("flex", "1 1 calc(10px + (sign(20cqw - 10px) * 5px))", "1 1 calc(10px + (5px * sign(20cqw - 10px)))");
+    try expect("text-indent", "each-line hanging calc(2em + 3ex)", "calc(2em + 3ex) hanging each-line");
+    try expect("font-variant-east-asian", "ruby full-width simplified", "simplified full-width ruby");
+    try expect("text-wrap", "balance nowrap", "nowrap balance");
+}
+
+test "commas and signed outline lengths keep their own property grammar" {
+    try expect("background-attachment", "fixed, local, scroll", "fixed, local, scroll");
+    try expect("animation-play-state", "paused,running", "paused, running");
+    try expect("outline-width", "medium", "medium");
+    try expect("outline-offset", "calc(-2em + 1px)", "calc(-2em + 1px)");
+    try std.testing.expectEqual(std.meta.Tag(Answer).invalid, std.meta.activeTag(specified("outline-width", "1%")));
+    try std.testing.expectEqual(std.meta.Tag(Answer).invalid, std.meta.activeTag(specified("outline-offset", "calc(2px + 1%)")));
+    try std.testing.expectEqual(std.meta.Tag(Answer).invalid, std.meta.activeTag(specified("tab-size", "calc(2px + 1% - 1%)")));
+}
+
+test "calc specified serialization preserves zero unit terms and normalizes absolute units" {
+    try expect("width", "calc(2px + 0%)", "calc(0% + 2px)");
+    try expect("width", "calc(2em - 2em + 0%)", "calc(0% + 0em)");
+    try expect("width", "calc(1in + .5in)", "calc(144px)");
+    try expect("width", "2in", "2in");
+}
+
+test "animation time lists, blending, opacity and snap pairs follow distinct grammars" {
+    try expect("animation-delay", "-.25S, +0200ms", "-0.25s, 200ms");
+    try expect("animation-duration", "auto, 0S, 2ms", "auto, 0s, 2ms");
+    try expect("transition-duration", "0S, 2ms", "0s, 2ms");
+    try expect("animation-iteration-count", "1.50, infinite", "1.5, infinite");
+    try expect("background-blend-mode", "Multiply, LUMINOSITY", "multiply, luminosity");
+    try expect("opacity", "-50%", "-0.5");
+    try expect("scroll-snap-type", "both proximity", "both");
+    try expect("scroll-snap-align", "start start", "start");
+    try expect("object-fit", "scale-down cover", "cover scale-down");
+    try std.testing.expect(specified("transition-duration", "-1ms") == .invalid);
+    try std.testing.expect(specified("transition-duration", "initial, 1ms") == .invalid);
+    try std.testing.expect(specified("animation-delay", "0") == .invalid);
+    try std.testing.expect(specified("animation-delay", "calc(20ms + 20ms)") == .unsupported);
+    try std.testing.expect(specified("mix-blend-mode", "multiply, luminosity") == .invalid);
+}

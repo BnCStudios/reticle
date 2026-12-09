@@ -1,5 +1,7 @@
 const std = @import("std");
 const vars = @import("variables.zig");
+pub const SpecifiedAnswer = @import("cssom_values.zig").Answer;
+pub const specifiedValue = @import("cssom_values.zig").specified;
 const font = @import("font_length.zig");
 pub const initial_font_px = font.initial_px;
 pub const FontViewport = font.Viewport;
