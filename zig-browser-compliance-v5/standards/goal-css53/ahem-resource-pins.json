@@ -1,0 +1,24 @@
+{
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "scope": "Pins only: not currently an admitted native stylesheet/font path",
+  "routes": [
+    {
+      "route": "/fonts/ahem.css",
+      "bytes": 74,
+      "git_blob": "b278cc14c54af7f6a2d893c6453778bceb65a8ce",
+      "sha256": "5d8b9526d7be573871022125d5ec44f4893e4d851c26ab3fb6df44219422111c"
+    },
+    {
+      "route": "/fonts/Ahem.ttf",
+      "bytes": 21768,
+      "git_blob": "4d4785a4123287a5ca08439a6230514de91df0e7",
+      "sha256": "b719ecb31c5b21fc573c03f6421c74ac63c271a5a3ff841e34f9705fb94b8448"
+    },
+    {
+      "route": "/css/support/grid.css",
+      "bytes": 4509,
+      "git_blob": "4007ebba43631ad69dafe6cf3dae74481ab219af",
+      "sha256": "b2f35862e7b8fa9dcae8f4f8d25add78d93f3e7993e08a4337030a4dd2d4425e"
+    }
+  ]
+}

@@ -42,6 +42,28 @@ pub fn number(raw: []const u8) ?f64 {
     return if (std.math.isFinite(n)) n else null;
 }
 
+// CSS Values and Units §6.2, with CSS px as the canonical unit:
+// https://www.w3.org/TR/css-values-4/#absolute-lengths
+const physical_scales = [_]struct { suffix: []const u8, px: f64 }{
+    .{ .suffix = "in", .px = 96 },
+    .{ .suffix = "cm", .px = 96.0 / 2.54 },
+    .{ .suffix = "mm", .px = 96.0 / 25.4 },
+    .{ .suffix = "q", .px = 96.0 / 101.6 },
+    .{ .suffix = "pt", .px = 96.0 / 72.0 },
+    .{ .suffix = "pc", .px = 16 },
+};
+
+/// Match a physical length token, not a unitless number or px spelling.
+/// Normalize exactly once without coercing a fractional CSS pixel to int.
+pub fn parsePhysical(raw: []const u8) ?Length {
+    for (physical_scales) |entry| {
+        if (raw.len <= entry.suffix.len or !std.ascii.eqlIgnoreCase(raw[raw.len - entry.suffix.len ..], entry.suffix)) continue;
+        const value = (number(raw[0 .. raw.len - entry.suffix.len]) orelse return null) * entry.px;
+        return if (std.math.isFinite(value)) .{ .magnitude = value, .unit = .px } else null;
+    }
+    return null;
+}
+
 pub fn parse(raw: []const u8) ?Length {
     for ([_]struct { suffix: []const u8, unit: Unit }{
         .{ .suffix = "rem", .unit = .rem },
@@ -53,6 +75,7 @@ pub fn parse(raw: []const u8) ?Length {
             return .{ .magnitude = number(raw[0 .. raw.len - unit.suffix.len]) orelse return null, .unit = unit.unit };
         }
     }
+    if (parsePhysical(raw)) |length| return length;
     return if ((number(raw) orelse return null) == 0) .{ .magnitude = 0, .unit = .px } else null;
 }
 
@@ -140,14 +163,19 @@ fn signed(ch: u8) bool {
 
 fn unitTerm(amount: f64, suffix: []const u8) ?Term {
     if (suffix.len == 0) return .{ .number = amount };
-    for ([_]struct { []const u8, Coefficient, f64 }{
-        .{ "px", .px, 1 },           .{ "em", .em, 1 },           .{ "rem", .rem, 1 },         .{ "%", .percent, 1 },
-        .{ "vw", .vw, 1 },           .{ "vh", .vh, 1 },           .{ "in", .px, 96 },          .{ "cm", .px, 96.0 / 2.54 },
-        .{ "mm", .px, 96.0 / 25.4 }, .{ "q", .px, 96.0 / 101.6 }, .{ "pt", .px, 96.0 / 72.0 }, .{ "pc", .px, 16 },
+    for ([_]struct { []const u8, Coefficient }{
+        .{ "px", .px }, .{ "em", .em }, .{ "rem", .rem }, .{ "%", .percent }, .{ "vw", .vw }, .{ "vh", .vh },
     }) |entry| {
         if (std.ascii.eqlIgnoreCase(suffix, entry[0])) {
             var result: Linear = @splat(0);
-            result[@backingInt(entry[1])] = amount * entry[2];
+            result[@backingInt(entry[1])] = amount;
+            return .{ .length = result };
+        }
+    }
+    for (physical_scales) |entry| {
+        if (std.ascii.eqlIgnoreCase(suffix, entry.suffix)) {
+            var result: Linear = @splat(0);
+            result[@backingInt(Coefficient.px)] = amount * entry.px;
             return .{ .length = result };
         }
     }
@@ -390,4 +418,20 @@ test "signed position calc does not resolve the layout percentage against font s
     try std.testing.expectApproxEqAbs(@as(f64, -20.2), v.px, 1e-9);
     try std.testing.expectEqual(@as(f64, 25), v.percent);
     try std.testing.expectError(error.NoViewportBasis, expression.forPosition(.{ .parent_font_px = 20, .root_font_px = 16 }));
+}
+
+test "CSS physical dimensions share canonical conversion with position math" {
+    const basis: Basis = .{ .parent_font_px = 16, .root_font_px = 16 };
+    for ([_][]const u8{ "1in", "2.54cM", "+25.4MM", "101.6Q", "7.2e1pt", "6pc" }) |raw| {
+        const length = parse(raw).?;
+        try std.testing.expectEqual(Unit.px, length.unit);
+        const at_position = try (try parsePosition(raw)).forPosition(basis);
+        try std.testing.expectEqual(length.magnitude, at_position.px);
+        try std.testing.expectApproxEqAbs(@as(f64, 96), length.magnitude, 1e-12);
+    }
+    try std.testing.expectApproxEqAbs(@as(f64, -48), parse("-.5in").?.magnitude, 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 3.0), parse("1pt").?.magnitude, 1e-12);
+    for ([_][]const u8{ "1. cm", "1pt/mm", "1 pc", "1enh", "1e309in", "1kHz", "1s" }) |raw| {
+        try std.testing.expect(parsePhysical(raw) == null);
+    }
 }

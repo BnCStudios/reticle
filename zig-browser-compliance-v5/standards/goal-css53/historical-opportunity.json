@@ -1,0 +1,155 @@
+{
+  "scope": "Historical Chromium signal for prioritizing still-refused v52 standard-runtime pairs. No credit.",
+  "groups": [
+    {
+      "family": "css/css-gaps/grid",
+      "historical_reference_positive": 138,
+      "native_preflight_blocked": 141
+    },
+    {
+      "family": "css/css-gaps/flex",
+      "historical_reference_positive": 108,
+      "native_preflight_blocked": 111
+    },
+    {
+      "family": "css/css-grid/abspos",
+      "historical_reference_positive": 81,
+      "native_preflight_blocked": 81
+    },
+    {
+      "family": "css/css-grid/alignment",
+      "historical_reference_positive": 78,
+      "native_preflight_blocked": 78
+    },
+    {
+      "family": "css/css-viewport/zoom",
+      "historical_reference_positive": 74,
+      "native_preflight_blocked": 76
+    },
+    {
+      "family": "css/css-grid/grid-lanes",
+      "historical_reference_positive": 60,
+      "native_preflight_blocked": 353
+    },
+    {
+      "family": "css/css-text/white-space",
+      "historical_reference_positive": 48,
+      "native_preflight_blocked": 82
+    },
+    {
+      "family": "css/css-gaps/multicol",
+      "historical_reference_positive": 45,
+      "native_preflight_blocked": 47
+    },
+    {
+      "family": "css/css-break/flexbox",
+      "historical_reference_positive": 41,
+      "native_preflight_blocked": 41
+    },
+    {
+      "family": "css/CSS2/floats",
+      "historical_reference_positive": 37,
+      "native_preflight_blocked": 38
+    },
+    {
+      "family": "css/CSS2/normal-flow",
+      "historical_reference_positive": 32,
+      "native_preflight_blocked": 32
+    },
+    {
+      "family": "css/css-masking/clip-path",
+      "historical_reference_positive": 32,
+      "native_preflight_blocked": 36
+    },
+    {
+      "family": "css/css-text/word-break",
+      "historical_reference_positive": 29,
+      "native_preflight_blocked": 30
+    },
+    {
+      "family": "css/css-grid/grid-definition",
+      "historical_reference_positive": 29,
+      "native_preflight_blocked": 29
+    },
+    {
+      "family": "css/css-overflow/line-clamp",
+      "historical_reference_positive": 28,
+      "native_preflight_blocked": 187
+    },
+    {
+      "family": "css/css-grid/grid-items",
+      "historical_reference_positive": 27,
+      "native_preflight_blocked": 27
+    },
+    {
+      "family": "css/css-masking/clip",
+      "historical_reference_positive": 27,
+      "native_preflight_blocked": 27
+    },
+    {
+      "family": "css/css-break/table",
+      "historical_reference_positive": 27,
+      "native_preflight_blocked": 27
+    },
+    {
+      "family": "css/css-grid/subgrid",
+      "historical_reference_positive": 22,
+      "native_preflight_blocked": 23
+    },
+    {
+      "family": "css/css-sizing/contain-intrinsic-size",
+      "historical_reference_positive": 22,
+      "native_preflight_blocked": 22
+    },
+    {
+      "family": "css/css-flexbox/balance",
+      "historical_reference_positive": 21,
+      "native_preflight_blocked": 21
+    },
+    {
+      "family": "css/css-values/calc-size",
+      "historical_reference_positive": 19,
+      "native_preflight_blocked": 19
+    },
+    {
+      "family": "css/css-conditional/container-queries",
+      "historical_reference_positive": 17,
+      "native_preflight_blocked": 18
+    },
+    {
+      "family": "css/css-text/line-breaking",
+      "historical_reference_positive": 17,
+      "native_preflight_blocked": 22
+    },
+    {
+      "family": "css/css-text/text-align",
+      "historical_reference_positive": 16,
+      "native_preflight_blocked": 18
+    },
+    {
+      "family": "css/filter-effects/animation",
+      "historical_reference_positive": 15,
+      "native_preflight_blocked": 15
+    },
+    {
+      "family": "css/css-sizing/aspect-ratio",
+      "historical_reference_positive": 15,
+      "native_preflight_blocked": 15
+    },
+    {
+      "family": "css/CSS2/visuren",
+      "historical_reference_positive": 15,
+      "native_preflight_blocked": 15
+    },
+    {
+      "family": "css/CSS2/floats-clear",
+      "historical_reference_positive": 14,
+      "native_preflight_blocked": 14
+    },
+    {
+      "family": "css/css-text/hyphens",
+      "historical_reference_positive": 13,
+      "native_preflight_blocked": 23
+    }
+  ]
+}

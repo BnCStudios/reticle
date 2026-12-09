@@ -30,6 +30,25 @@ pub const Serial = struct {
 pub const Answer = union(enum) { valid: Serial, invalid, unsupported };
 
 const Kind = enum {
+    position,
+    font_family,
+    font_language,
+    font_features,
+    font_variations,
+    font_palette,
+    shadow,
+    border_axis_color,
+    border_axis_width,
+    border_axis_style,
+    border_short,
+    logical_spacing,
+    graphics_layer,
+    ratio_value,
+    size_pair,
+    decoration_inset,
+    translate,
+    rotate,
+    scale,
     contain,
     grid_flow,
     columns,
@@ -86,6 +105,55 @@ const Kind = enum {
 const Property = struct { name: []const u8, kind: Kind, words: []const u8 = "" };
 const blend_modes = "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity";
 const properties = [_]Property{
+    .{ .name = "box-shadow", .kind = .shadow },
+    .{ .name = "text-shadow", .kind = .shadow },
+    .{ .name = "column-rule", .kind = .border_short },
+    .{ .name = "outline", .kind = .border_short },
+    .{ .name = "background-position", .kind = .position },
+    .{ .name = "background-position-x", .kind = .position },
+    .{ .name = "background-position-y", .kind = .position },
+    .{ .name = "mask-position", .kind = .position },
+    .{ .name = "object-position", .kind = .position },
+    .{ .name = "perspective-origin", .kind = .position },
+    .{ .name = "transform-origin", .kind = .position },
+    .{ .name = "background-clip", .kind = .graphics_layer },
+    .{ .name = "background-origin", .kind = .graphics_layer },
+    .{ .name = "background-size", .kind = .graphics_layer },
+    .{ .name = "background-repeat", .kind = .graphics_layer },
+    .{ .name = "mask-size", .kind = .graphics_layer },
+    .{ .name = "mask-repeat", .kind = .graphics_layer },
+    .{ .name = "mask-origin", .kind = .graphics_layer },
+    .{ .name = "mask-clip", .kind = .graphics_layer },
+    .{ .name = "aspect-ratio", .kind = .ratio_value },
+    .{ .name = "size", .kind = .size_pair },
+    .{ .name = "min-size", .kind = .size_pair },
+    .{ .name = "max-size", .kind = .size_pair },
+    .{ .name = "text-decoration-inset", .kind = .decoration_inset },
+    .{ .name = "rotate", .kind = .rotate },
+    .{ .name = "scale", .kind = .scale },
+    .{ .name = "translate", .kind = .translate },
+    .{ .name = "text-decoration-line", .kind = .groups },
+    .{ .name = "text-decoration-skip-spaces", .kind = .groups },
+    .{ .name = "text-underline-position", .kind = .groups },
+    .{ .name = "text-emphasis-position", .kind = .groups },
+    .{ .name = "text-decoration-style", .kind = .keyword, .words = "solid double dotted dashed wavy" },
+    .{ .name = "text-decoration-skip-ink", .kind = .keyword, .words = "auto none all" },
+    .{ .name = "baseline-source", .kind = .keyword, .words = "auto first last" },
+    .{ .name = "alignment-baseline", .kind = .keyword, .words = "baseline text-bottom alphabetic ideographic middle central mathematical hanging text-top" },
+    .{ .name = "dominant-baseline", .kind = .keyword, .words = "auto text-bottom alphabetic ideographic middle central mathematical hanging text-top" },
+    .{ .name = "text-box-trim", .kind = .keyword, .words = "none trim-start trim-end trim-both" },
+    .{ .name = "transform-box", .kind = .keyword, .words = "content-box border-box fill-box stroke-box view-box" },
+    .{ .name = "color-interpolation-filters", .kind = .keyword, .words = "auto srgb linearrgb" },
+    .{ .name = "perspective", .kind = .column_length },
+    .{ .name = "text-underline-offset", .kind = .offset },
+    .{ .name = "text-decoration-thickness", .kind = .offset },
+    .{ .name = "baseline-shift", .kind = .offset },
+    .{ .name = "inline-size", .kind = .length_fit },
+    .{ .name = "block-size", .kind = .length_fit },
+    .{ .name = "min-inline-size", .kind = .length_fit },
+    .{ .name = "min-block-size", .kind = .length_fit },
+    .{ .name = "max-inline-size", .kind = .length_fit },
+    .{ .name = "max-block-size", .kind = .length_fit },
     .{ .name = "contain", .kind = .contain },
     .{ .name = "grid-auto-flow", .kind = .grid_flow },
     .{ .name = "columns", .kind = .columns },
@@ -127,6 +195,11 @@ const properties = [_]Property{
     .{ .name = "scroll-snap-align", .kind = .snap_align },
     .{ .name = "scroll-snap-stop", .kind = .keyword, .words = "normal always before" },
     .{ .name = "reading-flow", .kind = .keyword, .words = "normal source-order flex-visual flex-flow grid-rows grid-columns grid-order" },
+    .{ .name = "font-family", .kind = .font_family },
+    .{ .name = "font-language-override", .kind = .font_language },
+    .{ .name = "font-feature-settings", .kind = .font_features },
+    .{ .name = "font-variation-settings", .kind = .font_variations },
+    .{ .name = "font-palette", .kind = .font_palette },
     .{ .name = "font-size", .kind = .font_size },
     .{ .name = "font-weight", .kind = .font_weight },
     .{ .name = "font-variant-numeric", .kind = .groups },
@@ -267,6 +340,8 @@ const properties = [_]Property{
 
 fn getProperty(name: []const u8) ?Property {
     for (properties) |p| if (std.ascii.eqlIgnoreCase(p.name, name)) return p;
+    if (logicalBorder(name)) |b| return .{ .name = name, .kind = b.kind };
+    if (spaced(name) != null) return .{ .name = name, .kind = .logical_spacing };
     return null;
 }
 
@@ -866,6 +941,10 @@ fn groupsProperty(name: []const u8) ?Groups {
     if (same(name, "text-transform")) return .{ .exclusive = "none math-auto", .alternatives = &.{ "capitalize uppercase lowercase", "full-width", "full-size-kana" } };
     if (same(name, "text-autospace")) return .{ .exclusive = "normal auto no-autospace", .alternatives = &.{ "ideograph-alpha", "ideograph-numeric", "punctuation", "insert replace" }, .required_any = 0b0111 };
     if (same(name, "hanging-punctuation")) return .{ .exclusive = "none", .alternatives = &.{ "first", "force-end allow-end", "last" } };
+    if (same(name, "text-decoration-line")) return .{ .exclusive = "none spelling-error grammar-error", .alternatives = &.{ "underline", "overline", "line-through", "blink" } };
+    if (same(name, "text-decoration-skip-spaces")) return .{ .exclusive = "none all", .alternatives = &.{ "start", "end" } };
+    if (same(name, "text-underline-position")) return .{ .exclusive = "auto", .alternatives = &.{ "under from-font", "left right" } };
+    if (same(name, "text-emphasis-position")) return .{ .exclusive = "auto", .alternatives = &.{ "over under", "left right" }, .required_any = 1 };
     return null;
 }
 fn groupedWords(name: []const u8, tokens: []const []const u8) Fault!Serial {
@@ -887,6 +966,7 @@ fn groupedWords(name: []const u8, tokens: []const []const u8) Fault!Serial {
         if (!chosen) return error.Invalid;
     }
     if (group.required_any != 0 and (set & group.required_any) == 0) return error.Invalid;
+    if (same(name, "text-emphasis-position") and contents[1] != null and same(contents[1].?, "right")) contents[1] = null;
     var out: Serial = .{};
     for (contents[0..group.alternatives.len]) |maybe| if (maybe) |token| {
         if (out.len > 0) try out.add(" ");
@@ -953,10 +1033,20 @@ fn numberOrLength(raw: []const u8, name: []const u8) Fault!Serial {
 fn lengthFit(prop: Property, raw: []const u8) Fault!Serial {
     const is_max = std.ascii.startsWithIgnoreCase(prop.name, "max-");
     const keywords = if (is_max) "none min-content max-content fit-content stretch -webkit-fill-available -moz-available" else "auto min-content max-content fit-content stretch -webkit-fill-available -moz-available";
+    if (raw.len > 13 and same(raw[0..12], "fit-content(") and raw[raw.len - 1] == ')') {
+        const inside = std.mem.trim(u8, raw[12 .. raw.len - 1], " \t\r\n");
+        const basis_value = try length(inside, false, "");
+        var out = try one("fit-content(");
+        try out.add(basis_value.slice());
+        try out.add(")");
+        return out;
+    }
     return length(raw, false, keywords);
 }
 fn offsetWords(prop: Property) []const u8 {
     if (same(prop.name, "outline-offset")) return "";
+    if (same(prop.name, "text-decoration-thickness")) return "auto from-font";
+    if (same(prop.name, "baseline-shift")) return "sub super top center bottom";
     if (same(prop.name, "letter-spacing") or same(prop.name, "word-spacing")) return "normal";
     if (same(prop.name, "vertical-align")) return "baseline sub super text-top text-bottom middle top bottom";
     return "auto";
@@ -1579,8 +1669,780 @@ fn pageName(raw: []const u8) Fault!Serial {
     return one(raw);
 }
 
+fn logicalSpacing(name: []const u8, values: []const []const u8) Fault!Serial {
+    const group = spaced(name) orelse return error.Unsupported;
+    if (values.len > group.arity) return error.Invalid;
+    var result: [2]Serial = undefined;
+    for (values, 0..) |value, i| {
+        if (group.no_percent) try noPercent(value);
+        result[i] = try length(value, group.negative, if (group.auto) "auto" else "");
+    }
+    return if (values.len == 1) result[0] else collapsePair(result[0], result[1]);
+}
+
+fn spaced(name: []const u8) ?struct { arity: usize, negative: bool, auto: bool, no_percent: bool } {
+    const roots = [_]struct { []const u8, bool, bool, bool }{
+        .{ "margin", true, true, false },          .{ "padding", false, false, false },
+        .{ "inset", true, true, false },           .{ "scroll-margin", true, false, true },
+        .{ "scroll-padding", false, true, false },
+    };
+    for (roots) |item| {
+        if (name.len <= item[0].len or !same(name[0..item[0].len], item[0])) continue;
+        const tail = name[item[0].len..];
+        const n: usize = if (word(tail, "-block -inline") != null) 2 else if (word(tail, "-block-start -block-end -inline-start -inline-end") != null) 1 else continue;
+        return .{ .arity = n, .negative = item[1], .auto = item[2], .no_percent = item[3] };
+    }
+    return null;
+}
+
+fn collapsePair(a: Serial, b: Serial) Fault!Serial {
+    var out = a;
+    if (!sameSerial(a, b)) {
+        try out.add(" ");
+        try out.add(b.slice());
+    }
+    return out;
+}
+
+fn tokenList(raw: []const u8, out: *[8][]const u8) Fault!usize {
+    var lexer: Tokens = .{ .raw = raw };
+    var count: usize = 0;
+    while (lexer.next() catch return error.Unsupported) |tok| {
+        if (count == out.len) return error.Unsupported;
+        out[count] = tok;
+        count += 1;
+    }
+    if (count == 0) return error.Invalid;
+    return count;
+}
+
+fn ratioValue(raw: []const u8) Fault!Serial {
+    var lhs = raw;
+    var rhs: ?[]const u8 = null;
+    if (shapeDelimiter(raw, '/')) |i| {
+        lhs = raw[0..i];
+        rhs = raw[i + 1 ..];
+    }
+    var has_auto = false;
+    var numbers: [2]?Serial = @splat(null);
+    for ([_]?[]const u8{ lhs, rhs }, 0..) |maybe, i| {
+        const half = maybe orelse continue;
+        var slots: [8][]const u8 = undefined;
+        const count = try tokenList(half, &slots);
+        for (slots[0..count]) |tok| {
+            if (same(tok, "auto")) {
+                if (has_auto) return error.Invalid;
+                has_auto = true;
+                continue;
+            }
+            if (numbers[i] != null) return error.Invalid;
+            var serial: Serial = .{};
+            if (try calc(tok)) |e| {
+                if (e.tag != .number) return error.Invalid;
+                try e.emit(&serial, true);
+            } else {
+                const n = number(tok) orelse return if (deferred(tok)) error.Unsupported else error.Invalid;
+                if (n < 0) return error.Invalid;
+                try serial.num(n);
+            }
+            numbers[i] = serial;
+        }
+    }
+    if (numbers[0] == null) return if (has_auto and rhs == null) one("auto") else error.Invalid;
+    if (rhs != null and numbers[1] == null) return error.Invalid;
+    var out: Serial = .{};
+    if (has_auto) try out.add("auto ");
+    try out.add(numbers[0].?.slice());
+    try out.add(" / ");
+    if (numbers[1]) |n| try out.add(n.slice()) else try out.add("1");
+    return out;
+}
+
+fn graphicLayers(name: []const u8, raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    const trimmed = std.mem.trim(u8, raw, " \t\r\n\x0c");
+    if (word(trimmed, "initial inherit unset revert revert-layer")) |css_wide| return one(css_wide);
+    var remaining = raw;
+    var out: Serial = .{};
+    for (0..16) |_| {
+        const next = shapeDelimiter(remaining, ',');
+        const item = if (next) |i| remaining[0..i] else remaining;
+        var slots: [8][]const u8 = undefined;
+        const tokens = slots[0..try tokenList(item, &slots)];
+        const layer = try graphicLayer(name, tokens, ctx);
+        if (out.len != 0) try out.add(", ");
+        try out.add(layer.slice());
+        remaining = if (next) |i| remaining[i + 1 ..] else return out;
+    }
+    return error.Unsupported;
+}
+
+fn graphicLayer(name: []const u8, tokens: []const []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (tokens.len > 2) return error.Invalid;
+    if (word(name, "background-clip background-origin mask-clip mask-origin") != null) {
+        const shared = "border-box padding-box content-box";
+        const extra: []const u8 = if (same(name, "background-clip")) " text border-area" else if (same(name, "mask-clip")) " fill-box stroke-box view-box no-clip" else if (same(name, "mask-origin")) " fill-box stroke-box view-box" else "";
+        if (tokens.len == 1) return one(word(tokens[0], shared) orelse word(tokens[0], extra) orelse return error.Invalid);
+        if (same(name, "background-clip") and ((same(tokens[0], "text") and same(tokens[1], "border-area")) or
+            (same(tokens[1], "text") and same(tokens[0], "border-area")))) return one("border-area text");
+        return error.Invalid;
+    }
+    if (word(name, "background-repeat mask-repeat") != null) {
+        if (tokens.len == 1) if (word(tokens[0], "repeat-x repeat-y")) |t| return one(t);
+        const grammar = "repeat no-repeat space round";
+        const a = word(tokens[0], grammar) orelse return error.Invalid;
+        const b = word(tokens[tokens.len - 1], grammar) orelse return error.Invalid;
+        if (same(a, "repeat") and same(b, "no-repeat")) return one("repeat-x");
+        if (same(b, "repeat") and same(a, "no-repeat")) return one("repeat-y");
+        return collapsePair(try one(a), try one(b));
+    }
+    if (tokens.len == 1) if (word(tokens[0], "cover contain")) |t| return one(t);
+    var out: Serial = .{};
+    for (0..2) |i| {
+        const raw = if (i < tokens.len) tokens[i] else "auto";
+        const parsed = if (same(raw, "auto")) try one("auto") else if (ctx) |c| try resolveLength(raw, c, true, null) else try length(raw, false, "");
+        if (i == 1 and same(out.slice(), "auto") and same(parsed.slice(), "auto")) return out;
+        if (i != 0) try out.add(" ");
+        try out.add(parsed.slice());
+    }
+    return out;
+}
+
+pub fn computedGraphicLayers(name: []const u8, raw: []const u8, ctx: LengthContext) Fault!Serial {
+    return graphicLayers(name, raw, ctx);
+}
+
+fn decorationInsets(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], "auto")) return one("auto");
+    if (tokens.len > 2) return error.Invalid;
+    const a = try length(tokens[0], true, "");
+    return if (tokens.len == 1) a else collapsePair(a, try length(tokens[1], true, ""));
+}
+
+fn aestheticTranslate(tokens: []const []const u8, context: ?LengthContext) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], "none")) return one("none");
+    if (tokens.len > 3) return error.Invalid;
+    var out: Serial = .{};
+    var values: [3]Serial = undefined;
+    for (tokens, 0..) |tok, i| {
+        if (i == 2) try noPercent(tok);
+        values[i] = if (context) |c| try resolveLength(tok, c, false, null) else try length(tok, true, "");
+    }
+    var n = tokens.len;
+    while (n > 1 and same(values[n - 1].slice(), "0px")) n -= 1;
+    for (values[0..n], 0..) |v, i| {
+        if (i != 0) try out.add(" ");
+        try out.add(v.slice());
+    }
+    return out;
+}
+
+const border_styles = "none hidden dotted dashed solid double groove ridge inset outset";
+const border_widths = "thin medium thick";
+
+fn logicalBorder(name: []const u8) ?struct { kind: Kind, count: usize } {
+    for ([_][]const u8{ "border-block", "border-inline" }) |root| {
+        if (name.len < root.len or !same(name[0..root.len], root)) continue;
+        const rem = name[root.len..];
+        if (rem.len == 0 or word(rem, "-start -end") != null) return .{ .kind = .border_short, .count = 1 };
+        const start = std.ascii.startsWithIgnoreCase(rem, "-start-");
+        const end = std.ascii.startsWithIgnoreCase(rem, "-end-");
+        const tail = rem[if (start) @as(usize, 6) else if (end) 4 else 0..];
+        const kind: Kind =
+            if (same(tail, "-style")) .border_axis_style else if (same(tail, "-width")) .border_axis_width else if (same(tail, "-color")) .border_axis_color else return null;
+        return .{ .kind = kind, .count = if (start or end) 1 else 2 };
+    }
+    return null;
+}
+
+fn colorToken(raw: []const u8) Fault!Serial {
+    return switch (@import("color_cssom.zig").specified(raw)) {
+        .valid => |s| one(s.slice()),
+        .invalid => error.Invalid,
+        .unsupported => error.Unsupported,
+    };
+}
+
+fn borderComponent(kind: Kind, raw: []const u8) Fault!Serial {
+    return switch (kind) {
+        .border_axis_style => one(word(raw, border_styles) orelse return error.Invalid),
+        .border_axis_width => noPercentLength(raw, null, border_widths),
+        .border_axis_color => colorToken(raw),
+        else => unreachable,
+    };
+}
+
+fn borderShort(tokens: []const []const u8, name: []const u8) Fault!Serial {
+    if (tokens.len > 3) return error.Invalid;
+    var width: ?Serial = null;
+    var style: ?Serial = null;
+    var color: ?Serial = null;
+    for (tokens) |token| {
+        if (word(token, if (same(name, "outline")) border_styles ++ " auto" else border_styles)) |value| {
+            if (style != null) return error.Invalid;
+            style = try one(value);
+        } else if (borderComponent(.border_axis_width, token)) |value| {
+            if (width != null) return error.Invalid;
+            width = value;
+        } else |err| {
+            if (err == error.Unsupported or color != null) return err;
+            color = try colorToken(token);
+        }
+    }
+    var out: Serial = .{};
+    if (same(name, "column-rule") and width != null and style != null and color != null and
+        same(width.?.slice(), "medium") and same(color.?.slice(), "currentcolor"))
+    {
+        return if (same(style.?.slice(), "none")) width.? else style.?;
+    }
+    const slices = [_]?Serial{ width, style, color };
+    for (slices) |maybe| if (maybe) |value| {
+        if (out.len != 0) try out.add(" ");
+        try out.add(value.slice());
+    };
+    return out;
+}
+
+fn shadows(raw: []const u8, allows_spread: bool) Fault!Serial {
+    const input = std.mem.trim(u8, raw, " \t\r\n\x0c");
+    if (word(input, "none inherit initial unset revert revert-layer")) |wide| return one(wide);
+    var out: Serial = .{};
+    var remaining = input;
+    for (0..16) |_| {
+        const comma = shapeDelimiter(remaining, ',');
+        const item = if (comma) |i| remaining[0..i] else remaining;
+        var tokens: [8][]const u8 = undefined;
+        var lexer: Tokens = .{ .raw = item };
+        var count: usize = 0;
+        while (lexer.next() catch return error.Unsupported) |tok| {
+            if (count == tokens.len) return error.Invalid;
+            tokens[count] = tok;
+            count += 1;
+        }
+        var lengths: [4]Serial = undefined;
+        var n: usize = 0;
+        var after_lengths = false;
+        var inset = false;
+        var color: ?Serial = null;
+        for (tokens[0..count]) |token| {
+            if (same(token, "inset")) {
+                if (inset or !allows_spread) return error.Invalid;
+                inset = true;
+                if (n > 0) after_lengths = true;
+                continue;
+            }
+            if (length(token, n != 2, "")) |value| {
+                if (after_lengths or n >= (if (allows_spread) @as(usize, 4) else 3)) return error.Invalid;
+                try noPercent(token);
+                lengths[n] = value;
+                n += 1;
+            } else |err| {
+                if (err == error.Unsupported and std.mem.indexOfScalar(u8, token, '(') == null) return err;
+                if (color != null) return error.Invalid;
+                color = try colorToken(token);
+                if (n > 0) after_lengths = true;
+            }
+        }
+        if (n < 2) return error.Invalid;
+        if (out.len != 0) try out.add(", ");
+        if (color) |col| {
+            try out.add(col.slice());
+            try out.add(" ");
+        }
+        for (lengths[0..n], 0..) |v, i| {
+            if (i != 0) try out.add(" ");
+            try out.add(v.slice());
+        }
+        if (inset) try out.add(" inset");
+        remaining = if (comma) |i| remaining[i + 1 ..] else return out;
+    }
+    return error.Unsupported;
+}
+
+const css_space = " \t\r\n\x0c";
+const common_keywords = "inherit initial unset revert revert-layer revert-rule";
+const family_keywords = "serif sans-serif cursive fantasy monospace system-ui ui-serif ui-sans-serif ui-monospace ui-rounded math fangsong emoji";
+
+fn decodeQuoted(text: []const u8, consumed: *usize) Fault!Serial {
+    if (text.len == 0 or (text[0] != '"' and text[0] != '\'')) return error.Invalid;
+    var i: usize = 1;
+    var out: Serial = .{};
+    while (i < text.len) {
+        const byte = text[i];
+        i += 1;
+        if (byte == text[0]) {
+            consumed.* = i;
+            return out;
+        }
+        if (byte == 0 or std.mem.indexOfScalar(u8, "\r\n\x0c", byte) != null) return error.Invalid;
+        if (byte != '\\') {
+            try out.add(&.{byte});
+            continue;
+        }
+        if (i == text.len) return error.Invalid;
+        const first = i;
+        while (i < text.len and i - first < 6 and std.ascii.isHex(text[i])) i += 1;
+        if (i == first) {
+            const escaped = text[i];
+            i += 1;
+            if (escaped == '\r' or escaped == '\n' or escaped == '\x0c') {
+                if (escaped == '\r' and i < text.len and text[i] == '\n') i += 1;
+                continue;
+            }
+            try out.add(&.{escaped});
+        } else {
+            const code = std.fmt.parseInt(u32, text[first..i], 16) catch return error.Invalid;
+            if (i < text.len and std.mem.indexOfScalar(u8, css_space, text[i]) != null) {
+                if (text[i] == '\r' and i + 1 < text.len and text[i + 1] == '\n') i += 1;
+                i += 1;
+            }
+            const cp: u21 = if (code == 0 or code > 0x10ffff or (code >= 0xd800 and code <= 0xdfff)) 0xfffd else @intCast(code);
+            var bytes: [4]u8 = undefined;
+            const n = std.unicode.utf8Encode(cp, &bytes) catch return error.Invalid;
+            try out.add(bytes[0..n]);
+        }
+    }
+    return error.Invalid;
+}
+
+fn emitQuoted(out: *Serial, value: []const u8) Fault!void {
+    try out.add("\"");
+    for (value) |c| {
+        if (c < 0x20 or c == 0x7f) return error.Unsupported;
+        if (c == '"' or c == '\\') try out.add("\\");
+        try out.add(&.{c});
+    }
+    try out.add("\"");
+}
+
+fn nameWord(name: []const u8) bool {
+    if (name.len == 0 or name[0] == '-' and (name.len == 1 or std.ascii.isDigit(name[1]))) return false;
+    for (name, 0..) |c, i| {
+        if (std.ascii.isAlphabetic(c) or c == '_' or c == '-' or c >= 0x80 or (i > 0 and std.ascii.isDigit(c))) continue;
+        return false;
+    }
+    return true;
+}
+fn validFamilyWords(name: []const u8) bool {
+    var it = std.mem.splitScalar(u8, name, ' ');
+    while (it.next()) |part| {
+        if (!nameWord(part) or word(part, family_keywords ++ " " ++ common_keywords ++ " default") != null) return false;
+    }
+    return true;
+}
+
+pub fn fontFamilyValue(raw: []const u8) Fault!Serial {
+    var remaining = std.mem.trim(u8, raw, css_space);
+    if (word(remaining, common_keywords)) |wide| return one(wide);
+    var out: Serial = .{};
+    for (0..16) |_| {
+        if (remaining.len == 0) return error.Invalid;
+        if (out.len != 0) try out.add(", ");
+        if (remaining[0] == '"' or remaining[0] == '\'') {
+            var consumed: usize = 0;
+            const decoded = try decodeQuoted(remaining, &consumed);
+            if (validFamilyWords(decoded.slice())) try out.add(decoded.slice()) else try emitQuoted(&out, decoded.slice());
+            remaining = std.mem.trimStart(u8, remaining[consumed..], css_space);
+            if (remaining.len == 0) return out;
+            if (remaining[0] != ',') return error.Invalid;
+            remaining = std.mem.trimStart(u8, remaining[1..], css_space);
+        } else {
+            const comma = std.mem.indexOfScalar(u8, remaining, ',');
+            const item = if (comma) |i| remaining[0..i] else remaining;
+            var slots: [8][]const u8 = undefined;
+            const names = slots[0..try tokenList(item, &slots)];
+            if (names.len == 1) if (word(names[0], family_keywords)) |generic| {
+                try out.add(generic);
+                remaining = if (comma) |i| std.mem.trimStart(u8, remaining[i + 1 ..], css_space) else return out;
+                continue;
+            };
+            for (names, 0..) |name, i| {
+                if (std.mem.indexOfScalar(u8, name, '\\') != null) return error.Unsupported;
+                if (!validFamilyWords(name)) return error.Invalid;
+                if (i > 0) try out.add(" ");
+                try out.add(name);
+            }
+            remaining = if (comma) |i| std.mem.trimStart(u8, remaining[i + 1 ..], css_space) else return out;
+        }
+    }
+    return error.Unsupported;
+}
+
+pub fn fontLanguageValue(raw: []const u8) Fault!Serial {
+    const text = std.mem.trim(u8, raw, css_space);
+    if (word(text, common_keywords ++ " normal")) |w| return one(w);
+    var end: usize = 0;
+    const s = try decodeQuoted(text, &end);
+    const token = s.slice();
+    if (end != text.len or token.len < 1 or token.len > 4) return error.Invalid;
+    for (token) |ch| if (ch < 0x20 or ch > 0x7e) return error.Invalid;
+    var out: Serial = .{};
+    try emitQuoted(&out, std.mem.trimEnd(u8, token, " "));
+    return out;
+}
+
+const FontTag = struct { tag: [4]u8, value: Serial };
+fn tagLess(_: void, a: FontTag, b: FontTag) bool {
+    return std.mem.order(u8, &a.tag, &b.tag) == .lt;
+}
+pub fn fontTags(raw: []const u8, variation: bool, context: ?LengthContext) Fault!Serial {
+    var remaining = std.mem.trim(u8, raw, css_space);
+    if (word(remaining, common_keywords ++ " normal")) |wide| return one(wide);
+    var tags: [16]FontTag = undefined;
+    var count: usize = 0;
+    for (0..tags.len) |_| {
+        var consumed: usize = 0;
+        const decoded = try decodeQuoted(remaining, &consumed);
+        if (decoded.len != 4) return error.Invalid;
+        for (decoded.slice()) |c| if (c < 0x20 or c > 0x7e) return error.Invalid;
+        const rest = remaining[consumed..];
+        if (rest.len != 0 and std.mem.indexOfScalar(u8, css_space, rest[0]) == null and rest[0] != ',') return error.Invalid;
+        const comma = shapeDelimiter(rest, ',');
+        const tail = std.mem.trim(u8, if (comma) |i| rest[0..i] else rest, css_space);
+        var value: Serial = .{};
+        if (variation) {
+            if (tail.len == 0) return error.Invalid;
+            if (context) |c| {
+                try value.num(try numeric(tail, c));
+            } else if (try calc(tail)) |e| {
+                if (e.tag != .number) return error.Invalid;
+                try e.emit(&value, true);
+            } else try value.num(number(tail) orelse return error.Invalid);
+        } else {
+            if (tail.len == 0 or same(tail, "on")) value = try one("1") else if (same(tail, "off")) {
+                value = try one("0");
+            } else {
+                value = try integer(tail, false);
+                if (number(value.slice())) |n| if (n < 0) return error.Invalid;
+            }
+        }
+        const pair: FontTag = .{ .tag = decoded.slice()[0..4].*, .value = value };
+        if (context != null) {
+            for (tags[0..count]) |*previous| {
+                if (std.mem.eql(u8, &previous.tag, &pair.tag)) {
+                    previous.value = value;
+                    break;
+                }
+            } else {
+                tags[count] = pair;
+                count += 1;
+            }
+        } else {
+            tags[count] = pair;
+            count += 1;
+        }
+        if (comma) |i| {
+            remaining = std.mem.trimStart(u8, rest[i + 1 ..], css_space);
+        } else {
+            if (context != null) std.mem.sort(FontTag, tags[0..count], {}, tagLess);
+            var out: Serial = .{};
+            for (tags[0..count], 0..) |v, index| {
+                if (index > 0) try out.add(", ");
+                try emitQuoted(&out, &v.tag);
+                if (variation or !same(v.value.slice(), "1")) {
+                    try out.add(" ");
+                    try out.add(v.value.slice());
+                }
+            }
+            return out;
+        }
+    }
+    return error.Unsupported;
+}
+
+const TransformAngle = struct { scalar: f64, unit: []const u8 };
+fn cssAngle(raw: []const u8) ?TransformAngle {
+    const t = std.mem.trim(u8, raw, " \r\n\t");
+    var i = t.len;
+    while (i > 0 and std.ascii.isAlphabetic(t[i - 1])) i -= 1;
+    const kind = word(t[i..], "deg rad grad turn") orelse return null;
+    return .{ .scalar = number(t[0..i]) orelse return null, .unit = kind };
+}
+
+fn rotateValue(tokens: []const []const u8, computed_angle: bool) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], "none")) return one("none");
+    if (tokens.len != 1 and tokens.len != 2 and tokens.len != 4) return error.Invalid;
+    var angle: ?TransformAngle = null;
+    var keyword_axis: ?[]const u8 = null;
+    var vector: [3]f64 = undefined;
+    var count: usize = 0;
+    for (tokens) |token| {
+        if (cssAngle(token)) |a| {
+            if (angle != null) return error.Invalid;
+            angle = a;
+        } else if (word(token, "x y z")) |a| {
+            if (keyword_axis != null) return error.Invalid;
+            keyword_axis = a;
+        } else {
+            if (count == vector.len) return error.Invalid;
+            vector[count] = number(token) orelse return if (deferred(token)) error.Unsupported else error.Invalid;
+            count += 1;
+        }
+    }
+    var a = angle orelse return error.Invalid;
+    if (count != 0 and (count != 3 or keyword_axis != null)) return error.Invalid;
+    var out: Serial = .{};
+    if (count == 3) {
+        var aligned: ?usize = null;
+        for (vector, 0..) |coord, i| {
+            if (coord != 0) {
+                if (aligned != null) {
+                    aligned = null;
+                    break;
+                }
+                aligned = i;
+            }
+        }
+        if (aligned) |axis| {
+            keyword_axis = switch (axis) {
+                0 => "x",
+                1 => "y",
+                else => "z",
+            };
+            if (vector[axis] < 0) a.scalar = -a.scalar;
+        } else {
+            for (vector) |coord| {
+                try out.num(coord);
+                try out.add(" ");
+            }
+        }
+    }
+    if (keyword_axis) |axis| if (!same(axis, "z")) {
+        try out.add(axis);
+        try out.add(" ");
+    };
+    if (computed_angle) {
+        a.scalar *= if (same(a.unit, "grad")) @as(f64, 0.9) else if (same(a.unit, "turn")) 360 else if (same(a.unit, "rad")) 180.0 / std.math.pi else 1;
+        a.unit = "deg";
+    }
+    try out.num(a.scalar);
+    try out.add(a.unit);
+    return out;
+}
+
+fn scaleValue(tokens: []const []const u8, context: ?LengthContext) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], "none")) return one("none");
+    if (tokens.len > 3) return error.Invalid;
+    var values: [3]Serial = undefined;
+    for (tokens, 0..) |tok, i| {
+        var component: Serial = .{};
+        if (try calc(tok)) |e| {
+            var is_percent = e.tag == .length_percent and
+                (e.used_units & ~(@as(u64, 1) << @backingInt(Unit.percent))) == 0 and
+                (e.had_percent or e.symbol_count != 0);
+            for (e.symbols[0..e.symbol_count]) |part| if (part.unit != .percent) {
+                is_percent = false;
+            };
+            if (e.tag != .number and !is_percent) return error.Invalid;
+            if (context) |ctx| {
+                if (is_percent) {
+                    const n = try resolveExpr(e, ctx, 1, 0);
+                    try component.num(n.px);
+                } else try component.num(try resolveNumber(e, ctx, null, 0));
+            } else try e.emit(&component, true);
+        } else {
+            const percent = std.mem.endsWith(u8, tok, "%");
+            const n = number(if (percent) tok[0 .. tok.len - 1] else tok) orelse return if (deferred(tok)) error.Unsupported else error.Invalid;
+            try component.num(if (percent) n / 100 else n);
+        }
+        values[i] = component;
+    }
+    var n = tokens.len;
+    if (n == 3 and same(values[2].slice(), "1")) n = 2;
+    if (n == 2 and sameSerial(values[0], values[1])) n = 1;
+    var out: Serial = .{};
+    for (values[0..n], 0..) |v, i| {
+        if (i > 0) try out.add(" ");
+        try out.add(v.slice());
+    }
+    return out;
+}
+
+// CSS Syntax consumes a function to the end of input if no closing
+// delimiter is supplied. Restrict this bounded normalization to unquoted
+// transform math; do not recover bad closers, strings, or malformed comments.
+fn finishTransformMath(raw: []const u8) Fault!Serial {
+    var result = try one(raw);
+    var depth: usize = 0;
+    for (raw) |byte| switch (byte) {
+        '(' => {
+            if (depth == 8) return error.Unsupported;
+            depth += 1;
+        },
+        ')' => {
+            if (depth == 0) return error.Invalid;
+            depth -= 1;
+        },
+        '"', '\'', '\\' => return error.Unsupported,
+        else => {},
+    };
+    for (0..depth) |_| try result.add(")");
+    return result;
+}
+
+pub fn computedTransform(name: []const u8, raw: []const u8, ctx: LengthContext) Fault!Serial {
+    const closed = try finishTransformMath(raw);
+    var slots: [8][]const u8 = undefined;
+    const tokens = slots[0..try tokenList(closed.slice(), &slots)];
+    if (same(name, "rotate")) return rotateValue(tokens, true);
+    if (same(name, "scale")) return scaleValue(tokens, ctx);
+    if (same(name, "translate")) return aestheticTranslate(tokens, ctx);
+    return error.Unsupported;
+}
+
+const Axis = enum { x, y, ambiguous };
+fn axisOf(tok: []const u8) ?Axis {
+    if (word(tok, "left right")) |_| return .x;
+    if (word(tok, "top bottom")) |_| return .y;
+    if (same(tok, "center")) return .ambiguous;
+    return null;
+}
+fn axisName(tok: []const u8) []const u8 {
+    return word(tok, "left right top bottom center") orelse tok;
+}
+fn positionTerm(tok: []const u8) Fault!Serial {
+    return if (axisOf(tok) != null) one(axisName(tok)) else length(tok, true, "");
+}
+fn joinPosition(out: *Serial, t: Serial) Fault!void {
+    if (out.len != 0) try out.add(" ");
+    try out.add(t.slice());
+}
+
+fn position2(tokens: []const []const u8) Fault![2]Serial {
+    if (tokens.len == 1) {
+        const a = try positionTerm(tokens[0]);
+        const middle = try one("center");
+        return if (axisOf(tokens[0]) == .y) .{ middle, a } else .{ a, middle };
+    }
+    if (tokens.len != 2) return error.Invalid;
+    const a = axisOf(tokens[0]);
+    const b = axisOf(tokens[1]);
+    if (a != null and b != null) {
+        if ((a == .x and b == .x) or (a == .y and b == .y)) return error.Invalid;
+        if (a == .y or b == .x) return .{ try positionTerm(tokens[1]), try positionTerm(tokens[0]) };
+        return .{ try positionTerm(tokens[0]), try positionTerm(tokens[1]) };
+    }
+    if (a == .y or b == .x) return error.Invalid;
+    return .{ try positionTerm(tokens[0]), try positionTerm(tokens[1]) };
+}
+
+fn positionOffsets(tokens: []const []const u8, allow_short: bool) Fault!Serial {
+    if (tokens.len != 4 and !(allow_short and tokens.len == 3)) return error.Invalid;
+    var x: ?Serial = null;
+    var y: ?Serial = null;
+    var center = false;
+    var i: usize = 0;
+    while (i < tokens.len) {
+        const term = tokens[i];
+        const axis = axisOf(term) orelse return error.Invalid;
+        i += 1;
+        if (axis == .ambiguous) {
+            if (center or !allow_short) return error.Invalid;
+            center = true;
+            continue;
+        }
+        var value = try one(axisName(term));
+        if (i < tokens.len and axisOf(tokens[i]) == null) {
+            try joinPosition(&value, try length(tokens[i], true, ""));
+            i += 1;
+        } else if (!allow_short) return error.Invalid;
+        const slot = if (axis == .x) &x else &y;
+        if (slot.* != null) return error.Invalid;
+        slot.* = value;
+    }
+    if (center) {
+        if ((x == null) == (y == null)) return error.Invalid;
+        if (x == null) x = try one("center") else y = try one("center");
+    }
+    var out = x orelse return error.Invalid;
+    try joinPosition(&out, y orelse return error.Invalid);
+    return out;
+}
+
+fn graphicPosition(name: []const u8, raw: []const u8) Fault!Serial {
+    var remaining = std.mem.trim(u8, raw, css_space);
+    if (word(remaining, common_keywords)) |wide| return one(wide);
+    const layer = word(name, "background-position background-position-x background-position-y mask-position") != null;
+    var result: Serial = .{};
+    for (0..16) |_| {
+        const comma = if (layer) shapeDelimiter(remaining, ',') else null;
+        const item = if (comma) |i| remaining[0..i] else remaining;
+        var slots: [8][]const u8 = undefined;
+        const tokens = slots[0..try tokenList(item, &slots)];
+        var out: Serial = .{};
+        if (word(name, "background-position-x background-position-y") != null) {
+            if (tokens.len > 2) return error.Invalid;
+            const axes = if (same(name, "background-position-x")) "left right x-start x-end" else "top bottom y-start y-end";
+            if (word(tokens[0], axes)) |start| {
+                out = try one(start);
+                if (tokens.len == 2) try joinPosition(&out, try length(tokens[1], true, ""));
+            } else if (tokens.len == 1) {
+                out = if (same(tokens[0], "center")) try one("center") else try length(tokens[0], true, "");
+            } else return error.Invalid;
+        } else if (same(name, "transform-origin")) {
+            if (tokens.len > 3) return error.Invalid;
+            const xy = try position2(tokens[0..@min(tokens.len, 2)]);
+            out = xy[0];
+            try joinPosition(&out, xy[1]);
+            if (tokens.len == 3) {
+                try noPercent(tokens[2]);
+                const z = try length(tokens[2], true, "");
+                if (!same(z.slice(), "0px")) try joinPosition(&out, z);
+            }
+        } else if (tokens.len <= 2) {
+            const xy = try position2(tokens);
+            out = xy[0];
+            try joinPosition(&out, xy[1]);
+        } else {
+            out = try positionOffsets(tokens, same(name, "background-position"));
+        }
+        if (result.len > 0) try result.add(", ");
+        try result.add(out.slice());
+        remaining = if (comma) |i| remaining[i + 1 ..] else return result;
+    }
+    return error.Unsupported;
+}
+
+fn computedPositionTerm(value: []const u8, c: LengthContext) Fault!Serial {
+    if (word(value, "center left top right bottom")) |w| {
+        return one(if (same(w, "center")) "50%" else if (same(w, "left") or same(w, "top")) "0%" else "100%");
+    }
+    return resolveLength(value, c, false, null);
+}
+
+fn computedEdge(side: []const u8, offset: []const u8, c: LengthContext) Fault!Serial {
+    if (word(side, "left top") != null) return resolveLength(offset, c, false, null);
+    if (word(side, "right bottom") == null) return error.Invalid;
+    var expression = try one("calc(100% - ");
+    try expression.add(offset);
+    try expression.add(")");
+    return resolveLength(expression.slice(), c, false, null);
+}
+
+pub fn computedObjectPosition(raw: []const u8, c: LengthContext) Fault!Serial {
+    const grammar = try graphicPosition("object-position", raw);
+    var slots: [8][]const u8 = undefined;
+    const tokens = slots[0..try tokenList(grammar.slice(), &slots)];
+    var x: Serial = undefined;
+    var y: Serial = undefined;
+    if (tokens.len == 2) {
+        x = try computedPositionTerm(tokens[0], c);
+        y = try computedPositionTerm(tokens[1], c);
+    } else if (tokens.len == 4) {
+        x = try computedEdge(tokens[0], tokens[1], c);
+        y = try computedEdge(tokens[2], tokens[3], c);
+    } else return error.Unsupported;
+    try joinPosition(&x, y);
+    return x;
+}
+
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    if (prop.kind == .graphics_layer) return graphicLayers(prop.name, input, null);
+    if (prop.kind == .position) return graphicPosition(prop.name, input);
+    if (prop.kind == .font_family) return fontFamilyValue(input);
+    if (prop.kind == .font_language) return fontLanguageValue(input);
+    if (prop.kind == .font_features or prop.kind == .font_variations) return fontTags(input, prop.kind == .font_variations, null);
+    if (prop.kind == .shadow) return shadows(input, same(prop.name, "box-shadow"));
     if (prop.kind == .basic_shape) return shapeProperty(prop, input);
     if (prop.kind == .time_list or prop.kind == .scalar_list) return scalarList(input, prop);
     if (prop.kind == .keyword_list and std.mem.indexOfScalar(u8, input, ',') != null) return commaList(input, prop.words);
@@ -1600,6 +2462,29 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (n == 1) if (word(first, "inherit initial unset revert revert-layer")) |wide| return one(wide);
     if (std.mem.indexOfScalar(u8, input, '\\') != null) return error.Unsupported;
     switch (prop.kind) {
+        .logical_spacing => return logicalSpacing(prop.name, tokens),
+        .ratio_value => return ratioValue(input),
+        .size_pair => {
+            if (tokens.len > 2) return error.Invalid;
+            if (same(prop.name, "size")) {
+                if (tokens.len == 1 and same(first, "auto")) return one("auto");
+                const a = try noPercentLength(first, null, "");
+                return if (tokens.len == 1) a else collapsePair(a, try noPercentLength(tokens[1], null, ""));
+            }
+            const a = try lengthFit(prop, first);
+            return if (tokens.len == 1) a else collapsePair(a, try lengthFit(prop, tokens[1]));
+        },
+        .translate => return aestheticTranslate(tokens, null),
+        .rotate => return rotateValue(tokens, false),
+        .scale => return scaleValue(tokens, null),
+        .decoration_inset => return decorationInsets(tokens),
+        .border_short => return borderShort(tokens, prop.name),
+        .border_axis_color, .border_axis_style, .border_axis_width => {
+            const shape = logicalBorder(prop.name) orelse return error.Unsupported;
+            if (tokens.len > shape.count) return error.Invalid;
+            const a = try borderComponent(prop.kind, first);
+            return if (tokens.len == 1) a else collapsePair(a, try borderComponent(prop.kind, tokens[1]));
+        },
         .contain => return contain(tokens),
         .grid_flow => return gridFlow(tokens),
         .columns => return columnsValue(input, null),
@@ -1635,6 +2520,7 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
     }
     if (n != 1) return error.Invalid;
     return switch (prop.kind) {
+        .font_palette => if (word(first, "normal light dark")) |w| one(w) else if (std.mem.startsWith(u8, first, "--") and nameWord(first)) one(first) else error.Invalid,
         .opacity => opacity(first),
         .flex_direction => one(word(first, "row row-reverse column column-reverse") orelse return error.Invalid),
         .flex_wrap => one(word(first, "nowrap wrap wrap-reverse") orelse return error.Invalid),
@@ -1642,7 +2528,7 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
         .flex_basis => basis(first),
         .integer, .integer_auto => integer(first, prop.kind == .integer_auto),
         .positive_integer => if (word(first, prop.words)) |w| one(w) else positiveInteger(first, false),
-        .column_length => columnLength(first, null),
+        .column_length => if (same(prop.name, "perspective")) noPercentLength(first, null, "none") else columnLength(first, null),
         .page_name => pageName(first),
         .shape_margin => length(first, false, ""),
         .column_rule_width => if (word(first, "thin medium thick")) |w| one(w) else noPercentLength(first, null, ""),

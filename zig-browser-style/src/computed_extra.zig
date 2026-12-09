@@ -100,6 +100,14 @@ const enums = [_]Entry{
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
 pub fn descriptor(name: []const u8) ?Descriptor {
+    if (word(name, "rotate scale translate perspective") != null) return .{ .initial = "none" };
+    if (eq(name, "transform-box")) return .{ .initial = "view-box" };
+    if (eq(name, "font-family")) return .{ .initial = "serif", .inherited = true };
+    if (word(name, "font-feature-settings font-variation-settings") != null) return .{ .initial = "normal", .inherited = true };
+    if (eq(name, "background-origin")) return .{ .initial = "padding-box" };
+    if (word(name, "background-clip mask-origin mask-clip") != null) return .{ .initial = "border-box" };
+    if (word(name, "background-repeat mask-repeat") != null) return .{ .initial = "repeat" };
+    if (word(name, "background-size mask-size") != null) return .{ .initial = "auto" };
     if (word(name, "contain-intrinsic-size contain-intrinsic-width contain-intrinsic-height contain-intrinsic-inline-size contain-intrinsic-block-size") != null) return .{ .initial = "none" };
     if (word(name, "column-fill") != null) return .{ .initial = "balance" };
     if (word(name, "column-span column-wrap") != null) return .{ .initial = "auto" };
@@ -692,7 +700,14 @@ fn classNames(raw: []const u8, single: bool) F!S {
 }
 
 pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing_inline_px: ?f64) F!S {
-    if (std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "hyphenate-character font-language-override text-emphasis-style") == null) return error.Unsupported;
+    if (std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings") == null) return error.Unsupported;
+    if (eq(name, "object-position")) return V.computedObjectPosition(raw, c);
+    if (word(name, "scale rotate translate") != null) return V.computedTransform(name, raw, c);
+    if (eq(name, "perspective")) return if (eq(raw, "none")) V.one("none") else len(raw, c, true, false, null);
+    if (eq(name, "transform-box")) return V.one(word(raw, "fill-box stroke-box view-box border-box content-box") orelse return error.Invalid);
+    if (eq(name, "font-family")) return V.fontFamilyValue(raw);
+    if (word(name, "font-feature-settings font-variation-settings") != null) return V.fontTags(raw, eq(name, "font-variation-settings"), c);
+    if (word(name, "background-origin background-clip background-repeat background-size mask-clip mask-origin mask-size mask-repeat") != null) return V.computedGraphicLayers(name, raw, c);
     if (word(name, "contain-intrinsic-size contain-intrinsic-width contain-intrinsic-height contain-intrinsic-inline-size contain-intrinsic-block-size") != null) return V.intrinsicSize(raw, eq(name, "contain-intrinsic-size"), c);
     if (word(name, "column-fill column-wrap") != null) return switch (V.specified(name, raw)) {
         .valid => |s| s,

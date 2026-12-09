@@ -10,7 +10,7 @@ pub fn main(init: std.process.Init) u8 {
         var buffer: [256]u8 = undefined;
         var stderr = std.Io.File.stderr().writer(init.io, &buffer);
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html] [--font-regular FILE [--font-bold FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -34,6 +34,7 @@ fn run(init: std.process.Init) !void {
     var fixed_first_frame = false;
     var standards_body_flow = false;
     var recover_static_html = false;
+    var use_static_xhtml = false;
     var font_regular: ?[]const u8 = null;
     var font_bold: ?[]const u8 = null;
     var fixture_block_flow = false;
@@ -91,6 +92,9 @@ fn run(init: std.process.Init) !void {
         } else if (std.mem.eql(u8, args[i], "--recover-static-html") and !recover_static_html) {
             recover_static_html = true;
             i += 1;
+        } else if (std.mem.eql(u8, args[i], "--static-xhtml") and !use_static_xhtml) {
+            use_static_xhtml = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--font-regular") and font_regular == null and i + 1 < args.len) {
             font_regular = args[i + 1];
             i += 2;
@@ -122,7 +126,8 @@ fn run(init: std.process.Init) !void {
         options.padding = 0;
         options.gap = 0;
     }
-    if (recover_static_html and (!std.mem.eql(u8, args[1], "snapshot") or !standards_body_flow or
+    if (recover_static_html and use_static_xhtml) return error.InvalidViewportArgument;
+    if ((recover_static_html or use_static_xhtml) and (!std.mem.eql(u8, args[1], "snapshot") or !standards_body_flow or
         !certify_static or fixed_first_frame or use_scripted_view or use_stable_view or count != 0))
         return error.InvalidViewportArgument;
     if (use_scripted_view and use_stable_view) return error.InvalidViewportArgument;
@@ -201,6 +206,7 @@ fn run(init: std.process.Init) !void {
             .initial_pointer_outside = fixed_first_frame,
             .body_geometry = if (standards_body_flow) .standards_block_fixture else .legacy,
             .recovered_static_html = recover_static_html,
+            .recovered_static_xhtml = use_static_xhtml,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {

@@ -76,6 +76,7 @@ pub const Borders = struct {
 };
 
 pub const Width = union(enum) { px: u32, percent: u32 };
+pub const Height = union(enum) { px: u32, percent: u32, auto, none };
 
 pub const GeneratedTarget = enum { before, after };
 pub const GeneratedContent = @import("generated_content.zig").Value;
@@ -157,7 +158,9 @@ pub const Style = struct {
     width: ?Width = null,
     min_width: ?Width = null,
     max_width: ?Width = null,
-    height: ?u32 = null,
+    height: ?Height = null,
+    min_height: ?Height = null,
+    max_height: ?Height = null,
     background_color: ?Color = null,
     border_color: ?Color = null,
     border_width: ?u32 = null,
@@ -195,6 +198,7 @@ const max_tests = 4;
 
 pub const Element = struct {
     tag: []const u8,
+    xml_names: bool = false,
     id: ?[]const u8 = null,
     classes: []const []const u8 = &.{},
     attributes: []const Attribute = &.{},
@@ -215,10 +219,14 @@ pub const Element = struct {
         for (e.attributes) |attribute| if (attribute.name.len > max_ident_bytes or attribute.value.len > max_attribute_value) return error.ElementLimit;
     }
 
+    fn nameEqual(e: Element, a: []const u8, b: []const u8) bool {
+        return if (e.xml_names) std.mem.eql(u8, a, b) else std.ascii.eqlIgnoreCase(a, b);
+    }
+
     fn attr(e: Element, name: []const u8) ?[]const u8 {
-        if (std.ascii.eqlIgnoreCase(name, "id")) if (e.id) |id| return id;
+        if (e.nameEqual(name, "id")) if (e.id) |id| return id;
         for (e.attributes) |attribute| {
-            if (std.ascii.eqlIgnoreCase(name, attribute.name)) return attribute.value;
+            if (e.nameEqual(name, attribute.name)) return attribute.value;
         }
         return null;
     }
@@ -236,7 +244,7 @@ const Nth = struct {
         const of_type = n.kind == .of_type or n.kind == .last_of_type;
         var sibling = if (backwards) e.next_element else e.previous_element;
         while (sibling) |node| {
-            if (!of_type or std.ascii.eqlIgnoreCase(e.tag, node.tag)) index += 1;
+            if (!of_type or e.nameEqual(e.tag, node.tag)) index += 1;
             sibling = if (backwards) node.next_element else node.previous_element;
         }
         if (n.a == 0) return index == n.b;
@@ -247,7 +255,7 @@ const Nth = struct {
 fn sameTypeSibling(e: Element, backwards: bool) bool {
     var next = if (backwards) e.next_element else e.previous_element;
     while (next) |n| {
-        if (std.ascii.eqlIgnoreCase(e.tag, n.tag)) return true;
+        if (e.nameEqual(e.tag, n.tag)) return true;
         next = if (backwards) n.next_element else n.previous_element;
     }
     return false;
@@ -315,7 +323,7 @@ const Compound = struct {
     }
 
     fn matches(self: Compound, element: Element) bool {
-        if (self.tag) |tag| if (!std.ascii.eqlIgnoreCase(tag, element.tag)) return false;
+        if (self.tag) |tag| if (!element.nameEqual(tag, element.tag)) return false;
         if (self.id) |id| {
             const actual = element.id orelse return false;
             if (!std.mem.eql(u8, id, actual)) return false;
@@ -1184,6 +1192,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "white_space")) return .normal;
     if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
     if (comptime isOffset(field)) return .auto;
+    if (comptime @FieldType(Style, field) == ?Height) return if (std.mem.eql(u8, field, "max_height")) .none else .auto;
     if (comptime @FieldType(Style, field) == ?MarginLength) return .{ .px = 0 };
     if (comptime std.mem.eql(u8, field, "font_size")) return font.initial_px;
     if (comptime std.mem.eql(u8, field, "flex_direction")) return .row;
@@ -1232,6 +1241,21 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
         BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
         Width => try widthValue(value),
+        Height => blk: {
+            const max = comptime std.mem.eql(u8, field, "max_height");
+            if (std.ascii.eqlIgnoreCase(value, "auto")) {
+                if (max) return error.UnsupportedValue;
+                break :blk .auto;
+            }
+            if (std.ascii.eqlIgnoreCase(value, "none")) {
+                if (!max) return error.UnsupportedValue;
+                break :blk .none;
+            }
+            break :blk switch (try widthValue(value)) {
+                .px => |px| .{ .px = px },
+                .percent => |percent| .{ .percent = percent },
+            };
+        },
         FlexBasis => try Flex.basisValue(value),
         f64 => blk: {
             if (comptime std.mem.eql(u8, field, "flex_grow") or std.mem.eql(u8, field, "flex_shrink"))
@@ -1271,15 +1295,16 @@ fn gapLength(raw: []const u8) ParseError!font.Length {
 
 fn isLengthField(comptime field: []const u8) bool {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
-    return T == MarginLength or T == Width or T == u32 or T == i32 or T == f64;
+    return T == Height or T == MarginLength or T == Width or T == u32 or T == i32 or T == f64;
 }
 
 fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
     if (comptime !isLengthField(field) or std.mem.eql(u8, field, "flex_grow") or
         std.mem.eql(u8, field, "flex_shrink") or std.mem.eql(u8, field, "order")) return null;
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
-    const length = font.parse(value) orelse return null;
-    if (T != f64 and length.unit != .em and length.unit != .rem) return null;
+    const physical = font.parsePhysical(value);
+    const length = physical orelse font.parse(value) orelse return null;
+    if (T != f64 and physical == null and length.unit != .em and length.unit != .rem) return null;
     if (T != i32 and T != MarginLength and length.magnitude < 0) return null;
     return length;
 }
@@ -1293,7 +1318,7 @@ fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBa
     // Only eliminate insignificant binary64 noise, not actual subpixel lengths.
     if (@abs(px - integral) > 1e-9) return error.UnsupportedFractionalGeometry;
     return switch (T) {
-        Width, MarginLength => .{ .px = @intFromFloat(integral) },
+        Width, Height, MarginLength => .{ .px = @intFromFloat(integral) },
         i32, u32 => @intFromFloat(integral),
         else => unreachable,
     };
@@ -1745,7 +1770,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
         if (color_inherits) |flag| flag.* = true;
-        if (comptime isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
+        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
     };
     if (std.ascii.eqlIgnoreCase(value, "inherit")) {
@@ -1759,7 +1784,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     }
     if (std.ascii.eqlIgnoreCase(value, "unset")) {
         if (color_inherits) |flag| flag.* = true;
-        if (comptime isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
+        if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
     }
     if (deferred == .radius_shorthand) {
@@ -1859,7 +1884,7 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
             }
         }
     }
-    if (comptime @FieldType(Style, field) == ?MarginLength or isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
+    if (comptime @FieldType(Style, field) == ?Height or @FieldType(Style, field) == ?MarginLength or isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, initialLonghand(field), important);
     }
@@ -2393,8 +2418,8 @@ test "child does not skip a level and selector universal requires no type" {
     const sheet = try parse("main>*{display:block} main button {height:10px}");
     const button: Element = .{ .tag = "button" };
     const main: Element = .{ .tag = "main" };
-    try std.testing.expectEqual(Style{ .display = .block, .height = 10 }, try sheet.computeWithContext(button, &.{main}, null));
-    try std.testing.expectEqual(Style{ .height = 10 }, try sheet.computeWithContext(button, &.{ .{ .tag = "section" }, main }, null));
+    try std.testing.expectEqual(Style{ .display = .block, .height = .{ .px = 10 } }, try sheet.computeWithContext(button, &.{main}, null));
+    try std.testing.expectEqual(Style{ .height = .{ .px = 10 } }, try sheet.computeWithContext(button, &.{ .{ .tag = "section" }, main }, null));
 }
 
 test "selector lists use maximum matching specificity, not the largest unconditionally" {
@@ -2409,8 +2434,8 @@ test "selector lists use maximum matching specificity, not the largest unconditi
 test "attribute presence, exact quoted value, and ASCII case flags are independent" {
     const sheet = try parse("[data-role] {display:block} [data-role='Ship,{A}' s] {width:24px} [data-role='ship,{a}' i] {height:48px}");
     const action: Element = .{ .tag = "button", .attributes = &.{.{ .name = "DATA-ROLE", .value = "Ship,{A}" }} };
-    try std.testing.expectEqual(Style{ .display = .block, .width = .{ .px = 24 }, .height = 48 }, try sheet.compute(action));
-    try std.testing.expectEqual(Style{ .display = .block, .height = 48 }, try sheet.compute(.{
+    try std.testing.expectEqual(Style{ .display = .block, .width = .{ .px = 24 }, .height = .{ .px = 48 } }, try sheet.compute(action));
+    try std.testing.expectEqual(Style{ .display = .block, .height = .{ .px = 48 } }, try sheet.compute(.{
         .tag = "a",
         .attributes = &.{.{ .name = "data-role", .value = "SHIP,{A}" }},
     }));
@@ -2421,7 +2446,7 @@ test "document state pseudo classes are explicit and contribute class specificit
     const sheet = try parse(":root > button:first-child:disabled {display:none} :checked {width:20px} :enabled:last-child {height:30px}");
     const doc: Element = .{ .tag = "html", .root = true };
     try std.testing.expectEqual(Style{ .display = .none }, try sheet.computeWithContext(.{ .tag = "button", .first_child = true, .disabled = true }, &.{doc}, null));
-    try std.testing.expectEqual(Style{ .width = .{ .px = 20 }, .height = 30 }, try sheet.compute(.{ .tag = "button", .checked = true, .last_child = true, .enabled = true }));
+    try std.testing.expectEqual(Style{ .width = .{ .px = 20 }, .height = .{ .px = 30 } }, try sheet.compute(.{ .tag = "button", .checked = true, .last_child = true, .enabled = true }));
     try std.testing.expectEqual(Style{}, try sheet.computeWithContext(.{ .tag = "button", .first_child = true, .enabled = true }, &.{doc}, null));
 }
 
@@ -2479,7 +2504,7 @@ test "attribute token, language tag, prefix, suffix and substring operators" {
         .{ .name = "lang", .value = "EN-US" },
         .{ .name = "title", .value = "Ready the file" },
     } };
-    try std.testing.expectEqual(Style{ .color = .{ .r = 17, .g = 85, .b = 34 }, .width = .{ .px = 24 }, .height = 48 }, try sheet.compute(element));
+    try std.testing.expectEqual(Style{ .color = .{ .r = 17, .g = 85, .b = 34 }, .width = .{ .px = 24 }, .height = .{ .px = 48 } }, try sheet.compute(element));
     try std.testing.expectEqual(Style{}, try sheet.compute(.{ .tag = "button", .attributes = &.{
         .{ .name = "role", .value = "save-as" },
         .{ .name = "lang", .value = "eng" },
@@ -2627,7 +2652,7 @@ test "font cascade computes inherited values before geometry and preserves root 
     try std.testing.expectEqual(@as(f64, 36), child.font_px);
     try std.testing.expectEqual(@as(?f64, 32), child.root_font_px);
     try std.testing.expectEqual(@as(?Width, .{ .px = 48 }), child.style.width);
-    try std.testing.expectEqual(@as(?u32, 64), child.style.height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 64 }), child.style.height);
     try std.testing.expectEqual(@as(?MarginLength, .{ .px = -18 }), child.style.margin_left);
 }
 
@@ -3400,7 +3425,7 @@ test "siblings are constrained by their parent and structural positions count el
     const sheet = try parse("main > span + i ~ span:nth-child(2n+1):nth-last-of-type(1){width:25px} span:nth-of-type(2){height:7px} span + span{width:70px} span:only-of-type{height:66px}");
     const computed = try sheet.computeWithContext(target, &parents, null);
     try std.testing.expectEqual(@as(u32, 25), computed.width.?.px);
-    try std.testing.expectEqual(@as(?u32, 7), computed.height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 7 }), computed.height);
 }
 
 test "nth rejects unsupported or malformed grammar and wrong negative progressions do not match" {
@@ -3415,7 +3440,7 @@ test "compound is where not choose cascade specificity and preserve conjunction"
     const sheet = try parse("div:is(.a,#never) {width:15px} div.where {width:30px} div:where(.a,#id) {height:17px} div {height:19px} div:not(.b,span) {max-width:24px}");
     const got = try sheet.compute(.{ .tag = "div", .classes = &.{ "a", "where" } });
     try std.testing.expectEqual(@as(u32, 15), got.width.?.px);
-    try std.testing.expectEqual(@as(?u32, 19), got.height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 19 }), got.height);
     try std.testing.expectEqual(@as(u32, 24), got.max_width.?.px);
     const excluded = try sheet.compute(.{ .tag = "div", .classes = &.{"b"} });
     try std.testing.expectEqual(null, excluded.max_width);
@@ -3447,5 +3472,47 @@ test "margin shorthand retains auto, signed percentages and computed font length
     const reset = try sheet.compute(.{ .tag = "div", .classes = &.{"reset"} });
     try std.testing.expectEqual(@as(?MarginLength, .{ .px = 0 }), reset.margin_left);
     const zero = try (try parse("div{height:0}")).compute(.{ .tag = "div" });
-    try std.testing.expectEqual(@as(?u32, 0), zero.height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 0 }), zero.height);
+}
+
+test "block height and its constraints retain independent typed bases and CSS-wide resets" {
+    const sheet = try parse("section{--floor:2em;font-size:12px;height:50%;min-height:var(--floor);max-height:33%} section.override{height:auto;min-height:initial;max-height:unset}");
+    const v = try sheet.compute(.{ .tag = "section" });
+    try std.testing.expectEqual(@as(?Height, .{ .percent = 50 }), v.height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 24 }), v.min_height);
+    try std.testing.expectEqual(@as(?Height, .{ .percent = 33 }), v.max_height);
+    const w = try sheet.compute(.{ .tag = "section", .classes = &.{"override"} });
+    try std.testing.expectEqual(@as(?Height, .auto), w.height);
+    try std.testing.expectEqual(@as(?Height, .auto), w.min_height);
+    try std.testing.expectEqual(@as(?Height, .none), w.max_height);
+}
+
+test "XML type and attribute names are case-sensitive without changing HTML" {
+    const sheet = try parse("div{height:10px} DIV{height:20px} [data-k]{width:30px} [DATA-K]{width:40px}");
+    const attributes: []const Attribute = &.{.{ .name = "data-k", .value = "x" }};
+    const xml = try sheet.compute(.{ .tag = "div", .attributes = attributes, .xml_names = true });
+    const html = try sheet.compute(.{ .tag = "div", .attributes = attributes });
+    try std.testing.expectEqual(@as(?Height, .{ .px = 10 }), xml.height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 20 }), html.height);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 30 }), xml.width);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 40 }), html.width);
+}
+
+test "physical lengths compute actual dimensions, borders, signed margins and insets" {
+    const sheet = try parse("div{width:2.54cm;min-width:25.4mm;max-width:1in;height:36PT;padding:1pc;border:12pt solid red;margin-left:-.5in;left:-.5in}");
+    const used = try sheet.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(@as(?Width, .{ .px = 96 }), used.width);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 96 }), used.min_width);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 96 }), used.max_width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 48 }), used.height);
+    try std.testing.expectEqual(@as(?u32, 16), used.padding_top);
+    try std.testing.expectEqual(@as(u32, 16), used.borders.?.edges[0].width);
+    try std.testing.expectEqual(@as(?MarginLength, .{ .px = -48 }), used.margin_left);
+    try std.testing.expectEqual(@as(?Offset, .{ .length_percentage = .{ .px = -48, .percent = 0 } }), used.left);
+    const custom = try parse("div{--distance:6pc;width:var(--distance)}");
+    try std.testing.expectEqual(@as(?Width, .{ .px = 96 }), (try custom.compute(.{ .tag = "div" })).width);
+    const fractional = try parse("div{width:1cm}");
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, fractional.compute(.{ .tag = "div" }));
+    const too_large = try parse("div{width:1000in}");
+    try std.testing.expectError(error.ComputedLengthLimit, too_large.compute(.{ .tag = "div" }));
 }

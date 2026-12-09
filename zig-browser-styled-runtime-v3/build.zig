@@ -92,6 +92,17 @@ pub fn build(b: *std.Build) void {
     b.step("test-journey", "Verify actual loopback links, revisions, atomic failures and cached history").dependOn(&journey_io.step);
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
     tests.dependOn(&integration.step);
+    const xml_unit = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("src/static_xhtml.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const xml_cli = b.addSystemCommand(&.{ "python3", "-B", "tests/static_xhtml.py" });
+    xml_cli.addArtifactArg(cli);
+    const xml_step = b.step("test-static-xhtml", "Verify the bounded XML parser and MIME-specific snapshot");
+    xml_step.dependOn(&b.addRunArtifact(xml_unit).step);
+    xml_step.dependOn(&xml_cli.step);
+    tests.dependOn(xml_step);
     tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = stable })).step);
     const journey_unit = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("src/journey_http.zig"),

@@ -1,0 +1,58 @@
+{
+  "native_sha256": "90c08524fdbb81bee1f4559e4f25144be47f96408c2b8b26351bd2943ef84f67",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "mime": "application/xhtml+xml",
+  "scope": "authored controls only, non-score",
+  "results": [
+    {
+      "id": "doctype_cdata",
+      "input_sha256": "dcc89fde28d3deea30bac38a9e2746b27806d7d8d3db7777b2c6023b179bb4b5",
+      "result": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "b36032f73c82c43e9fa308540b690641b7fb0df5053ea83fdc546161c6e4175a",
+        "reference_rgb_sha256": "b36032f73c82c43e9fa308540b690641b7fb0df5053ea83fdc546161c6e4175a"
+      }
+    },
+    {
+      "id": "case_and_named_entity",
+      "input_sha256": "9f30e5a04e8171da84d4bb96bb06e3337a27b5490484550498f34f046f67297a",
+      "result": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "d209b2927985cfcf52195e5fd6d17111bdbe83dd7a07c4efe2efdabcd52bf56b",
+        "reference_rgb_sha256": "d209b2927985cfcf52195e5fd6d17111bdbe83dd7a07c4efe2efdabcd52bf56b"
+      }
+    },
+    {
+      "id": "comments_and_siblings",
+      "input_sha256": "51ea2f11e74ff28fa9709424aaf032b9f80ab6582a3dca5d41b6e2476d936304",
+      "result": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "5b70a20b322f4632e6a4afe46d1b0360404e6382f103e8cbcff21e2ca45bb4b4",
+        "reference_rgb_sha256": "5b70a20b322f4632e6a4afe46d1b0360404e6382f103e8cbcff21e2ca45bb4b4"
+      }
+    },
+    {
+      "id": "numeric_entity",
+      "input_sha256": "137c24a679ebd5d186172418d3f39b282bb118d49c467d86afd8597850499fbf",
+      "result": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "fc95d5f7b44be77fb885477f0ccde4d9cac5ee213fc86deb9d54b0cfc63020d1",
+        "reference_rgb_sha256": "fc95d5f7b44be77fb885477f0ccde4d9cac5ee213fc86deb9d54b0cfc63020d1"
+      }
+    },
+    {
+      "id": "literal_tree_not_html_autoclose",
+      "input_sha256": "3ddd596af3f5192b92e12554770b326439e6f00e9725c483fbe0ca16a255562f",
+      "result": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "b3af9bcce8130a12bd3ef4aad48e2d3513c34a7af0a67a49cc6017c7b7ccbbb7",
+        "reference_rgb_sha256": "b3af9bcce8130a12bd3ef4aad48e2d3513c34a7af0a67a49cc6017c7b7ccbbb7"
+      }
+    }
+  ]
+}

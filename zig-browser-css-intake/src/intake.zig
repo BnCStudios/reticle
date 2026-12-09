@@ -45,6 +45,7 @@ pub const Preferences = struct {
     /// journey host. No network operation is authorized by this field.
     navigation_links: bool = false,
     recovered_static_html: bool = false,
+    recovered_static_xhtml: bool = false,
 };
 
 pub const max_input = dom.document_byte_limit;
@@ -407,6 +408,7 @@ fn indexElements(
     attributes: *AttributeBuffer,
     previous_element: []?usize,
     implied_shell: ImpliedShell,
+    xml_names: bool,
 ) !void {
     @memset(indexes, .{});
     @memset(previous_element, null);
@@ -436,6 +438,7 @@ fn indexElements(
         }
         info.element = .{
             .tag = node.value,
+            .xml_names = xml_names,
             .id = info.attrs.id,
             .classes = info.classes[0..n],
             .attributes = attributes.storage[start..attributes.used],
@@ -612,7 +615,7 @@ fn addGeneratedPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize
     if (count.* == plans.len) return error.InputLimit;
     if (style.hasCornerPaint()) return error.UnsupportedCornerPaintScope;
     const width = style.width orelse return error.UnsupportedGeneratedBox;
-    if (width != .px or width.px == 0 or (style.height orelse 0) == 0 or style.background_color == null or style.display != .block)
+    if (width != .px or width.px == 0 or (fixedHeight(style.height) orelse 0) == 0 or style.background_color == null or style.display != .block)
         return error.UnsupportedGeneratedBox;
     // Do not accidentally give the generated box any unsupported effect.
     var rest = style;
@@ -841,11 +844,37 @@ fn hasTranslation(style: cascade.Style) bool {
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or style.height != null or
+    return style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasPhysicalBorder(style) or
         (style.borders == null and (style.border_color != null or style.border_width != null));
+}
+
+fn heightBound(height: ?cascade.Height) ?layout.Width {
+    return switch (height orelse return null) {
+        .px => |n| .{ .px = n },
+        .percent => |n| .{ .percent = n },
+        .auto, .none => null,
+    };
+}
+
+fn fixedHeight(height: ?cascade.Height) ?u32 {
+    return switch (height orelse return null) {
+        .px => |n| n,
+        else => null,
+    };
+}
+
+fn percentHeight(height: ?cascade.Height) ?u32 {
+    return switch (height orelse return null) {
+        .percent => |n| n,
+        else => null,
+    };
+}
+
+fn requiresHeightFlow(style: cascade.Style) bool {
+    return percentHeight(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null;
 }
 
 fn widthBound(width: ?cascade.Width) ?layout.Width {
@@ -1130,7 +1159,7 @@ pub fn buildWithCertificate(allocator: std.mem.Allocator, source: []const u8, op
 }
 
 pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
-    if (prefs.recovered_static_html) return error.InvalidStageTree;
+    if (prefs.recovered_static_html or prefs.recovered_static_xhtml) return error.InvalidStageTree;
     if (prefs.initial_pointer_outside and
         (receipt == null or prefs.scroll_behavior != .static_fixed_offset or options.scroll_y != 0))
         return error.UnsupportedInitialPointerScope;
@@ -1183,7 +1212,7 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
 /// Only the certified read-only browser parser projection uses this API.
 /// Text and attributes are DOM values; original source stays bound to its receipt.
 pub fn buildCertifiedRecoveredTree(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: []const TreeAttrs, options: layout.Options, prefs: Preferences, receipt: *Certification, out: *Frame) !void {
-    if (!prefs.recovered_static_html or prefs.navigation_links or prefs.initial_pointer_outside or
+    if (prefs.recovered_static_html == prefs.recovered_static_xhtml or prefs.navigation_links or prefs.initial_pointer_outside or
         prefs.scroll_behavior != .reject or prefs.body_geometry != .standards_block_fixture or
         options.outer != 0 or options.padding != 0 or options.gap != 0 or options.scroll_y != 0 or
         doc.nodes.len == 0 or doc.nodes.len > max_snapshot_nodes or attrs.len != doc.nodes.len)
@@ -1197,7 +1226,12 @@ pub fn buildCertifiedRecoveredTree(allocator: std.mem.Allocator, source: []const
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     receipt.document_sha256 = std.fmt.bytesToHex(digest, .lower);
-    receipt.scope = if (prefs.text_metrics == null)
+    receipt.scope = if (prefs.recovered_static_xhtml)
+        (if (prefs.text_metrics == null)
+            "static-css-admission-v1/standards-body/static-xhtml"
+        else
+            "static-css-admission-v1/standards-body/static-xhtml/trusted-typography")
+    else if (prefs.text_metrics == null)
         "static-css-admission-v1/standards-body/recovered-html"
     else
         "static-css-admission-v1/standards-body/recovered-html/trusted-typography";
@@ -1410,6 +1444,7 @@ const BodyFlow = struct {
     padding: layout.Insets,
     width: u32,
     fixed_height: ?u32,
+    height_bounds: layout.HeightBounds,
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
         if (hasTranslation(style)) return error.UnsupportedTranslationScope;
@@ -1456,11 +1491,12 @@ const BodyFlow = struct {
         const auto: layout.AutoMargins = .{ .left = marginIsAuto(style.margin_left), .right = marginIsAuto(style.margin_right) };
         margin.left += @intCast(try auto.leftOffset(available - width));
         const extra_height = padding.top + padding.bottom;
-        const fixed_height = if (style.height) |px|
-            if (border_box) std.math.sub(u32, px, extra_height) catch return error.UnsupportedBodyGeometry else px
-        else
-            null;
-        return .{ .margin = margin, .padding = padding, .width = width, .fixed_height = fixed_height };
+        const sizing: layout.BoxSizing = if (border_box) .border_box else .content_box;
+        // The unadorned HTML root is auto-height in this profile. The body
+        // therefore has no definite root height basis for percentage sizing.
+        const bounds = try layout.HeightBounds.resolve(heightBound(style.min_height), heightBound(style.max_height), null, sizing, extra_height);
+        const specified_height = try layout.resolveHeightBound(heightBound(style.height), null, sizing, extra_height);
+        return .{ .margin = margin, .padding = padding, .width = width, .fixed_height = bounds.definite(specified_height), .height_bounds = bounds };
     }
 
     fn apply(self: BodyFlow, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !layout.Result {
@@ -1469,17 +1505,20 @@ const BodyFlow = struct {
         var local = opt;
         local.width = self.width;
         local.scroll_y = 0;
+        local.containing_height = self.fixed_height;
         local.margin_collapse = .{ .before = self.padding.top == 0, .after = self.padding.bottom == 0 and self.fixed_height == null };
         var result = try layout.layout(blocks, local, boxes, lines);
         const scale = layout.subpixels_per_px;
         const used_content_64 = result.document_height_64 orelse result.document_height * scale;
-        const content_height_64 = if (self.fixed_height) |height| height * scale else used_content_64;
-        if (content_height_64 < used_content_64) return error.UnsupportedBodyGeometryOverflow;
+        const content_height_64 = self.height_bounds.used(self.fixed_height, used_content_64) catch return error.UnsupportedBodyGeometryOverflow;
+        if (self.height_bounds.min != 0 and result.collapses_through and result.collapsed_after.value() != 0)
+            return error.UnsupportedBodyGeometry;
+        const collapses_through = result.collapses_through and content_height_64 == 0;
         const body_height_64 = @as(u64, content_height_64) + (self.padding.top + self.padding.bottom) * scale;
         const leading = result.collapsed_before.include(self.margin.top);
         const trailing = result.collapsed_after.include(self.margin.bottom);
-        const margin_top = if (result.collapses_through) leading.merge(trailing).value() else leading.value();
-        const margin_bottom = if (result.collapses_through) 0 else trailing.value();
+        const margin_top = if (collapses_through) leading.merge(trailing).value() else leading.value();
+        const margin_bottom = if (collapses_through) 0 else trailing.value();
         const raw_flow_height_64 = (@as(i64, margin_top) + margin_bottom) * scale + @as(i64, @intCast(body_height_64));
         const flow_height_64 = @max(0, raw_flow_height_64);
         if (margin_top < 0 or flow_height_64 > layout.max_document_height * scale)
@@ -1750,7 +1789,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const implied_shell = if (attrs == null) impliedShell(doc) else .none;
     const previous_element = try allocator.alloc(?usize, doc.nodes.len);
     defer allocator.free(previous_element);
-    try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell);
+    try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell, prefs.recovered_static_xhtml);
     if (prefs.navigation_links) {
         for (indexes) |entry| if (entry.element) |element| {
             if (dom.eq(element.tag, "base")) return error.UnsupportedNavigationBase;
@@ -1804,7 +1843,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             return error.UncertifiedStylesheet;
         }
         const proof_allocator = proof_storage.allocator();
-        const selector_index = try Presence.init(proof_allocator, indexes, source, prefs.recovered_static_html);
+        const selector_index = try Presence.init(proof_allocator, indexes, source, prefs.recovered_static_html or prefs.recovered_static_xhtml);
         const styles = try proof_allocator.alloc([]const u8, indexes.len);
         var count: usize = 0;
         for (indexes) |entry| if (entry.attrs.style) |style_attr| {
@@ -1980,6 +2019,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (complexMargin(style) and (!standards_body or unproved_direction or
                         position == .absolute or button or flex_item))
                         return error.UnsupportedMarginContainingBlock;
+                    if (requiresHeightFlow(style) and (!standards_body or unproved_direction or is_flex or flex_item or
+                        state.within_flex_item or position != .static or button or generated.active() or generated_scope_count != 0))
+                        return error.UnsupportedHeightScope;
                     if (position != .static) {
                         if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
@@ -2101,7 +2143,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     // alternate baselines) do not yet participate in this path.
                     if (trusted and !heading and !local_anchor and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
-                    if (button and (style.width == null or style.height == null)) {
+                    if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
                         if (style.font_family != null) return error.UnsupportedFontFamilyMetrics;
                         if ((style.font_weight orelse 400) != 400) return error.UnsupportedFontWeightMetrics;
@@ -2121,6 +2163,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedGeneratedBox;
+                        if (requiresHeightFlow(style) and nested_parent == null and !isDirectBodyChild(doc, i, body_index))
+                            return error.UnsupportedHeightScope;
                         if (complexMargin(style) and nested_parent == null and !isDirectBodyChild(doc, i, body_index))
                             return error.UnsupportedMarginContainingBlock;
                         if (standards_body and ((hasVerticalMargin(style) and !flex_item and position != .absolute and ((nested_parent == null and !isDirectBodyChild(doc, i, body_index)) or
@@ -2177,12 +2221,26 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var blocks: [layout.max_blocks]layout.Block = undefined;
     var geometry: [layout.max_blocks]layout.Box = undefined;
     var spans: [layout.max_blocks]Span = @splat(.{});
+    var nested_owner: [layout.max_blocks]bool = @splat(false);
+    for (plans[0..count]) |plan| if (plan.flow_parent) |parent| {
+        nested_owner[parent] = true;
+    };
     var active: ?usize = null;
     for (doc.nodes, 0..) |node, i| {
         const state = states[i];
         const line_break = node.kind == .element and dom.eq(node.value, "br");
         if (state.hidden or (node.kind != .text and !line_break)) continue;
         const owner = state.owner orelse continue;
+        // Whitespace-only anonymous runs between child block boxes don't
+        // generate a line in collapsing modes. Skip them before advancing
+        // the owner cursor; significant or preserved text still fails closed.
+        if (nested_owner[owner] and !line_break and
+            (plans[owner].white_space == .normal or plans[owner].white_space == .nowrap))
+        {
+            for (node.value) |ch| {
+                if (!whitespace(ch)) break;
+            } else continue;
+        }
         if (active != owner) {
             if (active) |prior| {
                 if (owner < prior) return error.NestedLayoutBlock;
@@ -2266,7 +2324,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             } else null,
             .min_width = widthBound(plan.style.min_width),
             .max_width = widthBound(plan.style.max_width),
-            .content_height = plan.style.height,
+            .content_height = fixedHeight(plan.style.height),
+            .relative_height = percentHeight(plan.style.height),
+            .min_height = heightBound(plan.style.min_height),
+            .max_height = heightBound(plan.style.max_height),
             .padding = paddingFor(plan.style, options.padding),
             .margin = .{
                 .top = if (plan.flow_parent != null) nonPercentMargin(plan.style.margin_top) else try resolveMargin(plan.style.margin_top, 0, containing_width),
@@ -3453,4 +3514,47 @@ test "nested flow refuses escaping margins and overflow without replacing the co
         try std.testing.expectError(error.UnsupportedNestedFlow, buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame));
         try std.testing.expectEqualDeep(previous, frame.boxes[0].geometry.rect);
     }
+}
+
+test "definite percentage heights use clamped parent content boxes, not viewport or padding edges" {
+    var frame: Frame = .{};
+    const css = "<!doctype html><style>body{height:100px;margin:0}" ++
+        ".parent{height:50%;min-height:64px;max-height:40px;width:96px;padding:4px;border:2px solid black;box-sizing:border-box}" ++
+        ".child{height:50%;min-height:50%;max-height:20px;width:32px}</style><div class=parent><div class=child></div></div>";
+    var options = body_fixture_options;
+    options.height = 128;
+    try buildWithPreferences(a, css, options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 0, .width = 96, .height = 64 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 6, .y = 6, .width = 32, .height = 26 }, frame.boxes[1].geometry.rect);
+}
+
+test "normal block percentage sizing never substitutes a later intrinsic height for an indefinite parent" {
+    var frame: Frame = .{};
+    const css = "<!doctype html><style>body{margin:0}section{min-height:40px;width:100px}div{height:50%;min-height:10%;max-height:10%;width:24px}</style>" ++
+        "<section><div></div></section>";
+    try buildWithPreferences(a, css, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 40), frame.boxes[0].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 0), frame.boxes[1].geometry.rect.height);
+}
+
+test "minimum block height stops sibling margins from collapsing through an empty box" {
+    var frame: Frame = .{};
+    const css = "<!doctype html><style>body{margin:0}#a{height:8px;margin-bottom:6px}#e{height:0;min-height:2px;margin:10px 0 14px}#b{height:8px;margin-top:4px}</style>" ++
+        "<div id=a></div><div id=e></div><div id=b></div>";
+    try buildWithPreferences(a, css, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(layout.Rect{ .x = 0, .y = 18, .width = 128, .height = 2 }, frame.boxes[1].geometry.rect);
+    try std.testing.expectEqual(@as(u32, 34), frame.boxes[2].geometry.rect.y);
+    const previous = frame.boxes[2].geometry.rect;
+    const unsupported = "<!doctype html><style>body{margin:0}.parent{max-height:10px;padding:2px}.child{height:30px}</style><div class=parent><div class=child></div></div>";
+    try std.testing.expectError(error.UnsupportedNestedFlow, buildWithPreferences(a, unsupported, body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectEqual(previous, frame.boxes[2].geometry.rect);
+}
+
+test "nested collapsing whitespace does not create anonymous lines between blocks" {
+    const css = "<!doctype html><style>body{margin:0}section{min-height:4px;width:60px}article{height:8px;margin-bottom:6px}footer{height:4px}</style>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, css ++ "<section>\n\t<article></article>\n </section><footer></footer>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 8), frame.boxes[0].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 14), frame.boxes[2].geometry.rect.y);
+    try std.testing.expectError(error.UnsupportedNestedFlow, buildWithPreferences(a, css ++ "<section><article></article>retain me</section><footer></footer>", body_fixture_options, body_fixture_preferences, null, null, &frame));
 }

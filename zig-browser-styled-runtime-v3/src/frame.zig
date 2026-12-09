@@ -1,6 +1,7 @@
 const std = @import("std");
 const cascade = @import("cascade");
 const recovered = @import("recovered_page.zig");
+const static_xhtml = @import("static_xhtml_page.zig");
 const intake = @import("intake");
 const layout = @import("layout");
 const burin = @import("burin");
@@ -64,7 +65,10 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
     const page = try allocator.create(intake.Frame);
     defer allocator.destroy(page);
     page.* = .{};
-    if (prefs.recovered_static_html) {
+    if (prefs.recovered_static_xhtml) {
+        if (loader != null or prefs.recovered_static_html) return error.InvalidStageTree;
+        try static_xhtml.prepare(allocator, source, options, prefs, receipt orelse return error.InvalidStageTree, page);
+    } else if (prefs.recovered_static_html) {
         if (loader != null) return error.UnsupportedRecoveredExternalResource;
         try recovered.prepare(allocator, source, options, prefs, receipt orelse return error.InvalidStageTree, page);
     } else try intake.buildWithPreferences(allocator, source, options, prefs, loader, receipt, page);
