@@ -403,6 +403,7 @@ const FunctionalArgs = struct {
     rank: u32,
     relative: bool,
     scope: ParsedScope,
+    forgiving: bool = false,
 };
 const Logical = struct { kind: LogicalKind, args: FunctionalArgs };
 const Language = @import("language_range.zig");
@@ -1209,6 +1210,23 @@ const max_logical_args = 8;
 fn functionalMatches(args: FunctionalArgs, element: Element, parents: []const Element, fuel: *usize) ParseError!bool {
     if (args.relative and !element.relational_tree_complete) return error.UnsupportedSelector;
     const source = args.source;
+    if (args.forgiving) {
+        var start: usize = 0;
+        while (true) {
+            const branch = try forgivingBranch(source, start);
+            const raw = source[start..branch.end];
+            if (!branch.has_pseudo_element and !provablyInvalidForgivingBranch(raw)) {
+                var storage: [max_selector_parts]Compound = undefined;
+                var i: usize = 0;
+                const parts = try readFunctionalBranch(raw, &i, false, args.scope, &storage);
+                if (i != raw.len) return error.UnsupportedSelector;
+                if (try matchesChainBounded(parts, element, parents, fuel)) return true;
+            }
+            if (branch.end == source.len) return false;
+            if (source[branch.end] != ',') return error.UnsupportedSelector;
+            start = branch.end + 1;
+        }
+    }
     var i: usize = 0;
     while (true) {
         var storage: [max_selector_parts]Compound = undefined;
@@ -1286,10 +1304,101 @@ fn parseFunctionalBody(s: []const u8, i: *usize, relative: bool, scope: ParsedSc
     return error.SelectorLimit;
 }
 
+const ForgivingBranch = struct { end: usize, has_pseudo_element: bool };
+
+/// Find a top-level component boundary without flattening brackets or
+/// reinterpreting a comma inside a quoted attribute or nested function.
+fn forgivingBranch(s: []const u8, begin: usize) ParseError!ForgivingBranch {
+    var stack: [24]u8 = undefined;
+    var depth: usize = 0;
+    var quote: ?u8 = null;
+    var pseudo = false;
+    var i = begin;
+    while (i < s.len) : (i += 1) {
+        const ch = s[i];
+        // Escape interpretation is outside this scoped selector grammar.
+        if (ch == '\\' or ch == 0) return error.UnsupportedSelector;
+        if (quote) |q| {
+            if (q == ch) quote = null;
+            continue;
+        }
+        if (std.mem.startsWith(u8, s[i..], "/*")) {
+            const end = std.mem.indexOfPos(u8, s, i + 2, "*/") orelse return error.UnsupportedSelector;
+            i = end + 1;
+            continue;
+        }
+        switch (ch) {
+            '\'', '"' => quote = ch,
+            '[', '(' => {
+                if (depth == stack.len) return error.SelectorLimit;
+                stack[depth] = if (ch == '[') ']' else ')';
+                depth += 1;
+            },
+            ']', ')' => {
+                if (depth == 0 and ch == ')') return .{ .end = i, .has_pseudo_element = pseudo };
+                if (depth == 0 or stack[depth - 1] != ch) return error.UnsupportedSelector;
+                depth -= 1;
+            },
+            ',' => if (depth == 0) return .{ .end = i, .has_pseudo_element = pseudo },
+            ':' => if (depth == 0) {
+                var next = i + 1;
+                if (next < s.len and s[next] == ':') {
+                    pseudo = true;
+                } else if (ident(s, &next)) |name| {
+                    for ([_][]const u8{ "before", "after", "first-letter", "first-line" }) |legacy| {
+                        if (std.ascii.eqlIgnoreCase(name, legacy)) pseudo = true;
+                    }
+                } else |_| {}
+            },
+            '{', '}' => return error.UnsupportedSelector,
+            else => {},
+        }
+    }
+    if (quote != null or depth != 0) return error.UnsupportedSelector;
+    return .{ .end = s.len, .has_pseudo_element = pseudo };
+}
+
+fn provablyInvalidForgivingBranch(raw: []const u8) bool {
+    const branch = betweenRules(raw) catch return false;
+    return branch.len == 0 or std.mem.indexOfScalar(u8, ">+~", branch[0]) != null or definitelyMalformedSelectorList(branch);
+}
+
+fn parseForgivingBody(s: []const u8, i: *usize, scope: ParsedScope) ParseError!FunctionalArgs {
+    const begin = i.*;
+    var rank: u32 = 0;
+    for (0..max_logical_args) |_| {
+        const branch = try forgivingBranch(s, i.*);
+        if (branch.end == s.len) return error.UnsupportedSelector;
+        const raw = s[i.*..branch.end];
+        if (!branch.has_pseudo_element and !provablyInvalidForgivingBranch(raw)) {
+            var storage: [max_selector_parts]Compound = undefined;
+            var off: usize = 0;
+            const parts = try readFunctionalBranch(raw, &off, false, scope, &storage);
+            if (off != raw.len) return error.UnsupportedSelector;
+            var branch_rank: u32 = 0;
+            for (parts) |part| branch_rank += part.rank();
+            rank = @max(rank, branch_rank);
+        }
+        i.* = branch.end + 1;
+        if (s[branch.end] == ')') return .{
+            .source = s[begin..branch.end],
+            .rank = rank,
+            .relative = false,
+            .scope = scope,
+            .forgiving = true,
+        };
+    }
+    return error.SelectorLimit;
+}
+
 fn parseLogical(s: []const u8, i: *usize, kind: LogicalKind, scope: ParsedScope) ParseError!Logical {
     if (i.* >= s.len or s[i.*] != '(') return error.UnsupportedSelector;
     i.* += 1;
-    return .{ .kind = kind, .args = try parseFunctionalBody(s, i, kind == .has, try scope.enter(kind == .has)) };
+    const nested = try scope.enter(kind == .has);
+    return .{ .kind = kind, .args = if (kind == .any or kind == .where)
+        try parseForgivingBody(s, i, nested)
+    else
+        try parseFunctionalBody(s, i, kind == .has, nested) };
 }
 
 fn parseCompound(s: []const u8, i: *usize, previous: Relation, generated: *?GeneratedTarget) ParseError!Compound {
@@ -4936,4 +5045,16 @@ test "style-list recovery never treats unimplemented selectors as malformed" {
         ".\u{00a0}name",
         "./**/foo",
     }) |v| try std.testing.expect(!definitelyMalformedSelectorList(v));
+}
+
+test "bounded forgiving selectors discard only proven invalid arms and preserve specificity" {
+    const sheet = try parse("div:is(.hit, #never::before, .0, ) {width:11px}" ++
+        "div.hit {width:22px} div:where(.hit, ::after) {height:13px} div {height:29px}" ++
+        "div:is(::before, , > b) {max-width:7px}");
+    const value = try sheet.compute(.{ .tag = "div", .classes = &.{"hit"} });
+    try std.testing.expectEqual(@as(?Width, .{ .px = 22 }), value.width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 29 }), value.height);
+    try std.testing.expectEqual(@as(?Width, null), value.max_width);
+    try std.testing.expectError(error.UnsupportedSelector, parse(":is(.hit, :hover) {width:1px}"));
+    try std.testing.expectError(error.UnsupportedSelector, parse("div:not(.hit, ::before) {width:1px}"));
 }

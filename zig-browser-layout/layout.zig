@@ -315,6 +315,9 @@ pub const Block = struct {
     /// This static block subtree has no clearance, anonymous leading
     /// inline lines, positioned boxes or independent formatting context.
     allow_nested_leading_margin: bool = false,
+    /// Intake proved an ordinary solid-color box with no action, text,
+    /// transform, clip, or independent formatting context.
+    allow_empty_sibling_overlap: bool = false,
 
     flex_row: ?FlexRow = null,
     flex_item: bool = false,
@@ -1563,13 +1566,28 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             }
         }
         var floating: floats.Flow = .{ .width = owner.model.content_width };
+        var overlap_scope = blocks[p].allow_empty_sibling_overlap and blocks[p].flow_parent == null and
+            owner.model.content_height == null and owner.model.height_bounds.min == 0 and owner.model.height_bounds.max == null;
+        if (overlap_scope) for (blocks[p + 1 ..], p + 1..) |child, i| {
+            if (child.flow_parent != p) continue;
+            if (!child.allow_empty_sibling_overlap or parents[i]) {
+                overlap_scope = false;
+                break;
+            }
+        };
+        var empty_overlap = false;
         for (blocks[p + 1 ..], p + 1..) |block, i| {
             if (block.flow_parent != p) continue;
             const child = &prepared[i];
             const previous_end = flow.y;
             const in_flow = try placeBlockWithFloats(&flow, &floating, i, block, child, 0, true);
             if (in_flow and i >= flow.leading_count and child.y_64 < previous_end and
-                (child.propagated_before or child.used_before.negative != 0)) return error.UnsupportedNestedFlow;
+                (child.propagated_before or child.used_before.negative != 0))
+            {
+                if (!overlap_scope or child.propagated_before or floating.count != 0)
+                    return error.UnsupportedNestedFlow;
+                empty_overlap = true;
+            }
             child.x += inset.left;
             child.y_64 += inset.top * subpixels_per_px;
         }
@@ -1643,7 +1661,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             if (block.flow_parent != p) continue;
             const child = &prepared[i];
             if (@as(u64, child.y_64) + child.height_64 <= content_end) continue;
-            if (!allow_overflow or parents[i] or block.kind != .text or block.text.len != 0 or
+            if ((!allow_overflow and !empty_overlap) or parents[i] or block.kind != .text or block.text.len != 0 or
                 block.flex_item or block.flex_row != null or block.grid_template != null or block.columns != null)
                 return error.UnsupportedNestedFlow;
             // Zero-area border boxes need not enlarge scrolling overflow.

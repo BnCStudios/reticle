@@ -979,7 +979,7 @@ const Builder = struct {
 
     fn start(self: *Builder, t: token.Token) !void {
         self.strip_initial_lf = null;
-        const name = t.value;
+        var name = t.value;
         const context = self.nodes.items[self.current()];
         var ns = self.currentNs();
         if (context.ns == .math) {
@@ -992,6 +992,10 @@ const Builder = struct {
             ns = .html;
         }
         if (ns == .html) {
+            // The in-body image alias reprocesses as an img start tag. Keep
+            // the original token's spans and attributes, and do not rename SVG
+            // image or pull it through foreign-content breakout.
+            if (eq(name, "image")) name = "img";
             if (one(name, &.{ "html", "head", "body" })) {
                 if (self.findOpen("template") != null) return;
                 if (eq(name, "html")) return self.setAuthored(self.html, t, false);
@@ -2259,4 +2263,32 @@ test "only the opt-in fragment observer includes inert nested template contents"
     try std.testing.expectEqualStrings("x", inspected[2].value);
     try std.testing.expectEqualStrings("circle", inspected[5].value);
     try std.testing.expectEqual(@as(?Id, 4), inspected[5].parent);
+}
+
+test "HTML image aliases void img but authored source and foreign image stay intact" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "<p><ImAgE ALT='x'><b>after</b><svg><image id=g /><foreignObject><image alt=y><i>again</i></foreignObject></svg>";
+    const rows = try parseDom(a, source, .{});
+    try std.testing.expectEqualStrings("img", rows[4].value);
+    try std.testing.expectEqualStrings("http://www.w3.org/1999/xhtml", rows[4].namespace.?);
+    try std.testing.expectEqualStrings("<ImAgE ALT='x'>", source[rows[4].start_tag.?.start..rows[4].start_tag.?.end]);
+    try std.testing.expectEqualStrings("alt", rows[4].attributes[0].name);
+    try std.testing.expectEqualStrings("x", rows[4].attributes[0].value);
+    try std.testing.expectEqual(rows[4].parent, rows[5].parent);
+    try std.testing.expectEqualStrings("image", rows[8].value);
+    try std.testing.expectEqualStrings("http://www.w3.org/2000/svg", rows[8].namespace.?);
+    try std.testing.expectEqualStrings("img", rows[10].value);
+    try std.testing.expectEqual(rows[10].parent, rows[11].parent);
+
+    const table = try parseDom(a, "<table><image><tr><td>cell", .{});
+    try std.testing.expectEqualStrings("img", table[3].value);
+    try std.testing.expectEqualStrings("table", table[4].value);
+    try std.testing.expectEqual(table[3].parent, table[4].parent);
+
+    const fragment = try parseFragmentDom(a, "<image><span>next", .{}, .{ .local_name = "div" });
+    try std.testing.expectEqualStrings("img", fragment[0].value);
+    try std.testing.expectEqualStrings("span", fragment[1].value);
+    try std.testing.expectEqual(@as(?Id, null), fragment[1].parent);
 }

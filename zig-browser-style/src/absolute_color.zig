@@ -198,11 +198,10 @@ pub fn parse(raw: []const u8) ?[3]u8 {
     if (sections.next() != null) return null;
     var output: [3]u8 = undefined;
     for (lin, &output, 0..) |value, *channel, i| {
-        // The pinned Chromium software-sRGB surface clips final Lab/OKLab
-        // destination channels. Do not clip before color-space conversion,
-        // mutate CSSOM values, or opt other RGB/HDR spaces into this policy.
+        // The software surface is opaque SDR sRGB. Clip only at the
+        // device output, after conversion from the declared color space.
+        // CSSOM and intermediate color-space conversions stay extended.
         if (!std.math.isFinite(value)) return null;
-        if (mode == .color and (value < -0.00005 or value > 1.00005)) return null;
         const encoded = if (exact_gamma) |gamma| gamma[i] else encodeSrgb(std.math.clamp(value, 0, 1));
         channel.* = @intFromFloat(@round(std.math.clamp(encoded, 0, 1) * 255));
     }
@@ -219,8 +218,8 @@ test "native absolute color uses real color spaces, not sRGB interpretation of s
     try eq(@as(?[3]u8, .{ 128, 128, 128 }), parse("color(display-p3 .5 50% 0.5)"));
     try eq(@as(?[3]u8, .{ 188, 188, 188 }), parse("color(srgb-linear .5 .5 .5)"));
     for ([_][]const u8{
-        "color(display-p3 1 0 0)", "lab(50% 50 0 / .5)",        "lab(50%,50,0)",
-        "oklch(from red l c h)",   "oklab(50 0 0 / 1.0 / 1.0)", "lch(50 0 20%)",
+        "color(display-p3 1 0 0 / .5)", "lab(50% 50 0 / .5)",        "lab(50%,50,0)",
+        "oklch(from red l c h)",        "oklab(50 0 0 / 1.0 / 1.0)", "lch(50 0 20%)",
     }) |input| try eq(@as(?[3]u8, null), parse(input));
 }
 
@@ -303,6 +302,16 @@ test "opaque Lab-family output clips only after converting to linear device sRGB
     try std.testing.expectEqual(@as(?[3]u8, .{ 0, 28, 0 }), parse("oklab(-52% .1 .25)"));
     try std.testing.expectEqual(@as(?[3]u8, .{ 0, 196, 255 }), parse("oklch(1 .55 258)"));
     try std.testing.expectEqual(@as(?[3]u8, .{ 42, 0, 109 }), parse("oklch(0 .55 317)"));
-    try std.testing.expectEqual(@as(?[3]u8, null), parse("color(display-p3 1 0 0)"));
+
     try std.testing.expectEqual(@as(?[3]u8, null), parse("oklch(.6 .5 145 / .5)"));
+}
+
+test "opaque predefined colors clip only at the SDR device output" {
+    const eq = std.testing.expectEqual;
+    try eq(@as(?[3]u8, .{ 255, 0, 0 }), parse("color(display-p3 1 0 0)"));
+    try eq(@as(?[3]u8, .{ 0, 255, 0 }), parse("color(a98-rgb 0 1 0)"));
+    try eq(@as(?[3]u8, .{ 255, 124, 0 }), parse("color(srgb-linear 1.25 .2 -.1)"));
+    try eq(@as(?[3]u8, .{ 255, 249, 244 }), parse("color(xyz 1 1 1)"));
+    try eq(@as(?[3]u8, null), parse("color(prophoto-rgb 0 1 0 / .99)"));
+    try eq(@as(?[3]u8, null), parse("color(rec2100-pq .7 .8 .9)"));
 }

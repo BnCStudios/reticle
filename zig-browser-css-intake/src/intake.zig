@@ -3299,6 +3299,22 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     if (nested_margin_scope) for (blocks[0..count]) |*block| {
         block.allow_nested_leading_margin = block.aspect_ratio == null;
     };
+    // An earlier empty sibling can paint below the last sibling's flow
+    // end. In this confined no-clip, no-stacking case source order remains
+    // sufficient, but the painted reach must not change the flow cursor.
+    const empty_overlap_scope = if (nested_margin_scope) eligible: {
+        for (blocks[0..count]) |block| {
+            if (block.flow_root or (block.flow_parent == null and (block.margin.top < 0 or block.margin.bottom < 0)))
+                break :eligible false;
+        }
+        break :eligible true;
+    } else false;
+    if (empty_overlap_scope) for (blocks[0..count], plans[0..count]) |*block, plan| {
+        block.allow_empty_sibling_overlap = block.text.len == 0 and block.aspect_ratio == null and
+            ordinaryClearanceMarginLeaf(plan) and
+            (plan.style.overflow_x orelse .visible) == .visible and (plan.style.overflow_y orelse .visible) == .visible and
+            (if (plan.style.background_color) |paint| paint.a == 0 or paint.a == 255 else true);
+    };
     // A cleared ordinary container may measure its first child's
     // adjoining top strut before the sibling-float floor is known. Limit
     // this projection to one ordinary, normally positioned fixed-height
@@ -4761,9 +4777,11 @@ test "negative nested sibling margins cancel before enforcing the local cursor b
     try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
     try std.testing.expectEqual(@as(u32, 0), frame.boxes[1].geometry.rect.y);
     try std.testing.expectEqual(@as(u32, 20), frame.boxes[2].geometry.rect.y);
+    try buildWithPreferences(a, css ++ "<style>#b{margin-top:-41px}</style>" ++ markup, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 19), frame.boxes[2].geometry.rect.y);
     try std.testing.expectError(error.UnsupportedNestedFlow, buildWithPreferences(
         a,
-        css ++ "<style>#b{margin-top:-41px}</style>" ++ markup,
+        css ++ "<style>#b{margin-top:-41px;background:rgb(255 165 0 / .5)}</style>" ++ markup,
         body_fixture_options,
         body_fixture_preferences,
         null,
@@ -4779,7 +4797,21 @@ test "negative nested sibling margins cancel before enforcing the local cursor b
         null,
         &frame,
     ));
-    try std.testing.expectEqual(@as(u32, 20), frame.boxes[2].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 19), frame.boxes[2].geometry.rect.y);
+}
+
+test "overlap retains the in-flow cursor and separately tracks the earlier leaf paint reach" {
+    const source = "<!doctype html><style>body{margin:0}" ++
+        "#a{width:40px;height:42px;background:red}" ++
+        "#b{width:40px;height:10px;margin-top:-20px;background:green}" ++
+        "footer{height:5px;background:blue}</style>" ++
+        "<main><div id=a></div><div id=b></div></main><footer></footer>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 32), frame.boxes[0].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 22), frame.boxes[2].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 32), frame.boxes[3].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 42), frame.result.document_height);
 }
 
 test "visible text overflow retains lines without moving the normal-flow cursor" {

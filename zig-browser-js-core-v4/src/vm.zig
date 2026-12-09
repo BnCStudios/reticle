@@ -3,6 +3,7 @@ const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
 const bigint_core = @import("bigint.zig");
 const string_units = @import("string_units.zig");
+const uri = @import("uri_codec.zig");
 const number_decimal = @import("number_decimal.zig");
 const ExactSum = @import("math_exact_sum.zig").Sum;
 const unicode_case = @import("unicode_case.zig");
@@ -98,6 +99,7 @@ pub const CallableRef = struct {
     const class_base: u16 = 0x4000;
     const reflect_native_base: u16 = 0xb000;
     const collection_native_base: u16 = 0xc000;
+    const uri_native_base: u16 = 0xd000;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -227,6 +229,7 @@ pub const State = struct {
     array_prototype: ?heap.Ref = null,
     reflect_namespace: ?heap.Ref = null,
     reflect_functions: [@typeInfo(Parser.ReflectOperation).@"enum".field_names.len]?heap.Ref = @splat(null),
+    uri_functions: [@typeInfo(uri.Operation).@"enum".field_names.len]?heap.Ref = @splat(null),
     collection_prototypes: [2]?heap.Ref = @splat(null),
     collections: [heap.max_objects]?CollectionState = @splat(null),
     collection_entries: [collection_capacity]?CollectionEntry = @splat(null),
@@ -2335,6 +2338,8 @@ const Parser = struct {
         }
         if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |native|
             return self.collectionCall(native, receiver, args);
+        if (ref.methodAs(uri.Operation, CallableRef.uri_native_base)) |operation|
+            return self.uriCall(operation, args);
         const captured = try self.getClosure(ref);
         const func = captured.function;
         try self.charge(true);
@@ -2781,6 +2786,7 @@ const Parser = struct {
         const root = tok.bytes;
         if (std.mem.eql(u8, root, "Reflect")) return null;
         var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null;
+        if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
         if (std.meta.stringToEnum(heap.ErrorClass, tok.bytes)) |class|
             is_function = is_function or class != .Test262Error or self.hasTest262Errors();
         if (self.function_scope != 0 and std.mem.eql(u8, tok.bytes, "arguments"))
@@ -3216,6 +3222,7 @@ const Parser = struct {
             const arguments = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
             if (!active) return .undefined;
             if (target != .callable) return self.raiseNative(.TypeError);
+            if (target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null) return self.raiseNative(.TypeError);
             if (!isClassCallable(target.callable)) return error.UnsupportedSyntax;
             return self.instantiateClass(target.callable, arguments, target.callable);
         }
@@ -3236,9 +3243,11 @@ const Parser = struct {
         if (!active) return .undefined;
         if (bound) |target| {
             if (target != .callable) return self.raiseNative(.TypeError);
+            if (target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null) return self.raiseNative(.TypeError);
             if (!isClassCallable(target.callable)) return error.UnsupportedSyntax;
             return self.instantiateClass(target.callable, args, target.callable);
         }
+        if (std.meta.stringToEnum(uri.Operation, name) != null) return self.raiseNative(.TypeError);
         if (class == null and box_kind == null and !is_array and collection == null) return error.UnsupportedSyntax;
         if (collection) |kind| return self.makeCollection(kind, args);
         if (is_array) return self.makeArray(args, true);
@@ -3459,6 +3468,48 @@ const Parser = struct {
         var buf: [bigint_decimal_capacity]u8 = undefined;
         const bytes = try self.state.bigints.get(value.bigint);
         return String.init(try bigint_core.format(bytes, &buf, &self.budget));
+    }
+
+    fn uriCall(self: *Parser, operation: uri.Operation, args: []const Value) Error!Value {
+        try self.charge(true);
+        const first: Value = if (args.len == 0) .undefined else args[0];
+        const primitive = try self.uriStringPrimitive(first);
+        const input = try self.jsString(primitive);
+        var out: String = .{};
+        out.len = uri.run(operation, input.slice(), &out.buf, &self.budget) catch |err| switch (err) {
+            error.MalformedUri => return self.raiseNative(.URIError),
+            else => |other| return other,
+        };
+        return .{ .string = out };
+    }
+
+    // OrdinaryToPrimitive with the string hint, including real inherited
+    // property reads and accessor/call side effects in the admitted heap.
+    fn uriStringPrimitive(self: *Parser, value: Value) Error!Value {
+        if (value != .object) return value;
+        const ref = value.object;
+        const roots = try self.actualPrototypeRoots(ref);
+        const boxed = try self.state.objects.boxedPrimitive(ref);
+        for ([_][]const u8{ "toString", "valueOf" }, 0..) |name, index| {
+            const p: Property = .{ .object = ref, .key = try heap.Key.fromAscii(name) };
+            if (try self.locateProperty(p, false)) |prop| {
+                const method = if (!prop.accessor) prop.value else if (prop.getter == .undefined) .undefined else try self.callFunction(prop.getter.callable, &.{}, value);
+                if (method != .callable) continue;
+                const converted = try self.callFunction(method.callable, &.{}, value);
+                if (converted != .object and converted != .callable) return converted;
+                continue;
+            }
+            if (!roots.object) continue;
+            if (index == 1) {
+                if (boxed) |primitive| return primitive;
+                continue;
+            }
+            if (boxed) |primitive| return .{ .string = try self.jsString(primitive) };
+            if (roots.array) return self.arrayMember(ref, .toString, &.{});
+            if (try self.state.objects.errorClass(ref)) |class| return .{ .string = try self.errorString(ref, class) };
+            return .{ .string = try String.init("[object Object]") };
+        }
+        return self.raiseNative(.TypeError);
     }
 
     fn stringFailure(self: *Parser, class: heap.ErrorClass) Error {
@@ -4603,6 +4654,15 @@ const Parser = struct {
             self.method_properties[ref.index] = object;
             return object;
         }
+        if (ref.methodAs(uri.Operation, CallableRef.uri_native_base)) |operation| {
+            const index: usize = @backingInt(operation);
+            if (self.state.uri_functions[index]) |obj| return obj;
+            const obj = try self.state.objects.create(.ordinary);
+            try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("length"), .{ .value = .{ .number = 1 }, .configurable = true });
+            try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("name"), .{ .value = .{ .string = try String.init(@tagName(operation)) }, .configurable = true });
+            self.state.uri_functions[index] = obj;
+            return obj;
+        }
         const id = ref.methodAs(ReflectOperation, CallableRef.reflect_native_base) orelse return null;
         const n: usize = @backingInt(id);
         if (self.state.reflect_functions[n]) |obj| return obj;
@@ -4630,6 +4690,8 @@ const Parser = struct {
             const list = if (args.len > 1) args[1] else .undefined;
             const new_target = if (args.len > 2) args[2] else target;
             if (target != .callable or new_target != .callable or list != .object) return self.raiseNative(.TypeError);
+            if (target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
+                new_target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null) return self.raiseNative(.TypeError);
             if (!isClassCallable(target.callable) or !isClassCallable(new_target.callable)) return error.UnsupportedSyntax;
             var storage: [max_args]Value = undefined;
             return self.instantiateClass(target.callable, try self.applyArguments(list, &storage), new_target.callable);
@@ -6640,6 +6702,8 @@ const Parser = struct {
                 const ref = try self.closure(func, true);
                 return self.valuePostfix(.{ .callable = ref }, true);
             }
+            if (std.meta.stringToEnum(uri.Operation, initial)) |operation|
+                return self.valuePostfix(.{ .callable = CallableRef.method(uri.Operation, operation, CallableRef.uri_native_base) }, true);
             if (std.mem.eql(u8, initial, "Reflect"))
                 return self.valuePostfix(try self.reflectNamespace(), true);
             if (std.meta.stringToEnum(CollectionKind, initial)) |kind|
@@ -9042,5 +9106,41 @@ test "static methods own descriptors, receive subclasses, and shadow class metad
         \\Derived.length()===7 && (new Derived()).static()===9 && fn.value===2 && fn.writable===false &&
         \\m.enumerable===false && m.writable===true && keys.join()==="length,name,prototype,f,receiver";
     , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "URI intrinsic objects expose own metadata and work as ordinary function arguments" {
+    var state: State = .{};
+    const source =
+        \\const alias = encodeURIComponent;
+        \\const descriptor = Object.getOwnPropertyDescriptor(alias, "length");
+        \\const absent = Object.getOwnPropertyDescriptor(alias, "prototype") === undefined;
+        \\function invoke(f) { return f.call(null, "A /🐝"); }
+        \\let nonconstructible = false;
+        \\try { new alias("x"); } catch (e) { nonconstructible = e instanceof TypeError; }
+        \\alias === encodeURIComponent && typeof encodeURIComponent === 'function' &&
+        \\alias.name === "encodeURIComponent" && alias.length === 1 && descriptor.value === 1 &&
+        \\descriptor.configurable && !descriptor.enumerable && !descriptor.writable && absent &&
+        \\nonconstructible && invoke(alias) === "A%20%2F%F0%9F%90%9D";
+    ;
+    const result = try state.run(source, null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "URI coercion calls in hint order and observes catchable failures" {
+    var state: State = .{};
+    const source =
+        \\let log = "";
+        \\let input = { toString() { log += "s"; return {}; }, valueOf() { log += "v"; return "🐝/#"; }};
+        \\let a = encodeURI(input);
+        \\let b = decodeURI('%2f%23%e2%82%ac');
+        \\let c = escape('🐝\uD800');
+        \\let d = unescape('%ud83d%uDC1D%uD800');
+        \\let caught = false;
+        \\try { decodeURIComponent('%ED%A0%80'); } catch (e) { caught = e instanceof URIError; }
+        \\log === "sv" && a === "%F0%9F%90%9D/#" && b === "%2f%23€" &&
+        \\c === "%uD83D%uDC1D%uD800" && d === "🐝\uD800" && caught;
+    ;
+    const result = try state.run(source, null);
     try std.testing.expect(result == .boolean and result.boolean);
 }
