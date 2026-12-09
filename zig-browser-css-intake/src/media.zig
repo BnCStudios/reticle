@@ -481,7 +481,9 @@ pub const FeatureState = enum {
 pub const CertifiedDeclarationSupport = *const fn ([]const u8) FeatureState;
 /// Static paint projections are not capability promises. Only an actual
 /// declaration operand can depend on a projected property's availability.
+pub const ReferenceRuntime = enum { unspecified, chromium_158_linux_headless_stock };
 pub const FeatureProjection = struct {
+    reference_runtime: ReferenceRuntime = .unspecified,
     fixed_scroll: bool = false,
     outside_cursor: bool = false,
 
@@ -513,7 +515,17 @@ const SupportProbe = union(enum) {
     fn evaluate(self: SupportProbe, raw: []const u8) FeatureState {
         return switch (self) {
             .legacy => |probe| FeatureState.resolved(probe.function(raw)),
-            .certified => |probe| probe.function(raw),
+            .certified => |probe| evidence: {
+                // Blink registers this property behind CSSHangingPunctuation.
+                // Stock pinned Linux headless Chromium disables it; a runtime
+                // with the flag enabled does not have this capability result.
+                if (probe.projection.reference_runtime == .chromium_158_linux_headless_stock) {
+                    if (std.mem.indexOfScalar(u8, raw, ':')) |colon| {
+                        if (eq(trim(raw[0..colon]), "hanging-punctuation")) break :evidence .rejected;
+                    }
+                }
+                break :evidence probe.function(raw);
+            },
         };
     }
 };
@@ -1102,4 +1114,30 @@ test "desktop projection omits Tailwind's negated hover media branch without edi
     var out: [160]u8 = undefined;
     const n = try flatten(css, 800, 600, &out);
     try std.testing.expectEqualStrings("button{color:red}button:hover{color:blue}", out[0..n]);
+}
+
+test "stock pinned Chromium hanging-punctuation capability preserves the actual fallback" {
+    const probe = struct {
+        fn evidence(raw: []const u8) FeatureState {
+            if (eq(raw, "color:green")) return .supported;
+            return .unproven;
+        }
+    }.evidence;
+    const source = "@supports (hanging-punctuation:first){p{color:red}}" ++
+        "@supports not (HANGING-PUNCTUATION:var(--tw)){p{color:green}}";
+    var out: [512]u8 = undefined;
+    try std.testing.expectError(error.FeatureQueryUnproven, flattenCertified(source, 800, 600, &out, probe, .no_preference, .light));
+    const view: FeatureProjection = .{ .reference_runtime = .chromium_158_linux_headless_stock };
+    const n = try flattenCertifiedWithProjection(source, 800, 600, &out, probe, .no_preference, .light, view);
+    try std.testing.expectEqualStrings("p{color:green}", out[0..n]);
+    try std.testing.expectError(error.FeatureQueryUnproven, flattenCertifiedWithProjection(
+        "@supports not (future-punctuation:first){p{color:red}}",
+        800,
+        600,
+        &out,
+        probe,
+        .no_preference,
+        .light,
+        view,
+    ));
 }

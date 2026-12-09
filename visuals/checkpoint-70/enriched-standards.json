@@ -1,0 +1,245 @@
+{
+  "runner_sha256": "d39b517c85e486a5938275478d23aef6131756b55772e1f39334922daccb0ae6",
+  "native_sha256": "3116d95a58b29ec5c836d96b92e80a3d0f72501335c4f8c2cff8489c75c156d1",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "viewport": [
+    1280,
+    800
+  ],
+  "scope": "v17 documents with separately evidenced linked CSS bytes; JS disabled and unlisted requests cannot go online",
+  "sites": {
+    "tailwind-css": {
+      "resources": {
+        "https://tailwindcss.com/docs/installation/using-vite": {
+          "source": "exact SHA-verified v17 archived document",
+          "sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+          "bytes": 329738
+        },
+        "https://tailwindcss.com/_next/static/chunks/017r-ibrf-le-.css": {
+          "source": "fresh exact URL fetched separately; not cryptographically tied to v17",
+          "sha256": "c4870da5ca1efe37273ba6a706c47825413c72bc2c9c553623f6f7e56027a40e",
+          "bytes": 654795,
+          "matches_html_sri": null
+        },
+        "https://tailwindcss.com/_next/static/chunks/0n9_1tq74i09x.css": {
+          "source": "fresh exact URL fetched separately; not cryptographically tied to v17",
+          "sha256": "4381b1c970af2bb270f5e22caab62bb88f1c6fe88af3b7f3d8890afee6e21133",
+          "bytes": 2908,
+          "matches_html_sri": null
+        }
+      },
+      "chromium": {
+        "png": "tailwind-css-chromium.png",
+        "sha256": "f00cde956928e3a8695b34b4162c461e8493e75fe3e649eaf172d25ba630bbcd",
+        "sheets": [
+          "https://tailwindcss.com/_next/static/chunks/017r-ibrf-le-.css",
+          "https://tailwindcss.com/_next/static/chunks/0n9_1tq74i09x.css"
+        ],
+        "requests": [
+          [
+            "https://tailwindcss.com/docs/installation/using-vite",
+            "served"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/IBMPlexMono_Italic-s.p.15oe4fv9c-bbx.woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/IBMPlexMono_Medium-s.p.1415hm2grr_xe.woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/IBMPlexMono_MediumItalic-s.p.0i6~4uf_-vfrr.woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/IBMPlexMono_Regular-s.p.182ynbf68e-7x.woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/IBMPlexMono_SemiBold-s.p.0ruh16q_m63mu.woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/IBMPlexMono_SemiBoldItalic-s.p.0.skgl0kdzuzk.woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/InterVariable-s.p.0r27kd5h06n72.woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/InterVariable_Italic-s.p.0lyls.rsx6v21.woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/SourceSansPro_Regular_ttf-s.p.0~_u57fu-gtq..woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/media/Ubuntu_Mono_bold-s.p.0_c25cd9jck4l.woff2",
+            "blocked"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/chunks/017r-ibrf-le-.css",
+            "served"
+          ],
+          [
+            "https://tailwindcss.com/_next/static/chunks/0n9_1tq74i09x.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "standards": {
+          "exit": 1,
+          "stderr": "CSS admission refused: normalized rule 0, byte 0: FeatureQueryUnproven\nzig-styled-browser: UncertifiedStylesheet\n",
+          "stdout_bytes": 0,
+          "requests": [
+            [
+              "/docs/installation/using-vite",
+              200
+            ],
+            [
+              "/_next/static/chunks/017r-ibrf-le-.css",
+              200
+            ],
+            [
+              "/_next/static/chunks/0n9_1tq74i09x.css",
+              200
+            ]
+          ],
+          "profile_args": [
+            "--certify-static",
+            "--fixed-first-frame",
+            "--standards-body-flow"
+          ]
+        }
+      }
+    },
+    "bootstrap-dashboard": {
+      "resources": {
+        "https://getbootstrap.com/docs/5.3/examples/dashboard/": {
+          "source": "exact SHA-verified v17 archived document",
+          "sha256": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+          "bytes": 21872
+        },
+        "https://getbootstrap.com/docs/5.3/dist/css/bootstrap.min.css": {
+          "source": "held v24 capture",
+          "sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "bytes": 232360,
+          "matches_html_sri": true
+        },
+        "https://getbootstrap.com/docs/5.3/examples/dashboard/dashboard.css": {
+          "source": "held v24 capture",
+          "sha256": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d",
+          "bytes": 639,
+          "matches_html_sri": null
+        }
+      },
+      "chromium": {
+        "png": "bootstrap-dashboard-chromium.png",
+        "sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+        "sheets": [
+          "https://getbootstrap.com/docs/5.3/dist/css/bootstrap.min.css",
+          "https://getbootstrap.com/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "requests": [
+          [
+            "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+            "served"
+          ],
+          [
+            "https://getbootstrap.com/docs/5.3/dist/css/bootstrap.min.css",
+            "served"
+          ],
+          [
+            "https://getbootstrap.com/docs/5.3/examples/dashboard/dashboard.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "standards": {
+          "exit": 1,
+          "stderr": "CSS admission refused: normalized rule 47, byte 7979: UnsupportedValue\nCSS admission progress: 25 rules admitted (1 exact compact), 21 proven absent; 85 of 117 projected custom declarations retained\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+          "stdout_bytes": 0,
+          "requests": [
+            [
+              "/docs/5.3/examples/dashboard/",
+              200
+            ],
+            [
+              "/docs/5.3/dist/css/bootstrap.min.css",
+              200
+            ],
+            [
+              "/docs/5.3/examples/dashboard/dashboard.css",
+              200
+            ]
+          ],
+          "profile_args": [
+            "--certify-static",
+            "--fixed-first-frame",
+            "--standards-body-flow"
+          ]
+        }
+      }
+    },
+    "three-js-webgl-demo": {
+      "resources": {
+        "https://threejs.org/examples/webgl_geometry_cube.html": {
+          "source": "exact SHA-verified v17 archived document",
+          "sha256": "022a3727ba58f70020ab9a48ac27d510e4881426f75db6d5838f044e1ed18430",
+          "bytes": 2085
+        },
+        "https://threejs.org/examples/main.css": {
+          "source": "fresh exact URL fetched separately; not cryptographically tied to v17",
+          "sha256": "57bbd270f4befef0dc767537cd803c30cab549f84aac1bbe86c748520bdfc3fe",
+          "bytes": 1403,
+          "matches_html_sri": null
+        }
+      },
+      "chromium": {
+        "png": "three-js-webgl-demo-chromium.png",
+        "sha256": "658bf3e9ddc65742c6a9eb38880568a004a89c9a2b94ce4a5d40d2c1d8ce6587",
+        "sheets": [
+          "https://threejs.org/examples/main.css"
+        ],
+        "requests": [
+          [
+            "https://threejs.org/examples/webgl_geometry_cube.html",
+            "served"
+          ],
+          [
+            "https://threejs.org/examples/main.css",
+            "served"
+          ]
+        ]
+      },
+      "zig": {
+        "standards": {
+          "exit": 0,
+          "stderr": "",
+          "stdout_bytes": 1260,
+          "requests": [
+            [
+              "/examples/webgl_geometry_cube.html",
+              200
+            ],
+            [
+              "/examples/main.css",
+              200
+            ]
+          ],
+          "profile_args": [
+            "--certify-static",
+            "--fixed-first-frame",
+            "--standards-body-flow"
+          ],
+          "native_snapshot": "three-js-webgl-demo-standards-native.json"
+        }
+      }
+    }
+  }
+}

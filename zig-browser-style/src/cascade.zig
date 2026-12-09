@@ -161,10 +161,12 @@ pub const AspectRatio = @import("aspect_ratio.zig").Value;
 
 pub const VerticalAlign = union(enum) { baseline, middle, top, px: i32 };
 pub const BorderCollapse = enum { separate, collapse };
+pub const CaptionSide = enum { top, bottom };
 
 pub const Style = struct {
     vertical_align: ?VerticalAlign = null,
     border_collapse: ?BorderCollapse = null,
+    caption_side: ?CaptionSide = null,
     float: ?Float = null,
     clear: ?Clear = null,
     position: ?Position = null,
@@ -904,6 +906,7 @@ pub const Program = struct {
                 else => out.background_color = try resolveDeferred("background_color", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, out.color_scheme, null),
             }
         }
+        if (!priorities[comptime fieldIndex("caption_side")].present) out.caption_side = parent.style.caption_side;
         if (!priorities[comptime fieldIndex("overflow_wrap")].present) out.overflow_wrap = parent.style.overflow_wrap;
         if (!priorities[comptime fieldIndex("orphans")].present) out.orphans = parent.style.orphans;
         if (!priorities[comptime fieldIndex("widows")].present) out.widows = parent.style.widows;
@@ -1740,6 +1743,7 @@ fn cssName(comptime field: []const u8) []const u8 {
 }
 
 fn fieldIndex(comptime want: []const u8) usize {
+    @setEvalBranchQuota(8192);
     inline for (style_fields, 0..) |field, i| {
         if (comptime std.mem.eql(u8, field, want)) return i;
     }
@@ -1882,6 +1886,11 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime std.mem.eql(u8, field, "caption_side")) {
+        if (std.ascii.eqlIgnoreCase(value, "top") or std.ascii.eqlIgnoreCase(value, "initial")) return .top;
+        if (std.ascii.eqlIgnoreCase(value, "bottom")) return .bottom;
+        return error.UnsupportedValue;
+    }
     if (comptime std.mem.eql(u8, field, "border_collapse")) {
         if (std.ascii.eqlIgnoreCase(value, "collapse")) return .collapse;
         if (std.ascii.eqlIgnoreCase(value, "separate") or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return .separate;
@@ -2543,7 +2552,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -2562,6 +2571,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (std.ascii.eqlIgnoreCase(value, "initial")) {
         if (comptime std.mem.eql(u8, field, "color_scheme")) return try chooseScheme("normal", scheme_options);
         if (comptime std.mem.eql(u8, field, "color")) return systemRgb(.canvas_text, used_scheme orelse scheme_options.browser_default);
+        if (comptime std.mem.eql(u8, field, "caption_side")) return .top;
         return initialLonghand(field);
     }
     if (std.ascii.eqlIgnoreCase(value, "unset")) {
@@ -2718,6 +2728,11 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime std.mem.eql(u8, field, "text_decoration_line"))
         return putDecoration(declarations, value, false, deferred, important);
     if (deferred) return declarations.putDeferred(field, index, .{ .variable = value }, important);
+    if (comptime std.mem.eql(u8, field, "caption_side")) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime std.mem.eql(u8, field, "text_transform")) {
         if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, .none, important);
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))

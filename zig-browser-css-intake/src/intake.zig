@@ -57,6 +57,7 @@ pub const Preferences = struct {
     /// Certified replay host has separately allowlisted the capture paths.
     /// Only the linked-sheet count changes; byte and cascade bounds do not.
     capture_sheet_budget: bool = false,
+    reference_runtime: viewport_media.ReferenceRuntime = .unspecified,
     expanded_capture_css_budget: bool = false,
 };
 
@@ -635,6 +636,7 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
         reject_unmodeled.font_family = null;
         reject_unmodeled.line_height = null;
         reject_unmodeled.vertical_align = null;
+        reject_unmodeled.caption_side = null;
         reject_unmodeled.text_align = null;
         reject_unmodeled.text_transform = null;
         if (!std.meta.eql(reject_unmodeled, cascade.Style{})) return error.UnsupportedFirstLetter;
@@ -1684,6 +1686,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var len: usize = 0;
     for (admitted.items) |body| {
         const projection: viewport_media.FeatureProjection = .{
+            .reference_runtime = prefs.reference_runtime,
             .fixed_scroll = prefs.scroll_behavior == .static_fixed_offset,
             .outside_cursor = prefs.scroll_behavior == .static_fixed_offset and prefs.initial_pointer_outside,
         };
@@ -5771,6 +5774,12 @@ const TableScope = struct {
         return true;
     }
 };
+const TableCaption = struct {
+    geometry: auto_table.Caption,
+    min_width: u32,
+    paint: ?cascade.Color,
+    node: u16,
+};
 const TableText = struct {
     block: layout.Block,
     paint: ?cascade.Color,
@@ -5794,6 +5803,7 @@ fn checkTableTypography(in: *cascade.Style) !void {
     in.line_height = null;
     in.color = null;
     in.text_align = null;
+    in.caption_side = null;
     if (in.background_clip != null and in.background_clip != .border_box) return error.UnsupportedTableStyle;
     in.background_clip = null;
 }
@@ -5895,7 +5905,7 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
     const scopes: TableScope = .{ .indexes = indexes };
     if (!TableScope.permit(&scopes, root.?, .table) or !TableScope.permit(&scopes, body.?, .table)) return error.UnsupportedTableStyle;
     const shape = try table_shape.lower(doc, ti, .{ .ctx = &scopes, .admit = TableScope.permit });
-    if (shape.caption != null or shape.cell_count + 2 * shape.row_count + 1 > layout.max_blocks) return error.UnsupportedTableShape;
+    if (shape.cell_count + 2 * shape.row_count + 2 > layout.max_blocks) return error.UnsupportedTableShape;
     for (doc.nodes, 0..) |node, i| {
         if (node.kind != .element or !isAny(node.value, &.{ "head", "style", "link", "meta", "title" })) continue;
         const meta = try tableCompute(alloc, doc, indexes, sheet, shell, arena, i, root_cs);
@@ -5928,6 +5938,7 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
     const row_paint = try arena.alloc(?cascade.Color, shape.row_count);
     var table_width: auto_table.Width = .{ .auto = (opt.width - left - right) * table_unit };
     var table_bg: ?cascade.Color = null;
+    var caption: ?TableCaption = null;
     var c: usize = 0;
     var r: usize = 0;
     for (doc.nodes[ti..], ti..) |node, i| {
@@ -5946,6 +5957,37 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
             }
             unmodeled.width = null;
             table_bg = try tableOpaque(unmodeled.background_color);
+            unmodeled.background_color = null;
+        } else if (shape.caption != null and shape.caption.? == i) {
+            // Only a genuine empty caption box with ordinary geometry is
+            // admitted. Never hide a nested/text caption or assume no box
+            // merely because the table uses the bottom keyword.
+            for (doc.nodes[i + 1 ..]) |child| {
+                if (child.parent != @as(u16, @intCast(i))) break;
+                if (child.kind != .text or dom.trim(child.value).len != 0)
+                    return error.UnsupportedTableCaptionText;
+            }
+            const height = if (unmodeled.height) |h| switch (h) {
+                .px => |px| if (px <= layout.max_viewport_axis) px else return error.UnsupportedTableStyle,
+                .auto => 0,
+                else => return error.UnsupportedTableStyle,
+            } else 0;
+            const vpad = try tablePadding(unmodeled.padding_top) + try tablePadding(unmodeled.padding_bottom);
+            const hpad = try tablePadding(unmodeled.padding_left) + try tablePadding(unmodeled.padding_right);
+            caption = .{
+                .geometry = .{
+                    .height = (height + vpad) * table_unit,
+                    .side = if ((cs.style.caption_side orelse .top) == .top) .top else .bottom,
+                },
+                .min_width = hpad * table_unit,
+                .paint = try tableOpaque(unmodeled.background_color),
+                .node = @intCast(i),
+            };
+            unmodeled.height = null;
+            unmodeled.padding_top = null;
+            unmodeled.padding_right = null;
+            unmodeled.padding_bottom = null;
+            unmodeled.padding_left = null;
             unmodeled.background_color = null;
         } else if (r < shape.row_count and shape.rows[r].node == i) {
             row_paint[r] = try tableOpaque(unmodeled.background_color);
@@ -6003,11 +6045,16 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
         }
         if (!std.meta.eql(unmodeled, cascade.Style{})) return error.UnsupportedTableStyle;
     }
-    const tracks = try auto_table.resolveTracks(.{ .table_width = table_width, .columns = shape.columns, .cells = intrinsic });
-    return try emitStandaloneTable(next, &shape, tracks, cells, row_paint, table_bg, left, right, top, bottom, opt);
+    const tracks = try auto_table.resolveTracks(.{
+        .table_width = table_width,
+        .columns = shape.columns,
+        .cells = intrinsic,
+        .caption_min = if (caption) |cap| cap.min_width else 0,
+    });
+    return try emitStandaloneTable(next, &shape, tracks, cells, row_paint, table_bg, caption, left, right, top, bottom, opt);
 }
 
-fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: auto_table.Tracks, cells: []TableText, row_paint: []const ?cascade.Color, table_bg: ?cascade.Color, left: u32, right: u32, top: u32, bottom: u32, opt: layout.Options) !bool {
+fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: auto_table.Tracks, cells: []TableText, row_paint: []const ?cascade.Color, table_bg: ?cascade.Color, caption: ?TableCaption, left: u32, right: u32, top: u32, bottom: u32, opt: layout.Options) !bool {
     if (tracks.width() == 0 or tracks.width() > (opt.width - left - right) * table_unit) return error.UnsupportedTablePaintPrecision;
     var rows: [auto_table.max_rows]auto_table.Row = undefined;
     for (0..shape.row_count) |r| {
@@ -6029,7 +6076,7 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
         }
         rows[r] = .{ .inner_height = tallest, .bottom_border = edge.width * table_unit };
     }
-    const g = try auto_table.resolveBlock(tracks, rows[0..shape.row_count], null);
+    const g = try auto_table.resolveBlock(tracks, rows[0..shape.row_count], if (caption) |cap| cap.geometry else null);
     const total = (top + bottom) * table_unit + g.wrapper.height;
     if (total > layout.max_document_height * table_unit) return error.UnsupportedTablePaintPrecision;
     next.result.document_height_64 = if (total % table_unit != 0) total else null;
@@ -6037,7 +6084,11 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
     const body: layout.VerticalGeometry = .{ .y_64 = top * table_unit, .height_64 = g.wrapper.height };
     next.body_geometry = body.toRect(left, opt.width - left - right);
     next.body_geometry_precision = body.optional();
-    try tableBackground(next, g.wrapper, left, top, @as(u32, shape.table_node) + 1, table_bg, opt);
+    try tableBackground(next, g.grid, left, top, @as(u32, shape.table_node) + 1, table_bg, opt);
+    if (caption) |cap| {
+        const cap_rect = g.caption orelse unreachable;
+        try tableBackground(next, cap_rect, left, top, @as(u32, cap.node) + 1, cap.paint, opt);
+    }
     for (0..shape.row_count) |r| try tableBackground(next, .{
         .x = 0,
         .y = g.row_edges[r],
@@ -6105,4 +6156,27 @@ test "standalone table commits native text and retains prior frame after unsuppo
     try std.testing.expectEqualDeep(old, frame.result);
     try std.testing.expectEqualDeep(first, frame.boxes[0]);
     try std.testing.expectEqualStrings("Wii", frame.label(first.geometry.id).?);
+}
+
+test "inherited bottom caption has physical geometry and refusing its text preserves the frame" {
+    const css = "<!doctype html><html><head><style>body{margin:0;caption-side:bottom}" ++
+        "table{border-collapse:collapse;font:700 12px/14px 'Owned Fixture'}" ++
+        "td{vertical-align:top;padding:2px;border-bottom:2px solid blue}" ++
+        "caption{height:7px;background:green}</style></head><body><table>";
+    const cells = "<tbody><tr><td>Wii</td><td>ii</td></tr></tbody></table></body></html>";
+    const prefs: Preferences = .{
+        .body_geometry = .standards_block_fixture,
+        .text_metrics = .{ .ctx = &test_face_context, .resolve = testTightTableFace },
+    };
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, css ++ "<caption></caption>" ++ cells, body_fixture_options, prefs, null, &receipt, &frame);
+    const first = frame.boxes[0];
+    const result = frame.result;
+    try std.testing.expectEqual(@as(u32, 20), first.geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 7), first.geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 27), result.document_height);
+    try std.testing.expectError(error.UnsupportedTableCaptionText, buildWithPreferences(a, css ++ "<caption>Wii</caption>" ++ cells, body_fixture_options, prefs, null, &receipt, &frame));
+    try std.testing.expectEqualDeep(first, frame.boxes[0]);
+    try std.testing.expectEqualDeep(result, frame.result);
 }

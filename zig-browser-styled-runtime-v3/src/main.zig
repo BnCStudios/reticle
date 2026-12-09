@@ -280,6 +280,7 @@ fn run(init: std.process.Init) !void {
             .recovered_static_xhtml = use_static_xhtml,
             .pinned_ahem = if (ahem) |*registration| registration else null,
             .capture_sheet_budget = capture_route_count != 0 or foreign_count != 0,
+            .reference_runtime = if (certify_static and standards_body_flow) .chromium_158_linux_headless_stock else .unspecified,
             .expanded_capture_css_budget = expanded_capture_css_budget,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
