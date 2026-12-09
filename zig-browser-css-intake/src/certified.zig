@@ -50,7 +50,7 @@ fn trim(raw: []const u8) []const u8 {
 }
 
 pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, index: Index, receipt: *Receipt) ![]const u8 {
-    return projectLayered(allocator, scratch_backing, source, style_attributes, index, receipt, null);
+    return projectLayered(allocator, scratch_backing, source, style_attributes, index, receipt, null, .portable);
 }
 
 pub const Layers = struct {
@@ -67,7 +67,7 @@ pub const Layers = struct {
     }
 };
 
-pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, index: Index, receipt: *Receipt, layers: ?*Layers) ![]const u8 {
+pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile) ![]const u8 {
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     receipt.source_sha256 = std.fmt.bytesToHex(digest, .lower);
@@ -137,7 +137,7 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
         var close = boundary.close;
         var pointer_pruned: usize = 0;
         rest = trim(rest[boundary.close + 1 ..]);
-        if (cascade.definitelyMalformedSelectorList(selector)) {
+        if (cascade.definitelyMalformedSelectorListFor(selector, selector_profile)) {
             receipt.rules_discarded_invalid_selector += 1;
             continue;
         }

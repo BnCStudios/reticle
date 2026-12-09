@@ -2809,7 +2809,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 Presence.containsAttributeName
             else
                 null,
-        }, trace, if (layer_plan.count != 0) &layered_proof else null);
+        }, trace, if (layer_plan.count != 0) &layered_proof else null, switch (prefs.reference_runtime) {
+            .chromium_158_linux_headless_stock => .chromium_158_linux_headless_stock,
+            .unspecified => .portable,
+        });
     } else css[0..css_len];
     const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
     if (receipt != null and layer_plan.count != 0)
@@ -6388,4 +6391,31 @@ test "bounded CSS button appearance preserves paint and action across refusal" {
     receipt = .{};
     try buildWithPreferences(a, base ++ "<button type=button disabled></button>", body_fixture_options, prefs, null, &receipt, &frame);
     try std.testing.expectEqual(@as(?u32, null), frame.hit(4, 4));
+}
+
+test "stock Chromium discards whole invalid Firefox pseudo selector lists, not forgiving members" {
+    const profile: cascade.SelectorParseProfile = .chromium_158_linux_headless_stock;
+    for ([_][]const u8{
+        "::-moz-focus-inner",           "button::-MOZ-FOCUS-INNER",
+        "button, ::-moz-focus-inner",   "::-moz-focus-inner, button",
+        "button::/**/-moz-focus-inner", "button:/**/:-moz-focus-inner",
+    }) |selector| {
+        try std.testing.expect(cascade.definitelyMalformedSelectorListFor(selector, profile));
+        try std.testing.expect(!cascade.definitelyMalformedSelectorList(selector));
+    }
+    for ([_][]const u8{
+        "button:is(.survivor,::-moz-focus-inner)",
+        "button:where(.survivor,::-moz-focus-inner)",
+        "button[data-token=\"::-moz-focus-inner\"]",
+        "button::-moz-focus-innerly",
+        "button::-moz-focus-inneré",
+        "button::before",
+    }) |selector| try std.testing.expect(!cascade.definitelyMalformedSelectorListFor(selector, profile));
+
+    const html = "<!doctype html><style>p{color:green}p,::-moz-focus-inner{color:red}</style><p>Unforgiving</p>";
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, html, test_options, .{ .reference_runtime = .chromium_158_linux_headless_stock }, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_discarded_invalid_selector);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
 }

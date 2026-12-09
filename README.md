@@ -1,6 +1,6 @@
-# Checkpoint 74: bounded author-painted button appearance
+# Checkpoint 75: pinned invalid author-selector handling
 
-[Exact website replay URLs and button comparisons](visuals/checkpoint-74/README.md).
+[Same ten URLs and native comparisons](visuals/checkpoint-75/README.md).
 
 | Pinned suite | Verified |
 | --- | ---: |
@@ -8,16 +8,14 @@
 | JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) |
 | WPT inert HTML tree records | 1,810 / 1,973 (91.74%) |
 
-Prefixed and unprefixed button appearance share a real cascade slot.
-The certified first-frame paint path accepts only a narrowly bounded empty
-author-painted button with supported explicit geometry and symmetric edges.
-It preserves the admitted hit box and disabled behavior. It does not ignore
-live default native controls, unsupported text, or interactive states.
-Eight authored PNG pairs match exactly, ten unsupported controls refuse,
-and same-frame rollback preserves prior paint and actions.
+The certified stock Chromium selector profile discards an entire
+unforgiving rule if the depth-aware scanner proves the exact unsupported
+outer pseudo token. It does not reinterpret an attribute string, longer
+or escaped name, or a member of a forgiving selector list. The scoped
+portable path retains its previous refusal.
 
-All 2,467 original CSS passes reverified; no new original WPT credit.
-Native ReleaseSafe 169 CSS intake and 161 cascade tests.
-Renderer SHA-256 `578d12d053591060ee0e0eb65b23bb7f3f7922a33836850543ceb8a729766aa2`.
+All 2,467 original CSS passes replayed; authored controls did not add
+WPT credit. Native ReleaseSafe CSS intake 170/170. Renderer SHA-256
+`e51bb4cf5e03faacc1a242d6b9dd748fb17ea9d8fd04c551d6220481cb6dd138`.
 
-[CSS ledger](zig-browser-compliance-v5/standards/goal-css74/release-css-progress.json)
+[CSS ledger](zig-browser-compliance-v5/standards/goal-css75/release-css-progress.json)

@@ -3443,7 +3443,13 @@ fn betweenRules(source: []const u8) ParseError![]const u8 {
 /// The complete qualified-rule envelope was already validated by the
 /// caller. This is only an invalidity proof, never support for an unknown
 /// valid selector. A single malformed branch invalidates the entire list.
+pub const SelectorParseProfile = enum { portable, chromium_158_linux_headless_stock };
+
 pub fn definitelyMalformedSelectorList(source: []const u8) bool {
+    return definitelyMalformedSelectorListFor(source, .portable);
+}
+
+pub fn definitelyMalformedSelectorListFor(source: []const u8, profile: SelectorParseProfile) bool {
     if (std.mem.indexOfScalar(u8, source, '\\') != null or
         std.mem.indexOfScalar(u8, source, 0) != null or !std.unicode.utf8ValidateSlice(source)) return false;
     var depth: usize = 0;
@@ -3468,7 +3474,8 @@ pub fn definitelyMalformedSelectorList(source: []const u8) bool {
                 skipSelectorComments(source, &name) catch return false;
                 if (invalidClassStart(source, name)) return true;
             },
-            ':' => if (depth == 0 and malformedLegacyPseudo(source, i)) return true,
+            ':' => if (depth == 0 and (malformedLegacyPseudo(source, i) or
+                (profile == .chromium_158_linux_headless_stock and chromiumInvalidAuthorPseudoElement(source, i)))) return true,
             '[' => {
                 if (depth == 0 and attributeMissingOperand(source, i + 1)) return true;
                 depth += 1;
@@ -3486,6 +3493,20 @@ pub fn definitelyMalformedSelectorList(source: []const u8) bool {
         }
     }
     return depth == 0 and quote == null and malformedSelectorBranch(source[start..]);
+}
+
+// Pinned Chromium rejects the Firefox control pseudo-element in author
+// syntax. Prove an exact double-colon + ident token at an outer selector
+// boundary, never text in attribute selectors or a nested forgiving list.
+fn chromiumInvalidAuthorPseudoElement(source: []const u8, first_colon: usize) bool {
+    var at = first_colon + 1;
+    skipSelectorComments(source, &at) catch return false;
+    if (at == source.len or source[at] != ':') return false;
+    at += 1;
+    skipSelectorComments(source, &at) catch return false;
+    const name = ident(source, &at) catch return false;
+    if (at < source.len and (source[at] >= 0x80 or source[at] == '(')) return false;
+    return std.ascii.eqlIgnoreCase(name, "-moz-focus-inner");
 }
 
 fn malformedSelectorBranch(raw: []const u8) bool {
