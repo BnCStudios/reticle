@@ -68,7 +68,7 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8, limits: Limits) E!
                 continue;
             }
             if (std.mem.indexOf(u8, raw, "]]>") != null) return error.XmlMalformed;
-            try p.appendText(try decode(allocator, raw, false));
+            try p.appendText(try decode(allocator, raw, false, p.hasStockCharacterEntities()));
         }
     }
     if (!p.root_seen or p.depth != 0) return error.XmlMalformed;
@@ -99,7 +99,7 @@ fn normalize(a: std.mem.Allocator, raw: []const u8) E![]const u8 {
 }
 
 /// An entity never expands to more bytes than its spelling.
-fn decode(a: std.mem.Allocator, raw: []const u8, attr: bool) E![]const u8 {
+fn decode(a: std.mem.Allocator, raw: []const u8, attr: bool, stock_character_entities: bool) E![]const u8 {
     if (std.mem.indexOfScalar(u8, raw, '&') == null and
         (!attr or std.mem.indexOfAny(u8, raw, "\t\n") == null)) return raw;
     const out = try a.alloc(u8, raw.len);
@@ -126,6 +126,10 @@ fn decode(a: std.mem.Allocator, raw: []const u8, attr: bool) E![]const u8 {
             for ([_]struct { []const u8, u21 }{
                 .{ "amp", '&' }, .{ "lt", '<' }, .{ "gt", '>' }, .{ "apos", '\'' }, .{ "quot", '"' },
             }) |pair| if (std.mem.eql(u8, pair[0], value)) break :blk pair[1];
+            // XHTML 1.0 Appendix A.2.1 and XHTML 1.1's Latin-1 module.
+            // Admit only this verified scalar for the closed stock DTDs;
+            // there is no external subset read or expansion of markup.
+            if (stock_character_entities and std.mem.eql(u8, value, "nbsp")) break :blk 0x00a0;
             return error.XmlUnsupportedEntity;
         };
         if (!xmlChar(cp)) return error.XmlMalformed;
@@ -144,8 +148,14 @@ const Parser = struct {
     depth: usize = 0,
     root_seen: bool = false,
     doctype_seen: bool = false,
+    stock_doctype: bool = false,
+    standalone: bool = false,
     mergeable: bool = false,
     text_buffer: std.ArrayList(u8) = .empty,
+
+    fn hasStockCharacterEntities(p: *const Parser) bool {
+        return p.stock_doctype and !p.standalone;
+    }
 
     fn prefix(p: *const Parser, s: []const u8) bool {
         return std.mem.startsWith(u8, p.rest, s);
@@ -203,6 +213,7 @@ const Parser = struct {
         if (separated and p.prefix("standalone")) {
             const value = try p.valueFor("standalone");
             if (!std.mem.eql(u8, value, "yes") and !std.mem.eql(u8, value, "no")) return error.XmlMalformed;
+            p.standalone = std.mem.eql(u8, value, "yes");
             _ = p.ws();
         }
         if (!p.take("?>")) return error.XmlMalformed;
@@ -227,6 +238,7 @@ const Parser = struct {
             } else return error.XmlUnsupportedDoctype;
             _ = p.ws();
             if (!p.take(">")) return error.XmlUnsupportedDoctype;
+            p.stock_doctype = true;
         }
         p.doctype_seen = true;
     }
@@ -277,7 +289,7 @@ const Parser = struct {
             _ = p.ws();
             const raw = try p.quoted();
             if (std.mem.indexOfScalar(u8, raw, '<') != null) return error.XmlMalformed;
-            const v = try decode(p.a, raw, true);
+            const v = try decode(p.a, raw, true, p.hasStockCharacterEntities());
             if (std.mem.eql(u8, key, "xmlns")) {
                 if (found_ns or !is_root or !std.mem.eql(u8, v, ns)) return error.XmlUnsupportedNamespace;
                 found_ns = true;
@@ -359,4 +371,18 @@ test "bounded XHTML tree preserves whitespace nodes but not empty CDATA or comme
     try std.testing.expectError(error.XmlInputLimit, parse(a, raw, .{ .nodes = 3 }));
     try std.testing.expectError(error.XmlInputLimit, parse(a, raw, .{ .depth = 1 }));
     try std.testing.expectError(error.XmlInputLimit, parse(a, raw, .{ .bytes = raw.len - 1 }));
+}
+
+test "stock XHTML external subset identifies a built-in nonbreaking-space scalar only" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const stock = "<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN' 'http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd'>";
+    const rows = try parse(a, stock ++ "<html xmlns='" ++ ns ++ "' title='x&nbsp;y'>x&nbsp;y<![CDATA[&nbsp;]]></html>", .{});
+    try std.testing.expectEqualStrings("x\xc2\xa0y", rows[0].attrs[1].value);
+    try std.testing.expectEqualStrings("x\xc2\xa0y&nbsp;", rows[1].value);
+    try std.testing.expectError(error.XmlUnsupportedEntity, parse(a, stock ++ "<html xmlns='" ++ ns ++ "'>&NBSP;</html>", .{}));
+    try std.testing.expectError(error.XmlUnsupportedEntity, parse(a, stock ++ "<html xmlns='" ++ ns ++ "'>&unverified;</html>", .{}));
+    try std.testing.expectError(error.XmlUnsupportedEntity, parse(a, "<?xml version='1.0' standalone='yes'?>" ++ stock ++ "<html xmlns='" ++ ns ++ "'>&nbsp;</html>", .{}));
+    try std.testing.expectError(error.XmlUnsupportedDoctype, parse(a, "<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN' 'other'><html xmlns='" ++ ns ++ "'>&nbsp;</html>", .{}));
 }

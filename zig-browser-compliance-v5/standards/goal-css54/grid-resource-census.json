@@ -1,0 +1,1436 @@
+{
+  "approved_fixture_class_frequency": {
+    "autoRowFirstColumn": 1,
+    "autoRowSecondColumn": 1,
+    "autoRowThirdColumn": 1,
+    "bothRowFirstColumn": 2,
+    "bothRowSecondColumn": 1,
+    "directionRTL": 8,
+    "firstRowBothColumn": 1,
+    "firstRowFirstColumn": 3,
+    "firstRowSecondColumn": 2,
+    "grid": 33,
+    "onlyFirstRowOnlyFirstColumn": 4,
+    "onlyFirstRowOnlySecondColumn": 3,
+    "onlySecondRowOnlyFirstColumn": 3,
+    "onlySecondRowOnlySecondColumn": 3,
+    "secondRowBothColumn": 1,
+    "secondRowFirstColumn": 2,
+    "sizedToGridArea": 3,
+    "verticalLR": 4,
+    "verticalRL": 4
+  },
+  "denominator": 40514,
+  "dispositions": {
+    "closed_grid_and_ahem": 11,
+    "closed_grid_only": 23,
+    "test_markup_outside_static_allowlist": 27,
+    "test_non_metadata_link": 3,
+    "test_nonpinned_stylesheet": 37
+  },
+  "inventory_sha256": "46753f0c92ffbe58c0420f59cb117b947eb6016cf68b966364a7457b49616737",
+  "resource": {
+    "bytes": 4509,
+    "git_blob": "4007ebba43631ad69dafe6cf3dae74481ab219af",
+    "route": "/css/support/grid.css",
+    "sha256": "b2f35862e7b8fa9dcae8f4f8d25add78d93f3e7993e08a4337030a4dd2d4425e"
+  },
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "rows": [
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [
+        "grid"
+      ],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/abspos/grid-paint-positioned-children-001-ref.html",
+      "reference_blob": "6816240fedf74f6770cfd84df38fae1d51722254",
+      "reference_sha256": "2c378938b02abff50b9e1204cb1e3ed61d4e57e39f19df2ceb6e51277729a36b",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/abspos/grid-paint-positioned-children-001.html",
+      "test_blob": "549335e49fb781ae2dec98716fc633a2dbe3d746",
+      "test_sha256": "79b19c13d19bda36a2bcc8dcd7c683f24e03620778c9acb98c12c8adc09457fd",
+      "url": "/css/css-grid/abspos/grid-paint-positioned-children-001.html"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "directionRTL",
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "grid_classes_in_test": [
+        "directionRTL",
+        "grid",
+        "onlyFirstRowOnlyFirstColumn",
+        "sizedToGridArea",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/abspos/grid-positioned-children-writing-modes-001-ref.html",
+      "reference_blob": "2794df263eba5417c66c6ae395ec5e364b4ddeb6",
+      "reference_sha256": "c381c4cc5884c30efe6614e1d9b7247f898d18f65efa411f27fc02ca7020483a",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/abspos/grid-positioned-children-writing-modes-001.html",
+      "test_blob": "8b9df8bebada6b6b66ef5da68dc733d66934cf10",
+      "test_sha256": "33d29a51d39c7341ce7ebaca1c8bcccbaf344aceb5a188b40161d1f07137b2a6",
+      "url": "/css/css-grid/abspos/grid-positioned-children-writing-modes-001.html"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "grid"
+      ],
+      "grid_classes_in_test": [
+        "grid",
+        "onlyFirstRowOnlyFirstColumn",
+        "onlyFirstRowOnlySecondColumn",
+        "onlySecondRowOnlyFirstColumn",
+        "onlySecondRowOnlySecondColumn",
+        "sizedToGridArea"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/abspos/grid-positioned-items-background-001-ref.html",
+      "reference_blob": "899dc98ec62700a327bae7032304449e0146a718",
+      "reference_sha256": "0962126cef22d1a98bbb68dee101e00053eb7572fe20e192ec068cc4712bb45f",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/abspos/grid-positioned-items-background-001.html",
+      "test_blob": "f5e49fbffe574e9e16cfd12dedb643b02c5f28dd",
+      "test_sha256": "4e4776f03b8f2f719f931206ea7f48a422a1e469d2463b726df693e56b78a87d",
+      "url": "/css/css-grid/abspos/grid-positioned-items-background-001.html"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "grid"
+      ],
+      "grid_classes_in_test": [
+        "directionRTL",
+        "grid",
+        "onlyFirstRowOnlyFirstColumn",
+        "onlyFirstRowOnlySecondColumn",
+        "onlySecondRowOnlyFirstColumn",
+        "onlySecondRowOnlySecondColumn",
+        "sizedToGridArea"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/abspos/grid-positioned-items-background-rtl-001-ref.html",
+      "reference_blob": "f57f496e3b0d2fb6ac0707f7ede5367a2dd65626",
+      "reference_sha256": "58adea2799d75dc343fb30a770bfa902652cff6666ec59c347c9fb5e3b04172b",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/abspos/grid-positioned-items-background-rtl-001.html",
+      "test_blob": "81f4f10f5c5cf97eea5d89352206cf8cbce7595a",
+      "test_sha256": "1b0da795f6b0df6e32dac934596b68b04956cc30a95bb004aba2fa5caa60961f",
+      "url": "/css/css-grid/abspos/grid-positioned-items-background-rtl-001.html"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "directionRTL",
+        "grid",
+        "onlyFirstRowOnlyFirstColumn",
+        "onlyFirstRowOnlySecondColumn",
+        "onlySecondRowOnlyFirstColumn",
+        "onlySecondRowOnlySecondColumn",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "grid_classes_in_test": [
+        "directionRTL",
+        "grid",
+        "onlyFirstRowOnlyFirstColumn",
+        "onlyFirstRowOnlySecondColumn",
+        "onlySecondRowOnlyFirstColumn",
+        "onlySecondRowOnlySecondColumn",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/abspos/positioned-grid-items-sizing-001-ref.html",
+      "reference_blob": "cd0e378e3bf0e1d78ba9e3d1ba3035ea6d1d5458",
+      "reference_sha256": "a9ec660a35b4b84a2e76da6561a57581da703a8938f4aa13859e85c5daf36706",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/abspos/positioned-grid-items-sizing-001.html",
+      "test_blob": "7fb303c0dd0df39d614f8bee8bd003494fcd233c",
+      "test_sha256": "572ee7b179e45cd57a60c7f929c421a6b4e2245d5774b92a3a81597251308740",
+      "url": "/css/css-grid/abspos/positioned-grid-items-sizing-001.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/alignment/references/grid-baseline-002-ref.html",
+      "reference_blob": "43634e58c381681883211711c4bcb4a3aae97db7",
+      "reference_sha256": "76abf7a75816e265f28e2cd3b2dbe952e26b118ceaba325cd12625cfac025128",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/alignment/grid-baseline-002.html",
+      "test_blob": "b52eeff27e51e3136c4425e7761838ab8ceecc9f",
+      "test_sha256": "9cfc828e4470c2b14a48c08b8de84aa7cbb348915a3a97d30a9e118a26f6f979",
+      "url": "/css/css-grid/alignment/grid-baseline-002.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/alignment/references/grid-baseline-003-ref.html",
+      "reference_blob": "446c42f1a29694445b485e413dde57aa40b4b7ea",
+      "reference_sha256": "2fc1e12dffa7f000a421491d833a4a9833d3d207e25061a603ebf6d0066a5184",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/alignment/grid-baseline-003.html",
+      "test_blob": "bd411abed91841b00a518e12cbd24a2bb60a4f57",
+      "test_sha256": "5ea1720d690cbac7ccda53e017bf6732310aec2c904249cedc07279337504da0",
+      "url": "/css/css-grid/alignment/grid-baseline-003.html"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-001.html",
+      "test_blob": "61621ab0d6bfbffde43d402d481263c301094e93",
+      "test_sha256": "dbd895cf2b7de321df6ee931ee462116c622e91ad9dab7ed996c4330d24d1981"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-002-b.html",
+      "test_blob": "9d3b55793512be253f6e10fc37dccbf23c7163d7",
+      "test_sha256": "1967229036760790df37548f4ff3a36b931611b52bf8e82846b02537fd08ce6c"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-002.html",
+      "test_blob": "d563dd9a2c473a3a55eeedecec6947aadda30175",
+      "test_sha256": "365544cc47fa3d7764a29d1b12d1f3ea79aeb58d40384b1c5e8cbf81b5f7083d"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-003.html",
+      "test_blob": "746fb1a0b02abc2ea70db106ce5cb5783af41207",
+      "test_sha256": "b92c0628c37f7feffe6ee9049bfed44ae5fee7431704697b1a50f3edeb3f3584"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-004.html",
+      "test_blob": "9b08598cefbe898260699e3d16feebb466f602d7",
+      "test_sha256": "6cb5a47b00fd2981af016f80f22bdb0fc48c47bc4b56ce50612848b8dd4f7897"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-005.html",
+      "test_blob": "0e2e0c51aad3cc501b72071ad0218b65e0051514",
+      "test_sha256": "049e0ad2f16db12a93f5a40763f0cc93ea81d6a337b77a3c3bda582ea76d11c4"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-006.html",
+      "test_blob": "bbadf59158bccdc44f1ad8f9e8190dbfc90273e8",
+      "test_sha256": "d9221e2681cde147d43ca10f068305e2df170cf59908060e856ecae9704ec9fd"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-007.html",
+      "test_blob": "5a6488f08ed07e378e2bc62ae2a2c5f7628c6381",
+      "test_sha256": "67e6ea13365e5cd52cb187c190d2775f0513c15acb0189776972b3c4b94f0f16"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-001.html",
+      "test_blob": "c70926b9a51e131424ae1e7e6260be4e48c688ca",
+      "test_sha256": "ea1334ffdaf1f3c8e099f14bbf57f4348f1f0178d590787a2bbfa08e07df4e0f"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-002.html",
+      "test_blob": "8b7d080669fde3d93d4a570d99fae74aa5d173c0",
+      "test_sha256": "88749032630fa190bab43477d03f84d71a89500b2fc60c7a7b263977ccf560b0"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-003.html",
+      "test_blob": "f97ffc7d281774edc212f18f939d07b2703f58fb",
+      "test_sha256": "dc633e11e14fb7925ae4353cdd6dbf98498fd5cde18594836e42e4f2b3061027"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-004.html",
+      "test_blob": "472e0c1db9e63b62253aefaa4d7e74399ae9fcca",
+      "test_sha256": "58e32dfca676546f4f68a8f77de9d216e2d1965a62cccaafb2b8593e2dbc4fd7"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-005.html",
+      "test_blob": "d482d7fbff7cb1e7a15ae0d9c0e1c13eca678c4d",
+      "test_sha256": "4e836a2eeb8a76149541d889acc8567195bd2858f2be3baefa99fec8a26cde6f"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-006.html",
+      "test_blob": "f06a24723f00ae0d02baf77b48676a05634269d5",
+      "test_sha256": "e72150c50c51b9aa81f3497ff084a5988afc664ce0dcb62c782d740501afb3a4"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-007.html",
+      "test_blob": "1b9178b16b0625117f7cfdeb9e60dce24ddd4eeb",
+      "test_sha256": "c0d17cd840394f0ec764053bb7c88113ce932415e23d40373720b958d71a3b61"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-001.html",
+      "test_blob": "e4023de1a26435c4cb8b8c700be5ae6307508316",
+      "test_sha256": "125c77be21e7e1730b72f2cea613b48b33a65f305e438c2db1eed5de9422cc4e"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalLR"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-002.html",
+      "test_blob": "a6d73382161629e609a83b45b2e650174ed77081",
+      "test_sha256": "ea757b0248e5a4846d4e8d8e167fe4ce92e0147d73991836bd91a70e8ec782de"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalLR"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-003.html",
+      "test_blob": "d100bfb9138e051c78342cf5987c0ebb682feae3",
+      "test_sha256": "cc18bff9938992fb0663b6d60890ab3a95fbb8066e4b0e15fbd54992d002db76"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-004.html",
+      "test_blob": "4e57fdba679c9affbd765d53f4f7fa2d75d01dd2",
+      "test_sha256": "ba49d27f7973d30e5793c2e9a61e5e0987002e3ab66c14e3800879d120390633"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalLR"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-005.html",
+      "test_blob": "f3d9b2368d1bbad978c28a9b1bf4937b695849ed",
+      "test_sha256": "d00f3eea40ef95d5ed38d794d939c28fad95c177b0923e35eefa36a9ccd6102a"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalLR"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-006.html",
+      "test_blob": "7a4a8118f5a7176754bc4194b4425978468143a2",
+      "test_sha256": "eefa655fa12bb2bd722eae364d6d77a3690653dc05132f047bdabff94d942f35"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-007.html",
+      "test_blob": "8e2422403a63fe568042763e860a17da2ad1d2e9",
+      "test_sha256": "e3d93a7a041db9d0816c97583042870ab2cd55e58bace6313633f2e9f924bf7a"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-001.html",
+      "test_blob": "890cde5a00c3659d8a1e4a6b6ce2696cd5e27f21",
+      "test_sha256": "6ed7a8fb8561ad879da6dae8b68a9bdb6b96828039f9e2c6200516983d3326da"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-002.html",
+      "test_blob": "345d71d0af264dfbd6bea14656b3586a92b39d5d",
+      "test_sha256": "a4f890039526fcfe0fc0c5b1d9bd7fd3a6798076cb683d5ec1f2bb25e2639f82"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-003.html",
+      "test_blob": "9567b08c693bb8972d63b5943ee1f38b57c18032",
+      "test_sha256": "fbf21cb25099b27e24fa26fd06bf2c7188fa0b12f154c5db38420284ea85edcd"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-004.html",
+      "test_blob": "35c3fa49bea5692c9da74f5e4fe2d8e0b3ca5b01",
+      "test_sha256": "cdbbc18dbf0ff08a6bd73eb2fba66761aa092a92249bec1efdb906358b736f6a"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-005.html",
+      "test_blob": "639a76fe146071c2382e5c8b8eeb92a25c8325ed",
+      "test_sha256": "adc7caee43877c412679f05eca034607d857854434bd5be8da3d84efb408cd59"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "horizontalTB",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-006.html",
+      "test_blob": "4ace6d0343931e281e563268826c485897d55a87",
+      "test_sha256": "fa210ac04cfe19df5ac47a192bdbbd116e6af47b382b1c80419876a537a62627"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-007.html",
+      "test_blob": "dd06aae4c50d170d6042ef4a89497a2155683384",
+      "test_sha256": "1262587b4b2e1061136c98617cbfd5028175a819b37e8062811b1b76fd4274c4"
+    },
+    {
+      "disposition": "test_non_metadata_link",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-definition/flex-item-grid-container-percentage-rows-001.html",
+      "test_blob": "ba655ce8a17d6482071d39e66684b50ebe749822",
+      "test_sha256": "4bee66f1851e6a443b253e11677e32de4759456e3d4d965a1f4afca22122c59a"
+    },
+    {
+      "disposition": "test_non_metadata_link",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-definition/grid-auto-repeat-positioned-container-001.html",
+      "test_blob": "309ad85671204b52def9309a3147ee031f72948f",
+      "test_sha256": "89f134ed1ebc277b805497f08424642fa47adf0b646684e12f2c74e689cd1fe8"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-definition/grid-item-grid-container-percentage-rows-002.html",
+      "test_blob": "a2ab2c6562a2ab6c3daced4f0accc4ae70753168",
+      "test_sha256": "f9807d1e763e4cb4c00ccc82c920f0b217e318ca549fc231c5c39e4b03452338"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "autoRowFirstColumn",
+        "autoRowSecondColumn",
+        "autoRowThirdColumn",
+        "grid"
+      ],
+      "grid_classes_in_test": [
+        "autoRowFirstColumn",
+        "autoRowSecondColumn",
+        "autoRowThirdColumn",
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-definition/grid-template-columns-fit-content-001-ref.html",
+      "reference_blob": "13002a7037f05b6d3004605f4f8394cf462f68ab",
+      "reference_sha256": "0a1b3952e7792276c62270591ef08cd4bb691624399951d38ee6c2068c3c1742",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/grid-definition/grid-template-columns-fit-content-001.html",
+      "test_blob": "cecc53f89602413408647138319b30190af44768",
+      "test_sha256": "cd63d876ab430c99c11f524c5e63df9f7df63b3d664a4b74187ae93843e9ddcb",
+      "url": "/css/css-grid/grid-definition/grid-template-columns-fit-content-001.html"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-definition/grid-template-rows-fit-content-001.html",
+      "test_blob": "14ac0c9c39b226ccc298c42b148220e6d8e74700",
+      "test_sha256": "50538462e9cdc780a6ef6126cbace8a548d6c0ffed8d6307a39197f470e34568"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-intrinsic-maximums.html",
+      "test_blob": "5b244d3c1170595a2cbd9654cfc7772458d2db55",
+      "test_sha256": "24081b22b32b0e44455bcea5ef2269399b318ca55faf6a2250a1241dcd294267"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-item-border-overflow-paint-001.html",
+      "test_blob": "afef61d02417e88a34bb71f70efce25401e43140",
+      "test_sha256": "1dcd212ba0ae4ee4ec7b9b50f13dd4607f411ee2addee65798541a538d5a623f"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "directionRTL",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "grid_classes_in_test": [
+        "directionRTL",
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-items/grid-item-margins-and-writing-modes-001-ref.html",
+      "reference_blob": "86553ef6f4077f3c6bc348496e513d7960d7b79f",
+      "reference_sha256": "370019f4ad4d87b129da53a91c64b38bdd9e261e402166e1b5e8ebfefa1d512c",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/grid-items/grid-item-margins-and-writing-modes-001.html",
+      "test_blob": "5209940a9699d6a108f815f81eb4d3b4527dcf79",
+      "test_sha256": "5da7b36f2fbac71d5d855e13bce19601478e29147be77947c3d21aa95de5d9cc",
+      "url": "/css/css-grid/grid-items/grid-item-margins-and-writing-modes-001.html"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-items/grid-item-min-size-auto-overflow-002-ref.html",
+      "reference_blob": "b9b702e535f997ef82fa17e4d380a7f9ee7627d2",
+      "reference_sha256": "84ba76a4aae8eb386079f7a321323bdd81f14527aeed79e53d1c74a0cf0a0a33",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/grid-items/grid-item-min-size-auto-overflow-002.html",
+      "test_blob": "30e5275198426414aed94a71cc5eb491fd2d2c65",
+      "test_sha256": "76a32cfc2910fe279f5ac4ade1b85999b440b85c3cf8e70f02530cba4394c2b1",
+      "url": "/css/css-grid/grid-items/grid-item-min-size-auto-overflow-002.html"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-item-overflow-paint-001.html",
+      "test_blob": "0a7d2a5a2e903b5fcebbee660f02704c4598ef9b",
+      "test_sha256": "c480e180faf2d020e71b4028e5058a309c620763ae3b518c288d8b164df4325c"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "directionRTL",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "grid_classes_in_test": [
+        "directionRTL",
+        "grid",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-items/grid-item-paddings-and-writing-modes-001-ref.html",
+      "reference_blob": "4357276351ef701cb0778e524a6c22266301dd84",
+      "reference_sha256": "c8b91b96332987bc6c9274f3821fde6eae5b2f4e699f3f6461277d5d6717c8f0",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/grid-items/grid-item-paddings-and-writing-modes-001.html",
+      "test_blob": "0de3ba7df74009aa8f6bb1052ab8eed86824500e",
+      "test_sha256": "8306c0e39880668d798bb1d90b96b552116dafdf581d0644e1deb9abe4e2aff6",
+      "url": "/css/css-grid/grid-items/grid-item-paddings-and-writing-modes-001.html"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-item-script-001.html",
+      "test_blob": "323e9ba3c4fb7a2f02a6f859c0915f456327ce87",
+      "test_sha256": "924a4a6697f677907d11f50f2e18e5c6114e2ce8eb41a596b1303c05c8f3dbee"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "firstRowSecondColumn",
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-items/grid-item-text-background-not-interleaved-001-ref.html",
+      "reference_blob": "80f3f1db024236d86f94b0f138963dfd42653d3c",
+      "reference_sha256": "b20bb6a7b1337a722c2e72df61f5090e2d31fe402941f947e77bb007c21c9df9",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-items/grid-item-text-background-not-interleaved-001.html",
+      "test_blob": "ea92b93fec658d9a414d061f20158fb75f330dac",
+      "test_sha256": "dda70b808e81cb86b89df65763004c0d39624d9678631a3c43f68b0b4e7263d4",
+      "url": "/css/css-grid/grid-items/grid-item-text-background-not-interleaved-001.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [
+        "firstRowFirstColumn",
+        "firstRowSecondColumn",
+        "grid",
+        "secondRowFirstColumn"
+      ],
+      "grid_classes_in_test": [
+        "bothRowFirstColumn",
+        "bothRowSecondColumn",
+        "firstRowBothColumn",
+        "grid",
+        "secondRowBothColumn"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-items/grid-items-painted-once-001-ref.html",
+      "reference_blob": "62ecc289b09538b0978c11998617d92bea914e32",
+      "reference_sha256": "e7139a7e6f30f75f356731a3d8886d7572901d432f38418850d9e088cd10120c",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-painted-once-001.html",
+      "test_blob": "33e15e6d9bd775edf1d95fcb1657c75b4d03b032",
+      "test_sha256": "00184d440d7c16fdcadf37caa39281efb9acc2c57ff78c08f282189338d03d96",
+      "url": "/css/css-grid/grid-items/grid-items-painted-once-001.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [
+        "bothRowFirstColumn",
+        "firstRowFirstColumn",
+        "grid",
+        "secondRowFirstColumn"
+      ],
+      "grid_classes_in_test": [
+        "bothRowFirstColumn",
+        "firstRowFirstColumn",
+        "grid",
+        "secondRowFirstColumn"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-items/grid-items-painting-order-dom-001-ref.html",
+      "reference_blob": "f9939c2370d3137b53ff803f97e9d9276cfa5a44",
+      "reference_sha256": "06dfdbac007316f7e750ca19d8028a2355b3d21d603f939e1b13c5efd9cb5bc6",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-painting-order-dom-001.html",
+      "test_blob": "ef2250ebd9bf2cf3ce010afff676d69a661d21ef",
+      "test_sha256": "be6ffdd13b8f6298a4ccaf226e4f3a971d6f7a2dd1ef182aab4afaae036e9e66",
+      "url": "/css/css-grid/grid-items/grid-items-painting-order-dom-001.html"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-003.html",
+      "test_blob": "d6805b7b35b6aad0bbed3927a7097497fddf2e87",
+      "test_sha256": "96125516e6f0e195413d3f1c664daff4055417fc3ce9ef2f0f6f0d5575dc74a5"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-004.html",
+      "test_blob": "009d655832b727c19b4be1f9f5dadbe02c36ba6f",
+      "test_sha256": "b45b9fb1a5d4a919ad414508f436bf985379fc48ab84a2a20e999d9b8270d245"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-005.html",
+      "test_blob": "4b86153e1b51fb05126e9cbeaa205730723e663d",
+      "test_sha256": "f69814f30182ab999662210d3c3aaac698d4c898e77c5f34cfc3aeb243992e27"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-006.html",
+      "test_blob": "290f3fd7814d0544e341d401a6ed6345cc274529",
+      "test_sha256": "489efe2f03b75e4b5481e518fa807a86d04742662e413c53806120cc313320d1"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-007.html",
+      "test_blob": "78958e01708f57e053cde598b6f7ba99164d7bad",
+      "test_sha256": "c6135e004d2f3414c076ddb991f7c749671a7befa4bdaf86a20aa790b583f377"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-008.html",
+      "test_blob": "49a42722c0594b292460061ab781758b20d8e746",
+      "test_sha256": "1d726df2232a84660ad10883014b5a00dcb3bc5c0edfca05ba93102e8fcd62ef"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-009.html",
+      "test_blob": "5fed639ef9c9b26aebdb7e7489a752a0c4c32452",
+      "test_sha256": "be94fdc9ed13b7051c30174bcd416d9aefbac2f799450e528e2864f92590cc87"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-010.html",
+      "test_blob": "5d6995f6906e3180cbadefde1ec90242c8ec3c94",
+      "test_sha256": "311c5b3ee49d1b2f7c2f017492b1ea3802374b82438192d634b0cd6e15217d6d"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-011.html",
+      "test_blob": "f2a87e1fb81c2b765bf6d6d62307b8045fa07af5",
+      "test_sha256": "eaf866485fd271a70e8bbceec789d84a231afb541b434850e34b6ec0d1913067"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-012.html",
+      "test_blob": "1071cdce5f9a40c4a73c3713dd8b3ef53db23184",
+      "test_sha256": "5d1f6f4b201b48230eafb6369a637d940c9693b5265aefac3cd6cf4d7f7d3814"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-013.html",
+      "test_blob": "cb3b56725b84cf0864a92994a35c6c09c128cfe5",
+      "test_sha256": "fac4a8ae8dcd0a85c04ccbfd3afe3a5e1ab6f3fea30849460661bfba658db70c"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-margins-014.html",
+      "test_blob": "32a171dc9efe787848b35e822a0efa3689018250",
+      "test_sha256": "5aee6e9de4b50c73168b683a5287843675fc157452cba0e452456806d481e22f"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-003.html",
+      "test_blob": "970f83c1edccc0a564dec28770a5c1a76317b3de",
+      "test_sha256": "25045345053e17e78940fdf32a79e0115743333da24a525952d6d8e5a60c306d"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-004.html",
+      "test_blob": "60b08630df9846acd02ab42cec5ed4b18296e76d",
+      "test_sha256": "057e5fa211b56ea635bdeed4e58f5e68182b216305498ce1cbc8490771b4375d"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-005.html",
+      "test_blob": "6c67080f7a9ae5c7f3691c48cd541f427445f7cf",
+      "test_sha256": "cd779fd635431ab606de33d037052ed640b7d98991faab977ba48d03092fc016"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-006.html",
+      "test_blob": "b17a5690241a4ec1f06c0d1512e2363aebbf4258",
+      "test_sha256": "82fa5d621bf9c89cac006b34a6625400107ae884098bced0d03fcf718bc82026"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-007.html",
+      "test_blob": "a49956390dded6ec0cdcee1352ed33d10e5cb27e",
+      "test_sha256": "c77d6e0e62f65c410c3964aeefdb614a97df437d3644d5edb39d1458d92060e0"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-008.html",
+      "test_blob": "da9328bebc28ff9f3440d3629d6ec507cdc9a3f0",
+      "test_sha256": "02b11074a78e59dff12c5307b112f08db0a3a58d8ec44eeb7a30526bb46d737e"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-009.html",
+      "test_blob": "5d86919be298d8e024d890ab2de3938d9ea4fba6",
+      "test_sha256": "f714faef8b49e0638bc15f64bd2b943fe2886617f2d305bf015ad338d33d08dd"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-010.html",
+      "test_blob": "18c8a9b7c81d45d17c5fc21a0c39494e7169568e",
+      "test_sha256": "54024c05777eb6b7b7156de881b9bf33a91b8d47bb8beb40dac7a7ef39b526e1"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-011.html",
+      "test_blob": "a6aaed5ddf0676a44fc1cbffbd13d7e8d6f8ebef",
+      "test_sha256": "243b0de66dcc5c433187371936c5c5dba317df1c1b572f7edde499625fa5e162"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-012.html",
+      "test_blob": "771a1c8fef11851812e73347193c1aeca31c79c1",
+      "test_sha256": "434104b4f89efc68674fee51a3ab19cc5deac58dad1aac42e495aef208babb9c"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-013.html",
+      "test_blob": "5e6ff096469e6d2ac1b1cb55eba83e21ddc3c47c",
+      "test_sha256": "ad171eaaad4c2ec614b7833ac91f2605d21082bc531ebe19d1808a9c30a25110"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/grid-items-percentage-paddings-014.html",
+      "test_blob": "2a9bd67ec4e9bfd7e183108b6fb96239b69fe79c",
+      "test_sha256": "ddc3e8acab3dd4b1a3a977ad3b10b24ac978e7fef240bfb667c81de5421f2198"
+    },
+    {
+      "disposition": "test_markup_outside_static_allowlist",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-items/remove-svg-grid-item-001.html",
+      "test_blob": "5e196c82c64bb52ee5b445b664eb5bc0dbd60573",
+      "test_sha256": "5f84b57657694e46c4b3cb3bf94435c6ca263efba719b9c5984a41e5f9d6e922"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [
+        "grid"
+      ],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-items/whitespace-in-grid-item-001-ref.html",
+      "reference_blob": "1531d98a64f705394d4c09240e6fadd7d69fb87f",
+      "reference_sha256": "3fc7788d2dd454d6950dfb0cb615f065417daa748381bb9c2aeef793d5f93d37",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-items/whitespace-in-grid-item-001.html",
+      "test_blob": "f79baab6f058faea696b63d4be9fa9894228e17c",
+      "test_sha256": "ed63a03bbe32efc93d3cad8c7bf76f09ee75da70647fec4c5156dab27c670bb0",
+      "url": "/css/css-grid/grid-items/whitespace-in-grid-item-001.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [
+        "grid"
+      ],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/column-property-should-not-apply-on-grid-container-001-ref.html",
+      "reference_blob": "154cf02290ce6f11ff1e2802e9a03841c8e27a43",
+      "reference_sha256": "c5ef67b60c3d3d69e93b6051a93508d0419d5cd76ec89f29bb6ae5e3f63b9f73",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/column-property-should-not-apply-on-grid-container-001.html",
+      "test_blob": "a79536258644b44254c08f15d20cb0e656c46317",
+      "test_sha256": "42c159e6d86569cf4bc3fb8f554bda3a4b3a0b935b23f0008c98c28ead503ce4",
+      "url": "/css/css-grid/grid-model/column-property-should-not-apply-on-grid-container-001.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box-with-scrollbars.html",
+      "reference_blob": "61a346fe360991d2aba3297599e0fe70a1feca04",
+      "reference_sha256": "dc0f147fad15e6ef2eea65dd29de5d91631a16baedd9a4a3915cdcddde7f1ec8",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-areas-overflowing-grid-container-001.html",
+      "test_blob": "6ee8231c937c216ac5bc947a78ac0b0318db3887",
+      "test_sha256": "d8c0dc6aebef6e7155ad6c5cff79af9b1c9718082d3029ca5c00e09286b8d01a",
+      "url": "/css/css-grid/grid-model/grid-areas-overflowing-grid-container-001.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box-with-scrollbars.html",
+      "reference_blob": "61a346fe360991d2aba3297599e0fe70a1feca04",
+      "reference_sha256": "dc0f147fad15e6ef2eea65dd29de5d91631a16baedd9a4a3915cdcddde7f1ec8",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-areas-overflowing-grid-container-002.html",
+      "test_blob": "1abc446e2209269732a979453478b067ddfc5456",
+      "test_sha256": "070feef55be407b8fa83ffde294622cb7fa6ead757673605876db236ca70c8ad",
+      "url": "/css/css-grid/grid-model/grid-areas-overflowing-grid-container-002.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box-with-scrollbars.html",
+      "reference_blob": "61a346fe360991d2aba3297599e0fe70a1feca04",
+      "reference_sha256": "dc0f147fad15e6ef2eea65dd29de5d91631a16baedd9a4a3915cdcddde7f1ec8",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-areas-overflowing-grid-container-003.html",
+      "test_blob": "aaba4f924427e07c6f21c9aaf417fb83fdf21151",
+      "test_sha256": "261e7c5976fe344a840cdd003a31ce56b5b7d5ce2d0eb75b44d2ade4fd0ec821",
+      "url": "/css/css-grid/grid-model/grid-areas-overflowing-grid-container-003.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box-with-vertical-scrollbar.html",
+      "reference_blob": "59fff1b95508e93d808fc71d1083bd9325970abe",
+      "reference_sha256": "3c42ceaf13d574dfd09e9b594e09bfb82353a426fb4c41052b3cccd53a40bf13",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-areas-overflowing-grid-container-004.html",
+      "test_blob": "707056feb3e10b9a24f4bc2c95f2489766452650",
+      "test_sha256": "d076228d1085f8a88bd88725cd4857c4d7f0c88ac2573af4c257fe79c297dd2f",
+      "url": "/css/css-grid/grid-model/grid-areas-overflowing-grid-container-004.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box-with-horizontal-scrollbar.html",
+      "reference_blob": "ba8335873d254e66cad25c0e61d3b0173edefb16",
+      "reference_sha256": "1918fa31520a7df5122ae5f1be6d9f162bd25598f2ef7973d628c0f8e56f8496",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-areas-overflowing-grid-container-005.html",
+      "test_blob": "0184b399b1e71e994f391ef7340ad35ccd7f90a8",
+      "test_sha256": "08949ff94adc8c5a2032d3eacfbb8615c6e48273284d9e99a6bc4e1b7dc0280c",
+      "url": "/css/css-grid/grid-model/grid-areas-overflowing-grid-container-005.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box-with-scrollbars.html",
+      "reference_blob": "61a346fe360991d2aba3297599e0fe70a1feca04",
+      "reference_sha256": "dc0f147fad15e6ef2eea65dd29de5d91631a16baedd9a4a3915cdcddde7f1ec8",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-areas-overflowing-grid-container-006.html",
+      "test_blob": "248fc425fb53efc376c551adf1069ceeaed45c88",
+      "test_sha256": "1432536bcb15a41ac8ac625984d85d96d6cf0d50526b8b6c030e451b8751e341",
+      "url": "/css/css-grid/grid-model/grid-areas-overflowing-grid-container-006.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box.html",
+      "reference_blob": "0592f6d2ce582c3c89b9d7f5278eed9458531c3c",
+      "reference_sha256": "3f58397fcf8450478995bc44a0abeffd9e90b561446b65957e9d1a7a4756d17c",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-areas-overflowing-grid-container-007.html",
+      "test_blob": "0a7d3aa28a5a67faf9827257d86a7e97f3a8cfd9",
+      "test_sha256": "1dfd76a1e6645c0bb77da70c601e0bd4142b81730c1530445615d38cb774d7e4",
+      "url": "/css/css-grid/grid-model/grid-areas-overflowing-grid-container-007.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box.html",
+      "reference_blob": "0592f6d2ce582c3c89b9d7f5278eed9458531c3c",
+      "reference_sha256": "3f58397fcf8450478995bc44a0abeffd9e90b561446b65957e9d1a7a4756d17c",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-areas-overflowing-grid-container-008.html",
+      "test_blob": "df39ed8262fd2e722bc872ba43e13e667361c65e",
+      "test_sha256": "930d76f86a43f9ebc27d685b52e4d6e932e9c71c6fee11f25126e9f73f409383",
+      "url": "/css/css-grid/grid-model/grid-areas-overflowing-grid-container-008.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box-with-scrollbars.html",
+      "reference_blob": "61a346fe360991d2aba3297599e0fe70a1feca04",
+      "reference_sha256": "dc0f147fad15e6ef2eea65dd29de5d91631a16baedd9a4a3915cdcddde7f1ec8",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-areas-overflowing-grid-container-009.html",
+      "test_blob": "367820eaeae700d14f8d23dc23a500a8067918ce",
+      "test_sha256": "1ef8d5006c0c12406108f75281318a740a02b057fe3fd0fe55d07c3fcfe30aa8",
+      "url": "/css/css-grid/grid-model/grid-areas-overflowing-grid-container-009.html"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "directionRTL"
+      ],
+      "grid_classes_in_test": [
+        "directionRTL",
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/grid-container-scrollbar-001-ref.html",
+      "reference_blob": "a40a1ea25c5c777de2f374bf4ea22d228c838699",
+      "reference_sha256": "008167f2e242fb929e37c75b8050745d4b06f50555a34b03338e64641d2b9978",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-container-scrollbar-001.html",
+      "test_blob": "848ed7d9090b3a6bf5b328346ff9c528ecc208fb",
+      "test_sha256": "eb06040ea4f2a53becc2454b6616e77a763d1c2b684168349983ad95a125399c",
+      "url": "/css/css-grid/grid-model/grid-container-scrollbar-001.html"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "directionRTL"
+      ],
+      "grid_classes_in_test": [
+        "directionRTL",
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/grid-container-scrollbar-vertical-lr-001-ref.html",
+      "reference_blob": "778c97be1f0196bd2123c15c6c5c5a0a177ab5a5",
+      "reference_sha256": "3f813a2446f737b536a2a0e8cb9f0377223ac6d934d5cdb97705d890c0384c54",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-container-scrollbar-vertical-lr-001.html",
+      "test_blob": "aed5d0cf492a39d18a4e18024e32ba05ad87d092",
+      "test_sha256": "4f60bf9e857ab847298f79d91f4564d6a7c742d02e0efbed1ecaaf97ca242e1b",
+      "url": "/css/css-grid/grid-model/grid-container-scrollbar-vertical-lr-001.html"
+    },
+    {
+      "disposition": "closed_grid_and_ahem",
+      "grid_classes_in_reference": [
+        "directionRTL"
+      ],
+      "grid_classes_in_test": [
+        "directionRTL",
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/grid-container-scrollbar-vertical-rl-001-ref.html",
+      "reference_blob": "a51134751616fdb1eede6a1774c3edd6571ddc28",
+      "reference_sha256": "7d0e587150abff6e720bd1b97e6db177cb3d14d7830fad474d910072ce97a227",
+      "required_local_stylesheets": [
+        "/css/support/grid.css",
+        "/fonts/ahem.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-container-scrollbar-vertical-rl-001.html",
+      "test_blob": "e07223df2ae5bf003242211f9378d81ab554f684",
+      "test_sha256": "a5bbddadf7679a898773868022cc1884dcae445b929941401fd842f2170fec81",
+      "url": "/css/css-grid/grid-model/grid-container-scrollbar-vertical-rl-001.html"
+    },
+    {
+      "disposition": "test_non_metadata_link",
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "test": "css/css-grid/grid-model/grid-container-scrollbars-sizing-002.html",
+      "test_blob": "99cc5ee771d32047586268a4fbc7e9b6e3e22277",
+      "test_sha256": "5223dcbc3162a67ee83bfcc8b313b2e0963ad9dfcc3926a0b1be272049cc2dac"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "firstRowFirstColumn",
+        "firstRowSecondColumn",
+        "grid",
+        "secondRowFirstColumn",
+        "secondRowSecondColumn"
+      ],
+      "test": "css/css-grid/grid-model/grid-floats-no-intrude-002.html",
+      "test_blob": "9c26e021050597761a8db26c8a0e71429e1323e7",
+      "test_sha256": "06ffb5ceaf283a212f9a0ff0dbfd268e038aa6412c584cfa907d74b2fe390d7e"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/grid-margins-no-collapse-002-ref.html",
+      "reference_blob": "ce56a5664565796e16f82f71ed1dc6b5a51db7ed",
+      "reference_sha256": "b8ee339fd6a4b88728239efeedd9d1e6473df1ed56263cf68773a23d9dfd745c",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-margins-no-collapse-002.html",
+      "test_blob": "f644a6fb53c970f723019e2cc0399f63585f0509",
+      "test_sha256": "ac76485f1c8fb5340975dfd60a00ca1ef73f8ca93eac82fa5008ac13cc6d02f6",
+      "url": "/css/css-grid/grid-model/grid-margins-no-collapse-002.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box-with-scrollbars.html",
+      "reference_blob": "61a346fe360991d2aba3297599e0fe70a1feca04",
+      "reference_sha256": "dc0f147fad15e6ef2eea65dd29de5d91631a16baedd9a4a3915cdcddde7f1ec8",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-overflow-padding-001.html",
+      "test_blob": "6c4a71031f1effd14c7106616cd94d1a4dd21665",
+      "test_sha256": "03440a3dc2af42d11f513bdfedc989699b5a8617774041601ab0e8c9c9f09982",
+      "url": "/css/css-grid/grid-model/grid-overflow-padding-001.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/grid-model/reference/100x100-grey-box-with-scrollbars.html",
+      "reference_blob": "61a346fe360991d2aba3297599e0fe70a1feca04",
+      "reference_sha256": "dc0f147fad15e6ef2eea65dd29de5d91631a16baedd9a4a3915cdcddde7f1ec8",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/grid-model/grid-overflow-padding-002.html",
+      "test_blob": "88bce26a9823b61084cc4d128c77adb95337a742",
+      "test_sha256": "54d258d1187cc99de01d1f4e5f402e43da1c938bc45dcd931dd03088271a6de0",
+      "url": "/css/css-grid/grid-model/grid-overflow-padding-002.html"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR"
+      ],
+      "test": "css/css-grid/grid-model/grid-scrolled-painting-001.html",
+      "test_blob": "79d68f642ae0539e7215dd375d852ee6ad40cd3c",
+      "test_sha256": "05a542336ac461ec078ff11d139446ed4dd057b5ad05de0e986ff636823707bd"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "grid",
+        "verticalLR"
+      ],
+      "test": "css/css-grid/grid-model/grid-scrolled-painting-overflow-001.html",
+      "test_blob": "0f7742312bd4f2c3cbb39dc9b73b4a86c9e10825",
+      "test_sha256": "06bb00212664712a8097d038e763c15bf56fbe4a9a95f4c70779dd7c1fa6a349"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [],
+      "grid_classes_in_test": [
+        "firstRowFirstColumn",
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/layout-algorithm/grid-flex-and-auto-columns-fill-available-width-001-ref.html",
+      "reference_blob": "9573bfdfc0098e8ed1abb7d78be8ac2be6655f39",
+      "reference_sha256": "b03c2d73dedd0ae618f103e1b34db8eb91aebebf14624e9f35df07bfef031f4f",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/layout-algorithm/grid-flex-and-auto-columns-fill-available-width-001.html",
+      "test_blob": "157c7d490d8179c5cf593843f156ed10c6af4097",
+      "test_sha256": "8f6d0c3860fcf04c60d3e1afd184b51ce532303c719088606f706bbac74cff8f",
+      "url": "/css/css-grid/layout-algorithm/grid-flex-and-auto-columns-fill-available-width-001.html"
+    },
+    {
+      "disposition": "test_nonpinned_stylesheet",
+      "grid_classes_in_test": [
+        "directionRTL",
+        "firstRowFirstColumn",
+        "firstRowSecondColumn",
+        "grid",
+        "secondRowFirstColumn",
+        "secondRowSecondColumn",
+        "verticalLR",
+        "verticalRL"
+      ],
+      "test": "css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-rtl-001.html",
+      "test_blob": "a06f7fab6afdd7a564914d3c30e2a955332a657b",
+      "test_sha256": "7265759060960af4df5df188c3034c5188915c3fcb2bc2bdcb11c5d94e474a16"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [
+        "grid"
+      ],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/layout-algorithm/grid-spanning-item-with-paddings-auto-columns-001-ref.html",
+      "reference_blob": "7155a66d03998c8e5b3f3980a2faa7e44f8b0867",
+      "reference_sha256": "315031d7876fa0a0873389ee57cfeb06d98c52be7ee8f71fe239617139d28d3a",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/layout-algorithm/grid-spanning-item-with-paddings-auto-columns-001.html",
+      "test_blob": "c8845e6ec7e127a9e21c65b6a742114b162da2ff",
+      "test_sha256": "b5bb1534c6e60fcf3114fb7b937ae6aae711ba41ceae85b277d7970b35660ffa",
+      "url": "/css/css-grid/layout-algorithm/grid-spanning-item-with-paddings-auto-columns-001.html"
+    },
+    {
+      "disposition": "closed_grid_only",
+      "grid_classes_in_reference": [
+        "grid"
+      ],
+      "grid_classes_in_test": [
+        "grid"
+      ],
+      "operator": "==",
+      "reference": "css/css-grid/layout-algorithm/grid-spanning-item-with-paddings-auto-rows-001-ref.html",
+      "reference_blob": "20a755cb03df6ee7d7498843f48244462ea7effa",
+      "reference_sha256": "a2350400dc806af402d4e6ca075df5d606ae851e32b32bea007e5f4917508bc4",
+      "required_local_stylesheets": [
+        "/css/support/grid.css"
+      ],
+      "test": "css/css-grid/layout-algorithm/grid-spanning-item-with-paddings-auto-rows-001.html",
+      "test_blob": "9a24e72ed11cab4af9e2ff19241eebb3910aaf1e",
+      "test_sha256": "8481ed34ac4343a3c9e841f2a4a864ba63ff0d74215c352117e1a6428f74dc02",
+      "url": "/css/css-grid/layout-algorithm/grid-spanning-item-with-paddings-auto-rows-001.html"
+    }
+  ],
+  "scanned_static_html_grid_original_sources": 1827,
+  "status": "inventory_only_not_counted",
+  "tagged_stylesheet_links": 101
+}

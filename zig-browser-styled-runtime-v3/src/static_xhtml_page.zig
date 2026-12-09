@@ -28,6 +28,16 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout
             "script", "noscript", "template", "iframe", "object", "embed", "frame",   "frameset",    "base", "portal",
             "audio",  "video",    "source",   "track",  "img",    "input", "picture", "fencedframe",
         })) return error.UnsupportedXhtmlElement;
+        var stock_sheet = false;
+        if (eq(row.value, "link") and prefs.pinned_ahem != null) {
+            var has_href = false;
+            var has_rel = false;
+            for (row.attrs) |attr| {
+                if (eq(attr.name, "href")) has_href = eq(attr.value, "/fonts/ahem.css");
+                if (eq(attr.name, "rel")) has_rel = std.ascii.eqlIgnoreCase(std.mem.trim(u8, attr.value, " \t\r\n"), "stylesheet");
+            }
+            stock_sheet = has_href and has_rel;
+        }
         const attributes = try a.alloc(cascade.Attribute, row.attrs.len);
         var used: usize = 0;
         for (row.attrs) |attr| {
@@ -42,7 +52,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout
                 return error.UnsupportedXhtmlExternalResource;
             // The only link relations admitted are inert metadata. CSS,
             // icons, preloads, archives and unknown semantics are refused.
-            if (link and eq(attr.name, "rel")) {
+            if (link and eq(attr.name, "rel") and !stock_sheet) {
                 var tokens = std.mem.tokenizeAny(u8, attr.value, " \t\r\n\x0c");
                 while (tokens.next()) |token| {
                     for ([_][]const u8{ "help", "author", "reviewer", "match", "mismatch", "bookmark", "alternate", "license" }) |rel| {

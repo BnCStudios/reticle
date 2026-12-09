@@ -12,6 +12,10 @@ pub const Point = outline.Point;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const regular_sha = "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d";
 const bold_sha = "e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5";
+const ahem_sha = "b719ecb31c5b21fc573c03f6421c74ac63c271a5a3ff841e34f9705fb94b8448";
+
+pub const ahem_face_id: u32 = 3;
+pub const max_face_id: u32 = ahem_face_id;
 
 pub const Face = struct {
     metrics: metrics.Font,
@@ -66,12 +70,19 @@ pub const LatinResolution = union(enum) {
 pub const FontSet = struct {
     regular: Face,
     bold: ?Face,
+    ahem: ?Face = null,
 
-    /// Both inputs must remain valid until the snapshot has committed.
     pub fn init(regular: []const u8, bold: ?[]const u8) !FontSet {
+        return initWithAhem(regular, bold, null);
+    }
+
+    /// All supplied byte slices are host-owned and must remain valid until
+    /// the snapshot has committed. Ahem is opt-in and never a default face.
+    pub fn initWithAhem(regular: []const u8, bold: ?[]const u8, ahem: ?[]const u8) !FontSet {
         return .{
             .regular = try Face.parse(regular, regular_sha),
             .bold = if (bold) |b| try Face.parse(b, bold_sha) else null,
+            .ahem = if (ahem) |a| try Face.parse(a, ahem_sha) else null,
         };
     }
 
@@ -79,6 +90,7 @@ pub const FontSet = struct {
         return switch (id) {
             1 => &self.regular,
             2 => if (self.bold) |*b| b else null,
+            ahem_face_id => if (self.ahem) |*a| a else null,
             else => null,
         };
     }
@@ -88,9 +100,9 @@ pub const FontSet = struct {
     /// Text is validated before touching caller output; no shaping, kerning,
     /// font substitution, synthesis, normalization, or fallback to .notdef.
     pub fn resolveLatinRun(self: *const FontSet, req: intake.FontRequest, out: []LatinPlacement) LatinResolution {
-        if (!registered(req) or !std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96)
+        if (!std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96)
             return .unsupported_face;
-        const id = registeredWeight(req.weight, self.bold != null) orelse return .unsupported_face;
+        const id = registeredFace(req, self.bold != null, self.ahem != null) orelse return .unsupported_face;
         const face = self.faceAt(id) orelse unreachable;
         var raw: [max_latin_clusters]latin.Cluster = undefined;
         const clusters = switch (latin.inspect(req.text, face.metrics, &raw)) {
@@ -150,10 +162,10 @@ pub const FontSet = struct {
 
     fn resolve(ctx: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
-        if (!registered(req) or !std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96) return null;
+        if (!std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96) return null;
         // FontSet only authorizes these supplied identities. Weight matching
         // must not manufacture a Medium face or rewrite the computed weight.
-        const id = registeredWeight(req.weight, self.bold != null) orelse return null;
+        const id = registeredFace(req, self.bold != null, self.ahem != null) orelse return null;
         const face = self.faceAt(id) orelse unreachable;
 
         const font = face.metrics;
@@ -223,21 +235,34 @@ fn fixed(px: f64) u32 {
     return @intFromFloat(@round(px * 64));
 }
 
-fn registered(req: intake.FontRequest) bool {
+fn registeredFace(req: intake.FontRequest, has_bold: bool, has_ahem: bool) ?u32 {
     // Explicitly chosen mapping for this host profile only; not an OS lookup.
     if (req.family) |stack| {
-        if (stack.isDefault()) return true;
+        if (stack.isDefault()) return registeredWeight(req.weight, has_bold);
+        var earlier_unbound = false;
         var i: usize = 0;
         while (stack.at(i)) |family| : (i += 1) {
             switch (family) {
-                .name => |n| if (std.ascii.eqlIgnoreCase(n, "Noto Sans")) return true,
+                .name => |name| {
+                    if (std.ascii.eqlIgnoreCase(name, "Noto Sans"))
+                        return registeredWeight(req.weight, has_bold);
+                    if (std.ascii.eqlIgnoreCase(name, "Ahem")) {
+                        // Do not silently substitute another face for a named
+                        // Ahem request, and do not skip a potentially usable
+                        // earlier family to get to Ahem.
+                        if (!req.allow_ahem or !has_ahem or earlier_unbound or registeredWeight(req.weight, false) == null)
+                            return null;
+                        return ahem_face_id;
+                    }
+                },
                 .generic => |g| switch (g) {
-                    .system_ui, .sans_serif, .ui_sans_serif => return true,
+                    .system_ui, .sans_serif, .ui_sans_serif => return registeredWeight(req.weight, has_bold),
                     else => {},
                 },
             }
+            earlier_unbound = true;
         }
-        return false;
+        return null;
     }
-    return true;
+    return registeredWeight(req.weight, has_bold);
 }

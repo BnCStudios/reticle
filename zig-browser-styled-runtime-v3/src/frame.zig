@@ -17,6 +17,7 @@ pub const ColorPreference = intake.ColorPreference;
 pub const Preferences = intake.Preferences;
 pub const StylesheetLoader = intake.StylesheetLoader;
 pub const TrustedFonts = native_text.FontSet;
+pub const AhemRegistration = intake.AhemRegistration;
 pub const default_options: layout.Options = .{ .width = 450, .height = 240, .outer = 16, .padding = 8, .cell_width = 10, .line_height = 18 };
 const paper = [4]f32{ 0.96, 0.97, 0.98, 1 };
 const ink = [4]f32{ 0.11, 0.17, 0.24, 1 };
@@ -187,7 +188,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                     if (fonts == null) return error.TrustedFontBindingMissing;
                     drew_latin = drew_latin or direct != null;
                     try addEvent(&events, allocator, instances.count, .{ .glyph = .{
-                        .face_id = font.face_id,
+                        .face_id = page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id),
                         .font_px = font.font_px,
                         .x_64 = page.glyphX64(box_index, line.byte_start + offset),
                         .y_64 = font.baseline_64 - @as(i64, options.scroll_y) * 64,
@@ -593,8 +594,8 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
             "<defs><clipPath id=\"viewport\"><rect width=\"{d}\" height=\"{d}\"/></clipPath>\n",
         .{ options.width, options.height, options.width, options.height, options.width, options.height },
     );
-    var defined: [2][95]bool = @splat(@splat(false));
-    var drawable: [2][95]bool = @splat(@splat(false));
+    var defined: [native_text.max_face_id][95]bool = @splat(@splat(false));
+    var drawable: [native_text.max_face_id][95]bool = @splat(@splat(false));
     var grid_defined: [burin.font_data.GLYPH_COUNT]bool = @splat(false);
     for (rects) |r| if (r.kind == @backingInt(Kind.glyph)) {
         const j = try legacyIndex(r);
@@ -610,7 +611,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
             .glyph => |g| g,
             else => continue,
         };
-        if (glyph.face_id < 1 or glyph.face_id > 2) return error.InvalidTrustedGlyph;
+        if (glyph.face_id < 1 or glyph.face_id > native_text.max_face_id) return error.InvalidTrustedGlyph;
         const face = (fonts orelse return error.TrustedFontBindingMissing).faceAt(glyph.face_id) orelse return error.TrustedFontBindingMissing;
         if (glyph.glyph_id) |glyph_id| {
             const key = outlinedKey(glyph);

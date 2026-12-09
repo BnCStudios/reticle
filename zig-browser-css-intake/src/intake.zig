@@ -7,6 +7,8 @@ const integrity = @import("integrity.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
 pub const Certification = certified.Receipt;
+pub const AhemRegistration = @import("ahem_resource.zig").Registration;
+const ahem_resource = @import("ahem_resource.zig");
 
 pub const MotionPreference = viewport_media.MotionPreference;
 pub const ColorPreference = viewport_media.ColorPreference;
@@ -27,6 +29,7 @@ pub const FontRequest = struct {
     /// opt-in at the caller; the provider must attest the whole run.
     text: []const u8,
     allow_latin: bool = false,
+    allow_ahem: bool = false,
 };
 pub const TextMetricsProvider = struct {
     ctx: *const anyopaque,
@@ -46,6 +49,7 @@ pub const Preferences = struct {
     navigation_links: bool = false,
     recovered_static_html: bool = false,
     recovered_static_xhtml: bool = false,
+    pinned_ahem: ?*const AhemRegistration = null,
 };
 
 pub const max_input = dom.document_byte_limit;
@@ -99,12 +103,14 @@ pub const StyledBox = struct {
     underline: bool = false,
     paint_order: i64 = 0,
 };
+const GlyphFaceRun = struct { start: usize, end: usize, face_id: u32 };
 const TextColorRun = struct { start: usize, end: usize, color: ?cascade.Color };
 const HrefSpan = struct { start: u16, len: u16 };
 const Span = struct {
     start: usize = 0,
     len: usize = 0,
     pending: bool = false,
+    pending_weight: f64 = 400,
 };
 
 pub const BodyPaint = struct {
@@ -132,11 +138,32 @@ pub const Frame = struct {
     body_geometry_precision: ?layout.VerticalGeometry = null,
     body_paint: ?BodyPaint = null,
     glyph_origins_64: [layout.max_text_bytes]u32 = undefined,
+    inline_glyph_faces: [max_text_color_runs]GlyphFaceRun = undefined,
+    inline_glyph_face_count: usize = 0,
+
     unicode_glyphs: [512]UnicodeGlyph = undefined,
     unicode_glyph_count: usize = 0,
     navigation_href_bytes: [max_navigation_href_bytes]u8 = undefined,
     navigation_href_used: usize = 0,
     navigation_href_spans: [layout.max_blocks]?HrefSpan = @splat(null),
+
+    pub fn inlineGlyphFace(self: *const Frame, box_index: usize, byte_index: usize, default: u32) u32 {
+        const index = self.spans[box_index].start + byte_index;
+        var low: usize = 0;
+        var high = self.inline_glyph_face_count;
+        while (low < high) {
+            const mid = low + (high - low) / 2;
+            const run = self.inline_glyph_faces[mid];
+            if (index < run.start) high = mid else if (index >= run.end) low = mid + 1 else return run.face_id;
+        }
+        return default;
+    }
+
+    fn appendInlineGlyphFace(self: *Frame, start: usize, end: usize, face_id: u32) !void {
+        if (self.inline_glyph_face_count == self.inline_glyph_faces.len) return error.InputLimit;
+        self.inline_glyph_faces[self.inline_glyph_face_count] = .{ .start = start, .end = end, .face_id = face_id };
+        self.inline_glyph_face_count += 1;
+    }
 
     /// The authored path candidate, not an origin or permission to fetch.
     /// This storage belongs to the frame and outlives the source document.
@@ -567,6 +594,7 @@ const State = struct {
     button: bool = false,
     /// Only immediate children become flex items.
     flex_parent: bool = false,
+    grid_parent: bool = false,
     within_flex_item: bool = false,
     positioned_parent: ?usize = null,
 };
@@ -582,6 +610,8 @@ const Plan = struct {
     style: cascade.Style,
     border_edges: ?BorderEdges = null,
     flex_row: ?layout.FlexRow = null,
+    grid_template: ?layout.GridTemplate = null,
+    grid_item: ?layout.grid.Item = null,
     flex_item: bool = false,
     navigation_href: ?[]const u8 = null,
     positioned_parent: ?usize = null,
@@ -668,6 +698,71 @@ fn hasPhysicalBorder(style: cascade.Style) bool {
     if (style.borders) |borders| return borders.get(.top).width != 0 or borders.get(.right).width != 0 or
         borders.get(.bottom).width != 0 or borders.get(.left).width != 0;
     return (style.border_width orelse 0) != 0;
+}
+
+fn gridTracks(allocator: std.mem.Allocator, list: ?cascade.Grid.List) ![]const layout.grid.Track {
+    const selected = list orelse return error.UnsupportedGridScope;
+    if (selected.len == 0) return error.UnsupportedGridScope;
+    const out = try allocator.alloc(layout.grid.Track, selected.len);
+    for (selected.tracks[0..selected.len], out) |input, *track| {
+        const length: layout.grid.Length = switch (input.unit) {
+            .px64 => .{ .px_64 = input.minimum },
+            .percent => .{ .percent = input.minimum },
+        };
+        track.* = if (input.flex) |factor|
+            .{ .flex = .{ .minimum = length, .factor = factor } }
+        else
+            .{ .fixed = length };
+    }
+    return out;
+}
+
+fn shapeUnsupportedInGrid(style: cascade.Style) bool {
+    return style.z_index != null or style.hasCornerPaint() or hasTranslation(style);
+}
+
+fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style) !layout.GridTemplate {
+    if (style.align_items != null and style.align_items != .normal and style.align_items != .stretch)
+        return error.UnsupportedGridScope;
+    if (style.justify_content != null and style.justify_content != .normal and style.justify_content != .start)
+        return error.UnsupportedGridScope;
+    if (style.align_content != null and style.align_content != .normal and style.align_content != .start)
+        return error.UnsupportedGridScope;
+    return .{
+        .columns = try gridTracks(allocator, style.grid_template_columns),
+        .rows = try gridTracks(allocator, style.grid_template_rows),
+        .row_gap = style.row_gap orelse 0,
+        .column_gap = style.column_gap orelse 0,
+    };
+}
+
+const GridAxisPlacement = struct { start: ?usize = null, span: usize = 1 };
+fn mapGridAxis(authored_start: ?cascade.Grid.Line, authored_end: ?cascade.Grid.Line) !GridAxisPlacement {
+    const start = authored_start orelse .auto;
+    const end = authored_end orelse .auto;
+    if (start == .line) {
+        const first: usize = start.line;
+        if (end == .line) {
+            if (first == end.line) return .{ .start = first - 1 };
+            return .{ .start = @min(first, end.line) - 1, .span = @max(first, end.line) - @min(first, end.line) };
+        }
+        return .{ .start = first - 1, .span = if (end == .span) end.span else 1 };
+    }
+    if (end == .line) {
+        const span: usize = if (start == .span) start.span else 1;
+        if (end.line <= span) return error.UnsupportedGridScope;
+        return .{ .start = @as(usize, end.line) - span - 1, .span = span };
+    }
+    return .{ .span = if (start == .span) start.span else if (end == .span) end.span else 1 };
+}
+
+fn mapGridItem(style: cascade.Style) !layout.grid.Item {
+    if ((style.order orelse 0) != 0 or (style.align_self != null and style.align_self != .auto and
+        style.align_self != .normal and style.align_self != .stretch))
+        return error.UnsupportedGridScope;
+    const column = try mapGridAxis(style.grid_column_start, style.grid_column_end);
+    const row = try mapGridAxis(style.grid_row_start, style.grid_row_end);
+    return .{ .column_start = column.start, .column_span = column.span, .row_start = row.start, .row_span = row.span };
 }
 
 fn mapFlexRow(style: cascade.Style) !layout.FlexRow {
@@ -1018,11 +1113,12 @@ fn legacySupportsDeclaration(raw: []const u8) bool {
     // This site-facing query uses the actual profile capability, not just
     // accepting a value that the legacy renderer would have to refuse.
     if (isAny(key, &.{ "flex-direction", "flex-wrap", "flex-flow", "row-gap", "column-gap", "gap", "justify-content", "align-items" }) or
-        (dom.eq(key, "display") and std.ascii.findIgnoreCase(value, "flex") != null)) return false;
+        (dom.eq(key, "display") and (std.ascii.findIgnoreCase(value, "flex") != null or std.ascii.findIgnoreCase(value, "grid") != null)) or
+        std.ascii.startsWithIgnoreCase(key, "grid-")) return false;
     return cascade.supportsDeclaration(raw);
 }
 
-fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256) !usize {
+fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool) !usize {
     std.debug.assert(ignored.len == doc.nodes.len);
     var has_base = false;
     for (doc.nodes, 0..) |node, i| {
@@ -1043,6 +1139,9 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (ignored[i] or node.kind != .element or !isAny(node.value, &.{ "link", "style" })) continue;
         const tag = try styleTag(source, doc, parsed, i);
         const link = dom.eq(node.value, "link");
+        const stock_ahem = link and prefs.pinned_ahem != null and
+            std.mem.eql(u8, tag.attrs.href orelse "", ahem_resource.stylesheet_route) and
+            std.ascii.eqlIgnoreCase(dom.trim(tag.attrs.rel orelse ""), "stylesheet");
         if (link) {
             var rels = std.mem.tokenizeAny(u8, tag.attrs.rel orelse "", " \t\r\n\x0c");
             var stylesheet = false;
@@ -1053,7 +1152,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
             if (!stylesheet) continue;
             // For pure callers keep the established external-resource boundary.
-            if (loader == null) return error.UnsupportedExternalStylesheet;
+            if (loader == null and !stock_ahem) return error.UnsupportedExternalStylesheet;
             if (tag.attrs.disabled) continue;
             if (alternate or tag.attrs.title != null or
                 tag.attrs.crossorigin != null or tag.attrs.referrerpolicy != null or has_base)
@@ -1064,6 +1163,24 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         const matches = if (tag.attrs.media) |media| try viewport_media.matchesWithPreferences(media, options.width, options.height, prefs.motion, prefs.color) else true;
         const remaining = source_limit - raw_len;
+        if (stock_ahem) {
+            // This stylesheet has just one @font-face, bound by the host to
+            // its original descriptor and font bytes. It updates the
+            // document font registry; it has no element-cascade declarations.
+            // Non-stock stylesheets still use the full regular CSS path.
+            if (!matches) continue;
+            if (receipt == null or prefs.text_metrics == null) return error.UncertifiedAhemResource;
+            const bytes = try prefs.pinned_ahem.?.load(ahem_resource.stylesheet_route);
+            if (bytes.len > remaining) return error.SourceLimit;
+            if (tag.attrs.integrity) |metadata| {
+                if (!(try integrity.Metadata.parse(metadata)).matches(bytes)) return error.StylesheetIntegrityMismatch;
+            }
+            raw_len += bytes.len;
+            source_hash.update(bytes);
+            loaded_ahem.* = true;
+            receipt.?.pinned_ahem_loaded = true;
+            continue;
+        }
         const body = body: {
             if (link) {
                 // This slice loads only active sheets. It is not a network preload mechanism.
@@ -1714,27 +1831,58 @@ fn weightFor(computed: cascade.Computed) f64 {
     return computed.style.font_weight orelse 400;
 }
 
-fn uniformTextRun(owner: cascade.Computed, descendant: cascade.Computed) !void {
-    if (owner.font_px != descendant.font_px or weightFor(owner) != weightFor(descendant) or
+fn compatibleTextRun(owner: cascade.Computed, descendant: cascade.Computed) !void {
+    if (owner.font_px != descendant.font_px or
         !std.meta.eql(owner.style.font_family, descendant.style.font_family) or
         !std.meta.eql(owner.style.line_height, descendant.style.line_height))
         return error.UnsupportedMixedFontRun;
 }
 
-fn resolveTrustedMetrics(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8) !layout.TextMetrics {
+fn resolveTrustedMetrics(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8, white_space: layout.WhiteSpace, allow_ahem: bool) !layout.TextMetrics {
     if (text.len == 0) return error.UnsupportedTrustedTypographyScope;
     var has_latin = false;
+    var contains_break = false;
     for (text) |byte| {
+        if (byte == '\n' and (white_space == .pre or white_space == .pre_wrap)) {
+            contains_break = true;
+            continue;
+        }
         if (byte < ' ' or byte == 0x7f) return error.UnsupportedText;
         has_latin = has_latin or byte >= 0x80;
     }
-    const metrics = provider.resolve(provider.ctx, .{
+    // A forced break is a layout boundary, not a glyph. The current
+    // provider attests direct glyph mapping with no inter-glyph shaping.
+    var glyph_bytes: [layout.max_text_bytes]u8 = undefined;
+    const run = if (contains_break) run: {
+        if (text.len > glyph_bytes.len) return error.InputLimit;
+        var n: usize = 0;
+        for (text) |byte| if (byte != '\n') {
+            glyph_bytes[n] = byte;
+            n += 1;
+        };
+        break :run glyph_bytes[0..n];
+    } else text;
+    var metrics = provider.resolve(provider.ctx, .{
         .family = computed.style.font_family,
         .font_px = computed.font_px,
         .weight = weightFor(computed),
-        .text = text,
+        .text = run,
         .allow_latin = has_latin,
+        .allow_ahem = allow_ahem,
     }) orelse return if (has_latin) error.UnsupportedText else error.UnsupportedFontFamilyMetrics;
+    if (contains_break) {
+        if (metrics.unicode_count > metrics.unicode.len) return error.UnsupportedText;
+        var offset: usize = 0;
+        var glyph_offset: usize = 0;
+        for (metrics.unicode[0..metrics.unicode_count]) |*glyph| {
+            const target = glyph.byte_start;
+            while (offset < text.len and (glyph_offset < target or text[offset] == '\n')) : (offset += 1) {
+                if (text[offset] != '\n') glyph_offset += 1;
+            }
+            if (offset == text.len or glyph_offset != target) return error.UnsupportedText;
+            glyph.byte_start = @intCast(offset);
+        }
+    }
     const scale = layout.subpixels_per_px;
     const authored_height_px: ?f64 = if (computed.style.line_height) |value| switch (value) {
         .normal => null,
@@ -1778,7 +1926,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     defer allocator.free(ignored);
     // Preserve the legacy parser's CSS error precedence.
     var original_css_hash: std.crypto.hash.sha2.Sha256 = .init(.{});
-    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash) else 0;
+    var loaded_ahem = false;
+    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash, &loaded_ahem) else 0;
     const indexes = try allocator.alloc(NodeInfo, doc.nodes.len);
     defer allocator.free(indexes);
     const attr_storage = try allocator.alloc(cascade.Attribute, if (attrs != null) max_attributes else @min(max_attributes, source.len));
@@ -1809,7 +1958,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
     }
-    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash) else raw_len;
+    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem) else raw_len;
     const sheet = try allocator.create(cascade.Program);
     defer allocator.destroy(sheet);
     var proof_storage: std.heap.ArenaAllocator = .init(allocator);
@@ -1896,6 +2045,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var body_seen = implied_shell == .html_and_body;
     var root_background: ?cascade.Color = null;
     var body_background: ?cascade.Color = null;
+    var bare_body_line = false;
+    var bare_body_inline_sibling = false;
     var fragment_state: State = .{};
     if (implied_shell != .none) {
         const html_style = try sheet.computeResolvedWithScratch(fragment_html, &.{}, null, .{}, variable_storage.allocator(), allocator);
@@ -1944,8 +2095,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             generated_scope_count -= 1;
         }
         var state: State = if (node.parent) |p| states[p] else fragment_state;
-        const flex_item = state.flex_parent;
+        const flex_item = state.flex_parent; // Immediate item in a prepared layout group.
+        const grid_item = state.grid_parent;
         state.flex_parent = false;
+        state.grid_parent = false;
         if (standards_body and node.kind == .element and dom.eq(node.value, "body")) {
             if (body_seen or (node.parent != null and !dom.eq(doc.nodes[node.parent.?].value, "html")))
                 return error.UnsupportedBodyGeometryDocument;
@@ -1959,7 +2112,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             } else {
                 const node_attrs = indexes[i].attrs;
                 var generated: GeneratedBoxes = .{};
-                const computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated);
+                var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated);
+                const relative_bold = trusted and standards_body and isAny(tag, &.{ "b", "strong" }) and state.owner != null;
+                if (relative_bold and !computed.font_weight_authored and computed.style.display != .none and !node_attrs.hidden) {
+                    // UA bolder for normal-weight spans only. Other relative
+                    // weights need additional registered-face proofs.
+                    if (weightFor(state.computed) != 400) return error.UnsupportedTrustedTypographyElement;
+                    computed.style.font_weight = 700;
+                }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
                 // Head/body metadata participates in resource loading and
@@ -1998,7 +2158,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             return error.UnsupportedTextDecorationScope;
                     }
                     const opacity = style.opacity orelse 1;
-                    const is_flex = style.display == .flex;
+                    const is_grid = style.display == .grid;
+                    const is_flex = style.display == .flex or is_grid;
+                    if (is_grid and (opacity != 1 or generated_scope_count != 0 or shapeUnsupportedInGrid(style)))
+                        return error.UnsupportedGridScope;
+                    if (grid_item and shapeUnsupportedInGrid(style)) return error.UnsupportedGridScope;
                     const position = style.position orelse .static;
                     if (style.hasCornerPaint() and (!standards_body or state.owner != null or button or horizontal_rule or
                         is_flex or generated.active() or generated_scope_count != 0 or
@@ -2100,13 +2264,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right))
                             return error.UnsupportedFlexContainer;
                         const owner = try addPlan(&plans, &count, i, state, false, style);
-                        plans[owner].flex_row = try mapFlexRow(style);
+                        if (is_grid) {
+                            plans[owner].grid_template = try mapGridTemplate(variable_storage.allocator(), style);
+                            state.grid_parent = true;
+                        } else {
+                            plans[owner].flex_row = try mapFlexRow(style);
+                        }
                         state.flex_parent = true;
                         states[i] = state;
                         continue;
                     }
                     if (flex_item and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right) or
-                        !isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" })))
+                        (!isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" }) and !(grid_item and button))))
                         return error.UnsupportedFlexItem;
                     var href: ?[]const u8 = null;
                     const local_anchor = prefs.navigation_links and dom.eq(tag, "a");
@@ -2141,7 +2310,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and !heading and !local_anchor and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and !heading and !relative_bold and !local_anchor and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -2179,10 +2348,19 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         state.owner = try addPlan(&plans, &count, i, state, button, style);
                         plans[state.owner.?].flow_parent = nested_parent;
                         plans[state.owner.?].flex_item = flex_item;
+                        if (grid_item) plans[state.owner.?].grid_item = try mapGridItem(style);
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].positioned_parent = position_parent;
                         if (position == .relative) state.positioned_parent = state.owner;
                         state.within_flex_item = flex_item;
+                    } else if (trusted and standards_body and state.owner == null and
+                        isDirectBodyChild(doc, i, body_index) and
+                        style.text_decoration_line != .underline and opacity == 1 and !hasBoxStyle(style) and
+                        !normalBlockTag(tag) and style.display != .block)
+                    {
+                        // We do not yet merge inline siblings into an
+                        // anonymous line owned by bare body text.
+                        bare_body_inline_sibling = true;
                     } else if (style.text_decoration_line == .underline) {
                         return error.UnsupportedTextDecorationScope;
                     } else if (opacity != 1) {
@@ -2191,7 +2369,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedDimensionTarget;
                     } else if (state.owner) |owner_index| {
                         if (trusted) {
-                            try uniformTextRun(states[plans[owner_index].id - 1].computed, computed);
+                            try compatibleTextRun(states[plans[owner_index].id - 1].computed, computed);
                         } else {
                             if (style.font_family != null) return error.UnsupportedFontFamilyMetrics;
                             if ((style.font_weight orelse 400) != 400) return error.UnsupportedFontWeightMetrics;
@@ -2203,13 +2381,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         } else if (!state.hidden and node.kind == .text and (dom.trim(node.value).len != 0 or state.ws == .pre or state.ws == .pre_wrap) and state.owner == null) {
             if (generated_scope_count != 0) return error.UnsupportedGeneratedBox;
             if (flex_item) return error.UnsupportedFlexAnonymousItem;
-            if (standards_body) return error.UnsupportedBodyAnonymousLine;
+            if (standards_body) {
+                if (!trusted or bare_body_line or !isDirectBodyChild(doc, i, body_index))
+                    return error.UnsupportedBodyAnonymousLine;
+                bare_body_line = true;
+            }
             state.owner = try addPlan(&plans, &count, i, state, false, .{});
         }
         states[i] = state;
     }
 
     if (standards_body and !body_seen) return error.UnsupportedBodyGeometryDocument;
+    if (bare_body_line and bare_body_inline_sibling) return error.UnsupportedBodyAnonymousLine;
     while (generated_scope_count != 0) {
         generated_scope_count -= 1;
         const scope = generated_scopes[generated_scope_count];
@@ -2225,6 +2408,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     for (plans[0..count]) |plan| if (plan.flow_parent) |parent| {
         nested_owner[parent] = true;
     };
+    // A zero entry means the strut's own face/weight. Absolute byte
+    // indexing preserves the single normalized run shared by layout and paint.
+    var inline_weights: ?[]f64 = null;
     var active: ?usize = null;
     for (doc.nodes, 0..) |node, i| {
         const state = states[i];
@@ -2260,18 +2446,39 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             try emitByte(next.labels[next.used..], &spans[owner], '\n');
         } else {
             const start = next.used + spans[owner].len;
+            const old_pending = spans[owner].pending;
+            const old_weight = spans[owner].pending_weight;
             try normalize(next.labels[next.used..], &spans[owner], node.value, plans[owner].white_space, attrs != null);
             // The fixed glyph rasterizer has no authored font metrics. Do not
             // return a convincing-looking but wrongly sized text frame.
             if (start != next.used + spans[owner].len) {
                 if (trusted) {
-                    try uniformTextRun(owner_computed, state.computed);
+                    try compatibleTextRun(owner_computed, state.computed);
+                    const end = next.used + spans[owner].len;
+                    const weight = weightFor(state.computed);
+                    const owner_weight = weightFor(owner_computed);
+                    // The first emitted collapsible space belongs to the
+                    // preceding run, not the next visible glyph's weight.
+                    const prior_space = old_pending and next.labels[start] == ' ';
+                    if (weight != owner_weight or (prior_space and old_weight != owner_weight)) {
+                        const entries = inline_weights orelse create: {
+                            const allocated = try variable_storage.allocator().alloc(f64, layout.max_text_bytes);
+                            @memset(allocated, 0);
+                            inline_weights = allocated;
+                            break :create allocated;
+                        };
+                        if (weight != owner_weight) @memset(entries[start..end], weight);
+                        if (prior_space) entries[start] = if (old_weight != owner_weight) old_weight else 0;
+                    }
+                    spans[owner].pending_weight = weight;
                 } else {
                     if (state.computed.font_px != cascade.initial_font_px) return error.UnsupportedFontMetrics;
                     try requireTextMetrics(owner_computed, options);
                     try requireTextMetrics(state.computed, options);
                 }
             }
+            if (trusted and start == next.used + spans[owner].len and spans[owner].pending and !old_pending)
+                spans[owner].pending_weight = weightFor(state.computed);
             const text_color = state.color orelse state.ua_text_color;
             if (!std.meta.eql(text_color, plans[owner].color)) {
                 try next.appendTextColor(start, next.used + spans[owner].len, text_color);
@@ -2288,6 +2495,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         if (any_vertical_margin and anonymous_control_sibling) return error.UnsupportedBodyMarginCollapse;
     }
+    var weights_to_advances: ?[]u32 = null;
     for (plans[0..count], spans[0..count], blocks[0..count]) |plan, span, *block| {
         const text = next.labels[span.start..][0..span.len];
         if (plan.navigation_href != null and text.len == 0) return error.EmptyNavigationLinkLabel;
@@ -2298,9 +2506,51 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (text.len == 0) break :metrics null;
             if (plan.block) return error.UnsupportedTrustedControlTypography;
             const stored = try variable_storage.allocator().create(layout.TextMetrics);
-            stored.* = try resolveTrustedMetrics(provider, states[plan.id - 1].computed, text);
+            stored.* = try resolveTrustedMetrics(provider, states[plan.id - 1].computed, text, plan.white_space, loaded_ahem);
             break :metrics stored;
         } else null;
+        const weights = if (inline_weights) |entries| entries[span.start..][0..span.len] else &.{};
+        const advances: []const u32 = override: {
+            for (weights) |weight| {
+                if (weight != 0) break;
+            } else break :override &.{};
+            if (!standards_body or plan.block or plan.flex_item or plan.navigation_href != null or
+                plan.style.text_decoration_line == .underline) return error.UnsupportedMixedFontRun;
+            // The admitted weight-only path keeps one line-height/baseline
+            // and has no Unicode or shaping-boundary remapping yet.
+            for (text) |ch| if (ch < 0x20 or ch > 0x7e) return error.UnsupportedMixedFontRun;
+            const storage = weights_to_advances orelse allocate: {
+                const memory = try variable_storage.allocator().alloc(u32, next.used);
+                weights_to_advances = memory;
+                break :allocate memory;
+            };
+            const used = storage[span.start..][0..span.len];
+            @memset(used, 0);
+            const owner = metrics.?;
+            var run_start: usize = 0;
+            while (run_start < text.len) {
+                const weight = weights[run_start];
+                var run_end = run_start + 1;
+                while (run_end < text.len and weights[run_end] == weight) : (run_end += 1) {}
+                if (weight != 0) {
+                    var computed = states[plan.id - 1].computed;
+                    computed.style.font_weight = weight;
+                    const alternate = try resolveTrustedMetrics(prefs.text_metrics.?, computed, text[run_start..run_end], plan.white_space, loaded_ahem);
+                    if (owner.face.ascent_64 != alternate.face.ascent_64 or
+                        owner.face.descent_64 != alternate.face.descent_64 or
+                        owner.line_height_64 != alternate.line_height_64)
+                        return error.UnsupportedMixedFontRun;
+                    for (run_start..run_end) |j| {
+                        const width = alternate.face.advance(text[j]);
+                        if (width == 0) return error.UnsupportedMixedFontRun;
+                        used[j] = width;
+                    }
+                    try next.appendInlineGlyphFace(span.start + run_start, span.start + run_end, alternate.face.face_id);
+                }
+                run_start = run_end;
+            }
+            break :override used;
+        };
         const containing_width: ?u32 = if (plan.flex_item or plan.flow_parent != null or plan.style.position == .absolute)
             null
         else if (body_flow) |flow| flow.width else null;
@@ -2308,11 +2558,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .id = plan.id,
             .text = text,
             .font = metrics,
+            .inline_advances_64 = advances,
             .kind = if (plan.block) .control else if (plan.navigation_href != null) .link else .text,
             .flow_parent = plan.flow_parent,
             .flex_row = plan.flex_row,
+            .grid_template = plan.grid_template,
+            .grid_item = plan.grid_item,
             .flex_item = plan.flex_item,
-            .flex_sizing = if (plan.flex_item) try mapFlexItem(plan.style) else null,
+            .flex_sizing = if (plan.flex_item and plan.grid_item == null) try mapFlexItem(plan.style) else null,
             .disabled = plan.disabled,
             .content_width = if (plan.style.width) |w| switch (w) {
                 .px => |n| n,
@@ -2400,7 +2653,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 var x_64 = line.font.?.x_64;
                 var j = line.byte_start;
                 while (j < line.byte_end) {
-                    const cluster = metrics.face.clusterAt(block.text, j) orelse return error.UnsupportedText;
+                    const cluster = block.clusterAt(j) orelse return error.UnsupportedText;
                     const absolute = spans[i].start + j;
                     next.glyph_origins_64[absolute] = x_64;
                     if (cluster.byte_len > 1) {
@@ -3557,4 +3810,33 @@ test "nested collapsing whitespace does not create anonymous lines between block
     try std.testing.expectEqual(@as(u32, 8), frame.boxes[0].geometry.rect.height);
     try std.testing.expectEqual(@as(u32, 14), frame.boxes[2].geometry.rect.y);
     try std.testing.expectError(error.UnsupportedNestedFlow, buildWithPreferences(a, css ++ "<section><article></article>retain me</section><footer></footer>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+}
+
+fn mixedWeightFixture(_: *const anyopaque, request: FontRequest) ?FaceMetrics {
+    if (request.font_px != 16 or (request.weight != 400 and request.weight != 700)) return null;
+    const bold = request.weight == 700;
+    var advances: [layout.ascii_printable_count]u32 = @splat(if (bold) 9 * 64 else 6 * 64);
+    advances[0] = if (bold) 3 * 64 else 2 * 64;
+    return .{ .face_id = if (bold) 72 else 71, .ascent_64 = 640, .descent_64 = 192, .normal_line_height = 14, .advances_64 = advances };
+}
+
+test "weights share line strut and collapsed run-boundary spaces retain their own advance" {
+    var frame: Frame = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = .{ .ctx = &test_face_context, .resolve = mixedWeightFixture };
+    const style = "<!doctype html><style>body{margin:0}p{margin:0;width:80px;line-height:20px}</style>";
+    try buildWithPreferences(a, style ++ "<p>A <strong>B </strong>C</p>", body_fixture_options, prefs, null, null, &frame);
+    try std.testing.expectEqualStrings("A B C", frame.label(frame.boxes[0].geometry.id).?);
+    try std.testing.expectEqual(@as(u32, 71), frame.inlineGlyphFace(0, 0, 71));
+    try std.testing.expectEqual(@as(u32, 71), frame.inlineGlyphFace(0, 1, 71));
+    try std.testing.expectEqual(@as(u32, 72), frame.inlineGlyphFace(0, 2, 71));
+    try std.testing.expectEqual(@as(u32, 72), frame.inlineGlyphFace(0, 3, 71));
+    try std.testing.expectEqual(@as(u32, 71), frame.inlineGlyphFace(0, 4, 71));
+    try std.testing.expectEqual(@as(u32, 8 * 64), frame.glyphX64(0, 2));
+    try std.testing.expectEqual(@as(u32, 20 * 64), frame.glyphX64(0, 4));
+    try std.testing.expectEqual(@as(usize, 1), frame.result.lines_written);
+
+    try buildWithPreferences(a, style ++ "<style>strong{font-weight:inherit}</style><p>A <strong>B </strong>C</p>", body_fixture_options, prefs, null, null, &frame);
+    try std.testing.expectEqual(@as(usize, 0), frame.inline_glyph_face_count);
+    try std.testing.expectEqual(@as(u32, 16 * 64), frame.glyphX64(0, 4));
 }

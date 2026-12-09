@@ -21,6 +21,10 @@ pub const Length = struct {
 /// CSS decimal spelling with optional sign and exponent. Reject Zig-only
 /// spellings (underscores, hex, inf, NaN), including through var().
 pub fn number(raw: []const u8) ?f64 {
+    return numberAs(f64, raw);
+}
+
+fn numberAs(comptime Float: type, raw: []const u8) ?Float {
     var i: usize = 0;
     if (raw.len > 0 and (raw[0] == '+' or raw[0] == '-')) i += 1;
     const start = i;
@@ -38,13 +42,13 @@ pub fn number(raw: []const u8) ?f64 {
         if (i == exponent_start) return null;
     }
     if (i != raw.len) return null;
-    const n = std.fmt.parseFloat(f64, raw) catch return null;
+    const n = std.fmt.parseFloat(Float, raw) catch return null;
     return if (std.math.isFinite(n)) n else null;
 }
 
 // CSS Values and Units §6.2, with CSS px as the canonical unit:
 // https://www.w3.org/TR/css-values-4/#absolute-lengths
-const physical_scales = [_]struct { suffix: []const u8, px: f64 }{
+const physical_scales = [_]struct { suffix: []const u8, px: f128 }{
     .{ .suffix = "in", .px = 96 },
     .{ .suffix = "cm", .px = 96.0 / 2.54 },
     .{ .suffix = "mm", .px = 96.0 / 25.4 },
@@ -58,7 +62,11 @@ const physical_scales = [_]struct { suffix: []const u8, px: f64 }{
 pub fn parsePhysical(raw: []const u8) ?Length {
     for (physical_scales) |entry| {
         if (raw.len <= entry.suffix.len or !std.ascii.eqlIgnoreCase(raw[raw.len - entry.suffix.len ..], entry.suffix)) continue;
-        const value = (number(raw[0 .. raw.len - entry.suffix.len]) orelse return null) * entry.px;
+        // Don't round the authored decimal and its unit ratio separately
+        // at layout precision. Products such as 1.5875cm are exactly
+        // 60 CSS px, not a 1/64 px short font strut after quantization.
+        const wide = (numberAs(f128, raw[0 .. raw.len - entry.suffix.len]) orelse return null) * entry.px;
+        const value: f64 = @floatCast(wide);
         return if (std.math.isFinite(value)) .{ .magnitude = value, .unit = .px } else null;
     }
     return null;
@@ -172,13 +180,6 @@ fn unitTerm(amount: f64, suffix: []const u8) ?Term {
             return .{ .length = result };
         }
     }
-    for (physical_scales) |entry| {
-        if (std.ascii.eqlIgnoreCase(suffix, entry.suffix)) {
-            var result: Linear = @splat(0);
-            result[@backingInt(Coefficient.px)] = amount * entry.px;
-            return .{ .length = result };
-        }
-    }
     return null;
 }
 
@@ -268,6 +269,11 @@ const Parser = struct {
                 if (!std.ascii.isAlphabetic(ch)) break;
                 p.i += 1;
             }
+        }
+        if (parsePhysical(p.bytes[begin..p.i])) |physical| {
+            var result: Linear = @splat(0);
+            result[@backingInt(Coefficient.px)] = physical.magnitude;
+            return .{ .length = result };
         }
         return unitTerm(scalar, p.bytes[start_unit..p.i]) orelse error.UnsupportedSyntax;
     }
@@ -434,4 +440,10 @@ test "CSS physical dimensions share canonical conversion with position math" {
     for ([_][]const u8{ "1. cm", "1pt/mm", "1 pc", "1enh", "1e309in", "1kHz", "1s" }) |raw| {
         try std.testing.expect(parsePhysical(raw) == null);
     }
+}
+
+test "equivalent decimal physical tokens do not cross pixel quantum boundaries" {
+    for ([_][]const u8{ "0.625in", "1.5875cm", "15.875mm", "45pt", "3.75pc" }) |value|
+        try std.testing.expectEqual(@as(f64, 60), parse(value).?.magnitude);
+    try std.testing.expectApproxEqAbs(@as(f64, 37.79527559055118), parse("1cm").?.magnitude, 1e-12);
 }

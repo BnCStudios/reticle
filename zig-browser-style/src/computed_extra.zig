@@ -88,6 +88,20 @@ fn radiusProperty(name: []const u8) bool {
 
 const Entry = struct { prop: []const u8, initial: []const u8, words: []const u8, inherited: bool = false };
 const enums = [_]Entry{
+    .{ .prop = "image-orientation", .initial = "from-image", .words = "from-image none", .inherited = true },
+    .{ .prop = "image-rendering", .initial = "auto", .words = "auto smooth high-quality crisp-edges pixelated -webkit-optimize-contrast", .inherited = true },
+    .{ .prop = "clip-rule", .initial = "nonzero", .words = "nonzero evenodd", .inherited = true },
+    .{ .prop = "mask-type", .initial = "luminance", .words = "alpha luminance", .inherited = false },
+    .{ .prop = "content-visibility", .initial = "visible", .words = "visible auto hidden", .inherited = false },
+    .{ .prop = "overlay", .initial = "none", .words = "none auto", .inherited = false },
+    .{ .prop = "column-fill", .initial = "balance", .words = "auto balance balance-all", .inherited = false },
+    .{ .prop = "column-span", .initial = "none", .words = "none all auto", .inherited = false },
+    .{ .prop = "ruby-align", .initial = "space-around", .words = "start center space-between space-around", .inherited = true },
+    .{ .prop = "ruby-merge", .initial = "separate", .words = "separate merge auto", .inherited = true },
+    .{ .prop = "ruby-overhang", .initial = "auto", .words = "auto spaces none", .inherited = true },
+    .{ .prop = "ruby-position", .initial = "over", .words = "over under inter-character", .inherited = true },
+    .{ .prop = "font-synthesis-position", .initial = "auto", .words = "auto none", .inherited = true },
+    .{ .prop = "font-synthesis-style", .initial = "auto", .words = "auto none oblique-only", .inherited = true },
     .{ .prop = "alignment-baseline", .initial = "baseline", .words = "baseline text-bottom alphabetic ideographic middle central mathematical hanging text-top" },
     .{ .prop = "baseline-source", .initial = "auto", .words = "auto first last" },
     .{ .prop = "dominant-baseline", .initial = "auto", .words = "auto text-bottom alphabetic ideographic middle central mathematical hanging text-top", .inherited = true },
@@ -139,6 +153,10 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (eq(name, "text-autospace-size")) return .{ .initial = "0.125", .inherited = true };
     if (eq(name, "overflow-clip-margin")) return .{ .initial = "0px" };
     if (eq(name, "border-image-repeat")) return .{ .initial = "stretch" };
+    if (eq(name, "border-image-width")) return .{ .initial = "1" };
+    if (eq(name, "border-image-outset")) return .{ .initial = "0" };
+    if (eq(name, "border-image-slice")) return .{ .initial = "100%" };
+    if (eq(name, "font-size-adjust")) return .{ .initial = "none", .inherited = true };
     if (eq(name, "mask-repeat")) return .{ .initial = "repeat" };
     if (eq(name, "mask-mode")) return .{ .initial = "match-source" };
     if (eq(name, "mask-composite")) return .{ .initial = "add" };
@@ -735,6 +753,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (eq(name, "shape-margin")) return len(raw, c, true, true, null);
     if (boxKind(name)) |b| return boxValue(b, raw, c, containing_inline_px);
     if (radiusProperty(name)) return radius(raw, eq(name, "border-radius"), c);
+    if (eq(name, "ruby-overhang") and eq(raw, "none")) return V.one("spaces");
     for (enums) |p| if (eq(name, p.prop)) return V.one(word(raw, p.words) orelse return error.Unsupported);
     if (word(name, "overflow overflow-x overflow-y overflow-inline overflow-block") != null) return overflowValue(name, raw, "visible");
     if (word(name, "grid-area grid-row grid-column grid-row-start grid-row-end grid-column-start grid-column-end") != null) return grid(raw, name, c);
@@ -753,6 +772,8 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     }
     if (eq(name, "overflow-clip-margin")) return clipMargin(raw, c);
     if (eq(name, "border-image-repeat")) return repeatPair(raw, false);
+    if (word(name, "border-image-width border-image-outset border-image-slice font-size-adjust") != null)
+        return V.computedBorderImageOrFontAdjust(name, raw, c);
     if (eq(name, "mask-repeat")) return repeatList(raw);
     if (eq(name, "mask-mode")) return plainList(raw, "alpha luminance match-source", false, "");
     if (eq(name, "mask-composite")) return plainList(raw, "add subtract intersect exclude", false, "");

@@ -18,6 +18,7 @@ pub const Receipt = struct {
     rules_requiring_initial_pointer_absence: usize = 0,
     selector_branches_pruned_for_initial_pointer: usize = 0,
     initial_pointer_outside: bool = false,
+    pinned_ahem_loaded: bool = false,
     rules_admitted: usize = 0,
     exact_compact_rules: usize = 0,
     fixed_scroll_declarations: usize = 0,

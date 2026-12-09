@@ -30,6 +30,10 @@ pub const Serial = struct {
 pub const Answer = union(enum) { valid: Serial, invalid, unsupported };
 
 const Kind = enum {
+    corner_radius,
+    border_image,
+    color_scheme,
+    font_size_adjust,
     position,
     font_family,
     font_language,
@@ -105,6 +109,49 @@ const Kind = enum {
 const Property = struct { name: []const u8, kind: Kind, words: []const u8 = "" };
 const blend_modes = "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity";
 const properties = [_]Property{
+    .{ .name = "content-visibility", .kind = .keyword, .words = "visible auto hidden" },
+    .{ .name = "display-visibility", .kind = .keyword, .words = "normal none" },
+    .{ .name = "image-orientation", .kind = .keyword, .words = "from-image none" },
+    .{ .name = "image-rendering", .kind = .keyword, .words = "auto smooth high-quality crisp-edges pixelated -webkit-optimize-contrast" },
+    .{ .name = "clip-rule", .kind = .keyword, .words = "nonzero evenodd" },
+    .{ .name = "mask-mode", .kind = .keyword_list, .words = "alpha luminance match-source" },
+    .{ .name = "mask-composite", .kind = .keyword_list, .words = "add subtract intersect exclude" },
+    .{ .name = "mask-type", .kind = .keyword, .words = "alpha luminance" },
+    .{ .name = "overlay", .kind = .keyword, .words = "none auto" },
+    .{ .name = "ruby-align", .kind = .keyword, .words = "start center space-between space-around" },
+    .{ .name = "ruby-merge", .kind = .keyword, .words = "separate merge auto" },
+    .{ .name = "ruby-overhang", .kind = .keyword, .words = "auto spaces none" },
+    .{ .name = "ruby-position", .kind = .keyword, .words = "over under inter-character" },
+    .{ .name = "caption-side", .kind = .keyword, .words = "top bottom" },
+    .{ .name = "all", .kind = .keyword, .words = "" },
+    .{ .name = "scroll-axis-lock", .kind = .keyword, .words = "auto none" },
+    .{ .name = "scroll-marker-group", .kind = .keyword, .words = "none before after" },
+    .{ .name = "scroll-target-group", .kind = .keyword, .words = "none auto" },
+    .{ .name = "wrap-inside", .kind = .keyword, .words = "auto avoid" },
+    .{ .name = "unicode-bidi", .kind = .keyword, .words = "normal embed isolate bidi-override isolate-override plaintext" },
+    .{ .name = "color-scheme", .kind = .color_scheme },
+    .{ .name = "font-size-adjust", .kind = .font_size_adjust },
+    .{ .name = "border-image-width", .kind = .border_image },
+    .{ .name = "border-image-outset", .kind = .border_image },
+    .{ .name = "border-image-slice", .kind = .border_image },
+    .{ .name = "border-image-repeat", .kind = .border_image },
+    .{ .name = "border-radius", .kind = .corner_radius },
+    .{ .name = "border-top-left-radius", .kind = .corner_radius },
+    .{ .name = "border-top-right-radius", .kind = .corner_radius },
+    .{ .name = "border-bottom-right-radius", .kind = .corner_radius },
+    .{ .name = "border-bottom-left-radius", .kind = .corner_radius },
+    .{ .name = "border-start-start-radius", .kind = .corner_radius },
+    .{ .name = "border-start-end-radius", .kind = .corner_radius },
+    .{ .name = "border-end-start-radius", .kind = .corner_radius },
+    .{ .name = "border-end-end-radius", .kind = .corner_radius },
+    .{ .name = "border-top-radius", .kind = .corner_radius },
+    .{ .name = "border-bottom-radius", .kind = .corner_radius },
+    .{ .name = "border-left-radius", .kind = .corner_radius },
+    .{ .name = "border-right-radius", .kind = .corner_radius },
+    .{ .name = "border-block-start-radius", .kind = .corner_radius },
+    .{ .name = "border-block-end-radius", .kind = .corner_radius },
+    .{ .name = "border-inline-start-radius", .kind = .corner_radius },
+    .{ .name = "border-inline-end-radius", .kind = .corner_radius },
     .{ .name = "box-shadow", .kind = .shadow },
     .{ .name = "text-shadow", .kind = .shadow },
     .{ .name = "column-rule", .kind = .border_short },
@@ -2435,8 +2482,208 @@ pub fn computedObjectPosition(raw: []const u8, c: LengthContext) Fault!Serial {
     return x;
 }
 
+fn valueTokens(raw: []const u8, buffer: [][]const u8) Fault![]const []const u8 {
+    var iter: Tokens = .{ .raw = raw };
+    var count: usize = 0;
+    while (iter.next() catch return error.Unsupported) |piece| {
+        if (std.ascii.startsWithIgnoreCase(piece, "var(") or std.ascii.startsWithIgnoreCase(piece, "env(") or
+            std.mem.indexOfScalar(u8, piece, '\\') != null) return error.Unsupported;
+        if (count == buffer.len) return error.Invalid;
+        buffer[count] = piece;
+        count += 1;
+    }
+    if (count == 0) return error.Invalid;
+    return buffer[0..count];
+}
+
+fn emitSides(list: []const Serial, axis: bool) Fault!Serial {
+    const n = list.len;
+    std.debug.assert(n > 0 and n <= 4);
+    var stop = n;
+    if (axis and n == 4 and sameSerial(list[1], list[3])) stop = 3;
+    if (axis and stop == 3 and sameSerial(list[0], list[2])) stop = 2;
+    if (stop == 2 and sameSerial(list[0], list[1])) stop = 1;
+    var out: Serial = .{};
+    for (list[0..stop], 0..) |v, i| {
+        if (i != 0) try out.add(" ");
+        try out.add(v.slice());
+    }
+    return out;
+}
+
+fn nonnegativeNumber(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (try calc(raw)) |expr| {
+        if (expr.tag != .number) return error.Invalid;
+        if (ctx) |c| {
+            var out: Serial = .{};
+            try out.num(@max(0, try numeric(raw, c)));
+            return out;
+        }
+        var out: Serial = .{};
+        try expr.emit(&out, true);
+        return out;
+    }
+    const v = number(raw) orelse return error.Invalid;
+    if (v < 0) return error.Invalid;
+    var out: Serial = .{};
+    try out.num(v);
+    return out;
+}
+
+fn imageComponent(raw: []const u8, property: []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (same(property, "border-image-slice")) {
+        if (std.mem.endsWith(u8, raw, "%")) return length(raw, false, "");
+        if (try calc(raw)) |expr| {
+            if (expr.tag == .length_percent) {
+                for (units, 0..) |_, i| {
+                    if (expr.used_units & (@as(u64, 1) << @intCast(i)) != 0 and i != @backingInt(Unit.percent))
+                        return error.Invalid;
+                }
+                return if (ctx) |c| resolveLength(raw, c, true, null) else length(raw, false, "");
+            }
+        }
+        return nonnegativeNumber(raw, ctx);
+    }
+    if (same(property, "border-image-width") and same(raw, "auto")) return one("auto");
+    if (number(raw) != null) return nonnegativeNumber(raw, ctx);
+    if (try calc(raw)) |expr| {
+        if (expr.tag == .number) return nonnegativeNumber(raw, ctx);
+    }
+    if (same(property, "border-image-outset")) return noPercentLength(raw, ctx, "");
+    return if (ctx) |c| resolveLength(raw, c, true, null) else length(raw, false, "");
+}
+
+fn borderImageTokens(property: []const u8, tokens: []const []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (same(property, "border-image-repeat")) {
+        if (tokens.len > 2) return error.Invalid;
+        var values: [2]Serial = undefined;
+        for (tokens, 0..) |token, i| values[i] = try one(word(token, "stretch repeat round space") orelse return error.Invalid);
+        return emitSides(values[0..tokens.len], false);
+    }
+    const is_slice = same(property, "border-image-slice");
+    const has_fill = is_slice and (same(tokens[0], "fill") or same(tokens[tokens.len - 1], "fill"));
+    const start: usize = @intFromBool(has_fill and same(tokens[0], "fill"));
+    const end = tokens.len - @intFromBool(has_fill and start == 0);
+    const components = tokens[start..end];
+    if (components.len == 0 or components.len > 4) return error.Invalid;
+    var values: [4]Serial = undefined;
+    for (components, 0..) |part, i| values[i] = try imageComponent(part, property, ctx);
+    var out = try emitSides(values[0..components.len], true);
+    if (has_fill) try out.add(" fill");
+    return out;
+}
+
+fn colorScheme(raw: []const u8) Fault!Serial {
+    const Schemes = @import("color_scheme.zig");
+    var iter: Tokens = .{ .raw = raw };
+    const first = (iter.next() catch return error.Unsupported) orelse return error.Invalid;
+    if (std.ascii.startsWithIgnoreCase(first, "var(") or std.ascii.startsWithIgnoreCase(first, "env("))
+        return error.Unsupported;
+    if (word(first, common_keywords)) |wide| {
+        if ((iter.next() catch return error.Unsupported) == null) return one(wide);
+        return error.Invalid;
+    }
+    const scheme = Schemes.parse(raw) catch |fault| return switch (fault) {
+        error.InvalidSyntax => error.Invalid,
+        error.UnsupportedEscape, error.ColorSchemeLimit => error.Unsupported,
+    };
+    if (scheme.normal) return one("normal");
+    var out: Serial = .{};
+    for (scheme.list()) |part| {
+        if (out.len != 0) try out.add(" ");
+        try out.add(switch (part) {
+            .known => |keyword| @tagName(keyword),
+            .custom => |ident| ident,
+        });
+    }
+    if (scheme.only) try out.add(" only");
+    return out;
+}
+
+fn fontSizeAdjust(tokens: []const []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], "none")) return one("none");
+    if (tokens.len > 2) return error.Invalid;
+    const metric = if (tokens.len == 2) word(tokens[0], "ex-height cap-height ch-width ic-width ic-height") orelse return error.Invalid else "ex-height";
+    const raw = tokens[tokens.len - 1];
+    if (ctx != null and same(raw, "from-font")) return error.Unsupported;
+    const value = if (same(raw, "from-font")) try one("from-font") else try nonnegativeNumber(raw, ctx);
+    if (same(metric, "ex-height")) return value;
+    var out = try one(metric);
+    try out.add(" ");
+    try out.add(value.slice());
+    return out;
+}
+
+pub fn computedBorderImageOrFontAdjust(property: []const u8, input: []const u8, ctx: LengthContext) Fault!Serial {
+    var storage: [8][]const u8 = undefined;
+    const tokens = try valueTokens(input, &storage);
+    if (same(property, "font-size-adjust")) return fontSizeAdjust(tokens, ctx);
+    return borderImageTokens(property, tokens, ctx);
+}
+
+const RadiusPart = struct {
+    vals: [4]Serial = undefined,
+    len: usize,
+    fn item(self: *const RadiusPart, index: usize) Serial {
+        if (index < self.len) return self.vals[index];
+        return self.vals[if (self.len == 1) 0 else index % 2];
+    }
+};
+
+fn radiusParts(raw: []const u8, limit: usize) Fault!RadiusPart {
+    var storage: [8][]const u8 = undefined;
+    const tokens = try valueTokens(raw, &storage);
+    if (tokens.len > limit) return error.Invalid;
+    var part: RadiusPart = .{ .len = tokens.len };
+    for (tokens, 0..) |token, i| part.vals[i] = try length(token, false, "");
+    return part;
+}
+
+fn cornerRadius(property: []const u8, raw: []const u8) Fault!Serial {
+    var sep: ?usize = null;
+    var depth: usize = 0;
+    var index: usize = 0;
+    while (index < raw.len) : (index += 1) {
+        const byte = raw[index];
+        if (std.mem.startsWith(u8, raw[index..], "/*")) {
+            const skip = std.mem.indexOf(u8, raw[index + 2 ..], "*/") orelse return error.Invalid;
+            index += skip + 3;
+        } else if (byte == '(') depth += 1 else if (byte == ')') {
+            if (depth == 0) return error.Invalid;
+            depth -= 1;
+        } else if (byte == '/' and depth == 0) {
+            if (sep != null) return error.Invalid;
+            sep = index;
+        }
+    }
+    if (depth != 0) return error.Invalid;
+    var buf: [8][]const u8 = undefined;
+    const is_whole = same(property, "border-radius");
+    const is_edge = word(property, "border-top-radius border-bottom-radius border-left-radius border-right-radius border-block-start-radius border-block-end-radius border-inline-start-radius border-inline-end-radius") != null;
+    if (sep == null) {
+        const tokens = try valueTokens(raw, &buf);
+        if (tokens.len == 1) if (word(tokens[0], common_keywords)) |wide| return one(wide);
+    } else if (!is_whole and !is_edge) return error.Invalid;
+    const horiz = try radiusParts(if (sep) |slash| raw[0..slash] else raw, if (is_whole) 4 else 2);
+    var out = try emitSides(horiz.vals[0..horiz.len], is_whole);
+    if (sep) |slash| {
+        const vert = try radiusParts(raw[slash + 1 ..], if (is_whole) 4 else 2);
+        for (0..(if (is_whole) @as(usize, 4) else 2)) |i| {
+            if (!sameSerial(horiz.item(i), vert.item(i))) {
+                try out.add(" / ");
+                const vertical_text = try emitSides(vert.vals[0..vert.len], is_whole);
+                try out.add(vertical_text.slice());
+                break;
+            }
+        }
+    }
+    return out;
+}
+
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    if (prop.kind == .corner_radius) return cornerRadius(prop.name, input);
+    if (prop.kind == .color_scheme) return colorScheme(input);
     if (prop.kind == .graphics_layer) return graphicLayers(prop.name, input, null);
     if (prop.kind == .position) return graphicPosition(prop.name, input);
     if (prop.kind == .font_family) return fontFamilyValue(input);
@@ -2462,6 +2709,8 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (n == 1) if (word(first, "inherit initial unset revert revert-layer")) |wide| return one(wide);
     if (std.mem.indexOfScalar(u8, input, '\\') != null) return error.Unsupported;
     switch (prop.kind) {
+        .border_image => return borderImageTokens(prop.name, tokens, null),
+        .font_size_adjust => return fontSizeAdjust(tokens, null),
         .logical_spacing => return logicalSpacing(prop.name, tokens),
         .ratio_value => return ratioValue(input),
         .size_pair => {
@@ -2514,6 +2763,7 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
             if (same(prop.name, "scrollbar-gutter") and n == 2 and ((same(first, "stable") and same(list[1], "both-edges")) or
                 (same(first, "both-edges") and same(list[1], "stable")))) return one("stable both-edges");
             if (n != 1) return error.Invalid;
+            if (same(prop.name, "ruby-overhang") and same(first, "none")) return one("spaces");
             return one(word(first, prop.words) orelse return error.Invalid);
         },
         else => {},
@@ -2806,4 +3056,37 @@ test "multicol dimensions parse by type and serialize shorthand components canon
         .{ "flex-line-count", "auto" },
         .{ "page", "-01name" },
     }) |bad| try std.testing.expectEqual(.invalid, std.meta.activeTag(specified(bad[0], bad[1])));
+}
+
+test "physical border radii compact independent sides without conflating axes" {
+    try expect("border-radius", "1px 2px 1px 2px/1px 2px", "1px 2px");
+    try expect("border-radius", "1px 2px /* axis */ /calc(10px + 2em) 5%", "1px 2px / calc(2em + 10px) 5%");
+    try expect("border-top-left-radius", "8px 8px", "8px");
+    try std.testing.expect(specified("border-top-left-radius", "8px / 4px") == .invalid);
+    try std.testing.expect(specified("border-radius", "8px / 4px / 6px") == .invalid);
+}
+
+test "border-image optional fill is directional grammar, not a generic token" {
+    try expect("border-image-slice", "FILL 5% 3 5% 3", "5% 3 fill");
+    try expect("border-image-outset", "2 1em 3 1em", "2 1em 3");
+    try expect("border-image-width", "auto 1em auto 1em", "auto 1em");
+    try expect("border-image-repeat", "ROUND round", "round");
+    try std.testing.expect(specified("border-image-width", "-2") == .invalid);
+    try std.testing.expect(specified("border-image-outset", "2%") == .invalid);
+    try std.testing.expect(specified("border-image-slice", "2 fill 1") == .invalid);
+    try std.testing.expect(specified("border-image-slice", "fill fill") == .invalid);
+}
+
+test "font adjustment and preferred color-scheme parsing preserve complete semantics" {
+    try expect("font-size-adjust", "ex-height from-font", "from-font");
+    try expect("font-size-adjust", "CAP-HEIGHT calc(0.5 + 1)", "cap-height calc(1.5)");
+    try expect("color-scheme", "only dark BrandScheme", "dark BrandScheme only");
+    try expect("ruby-overhang", "none", "spaces");
+    try std.testing.expect(specified("color-scheme", "dark only light") == .invalid);
+    try std.testing.expect(specified("font-size-adjust", "1.5em") == .invalid);
+    const ctx: LengthContext = .{ .em = 12 };
+    const outset = try computedBorderImageOrFontAdjust("border-image-outset", "2 1.5em", ctx);
+    try std.testing.expectEqualStrings("2 18px", outset.slice());
+    const adjustment = try computedBorderImageOrFontAdjust("font-size-adjust", "cap-height calc(0.5 + 1)", ctx);
+    try std.testing.expectEqualStrings("cap-height 1.5", adjustment.slice());
 }

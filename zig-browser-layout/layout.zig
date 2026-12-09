@@ -1,4 +1,6 @@
 const std = @import("std");
+pub const grid = @import("grid_tracks.zig");
+pub const GridTemplate = struct { columns: []const grid.Track, rows: []const grid.Track, column_gap: u32 = 0, row_gap: u32 = 0 };
 const flex_rows = @import("flex_row.zig");
 const advanced_flex = @import("flex_advanced.zig");
 pub const FlexRow = flex_rows.Row;
@@ -87,7 +89,7 @@ pub const UnicodeGlyph = struct {
     glyph_id: u16,
     advance_64: u32,
 };
-const Cluster = struct { byte_len: u8, advance_64: u32 };
+pub const Cluster = struct { byte_len: u8, advance_64: u32 };
 pub const FaceMetrics = struct {
     face_id: u32,
     ascent_64: u32,
@@ -195,12 +197,30 @@ pub const Block = struct {
     box_sizing: BoxSizing = .content_box,
     white_space: WhiteSpace = .normal,
     font: ?*const TextMetrics = null,
+    /// Optional exact ASCII advance by normalized byte index. Zero delegates
+    /// to the block strut face. Slices are borrowed for this layout only.
+    inline_advances_64: []const u32 = &.{},
     /// Preorder index of the direct normal-flow containing block.
     flow_parent: ?usize = null,
+    grid_template: ?GridTemplate = null,
+    grid_item: ?grid.Item = null,
     flex_row: ?FlexRow = null,
     flex_item: bool = false,
     flex_sizing: ?FlexSizing = null,
+    pub fn clusterAt(block: Block, cursor: usize) ?Cluster {
+        return overrideCluster(block.font orelse return null, block.text, block.inline_advances_64, cursor);
+    }
 };
+
+fn overrideCluster(font: *const TextMetrics, text: []const u8, overrides: []const u32, cursor: usize) ?Cluster {
+    const cluster = font.face.clusterAt(text, cursor) orelse return null;
+    if (overrides.len != 0 and overrides.len != text.len) return null;
+    if (overrides.len != 0 and overrides[cursor] != 0) {
+        if (cluster.byte_len != 1) return null;
+        return .{ .byte_len = 1, .advance_64 = overrides[cursor] };
+    }
+    return cluster;
+}
 pub const MarginCollapse = struct {
     before: bool = false,
     after: bool = false,
@@ -309,7 +329,8 @@ pub const LayoutError = error{
     UnsupportedTextWrapping,
     InputLimit,
     BufferCapacity,
-} || flex_rows.Error;
+    UnsupportedGridScope,
+} || flex_rows.Error || grid.Error;
 
 /// Boxes and lines use document coordinates; only Box.visible uses viewport coordinates.
 /// Both caller-owned output arrays remain unchanged on every rejected layout.
@@ -534,6 +555,38 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     }
 }
 
+fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block, areas: []grid.Placed) LayoutError!u32 {
+    var items: [max_blocks]grid.Item = undefined;
+    for (children, 0..) |child, i| {
+        items[i] = child.grid_item orelse return error.UnsupportedGridScope;
+        if (child.margin.left != 0 or child.margin.right != 0 or child.margin.top != 0 or child.margin.bottom != 0 or
+            child.auto_margin.left or child.auto_margin.right or child.grid_template != null or child.flex_row != null or
+            child.relative_height != null or child.min_height != null or child.max_height != null or
+            child.min_width != null or child.max_width != null or child.flow_parent != null)
+            return error.UnsupportedGridScope;
+    }
+    const extent = try grid.place(.{
+        .columns = .{ .tracks = template.columns, .available = model.content_width * subpixels_per_px, .gap = .{ .px_64 = template.column_gap * subpixels_per_px } },
+        .rows = .{ .tracks = template.rows, .available = if (model.content_height) |height| height * subpixels_per_px else null, .gap = .{ .px_64 = template.row_gap * subpixels_per_px } },
+    }, items[0..children.len], areas);
+    if (extent.width > model.content_width * subpixels_per_px or
+        extent.height > (model.content_height orelse max_document_height) * subpixels_per_px)
+        return error.UnsupportedGridScope;
+    for (areas, 0..) |slot, i| {
+        const area = slot.area;
+        if (area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0 or
+            area.height % subpixels_per_px != 0 or area.width == 0 or area.height == 0)
+            return error.UnsupportedFractionalTrack;
+        for (areas[0..i]) |previous| {
+            const other = previous.area;
+            if (area.x < other.x + other.width and other.x < area.x + area.width and
+                area.y < other.y + other.height and other.y < area.y + area.height)
+                return error.UnsupportedGridScope;
+        }
+    }
+    return model.boxHeight64(extent.height);
+}
+
 fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!Result {
     if (opt.width == 0 or opt.width > max_viewport_axis or opt.height == 0 or opt.height > max_viewport_axis or
         opt.scroll_y > max_document_height) return error.InvalidViewport;
@@ -545,17 +598,19 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     var line_count: usize = 0;
     if (opt.margin_collapse != null and (opt.gap != 0 or opt.outer != 0)) return error.InvalidMetrics;
     var container: ?usize = null;
+    var grid_areas: [max_blocks]grid.Placed = undefined;
     for (blocks, 0..) |specified, i| {
+        var grid_area: ?grid.Rect = null;
         var block = specified;
         if (!block.flex_item) {
-            if (container) |parent| try finishFlex(parent, i, blocks, prepared);
+            if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, i, blocks, prepared);
             container = null;
         }
         if (block.id == 0 or (block.kind != .control and block.disabled)) return error.InvalidNode;
         var local = opt;
         if (block.flow_parent) |parent| {
             if (parent >= i or block.flex_item or block.flex_row != null or
-                blocks[parent].flex_row != null or blocks[parent].flex_item or
+                blocks[parent].flex_row != null or blocks[parent].grid_template != null or blocks[parent].flex_item or
                 blocks[parent].kind != .text or blocks[parent].text.len != 0 or
                 block.margin.top < 0 or block.margin.bottom < 0 or
                 opt.margin_collapse == null)
@@ -568,10 +623,19 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             const parent = container orelse return error.InvalidFlex;
             if (block.flex_row != null or block.auto_margin.left or block.auto_margin.right or block.margin.left < 0 or block.margin.right < 0 or
                 block.margin.top < 0 or block.margin.bottom < 0) return error.InvalidFlex;
-            local.width = prepared[parent].model.content_width;
+            if (blocks[parent].grid_template != null) {
+                if (block.grid_item == null) return error.UnsupportedGridScope;
+                const area = grid_areas[i].area;
+                grid_area = area;
+                local.width = area.width / subpixels_per_px;
+                local.containing_height = area.height / subpixels_per_px;
+            } else {
+                if (block.grid_item != null) return error.UnsupportedGridScope;
+                local.width = prepared[parent].model.content_width;
+            }
             local.outer = 0;
             local.padding = 0;
-        } else if (block.flex_row != null) {
+        } else if (block.flex_row != null or block.grid_template != null) {
             if (block.kind != .text or block.text.len != 0 or block.font != null)
                 return error.InvalidFlex;
             container = i;
@@ -581,12 +645,18 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         }
         if (block.text.len > max_text_bytes - bytes) return error.InputLimit;
         bytes += block.text.len;
+        if (block.inline_advances_64.len != 0 and (block.font == null or block.inline_advances_64.len != block.text.len)) return error.InvalidMetrics;
         if (block.font) |font| {
             if (!font.valid()) return error.InvalidMetrics;
             var cursor: usize = 0;
             var glyphs: usize = 0;
             while (cursor < block.text.len) {
-                const cluster = font.face.clusterAt(block.text, cursor) orelse return error.UnsupportedText;
+                if (block.text[cursor] == '\n') {
+                    if (block.white_space != .pre and block.white_space != .pre_wrap) return error.UnsupportedText;
+                    cursor += 1;
+                    continue;
+                }
+                const cluster = block.clusterAt(cursor) orelse return error.UnsupportedText;
                 if (cluster.advance_64 > max_metric * subpixels_per_px) return error.UnsupportedText;
                 glyphs += @intFromBool(cluster.byte_len > 1);
                 cursor += cluster.byte_len;
@@ -610,7 +680,20 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         };
         if (block.flow_parent != null and (block.margin.top < 0 or block.margin.bottom < 0))
             return error.UnsupportedNestedFlow;
+        if (grid_area) |area| {
+            if (block.content_height == null) {
+                const height = area.height / subpixels_per_px;
+                const border = block.border_edges orelse Insets{ .top = block.border_width, .right = block.border_width, .bottom = block.border_width, .left = block.border_width };
+                const inset = (block.padding orelse Insets{}).vertical() + border.vertical();
+                block.content_height = switch (block.box_sizing) {
+                    .border_box => height,
+                    .content_box => std.math.sub(u32, height, inset) catch return error.UnsupportedGridScope,
+                };
+            }
+        }
         const model = try modelFor(local, block);
+        if (grid_area) |area| if (model.content_width + model.content_inset.horizontal() > area.width / subpixels_per_px)
+            return error.UnsupportedGridScope;
         var spans = spansFor(block, model, local);
         const max_columns = model.content_width / opt.cell_width;
         var count: usize = 0;
@@ -622,15 +705,27 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         const line_height_64 = lineHeight64(block, opt);
         if (model.content_height) |n| if (@as(u64, n) * subpixels_per_px < @as(u64, count) * line_height_64) return error.InvalidMetrics;
         const content_64: u32 = @as(u32, @intCast(count)) * line_height_64;
-        const box_height_64 = try model.boxHeight64(content_64);
+        var box_height_64 = try model.boxHeight64(content_64);
+        if (block.grid_template) |template| {
+            var end = i + 1;
+            while (end < blocks.len and blocks[end].flex_item) : (end += 1) {}
+            box_height_64 = try prepareGrid(template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end]);
+        }
         prepared[i] = .{
             .model = model,
             .height_64 = box_height_64,
             .used_margin = block.margin,
             .used_after = (MarginStrut{}).include(block.margin.bottom),
         };
+        if (grid_area) |area| {
+            if (box_height_64 > area.height) return error.UnsupportedGridScope;
+            const parent = container.?;
+            prepared[i].parent = parent;
+            prepared[i].x = prepared[parent].model.content_inset.left + area.x / subpixels_per_px;
+            prepared[i].y_64 = prepared[parent].model.content_inset.top * subpixels_per_px + area.y;
+        }
     }
-    if (container) |parent| try finishFlex(parent, blocks.len, blocks, prepared);
+    if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, blocks.len, blocks, prepared);
     try measureNestedFlow(blocks, opt, prepared);
     var flow = try MarginFlow.init(blocks, opt, prepared);
     var flow_count: usize = 0;
@@ -932,6 +1027,7 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
         .width_64 = model.content_width * subpixels_per_px,
         .white_space = block.white_space,
         .simple_wrap = simpleWrap(block.text),
+        .inline_advances_64 = block.inline_advances_64,
     } };
     return .{ .legacy = .{
         .text = block.text,
@@ -977,19 +1073,27 @@ const TrustedSpans = struct {
     width_64: u32,
     white_space: WhiteSpace,
     simple_wrap: bool,
+    inline_advances_64: []const u32,
     offset: usize = 0,
 
     fn next(self: *TrustedSpans) LayoutError!?Span {
         if (self.offset == self.text.len) return null;
-        if (self.white_space != .normal and self.white_space != .nowrap)
-            return error.UnsupportedTextWrapping;
+        const preserve = self.white_space == .pre or self.white_space == .pre_wrap;
         const start = self.offset;
         var end = start;
         var width: u32 = 0;
         var last_break: ?Span = null;
         while (end < self.text.len) {
             const ch = self.text[end];
-            const cluster = self.font.face.clusterAt(self.text, end) orelse return error.UnsupportedText;
+            if (preserve and ch == '\n') {
+                if (self.white_space == .pre_wrap and end > start and self.text[end - 1] == ' ')
+                    return error.UnsupportedTextWrapping; // Hanging preserved spaces not represented.
+                self.offset = end + 1;
+                // A final segment break ends this line, without adding a
+                // second empty line after it.
+                return .{ .start = start, .end = end, .advance_64 = width };
+            }
+            const cluster = overrideCluster(self.font, self.text, self.inline_advances_64, end) orelse return error.UnsupportedText;
             if (ch == ' ' and end > start) {
                 last_break = .{ .start = start, .end = end, .advance_64 = width };
             }
@@ -1006,6 +1110,8 @@ const TrustedSpans = struct {
             width += cluster.advance_64;
             end += cluster.byte_len;
         }
+        if (self.white_space == .pre_wrap and end > start and self.text[end - 1] == ' ')
+            return error.UnsupportedTextWrapping;
         self.offset = end;
         return .{ .start = start, .end = end, .advance_64 = width };
     }
@@ -1502,4 +1608,56 @@ test "column reverse uses actual cross alignment and flexes definite heights" {
     _ = try layout(&blocks, opt, &boxes, &lines);
     try std.testing.expectEqualDeep(Rect{ .x = 25, .y = 65, .width = 30, .height = 55 }, boxes[1].rect);
     try std.testing.expectEqualDeep(Rect{ .x = 15, .y = 0, .width = 50, .height = 65 }, boxes[2].rect);
+}
+
+test "trusted preserved segment breaks keep empty rows without creating a final extra row" {
+    const font = fixtureProportionalFont();
+    const opt: Options = .{ .width = 40, .height = 80, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [1]Box = undefined;
+    var lines: [3]Line = undefined;
+    for ([_]WhiteSpace{ .pre, .pre_wrap }) |ws| {
+        const block: Block = .{ .id = 4, .text = " W\n\ni X\n", .content_width = 22, .font = &font, .white_space = ws };
+        const result = try layout(&.{block}, opt, &boxes, &lines);
+        try std.testing.expectEqual(@as(usize, 3), result.lines_written);
+        try std.testing.expectEqual(@as(u32, 48), result.document_height);
+        try std.testing.expectEqual(@as(u32, 704), lines[0].font.?.advance_64);
+        try std.testing.expectEqual(@as(usize, 3), lines[1].byte_start);
+        try std.testing.expectEqual(lines[1].byte_start, lines[1].byte_end);
+        try std.testing.expectEqual(@as(usize, 4), lines[2].byte_start);
+        try std.testing.expectEqual(@as(u32, 672), lines[2].font.?.advance_64);
+        var overflow = block;
+        overflow.content_width = 8;
+        const before = lines;
+        try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{overflow}, opt, &boxes, &lines));
+        try std.testing.expectEqualDeep(before, lines);
+    }
+}
+
+test "Grid area is shared by prepared paint and hit geometry, with asymmetric insets" {
+    const columns = [_]grid.Track{
+        .{ .fixed = .{ .percent = 250_000 } },
+        .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = 1_000_000 } },
+    };
+    const rows = [_]grid.Track{ .{ .fixed = .{ .px_64 = 20 * 64 } }, .{ .fixed = .{ .px_64 = 30 * 64 } } };
+    const inputs = [_]Block{
+        .{ .id = 1, .text = "", .padding = .{ .left = 5, .right = 7, .top = 8, .bottom = 6 }, .border_width = 4, .grid_template = .{ .columns = &columns, .rows = &rows, .column_gap = 4, .row_gap = 6 } },
+        .{ .id = 2, .text = "", .kind = .control, .content_width = 30, .content_height = 20, .flex_item = true, .grid_item = .{ .column_start = 1, .row_start = 1 } },
+        .{ .id = 3, .text = "", .flex_item = true, .grid_item = .{} },
+        .{ .id = 4, .text = "", .flex_item = true, .grid_item = .{} },
+    };
+    var boxes: [4]Box = undefined;
+    var lines: [4]Line = undefined;
+    const options: Options = .{ .width = 400, .height = 120, .padding = 0, .outer = 0, .gap = 0 };
+    const result = try layout(&inputs, options, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 78), result.document_height);
+    try std.testing.expectEqualDeep(Rect{ .x = 108, .y = 38, .width = 30, .height = 20 }, boxes[1].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 9, .y = 12, .width = 95, .height = 20 }, boxes[2].rect);
+    try std.testing.expectEqual(@as(?u32, 2), hitAction(&boxes, 108, 38));
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 107, 38));
+
+    var overlap = inputs;
+    overlap[3].grid_item = overlap[1].grid_item;
+    const before = boxes;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&overlap, options, &boxes, &lines));
+    try std.testing.expectEqualDeep(before, boxes);
 }

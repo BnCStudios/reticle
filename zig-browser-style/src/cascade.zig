@@ -47,7 +47,8 @@ pub const ParseError = error{
     ComputedTextStyleLimit,
 };
 
-pub const Display = enum { block, inline_box, inline_block, none, flex };
+pub const Display = enum { block, inline_box, inline_block, none, flex, grid };
+pub const Grid = @import("grid_values.zig");
 const Flex = @import("flex_values.zig");
 pub const FlexDirection = Flex.Direction;
 pub const FlexWrap = Flex.Wrap;
@@ -132,6 +133,12 @@ pub const Style = struct {
     // Used palette of an authored or inherited scheme; null preserves legacy defaults.
     color_scheme: ?ColorScheme.Scheme = null,
     display: ?Display = null,
+    grid_template_columns: ?Grid.List = null,
+    grid_template_rows: ?Grid.List = null,
+    grid_column_start: ?Grid.Line = null,
+    grid_column_end: ?Grid.Line = null,
+    grid_row_start: ?Grid.Line = null,
+    grid_row_end: ?Grid.Line = null,
     flex_direction: ?FlexDirection = null,
     flex_wrap: ?FlexWrap = null,
     justify_content: ?JustifyContent = null,
@@ -382,7 +389,7 @@ const style_fields = blk: {
 };
 const field_count = style_fields.len;
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, offset_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8 };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8 };
 
 pub const Computed = struct {
     font_px: f64 = font.initial_px,
@@ -561,6 +568,9 @@ pub const Program = struct {
         const stylesheet_opacity = pending[opacity_index];
         const stylesheet_opacity_value = out.opacity;
         const stylesheet_borders = borders;
+        const font_index = comptime fieldIndex("font_size");
+        const stylesheet_font_size = pending[font_index];
+        const stylesheet_font_size_value = out.font_size;
         const font_weight_index = comptime fieldIndex("font_weight");
         const text_align_index = comptime fieldIndex("text_align");
         const stylesheet_font_weight = pending[font_weight_index];
@@ -587,7 +597,17 @@ pub const Program = struct {
         // Font size computes before every ordinary font-relative longhand.
         // Size em/% read the parent; root font-size rem reads the initial size.
         const root_base = parent.root_font_px orelse font.initial_px;
-        const font_index = comptime fieldIndex("font_size");
+        if (pending[font_index] != null and pending[font_index].? == .font_size_revert_layer) {
+            const from_inline = priorities[font_index].order & inline_bit != 0;
+            const prior_rolls_back = stylesheet_font_size != null and stylesheet_font_size.? == .font_size_revert_layer;
+            if (from_inline and !prior_rolls_back) {
+                pending[font_index] = stylesheet_font_size;
+                out.font_size = stylesheet_font_size_value orelse parent.style.font_size;
+            } else {
+                pending[font_index] = null;
+                out.font_size = parent.style.font_size;
+            }
+        }
         if (pending[font_index]) |specified| {
             const bases: FontBases = .{ .em = parent.font_px, .rem = root_base, .viewport = self.font_viewport };
             out.font_size = try resolveDeferred("font_size", specified, parent, &resolver, bases, self.certify_values, self.color_scheme_options, null, null);
@@ -1124,6 +1144,10 @@ fn fieldIndex(comptime want: []const u8) usize {
 pub fn supportsDeclaration(raw: []const u8) bool {
     const sep = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
     const name = trim(raw[0..sep]);
+    if (std.ascii.eqlIgnoreCase(name, "font")) {
+        _ = FontShorthand.parse(trim(raw[sep + 1 ..])) catch return false;
+        return true;
+    }
     const syntax = @import("conditional_value.zig").inspect(raw[sep + 1 ..]) catch return false;
     if (vars.isName(name)) return true;
     if (staticIdentity(name) != null) return false; // No general touch or text-inflation capability.
@@ -1230,13 +1254,15 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             .{ .px = try signedPixels(value) },
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
         Display => try keyword(value, Display, &.{
-            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex },
+            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "grid", .grid },
         }),
         WhiteSpace => try keyword(value, WhiteSpace, &.{
             .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap },
         }),
         Color => try parseColor(value),
         ColorScheme.Scheme, LineHeight.Computed, FontFamily.Computed, TextAlign, TextDecorationLine => unreachable,
+        Grid.List => try Grid.List.parse(value),
+        Grid.Line => try Grid.Line.parse(value),
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
         BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
@@ -1975,13 +2001,145 @@ fn fontBoundaryError(err: FontFamily.Error) ParseError {
     };
 }
 
+// Only font subproperties that the certified renderer models are admitted.
+// The parser validates every component before taking any cascade slot.
+const FontShorthand = struct {
+    size: []const u8,
+    weight: []const u8 = "normal",
+    leading: []const u8 = "normal",
+    family: []const u8,
+    wide: ?[]const u8 = null,
+
+    const Cursor = struct {
+        source: []const u8,
+        cursor: usize = 0,
+
+        fn trivia(self: *Cursor) ParseError!void {
+            while (self.cursor < self.source.len) {
+                if (std.mem.indexOfScalar(u8, " \t\r\n\x0c", self.source[self.cursor]) != null) {
+                    self.cursor += 1;
+                } else if (std.mem.startsWith(u8, self.source[self.cursor..], "/*")) {
+                    self.cursor = (std.mem.indexOfPos(u8, self.source, self.cursor + 2, "*/") orelse return error.InvalidSyntax) + 2;
+                } else return;
+            }
+        }
+
+        fn next(self: *Cursor) ParseError!?[]const u8 {
+            try self.trivia();
+            if (self.cursor == self.source.len) return null;
+            const start = self.cursor;
+            if (self.source[self.cursor] == '/') {
+                self.cursor += 1;
+                return self.source[start..self.cursor];
+            }
+            var depth: usize = 0;
+            while (self.cursor < self.source.len) : (self.cursor += 1) {
+                const ch = self.source[self.cursor];
+                if (depth == 0 and (std.mem.indexOfScalar(u8, " \t\r\n\x0c/", ch) != null)) break;
+                if (std.mem.startsWith(u8, self.source[self.cursor..], "/*")) {
+                    if (depth == 0) break;
+                    self.cursor = (std.mem.indexOfPos(u8, self.source, self.cursor + 2, "*/") orelse return error.InvalidSyntax) + 1;
+                    continue;
+                }
+                switch (ch) {
+                    '(' => {
+                        if (depth == 12) return error.ComputedLengthLimit;
+                        depth += 1;
+                    },
+                    ')' => {
+                        if (depth == 0) return error.InvalidSyntax;
+                        depth -= 1;
+                    },
+                    '\\', '"', '\'' => return error.UnsupportedValue,
+                    else => {},
+                }
+            }
+            if (depth != 0 or self.cursor == start) return error.InvalidSyntax;
+            return self.source[start..self.cursor];
+        }
+    };
+
+    fn exactWord(token: []const u8, options: []const u8) bool {
+        var it = std.mem.tokenizeScalar(u8, options, ' ');
+        while (it.next()) |item| if (std.ascii.eqlIgnoreCase(item, token)) return true;
+        return false;
+    }
+
+    fn parse(raw: []const u8) ParseError!FontShorthand {
+        if (raw.len > FontFamily.max_source_bytes) return error.ComputedFontFamilyLimit;
+        var parser: Cursor = .{ .source = raw };
+        var tok = (try parser.next()) orelse return error.InvalidSyntax;
+        if (exactWord(tok, "inherit initial unset revert revert-layer")) {
+            try parser.trivia();
+            if (parser.cursor != raw.len) return error.InvalidSyntax;
+            return .{ .size = tok, .family = tok, .weight = tok, .leading = tok, .wide = tok };
+        }
+        var normal_count: usize = 0;
+        var weight: ?[]const u8 = null;
+        while (true) {
+            if (exactWord(tok, "normal")) {
+                normal_count += 1;
+                if (normal_count > (if (weight != null) @as(usize, 3) else 4)) return error.InvalidSyntax;
+            } else if (exactWord(tok, "italic oblique small-caps ultra-condensed extra-condensed condensed semi-condensed semi-expanded expanded extra-expanded ultra-expanded caption icon menu message-box small-caption status-bar")) {
+                return error.UnsupportedValue;
+            } else if (!exactWord(tok, "medium") and !std.mem.endsWith(u8, tok, "%")) {
+                if (TextStyle.parseWeight(tok)) |parsed| {
+                    if (parsed != .value or weight != null or normal_count > 3) return error.InvalidSyntax;
+                    weight = tok;
+                } else |_| break;
+            } else break;
+            tok = (try parser.next()) orelse return error.InvalidSyntax;
+        }
+        const size = tok;
+        if (!exactWord(size, "medium")) _ = font.parseFontSize(size) catch |err| switch (err) {
+            error.InvalidSyntax => return error.InvalidSyntax,
+            error.ExpressionLimit => return error.ComputedLengthLimit,
+            else => return error.UnsupportedValue,
+        };
+        try parser.trivia();
+        var leading: []const u8 = "normal";
+        if (parser.cursor < raw.len and raw[parser.cursor] == '/') {
+            parser.cursor += 1;
+            leading = (try parser.next()) orelse return error.InvalidSyntax;
+            _ = LineHeight.parse(leading) catch |err| switch (err) {
+                error.InvalidSyntax => return error.InvalidSyntax,
+                error.LineHeightLimit => return error.ComputedLineHeightLimit,
+                else => return error.UnsupportedValue,
+            };
+        }
+        try parser.trivia();
+        const family = raw[parser.cursor..];
+        const checked = FontFamily.parse(family) catch |err| return fontBoundaryError(err);
+        if (checked != .stack) return error.InvalidSyntax;
+        return .{ .size = size, .weight = weight orelse "normal", .leading = leading, .family = family };
+    }
+};
+
+fn putFontShorthand(declarations: *Declarations, raw: []const u8, important: bool) ParseError!void {
+    const shorthand = FontShorthand.parse(raw) catch |err| switch (err) {
+        error.InvalidSyntax => return,
+        else => return err,
+    };
+    const size = comptime fieldIndex("font_size");
+    if (shorthand.wide) |directive| {
+        if (FontShorthand.exactWord(directive, "revert-layer")) {
+            declarations.putDeferred("font_size", size, .font_size_revert_layer, important);
+        } else if (FontShorthand.exactWord(directive, "revert")) {
+            declarations.putInherit("font_size", size, important);
+        } else try putLonghand(declarations, "font_size", size, shorthand.size, false, important);
+    } else try putLonghand(declarations, "font_size", size, shorthand.size, false, important);
+    try putLonghand(declarations, "font_weight", comptime fieldIndex("font_weight"), shorthand.weight, false, important);
+    try putLonghand(declarations, "line_height", comptime fieldIndex("line_height"), shorthand.leading, false, important);
+    try putLonghand(declarations, "font_family", comptime fieldIndex("font_family"), shorthand.family, false, important);
+}
+
 const DeclarationEntries = struct {
     rest: []const u8,
 
     fn next(self: *DeclarationEntries) ParseError!?[]const u8 {
         while (self.rest.len != 0) {
             const name_end = std.mem.indexOfScalar(u8, self.rest, ':');
-            const is_font_family = if (name_end) |end| std.ascii.eqlIgnoreCase(trim(self.rest[0..end]), "font-family") else false;
+            const is_font_family = if (name_end) |end| FontShorthand.exactWord(trim(self.rest[0..end]), "font font-family") else false;
             const end = if (is_font_family)
                 FontFamily.declarationDelimiter(self.rest, ';') catch |err| return fontBoundaryError(err)
             else
@@ -2072,13 +2230,13 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
         var value = entry.value;
         var important = false;
         const contains_var = std.ascii.findIgnoreCase(value, "var(") != null;
-        const bang_at: ?usize = if (std.ascii.eqlIgnoreCase(name, "font-family")) blk: {
+        const bang_at: ?usize = if (FontShorthand.exactWord(name, "font font-family")) blk: {
             const offset = FontFamily.declarationDelimiter(value, '!') catch |err| return fontBoundaryError(err);
             break :blk if (offset == value.len) null else offset;
         } else try vars.importantAt(value);
         if (bang_at) |bang| {
             const priority = value[bang + 1 ..];
-            const is_font_family = std.ascii.eqlIgnoreCase(name, "font-family");
+            const is_font_family = FontShorthand.exactWord(name, "font font-family");
             if (!(if (is_font_family) FontFamily.isImportant(priority) else std.ascii.eqlIgnoreCase(trim(priority), "important"))) {
                 // A structurally delimited variable declaration with a broken
                 // priority suffix cannot participate in the cascade.
@@ -2101,6 +2259,11 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
         if (contains_var and value.len > vars.max_tokens) return error.VariableLimit;
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
         const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
+        if (std.ascii.eqlIgnoreCase(name, "font")) {
+            if (deferred) return error.UnsupportedValue;
+            try putFontShorthand(&declarations, value, important);
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "all")) {
             if (!inherits) return error.UnsupportedValue;
             // The current Style fields are all reset by 'all'; the excluded
@@ -2125,6 +2288,27 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
                 } else if (recipe) |r| {
                     declarations.put(field, index, r[ci], important);
                 } else try putLonghand(&declarations, field, index, value, false, important);
+            }
+            continue;
+        }
+        const grid_column = std.ascii.eqlIgnoreCase(name, "grid-column");
+        const grid_row = std.ascii.eqlIgnoreCase(name, "grid-row");
+        const grid_area = std.ascii.eqlIgnoreCase(name, "grid-area");
+        if (grid_column or grid_row or grid_area) {
+            if (deferred) return error.UnsupportedValue;
+            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+            const indices: []const usize = if (grid_area) &.{ 0, 1, 2, 3 } else if (grid_column) &.{ 1, 3 } else &.{ 0, 2 };
+            const values = if (wide) [4]Grid.Line{ .auto, .auto, .auto, .auto } else try Grid.shorthand(value, indices.len);
+            inline for (.{ "grid_row_start", "grid_column_start", "grid_row_end", "grid_column_end" }, 0..) |field, fi| {
+                for (indices, 0..) |index, vi| {
+                    if (index != fi) continue;
+                    const grid_index = comptime fieldIndex(field);
+                    if (wide) {
+                        try putLonghand(&declarations, field, grid_index, value, false, important);
+                    } else {
+                        declarations.put(field, grid_index, values[vi], important);
+                    }
+                }
             }
             continue;
         }
@@ -3515,4 +3699,59 @@ test "physical lengths compute actual dimensions, borders, signed margins and in
     try std.testing.expectError(error.UnsupportedFractionalGeometry, fractional.compute(.{ .tag = "div" }));
     const too_large = try parse("div{width:1000in}");
     try std.testing.expectError(error.ComputedLengthLimit, too_large.compute(.{ .tag = "div" }));
+}
+
+test "font shorthand resets only represented font longhands and preserves priority per field" {
+    const p = try parse("main{font:700 40px/2 Ahem,serif;color:red} p{line-height:4; font-weight:600!important;font:24px Noto Sans,sans-serif}");
+    const main: Element = .{ .tag = "main" };
+    const para: Element = .{ .tag = "p" };
+    const parent = try p.computeResolved(main, &.{}, null, .{}, std.testing.allocator);
+    const child = try p.computeResolved(para, &.{main}, null, parent, std.testing.allocator);
+    try std.testing.expectEqual(@as(f64, 24), child.font_px);
+    try std.testing.expectEqual(@as(?f64, 600), child.style.font_weight);
+    try std.testing.expectEqual(LineHeight.Computed.normal, child.style.line_height.?);
+    try std.testing.expectEqualStrings("Noto Sans", child.style.font_family.?.at(0).?.name);
+    try std.testing.expectEqual(FontFamily.Generic.sans_serif, child.style.font_family.?.at(1).?.generic);
+}
+
+test "font shorthand checks all components before changing any inherited state" {
+    const p = try parse("p{font:normal 700 24px/1.25 Ahem,serif; font:400 80px/3; font:10px/0.9 inherit; font:700 600 40px/2 serif}");
+    const result = try p.computeResolved(.{ .tag = "p" }, &.{}, null, .{}, std.testing.allocator);
+    try std.testing.expectEqual(@as(f64, 24), result.font_px);
+    try std.testing.expectEqual(@as(?f64, 700), result.style.font_weight);
+    try std.testing.expectEqualStrings("Ahem", result.style.font_family.?.at(0).?.name);
+    try std.testing.expectEqual(@as(f64, 30), (try result.style.line_height.?.used(result.font_px)).px);
+    for ([_][]const u8{ "italic 12px Ahem", "small-caps 12px serif", "condensed bold 12px Ahem", "menu", "var(--font)" }) |bad| {
+        var empty: Declarations = .{};
+        try std.testing.expectError(error.UnsupportedValue, putFontShorthand(&empty, bad, false));
+    }
+}
+
+test "font shorthand CSS-wide resets and author rollback are per-longhand" {
+    const p = try parse("main{font:700 24px/1.25 Ahem} p{font:400 30px/2 serif} .rollback{font:revert-layer}");
+    const main: Element = .{ .tag = "main" };
+    const parent = try p.computeResolved(main, &.{}, null, .{}, std.testing.allocator);
+    const para: Element = .{ .tag = "p" };
+    const initial = try p.computeResolved(para, &.{main}, "font:initial", parent, std.testing.allocator);
+    try std.testing.expectEqual(font.initial_px, initial.font_px);
+    try std.testing.expectEqual(@as(?f64, 400), initial.style.font_weight);
+    try std.testing.expect(initial.style.font_family.?.isDefault());
+    try std.testing.expectEqual(LineHeight.Computed.normal, initial.style.line_height.?);
+    const prior = try p.computeResolved(para, &.{main}, "font:revert-layer", parent, std.testing.allocator);
+    try std.testing.expectEqual(@as(f64, 30), prior.font_px);
+    try std.testing.expectEqual(@as(?f64, 400), prior.style.font_weight);
+    const reverted = try p.computeResolved(para, &.{main}, "font:revert", parent, std.testing.allocator);
+    try std.testing.expectEqual(@as(f64, 24), reverted.font_px);
+    try std.testing.expectEqual(@as(?f64, 700), reverted.style.font_weight);
+    const layer = try p.computeResolved(.{ .tag = "p", .classes = &.{"rollback"} }, &.{main}, null, parent, std.testing.allocator);
+    try std.testing.expectEqual(@as(f64, 24), layer.font_px);
+    try std.testing.expectEqual(@as(?f64, 700), layer.style.font_weight);
+}
+
+test "font shorthand uses quote-aware boundaries and percent-leading context" {
+    const p = try parse("p{font:normal /**/bold 150% / 125% \"A;hem!\", serif !/**/important; font-size:12px}");
+    const value = try p.computeResolved(.{ .tag = "p" }, &.{}, "", .{}, std.testing.allocator);
+    try std.testing.expectEqual(@as(f64, 24), value.font_px);
+    try std.testing.expectEqualStrings("A;hem!", value.style.font_family.?.at(0).?.name);
+    try std.testing.expectEqual(@as(f64, 30), (try value.style.line_height.?.used(value.font_px)).px);
 }

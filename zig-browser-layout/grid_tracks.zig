@@ -1,0 +1,431 @@
+//! Bounded CSS Grid Level 2 explicit-track geometry, in 1/64 CSS-pixel units.
+//! No CSS grammar, intrinsic measurement, or painting in this module.
+const std = @import("std");
+
+pub const subpixels_per_px = 64;
+pub const scale = 1_000_000; // 1,000,000 = 100% or 1fr.
+pub const max_tracks = 64;
+pub const max_items = 256;
+pub const max_extent: u32 = 1 << 28;
+pub const max_factor: u32 = 1_000 * scale;
+
+pub const Length = union(enum) {
+    px_64: u32,
+    percent: u32,
+};
+
+pub const Track = union(enum) {
+    fixed: Length,
+    /// Explicit fixed minimum and fractional maximum (e.g. minmax(0, 1fr)).
+    /// Resolving a content-based auto minimum before calling is the
+    /// responsibility of the caller. Do not lower bare fr blindly.
+    flex: struct { minimum: Length, factor: u32 },
+    intrinsic: void,
+};
+
+pub const Axis = struct {
+    tracks: []const Track,
+    available: ?u32 = null,
+    gap: Length = .{ .px_64 = 0 },
+};
+
+pub const Mode = enum { row_sparse, row_dense, column_sparse, column_dense };
+pub const Options = struct {
+    columns: Axis,
+    rows: Axis,
+    mode: Mode = .row_sparse,
+};
+
+/// Positions are canonical zero-based explicit track starts, not raw CSS
+/// grid-line tokens. The caller resolves negative lines and line names first
+/// or rejects their input.
+pub const Item = struct {
+    row_start: ?usize = null,
+    column_start: ?usize = null,
+    row_span: usize = 1,
+    column_span: usize = 1,
+};
+
+pub const Cell = struct { row: usize, column: usize };
+pub const Rect = struct { x: u32, y: u32, width: u32, height: u32 };
+pub const Placed = struct { cell: Cell, area: Rect };
+pub const Extent = struct { width: u32, height: u32 };
+pub const Slice = struct { offset: u32, size: u32 };
+
+pub const Error = error{
+    Capacity,
+    InvalidSpan,
+    InvalidFactor,
+    ExtentLimit,
+    ImplicitTrackRequired,
+    UnsupportedPlacementMode,
+    UnsupportedIntrinsicTrack,
+    UnsupportedIndefiniteTrack,
+    UnsupportedFractionalTrack,
+};
+
+const AxisResult = struct {
+    slots: [max_tracks]Slice = undefined,
+    extent: u32,
+};
+
+fn sum(a: u32, b: u32) Error!u32 {
+    const result = @as(u64, a) + b;
+    if (result > max_extent) return error.ExtentLimit;
+    return @intCast(result);
+}
+
+fn resolve(length: Length, basis: ?u32) Error!u32 {
+    const px: u64 = switch (length) {
+        .px_64 => |px| px,
+        .percent => |fraction| blk: {
+            const available = basis orelse return error.UnsupportedIndefiniteTrack;
+            const product = @as(u64, fraction) * available;
+            // An unrepresentable value is not silently rounded. The
+            // browser-wide quantization policy belongs above this kernel.
+            if (product % scale != 0) return error.UnsupportedFractionalTrack;
+            break :blk product / scale;
+        },
+    };
+    if (px > max_extent) return error.ExtentLimit;
+    return @intCast(px);
+}
+
+fn axes(axis: Axis) Error!AxisResult {
+    if (axis.tracks.len == 0) return error.ImplicitTrackRequired;
+    if (axis.tracks.len > max_tracks) return error.Capacity;
+    if ((axis.available orelse 0) > max_extent) return error.ExtentLimit;
+    const gap = try resolve(axis.gap, axis.available);
+    const gaps = @as(u64, gap) * (axis.tracks.len - 1);
+    if (gaps > max_extent) return error.ExtentLimit;
+    var result: AxisResult = .{ .extent = 0 };
+    var factors: [max_tracks]u32 = @splat(0);
+    var frozen: [max_tracks]bool = @splat(true);
+    var base_sum: u32 = @intCast(gaps);
+    var fixed_sum: u32 = base_sum;
+    for (axis.tracks, 0..) |track, i| {
+        const size = switch (track) {
+            .fixed => |value| try resolve(value, axis.available),
+            .flex => |flex| blk: {
+                if (axis.available == null) return error.UnsupportedIndefiniteTrack;
+                if (flex.factor > max_factor) return error.InvalidFactor;
+                frozen[i] = false;
+                factors[i] = flex.factor;
+                break :blk try resolve(flex.minimum, axis.available);
+            },
+            .intrinsic => return error.UnsupportedIntrinsicTrack,
+        };
+        if (frozen[i]) fixed_sum = try sum(fixed_sum, size);
+        base_sum = try sum(base_sum, size);
+        result.slots[i] = .{ .offset = 0, .size = size };
+    }
+    if (axis.available) |available| {
+        // If bases and gaps already consume available size, CSS Grid uses
+        // a zero flex fraction; the minima can overflow without shrink.
+        if (available > base_sum) {
+            while (true) {
+                var factor_sum: u64 = 0;
+                for (factors[0..axis.tracks.len], frozen[0..axis.tracks.len]) |factor, is_frozen| {
+                    if (!is_frozen) factor_sum += factor;
+                }
+                if (factor_sum == 0) break;
+                const denominator = @max(scale, factor_sum);
+                const free = available - fixed_sum;
+                var grew_frozen_set = false;
+                for (result.slots[0..axis.tracks.len], factors[0..axis.tracks.len], frozen[0..axis.tracks.len]) |slot, factor, *is_frozen| {
+                    if (is_frozen.* or @as(u64, free) * factor >= @as(u64, slot.size) * denominator) continue;
+                    fixed_sum = try sum(fixed_sum, slot.size);
+                    is_frozen.* = true;
+                    grew_frozen_set = true;
+                }
+                if (grew_frozen_set) continue;
+                for (result.slots[0..axis.tracks.len], factors[0..axis.tracks.len], frozen[0..axis.tracks.len]) |*slot, factor, is_frozen| {
+                    if (is_frozen) continue;
+                    const ideal = @as(u64, free) * factor;
+                    if (ideal % denominator != 0) return error.UnsupportedFractionalTrack;
+                    slot.size = @intCast(ideal / denominator);
+                }
+                break;
+            }
+        }
+    }
+    for (result.slots[0..axis.tracks.len], 0..) |*slot, i| {
+        slot.offset = result.extent;
+        result.extent = try sum(result.extent, slot.size);
+        if (i + 1 != axis.tracks.len) result.extent = try sum(result.extent, gap);
+    }
+    return result;
+}
+
+/// Output slots remain unchanged on every error.
+pub fn sizeTracks(axis: Axis, output: []Slice) Error!u32 {
+    if (output.len < axis.tracks.len) return error.Capacity;
+    const result = try axes(axis);
+    @memcpy(output[0..axis.tracks.len], result.slots[0..axis.tracks.len]);
+    return result.extent;
+}
+
+fn mask(column: usize, span: usize) u64 {
+    if (span == 64) return std.math.maxInt(u64);
+    const width: u6 = @intCast(span);
+    const start: u6 = @intCast(column);
+    return ((@as(u64, 1) << width) - 1) << start;
+}
+
+fn validate(item: Item, rows: usize, columns: usize) Error!void {
+    if (item.row_span == 0 or item.column_span == 0) return error.InvalidSpan;
+    if (item.row_span > rows or item.column_span > columns) return error.ImplicitTrackRequired;
+    if (item.row_start) |r| if (r > rows - item.row_span) return error.ImplicitTrackRequired;
+    if (item.column_start) |c| if (c > columns - item.column_span) return error.ImplicitTrackRequired;
+}
+
+const Occupancy = [max_tracks]u64;
+
+fn freeAt(occupied: *const Occupancy, item: Item, row: usize, column: usize) bool {
+    const bits = mask(column, item.column_span);
+    for (occupied[row .. row + item.row_span]) |cells| if (cells & bits != 0) return false;
+    return true;
+}
+
+fn reserve(occupied: *Occupancy, item: Item, row: usize, column: usize) Cell {
+    const bits = mask(column, item.column_span);
+    for (occupied[row .. row + item.row_span]) |*cells| cells.* |= bits;
+    return .{ .row = row, .column = column };
+}
+
+/// CSS Grid § 8.5, sparse row placement on explicit tracks only. Preserve
+/// source indices even when the explicit placement phase runs first.
+fn locate(rows: usize, columns: usize, items: []const Item) Error![max_items]Cell {
+    var occupied: Occupancy = @splat(0);
+    var positions: [max_items]Cell = undefined;
+    for (items, 0..) |item, i| {
+        try validate(item, rows, columns);
+        if (item.row_start) |r| if (item.column_start) |c| {
+            positions[i] = reserve(&occupied, item, r, c);
+        };
+    }
+    // Row-locked cells participate in phase two, before global auto
+    // placement, and maintain a distinct sparse cursor per starting row.
+    var row_cursor: [max_tracks]usize = @splat(0);
+    for (items, 0..) |item, i| {
+        const row = item.row_start orelse continue;
+        if (item.column_start != null) continue;
+        var column = row_cursor[row];
+        while (column <= columns - item.column_span and !freeAt(&occupied, item, row, column)) column += 1;
+        if (column > columns - item.column_span) return error.ImplicitTrackRequired;
+        positions[i] = reserve(&occupied, item, row, column);
+        row_cursor[row] = column + item.column_span;
+    }
+    var row: usize = 0;
+    var column: usize = 0;
+    for (items, 0..) |item, i| {
+        if (item.row_start != null) continue;
+        if (item.column_start) |locked| {
+            if (locked < column) row += 1;
+            column = locked;
+            while (row <= rows - item.row_span and !freeAt(&occupied, item, row, column)) row += 1;
+            if (row > rows - item.row_span) return error.ImplicitTrackRequired;
+            positions[i] = reserve(&occupied, item, row, column);
+        } else {
+            while (row <= rows - item.row_span) {
+                if (column > columns - item.column_span) {
+                    column = 0;
+                    row += 1;
+                } else if (freeAt(&occupied, item, row, column)) {
+                    positions[i] = reserve(&occupied, item, row, column);
+                    break;
+                } else {
+                    column += 1;
+                }
+            } else return error.ImplicitTrackRequired;
+        }
+    }
+    return positions;
+}
+
+fn areaBetween(start: Slice, end: Slice) u32 {
+    return end.offset - start.offset + end.size;
+}
+
+/// Geometry only. The caller must resolve CSS syntax, writing mode,
+/// order-modified source order, margins/alignment, and each item's layout
+/// within its returned area. Output remains untouched on all errors.
+pub fn place(options: Options, items: []const Item, output: []Placed) Error!Extent {
+    if (options.mode != .row_sparse) return error.UnsupportedPlacementMode;
+    const rows = options.rows.tracks.len;
+    const columns = options.columns.tracks.len;
+    if (rows > max_tracks or columns > max_tracks or items.len > max_items or output.len < items.len) return error.Capacity;
+    if (rows == 0 or columns == 0) return error.ImplicitTrackRequired;
+    const positions = try locate(rows, columns, items);
+    const x_axis = try axes(options.columns);
+    const y_axis = try axes(options.rows);
+
+    for (items, positions[0..items.len], output[0..items.len]) |item, cell, *out| {
+        const x = x_axis.slots[cell.column];
+        const y = y_axis.slots[cell.row];
+        out.* = .{
+            .cell = cell,
+            .area = .{
+                .x = x.offset,
+                .y = y.offset,
+                .width = areaBetween(x, x_axis.slots[cell.column + item.column_span - 1]),
+                .height = areaBetween(y, y_axis.slots[cell.row + item.row_span - 1]),
+            },
+        };
+    }
+    return .{ .width = x_axis.extent, .height = y_axis.extent };
+}
+
+fn cssPx(value: u32) Length {
+    return .{ .px_64 = value * subpixels_per_px };
+}
+
+fn fixed(value: u32) Track {
+    return .{ .fixed = cssPx(value) };
+}
+
+fn fr(minimum: u32, factor: u32) Track {
+    return .{ .flex = .{ .minimum = cssPx(minimum), .factor = factor } };
+}
+
+const test_tracks: [max_tracks]Track = @splat(fixed(10));
+
+fn gridForTest(columns: usize, rows: usize) Options {
+    return .{ .columns = .{ .tracks = test_tracks[0..columns], .gap = cssPx(2) }, .rows = .{ .tracks = test_tracks[0..rows], .gap = cssPx(3) } };
+}
+
+test "fixed percentage and fr sizes subtract independent gaps and preserve non-filling fractions" {
+    const track_spec = [_]Track{
+        fixed(30),
+        .{ .fixed = .{ .percent = 200_000 } },
+        fr(0, 250_000),
+        fr(0, 250_000),
+    };
+    var tracks: [track_spec.len]Slice = undefined;
+    try std.testing.expectEqual(@as(u32, 168 * 64), try sizeTracks(.{ .tracks = &track_spec, .available = 240 * 64, .gap = cssPx(6) }, &tracks));
+    try std.testing.expectEqualSlices(Slice, &.{
+        .{ .offset = 0, .size = 30 * 64 },
+        .{ .offset = 36 * 64, .size = 48 * 64 },
+        .{ .offset = 90 * 64, .size = 36 * 64 },
+        .{ .offset = 132 * 64, .size = 36 * 64 },
+    }, &tracks);
+}
+
+test "iterative freeze recomputes leftover and denominator from remaining tracks" {
+    const spec = [_]Track{
+        fr(90, scale), fr(60, scale), fr(0, scale), fr(0, 2 * scale),
+    };
+    var tracks: [spec.len]Slice = undefined;
+    try std.testing.expectEqual(@as(u32, 249 * 64), try sizeTracks(.{ .tracks = &spec, .available = 249 * 64, .gap = cssPx(1) }, &tracks));
+    try std.testing.expectEqualSlices(Slice, &.{
+        .{ .offset = 0, .size = 90 * 64 },
+        .{ .offset = 91 * 64, .size = 60 * 64 },
+        .{ .offset = 152 * 64, .size = 32 * 64 },
+        .{ .offset = 185 * 64, .size = 64 * 64 },
+    }, &tracks);
+}
+
+test "overflowing explicit minimums keep their bases, and zero factors are not divided" {
+    const spec = [_]Track{ fr(40, 0), fr(50, scale), fixed(30) };
+    var tracks: [spec.len]Slice = undefined;
+    try std.testing.expectEqual(@as(u32, 130 * 64), try sizeTracks(.{ .tracks = &spec, .available = 100 * 64, .gap = cssPx(5) }, &tracks));
+    try std.testing.expectEqual(@as(u32, 40 * 64), tracks[0].size);
+    try std.testing.expectEqual(@as(u32, 50 * 64), tracks[1].size);
+    const zero = [_]Track{ fr(15, 0), fr(25, 0) };
+    try std.testing.expectEqual(@as(u32, 40 * 64), try sizeTracks(.{ .tracks = &zero, .available = 100 * 64 }, &tracks));
+    try std.testing.expectEqual(@as(u32, 15 * 64), tracks[0].size);
+}
+
+test "lengths and gaps retain exact subpixels and fully fixed indefinite axes are known" {
+    var tracks: [2]Slice = undefined;
+    const a = Axis{
+        .tracks = &.{ .{ .fixed = .{ .px_64 = 5 * 64 + 39 } }, .{ .fixed = .{ .px_64 = 80 } } },
+        .gap = .{ .px_64 = 5 },
+    };
+    try std.testing.expectEqual(@as(u32, 444), try sizeTracks(a, &tracks));
+    try std.testing.expectEqual(Slice{ .offset = 364, .size = 80 }, tracks[1]);
+    const b = Axis{
+        .tracks = &.{ .{ .fixed = .{ .percent = 100_000 } }, fr(0, scale) },
+        .available = 25 * 64,
+        .gap = .{ .percent = 50_000 },
+    };
+    try std.testing.expectEqual(@as(u32, 1600), try sizeTracks(b, &tracks));
+    try std.testing.expectEqual(Slice{ .offset = 240, .size = 1360 }, tracks[1]);
+}
+
+test "sparse row cursor leaves holes, starts a new row for a backward column lock" {
+    const spec = [_]Item{
+        .{ .row_start = 0, .column_start = 1 },
+        .{ .column_span = 2 },
+        .{ .column_start = 0 },
+        .{},
+    };
+    var found: [spec.len]Placed = undefined;
+    const ext = try place(gridForTest(4, 3), &spec, &found);
+    try std.testing.expectEqual(Extent{ .width = 46 * 64, .height = 36 * 64 }, ext);
+    try std.testing.expectEqual(Placed{ .cell = .{ .row = 0, .column = 2 }, .area = .{
+        .x = 24 * 64,
+        .y = 0,
+        .width = 22 * 64,
+        .height = 10 * 64,
+    } }, found[1]);
+    try std.testing.expectEqual(Cell{ .row = 1, .column = 0 }, found[2].cell);
+    try std.testing.expectEqual(Cell{ .row = 1, .column = 1 }, found[3].cell);
+}
+
+test "row locks run ahead of automatic placement with starting-row sparse cursors" {
+    const spec = [_]Item{
+        .{},
+        .{ .row_start = 0, .column_start = 0 },
+        .{ .row_start = 0, .row_span = 2 },
+        .{ .row_start = 1 },
+        .{ .row_start = 0 },
+    };
+    var found: [spec.len]Placed = undefined;
+    _ = try place(gridForTest(4, 3), &spec, &found);
+    try std.testing.expectEqual(Cell{ .row = 0, .column = 3 }, found[0].cell);
+    try std.testing.expectEqual(Cell{ .row = 0, .column = 1 }, found[2].cell);
+    try std.testing.expectEqual(@as(u32, 23 * 64), found[2].area.height);
+    try std.testing.expectEqual(Cell{ .row = 1, .column = 0 }, found[3].cell);
+    try std.testing.expectEqual(Cell{ .row = 0, .column = 2 }, found[4].cell);
+}
+
+test "explicit overlap reserves the union, including an extreme 64-column span" {
+    const spec = [_]Item{
+        .{ .row_start = 0, .column_start = 0, .column_span = 64 },
+        .{ .row_start = 0, .column_start = 63, .row_span = 2 },
+        .{},
+    };
+    var found: [spec.len]Placed = undefined;
+    _ = try place(gridForTest(64, 2), &spec, &found);
+    try std.testing.expectEqual(@as(u32, 766 * 64), found[0].area.width);
+    try std.testing.expectEqual(Cell{ .row = 1, .column = 0 }, found[2].cell);
+}
+
+test "no output is committed when placement, any axis sizing, or profile validation fails" {
+    const blank = Placed{ .cell = .{ .row = 9, .column = 9 }, .area = .{ .x = 7, .y = 7, .width = 7, .height = 7 } };
+    var found: [2]Placed = @splat(blank);
+    const spec = [_]Item{ .{}, .{} };
+    try std.testing.expectError(error.ImplicitTrackRequired, place(gridForTest(1, 1), &spec, &found));
+    var opts = gridForTest(2, 1);
+    opts.rows = .{ .tracks = &.{.{ .intrinsic = {} }} };
+    try std.testing.expectError(error.UnsupportedIntrinsicTrack, place(opts, &spec, &found));
+    opts.rows = .{ .tracks = &.{fr(0, scale)} };
+    try std.testing.expectError(error.UnsupportedIndefiniteTrack, place(opts, &spec, &found));
+    opts.rows = .{ .tracks = &.{fixed(20)} };
+    opts.mode = .row_dense;
+    try std.testing.expectError(error.UnsupportedPlacementMode, place(opts, &spec, &found));
+    try std.testing.expectEqualSlices(Placed, &.{ blank, blank }, &found);
+}
+
+test "fractional unsupported cases and malformed tracks leave previous tracks intact" {
+    const blank = Slice{ .offset = 77, .size = 88 };
+    var tracks: [3]Slice = @splat(blank);
+    const wrong = [_]Track{ fr(0, scale), fr(0, scale), fr(0, scale) };
+    try std.testing.expectError(error.UnsupportedFractionalTrack, sizeTracks(.{ .tracks = &wrong, .available = 100 * 64 }, &tracks));
+    try std.testing.expectError(error.InvalidFactor, sizeTracks(.{ .tracks = &.{fr(0, max_factor + 1)}, .available = 100 * 64 }, &tracks));
+    try std.testing.expectError(error.ExtentLimit, sizeTracks(.{ .tracks = &.{
+        .{ .fixed = .{ .px_64 = max_extent } }, fixed(1),
+    } }, &tracks));
+    try std.testing.expectEqualSlices(Slice, &.{ blank, blank, blank }, &tracks);
+}
