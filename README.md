@@ -1,20 +1,22 @@
 # Checkpoint 53: genuine XHTML, used block heights, and CSS values
 
-**CSS: 891 / 40,514 pinned WPT variants (2.1992%)**, up 220 from 671.
-That is 184 newly supported variants and 36 newly verified variants
+**CSS: 1,114 / 40,514 pinned WPT variants (2.7497%)**, up 443 from 671.
+That is 407 newly supported variants and 36 newly verified variants
 that already passed on the prior engine. The interim **5%** target is
-2,026 variants, with 1,135 yet to verify. Counts are unique original
+2,026 variants, with 912 yet to verify. Counts are unique original
 variants, not individual assertions, synthetic controls, or admitted pages.
 
-- **76 XHTML reftests** now match pinned Chromium. The native
+- **299 XHTML reftests** now match pinned Chromium. The native
   `snapshot --certify-static --standards-body-flow --static-xhtml` route
   parses a bounded XML subtree as XHTML, not as recovered HTML. It keeps
   exact case-sensitive CSS names, literal closing structure, predefined
   and numeric entities, and CDATA. No scripts, unknown namespaces,
   external declarations, or resource loads are allowed in this profile.
-  All 62 CSS2 passes from the genuine MIME comparison were retained on
-  the exact merged native binary. Fourteen other XHTML passes were
-  compared afresh on that same binary.
+  An early report verified 62 CSS2 passes. The full final run checked all
+  2,710 eligible original CSS2 XHTML pairs: 285 matched pinned Chromium,
+  including every earlier pass. Fourteen other XHTML passes were
+  compared afresh, on the same exact native binary. This evidence update
+  adds 223 passes without changing any production source.
 - **104 CSSOM fixtures** now pass: 98 specified-value and six computed-
   value fixtures, including sizing, logical box properties, backgrounds,
   positions, transforms, shadows, decoration, and font values. This
