@@ -752,7 +752,7 @@ fn paragraphDefaults(style: *cascade.Style, computed: cascade.Computed) !void {
         return error.UnsupportedBodyMarginCollapse;
     if (computed.font_px < 0 or computed.font_px > layout.max_viewport_axis or @trunc(computed.font_px) != computed.font_px)
         return error.UnsupportedBodyMarginCollapse;
-    const one_em: u32 = @intFromFloat(computed.font_px);
+    const one_em: i32 = @intFromFloat(computed.font_px);
     if (style.margin_top == null) style.margin_top = one_em;
     if (style.margin_bottom == null) style.margin_bottom = one_em;
 }
@@ -766,16 +766,20 @@ fn horizontalRuleDefaults(style: *cascade.Style, font_px: f64) !void {
         const default_block_margin = font_px / 2;
         if (default_block_margin > layout.max_metric or @trunc(default_block_margin) != default_block_margin)
             return error.UnsupportedHorizontalRuleMargin;
-        const margin: u32 = @intFromFloat(default_block_margin);
+        const margin: i32 = @intFromFloat(default_block_margin);
         if (style.margin_top == null) style.margin_top = margin;
         if (style.margin_bottom == null) style.margin_bottom = margin;
     }
 }
 
+fn hasTranslation(style: cascade.Style) bool {
+    return (if (style.transform) |t| t.enabled else false) or (if (style.translate) |t| t.enabled else false);
+}
+
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or style.height != null or
+    return hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or style.height != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasPhysicalBorder(style) or
@@ -1340,12 +1344,13 @@ test "fixed outside-pointer premise cannot omit negative, complex, or malformed 
 }
 
 const BodyFlow = struct {
-    margin: layout.Insets,
+    margin: layout.Margins,
     padding: layout.Insets,
     width: u32,
     fixed_height: ?u32,
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
+        if (hasTranslation(style)) return error.UnsupportedTranslationScope;
         if ((style.position orelse .static) != .static) return error.UnsupportedPositionContainingBlock;
         if ((style.display != null and style.display != .block) or
             style.min_width != null or style.max_width != null or hasPhysicalBorder(style) or
@@ -1354,11 +1359,11 @@ const BodyFlow = struct {
         if ((style.opacity orelse 1) != 1) return error.UnsupportedOpacityGroup;
         if ((style.margin_left orelse 8) < 0 or (style.margin_right orelse 8) < 0)
             return error.UnsupportedBodyGeometry;
-        const margin: layout.Insets = .{
+        const margin: layout.Margins = .{
             .top = style.margin_top orelse 8,
-            .right = @intCast(style.margin_right orelse 8),
+            .right = style.margin_right orelse 8,
             .bottom = style.margin_bottom orelse 8,
-            .left = @intCast(style.margin_left orelse 8),
+            .left = style.margin_left orelse 8,
         };
         const padding: layout.Insets = .{
             .top = style.padding_top orelse 0,
@@ -1367,7 +1372,7 @@ const BodyFlow = struct {
             .left = style.padding_left orelse 0,
         };
         inline for (.{ margin.top, margin.right, margin.bottom, margin.left, padding.top, padding.right, padding.bottom, padding.left }) |edge| {
-            if (edge > layout.max_viewport_axis) return error.UnsupportedBodyGeometry;
+            if (@abs(edge) > layout.max_viewport_axis) return error.UnsupportedBodyGeometry;
         }
         const extra_width = padding.left + padding.right;
         const available = @as(i64, viewport_width) - margin.left - margin.right - extra_width;
@@ -1402,18 +1407,21 @@ const BodyFlow = struct {
         const content_height_64 = if (self.fixed_height) |height| height * scale else used_content_64;
         if (content_height_64 < used_content_64) return error.UnsupportedBodyGeometryOverflow;
         const body_height_64 = @as(u64, content_height_64) + (self.padding.top + self.padding.bottom) * scale;
-        const margin_top = if (result.collapses_through)
-            @max(self.margin.top, self.margin.bottom, result.collapsed_before, result.collapsed_after)
-        else
-            @max(self.margin.top, result.collapsed_before);
-        const margin_bottom = if (result.collapses_through) 0 else @max(self.margin.bottom, result.collapsed_after);
-        const flow_height_64 = @as(u64, margin_top + margin_bottom) * scale + body_height_64;
-        if (flow_height_64 > layout.max_document_height * scale) return error.UnsupportedBodyGeometry;
-        const body_v: layout.VerticalGeometry = .{ .y_64 = margin_top * scale, .height_64 = @intCast(body_height_64) };
-        body.* = body_v.toRect(self.margin.left, self.width + self.padding.left + self.padding.right);
+        const leading = result.collapsed_before.include(self.margin.top);
+        const trailing = result.collapsed_after.include(self.margin.bottom);
+        const margin_top = if (result.collapses_through) leading.merge(trailing).value() else leading.value();
+        const margin_bottom = if (result.collapses_through) 0 else trailing.value();
+        const raw_flow_height_64 = (@as(i64, margin_top) + margin_bottom) * scale + @as(i64, @intCast(body_height_64));
+        const flow_height_64 = @max(0, raw_flow_height_64);
+        if (margin_top < 0 or flow_height_64 > layout.max_document_height * scale)
+            return error.UnsupportedBodyGeometry;
+        const top: u32 = @intCast(margin_top);
+        const left: u32 = @intCast(self.margin.left);
+        const body_v: layout.VerticalGeometry = .{ .y_64 = top * scale, .height_64 = @intCast(body_height_64) };
+        body.* = body_v.toRect(left, self.width + self.padding.left + self.padding.right);
         body_precise.* = body_v.optional();
-        const x = self.margin.left + self.padding.left;
-        const y = margin_top + self.padding.top;
+        const x = left + self.padding.left;
+        const y = top + self.padding.top;
         for (boxes[0..result.boxes_written], blocks) |*box, block| {
             var vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
             if (@as(u64, vertical.y_64) + y * scale + vertical.height_64 > layout.max_document_height * scale)
@@ -1543,6 +1551,7 @@ const BodyFlow = struct {
 };
 
 fn standardsRootBackground(style: cascade.Style) !?cascade.Color {
+    if (hasTranslation(style)) return error.UnsupportedTranslationScope;
     if ((style.position orelse .static) != .static) return error.UnsupportedPositionContainingBlock;
     if ((style.opacity orelse 1) != 1) return error.UnsupportedOpacityGroup;
     var without_background = style;
@@ -1870,6 +1879,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const opacity = style.opacity orelse 1;
                     const is_flex = style.display == .flex;
                     const position = style.position orelse .static;
+                    if (hasTranslation(style)) {
+                        if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
+                            state.owner != null or generated.active() or generated_scope_count != 0 or opacity != 1 or
+                            !isDirectBodyChild(doc, i, body_index) or
+                            !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p" }))
+                            return error.UnsupportedTranslationScope;
+                    }
                     if (flex_item and style.z_index != null) {
                         const stacking = style.z_index.?;
                         if (stacking == .level) return error.UnsupportedPositionScope;
@@ -1883,7 +1899,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (!isDirectBodyChild(doc, i, body_index)) {
                             const parent = state.positioned_parent orelse return error.UnsupportedPositionContainingBlock;
                             if (position != .absolute or node.parent == null or plans[parent].id != node.parent.? + 1 or
-                                (if (plans[parent].style.z_index) |z| z == .level else false) or plans[parent].style.position != .relative)
+                                (if (plans[parent].style.z_index) |z| z == .level else false) or plans[parent].style.position != .relative or hasTranslation(plans[parent].style))
                                 return error.UnsupportedPositionContainingBlock;
                             position_parent = parent;
                             state.owner = null;
@@ -2168,6 +2184,25 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         try flow.applyPositioned(blocks[0..count], placements[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
     else
         try layout.layout(blocks[0..count], options, geometry[0..count], &next.lines);
+    // Translate used border-box geometry after normal flow and positioned
+    // insets; siblings remain laid out at their original in-flow positions.
+    for (plans[0..count], geometry[0..count], 0..) |plan, *box, i| {
+        if (!hasTranslation(plan.style)) continue;
+        if (plan.navigation_href != null or blocks[i].kind != .text) return error.UnsupportedTranslationScope;
+        const t = try cascade.Translate.Value.plus(plan.style.transform orelse .{}, plan.style.translate orelse .{});
+        const unit = layout.subpixels_per_px;
+        const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+        const dx = t.x.resolve(@floatFromInt(box.rect.width)) catch return error.UnsupportedTranslationPrecision;
+        const dy = t.y.resolve(@as(f64, @floatFromInt(raw.height_64)) / unit) catch return error.UnsupportedTranslationPrecision;
+        try positioned.shift(box, &next.lines, dx, dy, options);
+        const final = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+        const end = final.y_64 + final.height_64;
+        const extent = next.result.document_height_64 orelse next.result.document_height * unit;
+        if (end > extent) {
+            next.result.document_height = layout.ceilPx(end);
+            next.result.document_height_64 = if (end % unit != 0) end else null;
+        }
+    }
     if (body_background) |color| {
         // With a transparent root, the first body background is used as
         // canvas background instead of being painted again on the body.
@@ -2214,7 +2249,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .border_edges = plan.border_edges,
             .opacity = plan.style.opacity orelse 1,
             .underline = plan.style.text_decoration_line == .underline,
-            .paint_order = placements[i].paintOrder(),
+            .paint_order = if (hasTranslation(plan.style) and placements[i].position == .static) 1 else placements[i].paintOrder(),
         };
         next.spans[i] = spans[i];
         if (plan.navigation_href) |href| try next.appendNavigationHref(i, href);
@@ -2412,7 +2447,9 @@ test "signed horizontal margins offset the box and retain its authored width" {
     try std.testing.expectEqual(@as(u32, 5), frame.boxes[0].geometry.rect.x);
     try std.testing.expectEqual(@as(u32, 88), frame.boxes[0].geometry.rect.width);
     try std.testing.expectError(error.InvalidMetrics, build(a, "<button style='width:80px;margin-left:-9px'>Go</button>", test_options, &frame));
-    try std.testing.expectError(error.UnsupportedValue, build(a, "<button style='width:80px;margin-top:-1px'>Go</button>", test_options, &frame));
+    try build(a, "<button style='width:80px;margin-top:-1px'>Go</button>", test_options, &frame);
+    try std.testing.expectEqual(@as(u32, test_options.outer - 1), frame.boxes[0].geometry.rect.y);
+    try std.testing.expectError(error.InputLimit, build(a, "<button style='width:80px;margin-top:-9px'>Go</button>", test_options, &frame));
 }
 
 test "nested declaration tokens and computed custom values reach layout and Burin paint metadata" {

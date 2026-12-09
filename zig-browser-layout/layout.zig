@@ -44,20 +44,35 @@ pub const Insets = struct {
         return .{ .top = value, .right = value, .bottom = value, .left = value };
     }
 };
-/// The flat compositor can offset horizontal margins while still requiring
-/// the resulting painted rectangle to fit its nonnegative viewport space.
+/// Signed margins move a box without changing its painted dimensions.
 pub const Margins = struct {
-    top: u32 = 0,
+    top: i32 = 0,
     right: i64 = 0,
-    bottom: u32 = 0,
+    bottom: i32 = 0,
     left: i64 = 0,
 
     fn bounded(m: Margins) bool {
-        return m.top <= max_viewport_axis and m.bottom <= max_viewport_axis and
+        return @abs(m.top) <= max_viewport_axis and @abs(m.bottom) <= max_viewport_axis and
             @abs(m.left) <= max_viewport_axis and @abs(m.right) <= max_viewport_axis;
     }
-    fn vertical(m: Margins) u32 {
-        return m.top + m.bottom;
+};
+
+/// Extrema of one adjoining vertical-margin set. The net margin alone is
+/// insufficient when joining another set (e.g., across the body boundary).
+pub const MarginStrut = struct {
+    positive: i32 = 0,
+    negative: i32 = 0,
+
+    pub fn include(self: MarginStrut, margin: i32) MarginStrut {
+        return .{ .positive = @max(self.positive, margin), .negative = @min(self.negative, margin) };
+    }
+
+    pub fn merge(a: MarginStrut, b: MarginStrut) MarginStrut {
+        return .{ .positive = @max(a.positive, b.positive), .negative = @min(a.negative, b.negative) };
+    }
+
+    pub fn value(self: MarginStrut) i32 {
+        return self.positive + self.negative;
     }
 };
 
@@ -255,8 +270,8 @@ pub const Result = struct {
     boxes_written: usize,
     lines_written: usize,
     document_height: u32,
-    collapsed_before: u32 = 0,
-    collapsed_after: u32 = 0,
+    collapsed_before: MarginStrut = .{},
+    collapsed_after: MarginStrut = .{},
     collapses_through: bool = false,
     document_height_64: ?u32 = null,
 };
@@ -372,8 +387,8 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
             .auto_height = block.content_height == null,
             .margin_left = @intCast(block.margin.left),
             .margin_right = @intCast(block.margin.right),
-            .margin_top = block.margin.top,
-            .margin_bottom = block.margin.bottom,
+            .margin_top = @intCast(block.margin.top),
+            .margin_bottom = @intCast(block.margin.bottom),
         };
     }
     const model = prepared[container].model;
@@ -431,10 +446,10 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         const automatic_cross = if (vertical) block.content_width == null and block.relative_width == null else block.content_height == null;
         const natural_cross = if (vertical) (if (automatic_cross and block.text.len == 0) item.model.content_inset.horizontal() else item.model.content_inset.horizontal() + item.model.content_width) * subpixels_per_px else item.height_64;
         const m = block.margin;
-        const before = if (vertical) m.top else @as(u32, @intCast(m.left));
-        const after = if (vertical) m.bottom else @as(u32, @intCast(m.right));
-        const cross_before = if (vertical) @as(u32, @intCast(m.left)) else m.top;
-        const cross_after = if (vertical) @as(u32, @intCast(m.right)) else m.bottom;
+        const before: u32 = @intCast(if (vertical) m.top else m.left);
+        const after: u32 = @intCast(if (vertical) m.bottom else m.right);
+        const cross_before: u32 = @intCast(if (vertical) m.left else m.top);
+        const cross_after: u32 = @intCast(if (vertical) m.right else m.bottom);
         input.* = .{
             .base = (inner + inset) * subpixels_per_px,
             .inner_base = inner * subpixels_per_px,
@@ -512,7 +527,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         var local = opt;
         if (block.flex_item) {
             const parent = container orelse return error.InvalidFlex;
-            if (block.flex_row != null or block.margin.left < 0 or block.margin.right < 0) return error.InvalidFlex;
+            if (block.flex_row != null or block.margin.left < 0 or block.margin.right < 0 or
+                block.margin.top < 0 or block.margin.bottom < 0) return error.InvalidFlex;
             local.width = prepared[parent].model.content_width;
             local.outer = 0;
             local.padding = 0;
@@ -580,15 +596,15 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     return result;
 }
 
-/// Bounded CSS block flow, nonnegative margins only. The same state machine
+/// Bounded CSS block flow. The same state machine
 /// supplies preflight and publication. A self-collapsing empty box is still
 /// assigned its CSS border-box position, but does not advance the flow.
 const MarginFlow = struct {
     opt: Options,
-    y: u64,
-    pending: u32 = 0,
+    y: i64,
+    pending: MarginStrut = .{},
     leading_count: usize = 0,
-    leading_margin: u32 = 0,
+    leading_margin: MarginStrut = .{},
     all_empty: bool = true,
 
     fn init(blocks: []const Block, opt: Options, prepared: *const [max_blocks]Prepared) LayoutError!MarginFlow {
@@ -596,10 +612,10 @@ const MarginFlow = struct {
         const policy = opt.margin_collapse orelse return result;
         if (!policy.before) return result;
         for (blocks, 0..) |block, index| {
-            result.leading_margin = @max(result.leading_margin, block.margin.top);
+            result.leading_margin = result.leading_margin.include(block.margin.top);
             result.leading_count += 1;
             if (block.kind != .text or block.text.len != 0 or block.flex_row != null or prepared[index].height_64 != 0) break;
-            result.leading_margin = @max(result.leading_margin, block.margin.bottom);
+            result.leading_margin = result.leading_margin.include(block.margin.bottom);
         }
         return result;
     }
@@ -609,32 +625,33 @@ const MarginFlow = struct {
         const through = collapsed and block.kind == .text and block.text.len == 0 and block.flex_row == null and height_64 == 0;
         const leading = collapsed and index < self.leading_count;
         const y = if (!collapsed)
-            self.y + block.margin.top * subpixels_per_px
+            self.y + @as(i64, block.margin.top) * subpixels_per_px
         else if (leading)
             self.y
         else
-            self.y + @max(self.pending, block.margin.top) * subpixels_per_px;
+            self.y + @as(i64, self.pending.include(block.margin.top).value()) * subpixels_per_px;
         if (through) {
-            if (!leading) self.pending = @max(self.pending, block.margin.top, block.margin.bottom);
+            if (!leading) self.pending = self.pending.include(block.margin.top).include(block.margin.bottom);
         } else {
             self.all_empty = false;
-            self.pending = block.margin.bottom;
+            self.pending = (MarginStrut{}).include(block.margin.bottom);
             self.y = y + height_64;
-            if (!collapsed) self.y += (block.margin.bottom + self.opt.gap) * subpixels_per_px;
+            if (!collapsed) self.y += (@as(i64, block.margin.bottom) + self.opt.gap) * subpixels_per_px;
         }
-        if (y > max_document_height * subpixels_per_px or self.y > (@as(u64, max_document_height) + self.opt.gap) * subpixels_per_px)
+        if (y < 0 or y > max_document_height * subpixels_per_px or self.y > (@as(i64, max_document_height) + self.opt.gap) * subpixels_per_px)
             return error.InputLimit;
         return @intCast(y);
     }
 
     fn finish(self: MarginFlow, count: usize) LayoutError!Result {
         const policy = self.opt.margin_collapse;
-        const height = if (policy) |collapse|
-            self.y + if (collapse.after) @as(u64, 0) else self.pending * subpixels_per_px
+        const raw_height = if (policy) |collapse|
+            self.y + if (collapse.after) @as(i64, 0) else @as(i64, self.pending.value()) * subpixels_per_px
         else if (count != 0)
             self.y + self.opt.outer * subpixels_per_px - self.opt.gap * subpixels_per_px
         else
             0;
+        const height = @max(0, raw_height);
         if (height > max_document_height * subpixels_per_px) return error.InputLimit;
         return .{
             .boxes_written = count,
@@ -642,7 +659,7 @@ const MarginFlow = struct {
             .document_height = ceilPx(@intCast(height)),
             .document_height_64 = if (height % subpixels_per_px != 0) @intCast(height) else null,
             .collapsed_before = self.leading_margin,
-            .collapsed_after = if (policy != null and policy.?.after) self.pending else 0,
+            .collapsed_after = if (policy != null and policy.?.after) self.pending else .{},
             .collapses_through = policy != null and policy.?.before and policy.?.after and self.all_empty,
         };
     }
@@ -1175,8 +1192,8 @@ test "nonnegative margins collapse adjoining siblings and eligible empty self ma
     const opt: Options = .{ .width = 128, .height = 128, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{ .before = true, .after = true } };
     var boxes: [3]Box = undefined;
     const result = try layout(&blocks, opt, &boxes, &.{});
-    try std.testing.expectEqual(@as(u32, 20), result.collapsed_before);
-    try std.testing.expectEqual(@as(u32, 40), result.collapsed_after);
+    try std.testing.expectEqual(@as(i32, 20), result.collapsed_before.value());
+    try std.testing.expectEqual(@as(i32, 40), result.collapsed_after.value());
     try std.testing.expectEqual(@as(u32, 55), result.document_height);
     try std.testing.expect(!result.collapses_through);
     try std.testing.expectEqual(@as(u32, 0), boxes[0].rect.y);

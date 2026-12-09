@@ -88,12 +88,15 @@ pub const LineHeight = @import("line_height.zig");
 pub const ColorScheme = @import("color_scheme.zig");
 pub const SystemColor = @import("system_color.zig").SystemColor;
 
+pub const Translate = @import("translate_values.zig");
 pub const Position = enum { static, relative, absolute };
 pub const Offset = union(enum) { auto, px: i32, percent: i32 };
 pub const Stack = union(enum) { auto, level: i32 };
 
 pub const Style = struct {
     position: ?Position = null,
+    transform: ?Translate.Value = null,
+    translate: ?Translate.Value = null,
     top: ?Offset = null,
     right: ?Offset = null,
     bottom: ?Offset = null,
@@ -139,9 +142,9 @@ pub const Style = struct {
     padding_right: ?u32 = null,
     padding_bottom: ?u32 = null,
     padding_left: ?u32 = null,
-    margin_top: ?u32 = null,
+    margin_top: ?i32 = null,
     margin_right: ?i32 = null,
-    margin_bottom: ?u32 = null,
+    margin_bottom: ?i32 = null,
     margin_left: ?i32 = null,
     box_sizing: ?BoxSizing = null,
 };
@@ -596,6 +599,8 @@ pub const Program = struct {
                 }
             }
         }
+        if (out.transform) |t| out.transform = try t.withFont(font_px, root_font_px);
+        if (out.translate) |t| out.translate = try t.withFont(font_px, root_font_px);
         if (local) {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
@@ -1141,12 +1146,14 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "flex_grow") or std.mem.eql(u8, field, "order")) return 0;
     if (comptime std.mem.eql(u8, field, "flex_shrink")) return 1;
     if (comptime isGap(field)) return 0;
+    if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
     return null;
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     return switch (T) {
+        Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) try Translate.list(value) else try Translate.individual(value),
         Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute } }),
         Offset => if (std.ascii.eqlIgnoreCase(value, "auto"))
             .auto
@@ -1659,7 +1666,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
         if (color_inherits) |flag| flag.* = true;
-        if (comptime isScopedFlex(field)) return initialLonghand(field);
+        if (comptime isScopedFlex(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
     };
     if (std.ascii.eqlIgnoreCase(value, "inherit")) {
@@ -1673,7 +1680,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     }
     if (std.ascii.eqlIgnoreCase(value, "unset")) {
         if (color_inherits) |flag| flag.* = true;
-        if (comptime isScopedFlex(field)) return initialLonghand(field);
+        if (comptime isScopedFlex(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
     }
     if (deferred == .flex_shorthand) {
@@ -1755,7 +1762,7 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime std.mem.eql(u8, field, "text_decoration_line"))
         return putDecoration(declarations, value, false, deferred, important);
     if (deferred) return declarations.putDeferred(field, index, .{ .variable = value }, important);
-    if (comptime isScopedFlex(field)) {
+    if (comptime isScopedFlex(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, initialLonghand(field), important);
     }
@@ -2347,7 +2354,7 @@ test "complex selectors, invalid branches, and unsupported units reject within e
     try e(error.UnsupportedSelector, parse("a, b:hover {display:none}"));
     try e(error.UnsupportedValue, parse("p{padding:2%}"));
     try e(error.UnsupportedValue, parse("p{padding:1px 2px 3px 4px 5px}"));
-    try e(error.UnsupportedValue, parse("p{margin:-2px}"));
+    try e(error.UnsupportedValue, parse("p{margin:2vw}"));
     const prog = try parse("p {width:10px}");
     try e(error.ElementLimit, prog.computeWithContext(.{ .tag = "p" }, &(@as([max_ancestors + 1]Element, @splat(.{ .tag = "p" }))), null));
 }
@@ -2519,7 +2526,7 @@ test "relative overflow and subpixel errors apply only to cascade winners" {
     try std.testing.expectError(error.ComputedLengthLimit, sheet.computeWithContext(e, &.{}, "width:1e99em"));
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.computeWithContext(e, &.{}, "--n:.1em;width:var(--n)"));
     try std.testing.expectError(error.UnsupportedValue, parse("p{padding:-2em}"));
-    try std.testing.expectError(error.UnsupportedValue, parse("p{margin:-2em 0}"));
+    try std.testing.expectEqual(@as(?i32, -32), (try (try parse("p{margin:-2em 0}")).compute(e)).margin_top);
 }
 
 test "quoted and nested custom values cannot terminate a rule body" {
@@ -2927,7 +2934,7 @@ test "static touch and text-inflation identities preserve exact frozen Bootstrap
             "background-color:var(--bs-body-bg);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}",
     );
     const result = try sheet.compute(.{ .tag = "body" });
-    try std.testing.expectEqual(@as(?u32, 0), result.margin_top);
+    try std.testing.expectEqual(@as(?i32, 0), result.margin_top);
     try std.testing.expectEqual(null, result.font_weight);
     try std.testing.expectEqual(null, result.text_align);
     const baseline = try parse("body{width:20px}");
@@ -2960,7 +2967,7 @@ test "exact Bootstrap hr border reset top variable currentColor and opacity comp
     for ([_]BorderSide{ .right, .bottom, .left }) |side| try std.testing.expectEqual(BorderEdge{}, borders.get(side));
     try std.testing.expectEqual(@as(?f64, 0.25), hr.style.opacity);
     try std.testing.expectEqual(root.style.color, hr.style.color);
-    try std.testing.expectEqual(@as(?u32, 16), hr.style.margin_top);
+    try std.testing.expectEqual(@as(?i32, 16), hr.style.margin_top);
     try std.testing.expectEqual(null, hr.style.border_width);
 }
 

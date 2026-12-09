@@ -1,0 +1,106 @@
+//! Affine-only translation profile: CSS transforms may compose translations;
+//! other transforms and nonzero z remain unsupported. Percentages are
+//! deliberately retained symbolically until the actual border box is known.
+const std = @import("std");
+const font = @import("font_length.zig");
+const Tokens = @import("visual_values.zig").Tokens;
+const E = error{UnsupportedValue};
+pub const Axis = struct {
+    px: f64 = 0,
+    percent: f64 = 0,
+    em: f64 = 0,
+    rem: f64 = 0,
+
+    fn plus(a: Axis, b: Axis) E!Axis {
+        const n: Axis = .{ .px = a.px + b.px, .percent = a.percent + b.percent, .em = a.em + b.em, .rem = a.rem + b.rem };
+        if (@abs(n.px) > 32768 or @abs(n.percent) > 10000 or @abs(n.em) > 32768 or @abs(n.rem) > 32768) return error.UnsupportedValue;
+        return n;
+    }
+    pub fn withFont(a: Axis, em: f64, rem: f64) E!Axis {
+        return (Axis{ .px = a.px, .percent = a.percent }).plus(.{ .px = a.em * em + a.rem * rem });
+    }
+    pub fn resolve(a: Axis, border: f64) E!i64 {
+        if (a.em != 0 or a.rem != 0 or border < 0 or !std.math.isFinite(border)) return error.UnsupportedValue;
+        const px = a.px + a.percent * border / 100;
+        const exact = @round(px);
+        if (!std.math.isFinite(px) or @abs(px) > 32768 or @abs(px - exact) > 0.000001) return error.UnsupportedValue;
+        return @intFromFloat(exact);
+    }
+};
+pub const Value = struct {
+    enabled: bool = false,
+    x: Axis = .{},
+    y: Axis = .{},
+    pub fn plus(a: Value, b: Value) E!Value {
+        return .{ .enabled = a.enabled or b.enabled, .x = try a.x.plus(b.x), .y = try a.y.plus(b.y) };
+    }
+    pub fn withFont(a: Value, em: f64, rem: f64) E!Value {
+        return .{ .enabled = a.enabled, .x = try a.x.withFont(em, rem), .y = try a.y.withFont(em, rem) };
+    }
+};
+fn eq(a: []const u8, b: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(a, b);
+}
+fn trim(raw: []const u8) []const u8 {
+    return std.mem.trim(u8, raw, " \t\r\n\x0c");
+}
+fn axis(raw: []const u8) E!Axis {
+    const n = font.parse(trim(raw)) orelse return error.UnsupportedValue;
+    const v = switch (n.unit) {
+        .px => Axis{ .px = n.magnitude },
+        .percent => Axis{ .percent = n.magnitude },
+        .em => Axis{ .em = n.magnitude },
+        .rem => Axis{ .rem = n.magnitude },
+    };
+    return (Axis{}).plus(v);
+}
+pub fn individual(raw: []const u8) E!Value {
+    if (eq(trim(raw), "none")) return .{};
+    var tokens: Tokens = .{ .raw = raw };
+    const x = (tokens.next() catch return error.UnsupportedValue) orelse return error.UnsupportedValue;
+    const y = tokens.next() catch return error.UnsupportedValue;
+    const z = tokens.next() catch return error.UnsupportedValue;
+    if (z) |c| {
+        const n = try axis(c);
+        if (n.percent != 0 or std.mem.endsWith(u8, c, "%") or n.px != 0 or n.em != 0 or n.rem != 0) return error.UnsupportedValue;
+        if ((tokens.next() catch return error.UnsupportedValue) != null) return error.UnsupportedValue;
+    }
+    return .{ .enabled = true, .x = try axis(x), .y = if (y) |b| try axis(b) else .{} };
+}
+pub fn list(raw: []const u8) E!Value {
+    var source = trim(raw);
+    if (eq(source, "none")) return .{};
+    var out: Value = .{ .enabled = true };
+    var count: u8 = 0;
+    while (source.len > 0) {
+        if (count == 8) return error.UnsupportedValue;
+        const open = std.mem.indexOfScalar(u8, source, '(') orelse return error.UnsupportedValue;
+        const close = std.mem.indexOfScalarPos(u8, source, open + 1, ')') orelse return error.UnsupportedValue;
+        const name = source[0..open];
+        var args = std.mem.splitScalar(u8, source[open + 1 .. close], ',');
+        const a = try axis(args.next() orelse return error.UnsupportedValue);
+        const b = args.next();
+        if (eq(name, "translateX") or eq(name, "translateY")) {
+            if (b != null) return error.UnsupportedValue;
+            if (eq(name, "translateX")) out.x = try out.x.plus(a) else out.y = try out.y.plus(a);
+        } else if (eq(name, "translate")) {
+            out.x = try out.x.plus(a);
+            if (b) |second| out.y = try out.y.plus(try axis(second));
+            if (args.next() != null) return error.UnsupportedValue;
+        } else return error.UnsupportedValue;
+        source = trim(source[close + 1 ..]);
+        count += 1;
+    }
+    if (count == 0) return error.UnsupportedValue;
+    return out;
+}
+test "translate lists preserve independent typed coefficients and order-neutral translation sums" {
+    const t = try (try list("translate(25%, 5px) translateX(-1em) translateY(2rem)")).withFont(20, 16);
+    try std.testing.expectEqual(@as(i64, 30), try t.x.resolve(200));
+    try std.testing.expectEqual(@as(i64, 37), try t.y.resolve(20));
+    const n = try individual("-10% 20px 0px");
+    try std.testing.expectEqual(@as(i64, -10), try n.x.resolve(100));
+    try std.testing.expectError(error.UnsupportedValue, n.x.resolve(99));
+    try std.testing.expectError(error.UnsupportedValue, list("translate(10px) rotate(2deg)"));
+    try std.testing.expectError(error.UnsupportedValue, individual("1px 2px 1px"));
+}
