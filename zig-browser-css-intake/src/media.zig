@@ -1,7 +1,9 @@
 const std = @import("std");
 const keyframes = @import("keyframes.zig");
+const numeric = @import("media_numeric.zig");
 
 const Error = error{UnsupportedMedia};
+const QueryError = Error || error{ InvalidMediaQuery, IndeterminateMediaFeature };
 pub const MotionPreference = enum { no_preference, reduce };
 pub const ColorPreference = enum { light, dark };
 const spaces = " \t\r\n\x0c";
@@ -27,25 +29,20 @@ fn word(rest: *[]const u8) []const u8 {
 const initial_font_px: f64 = 16;
 
 fn lengthPx(raw: []const u8) Error!f64 {
-    if (raw.len == 0 or raw.len > 64) return error.UnsupportedMedia;
-    const relative = std.ascii.endsWithIgnoreCase(raw, "em");
-    const suffix: usize = if (std.ascii.endsWithIgnoreCase(raw, "rem")) 3 else if (relative or std.ascii.endsWithIgnoreCase(raw, "px")) 2 else 0;
-    if (raw.len <= suffix) return error.UnsupportedMedia;
-    const digits = raw[0 .. raw.len - suffix];
-    var seen_point = false;
-    for (digits, 0..) |c, i| {
-        if ((c == '+' or c == '-') and i == 0) continue;
-        if (c == '.' and !seen_point and i + 1 < digits.len) {
-            seen_point = true;
-            continue;
-        }
-        if (!std.ascii.isDigit(c)) return error.UnsupportedMedia;
-    }
-    const number = std.fmt.parseFloat(f64, digits) catch return error.UnsupportedMedia;
-    if (suffix == 0 and number != 0) return error.UnsupportedMedia;
-    const px = number * (if (relative) initial_font_px else 1);
-    if (!std.math.isFinite(px) or @abs(px) > @as(f64, std.math.maxInt(u32))) return error.UnsupportedMedia;
-    return px;
+    return numeric.resolve(raw, .length, initial_font_px);
+}
+
+fn ratioSlash(raw: []const u8) ?usize {
+    var depth: usize = 0;
+    for (raw, 0..) |c, i| switch (c) {
+        '(' => depth += 1,
+        ')' => if (depth == 0) return null else {
+            depth -= 1;
+        },
+        '/' => if (depth == 0) return i,
+        else => {},
+    };
+    return null;
 }
 
 const Comparator = enum {
@@ -84,41 +81,85 @@ fn splitComparison(raw: []const u8) ?Comparison {
     return .{ .left = trim(raw[0..i]), .op = op, .right = trim(raw[i + 1 + @intFromBool(equal) ..]) };
 }
 
-fn viewportAxis(name: []const u8, width: u32, height: u32) ?f64 {
-    if (eq(name, "width")) return @floatFromInt(width);
-    if (eq(name, "height")) return @floatFromInt(height);
-    return null;
+fn integerValue(raw: []const u8) Error!f64 {
+    const n = try numeric.resolve(raw, .number, initial_font_px);
+    if (std.ascii.startsWithIgnoreCase(raw, "calc(") or std.ascii.startsWithIgnoreCase(raw, "sign(")) return @floor(n + 0.5);
+    const digits = if (raw[0] == '+' or raw[0] == '-') raw[1..] else raw;
+    for (digits) |c| if (!std.ascii.isDigit(c)) return error.UnsupportedMedia;
+    return n;
 }
 
+const RangeFeature = enum {
+    width,
+    height,
+    aspect_ratio,
+    resolution,
+    color,
+    monochrome,
+    color_index,
+
+    fn parse(raw: []const u8) ?RangeFeature {
+        if (eq(raw, "width") or eq(raw, "device-width")) return .width;
+        if (eq(raw, "height") or eq(raw, "device-height")) return .height;
+        if (eq(raw, "aspect-ratio") or eq(raw, "device-aspect-ratio")) return .aspect_ratio;
+        if (eq(raw, "resolution")) return .resolution;
+        if (eq(raw, "color")) return .color;
+        if (eq(raw, "monochrome")) return .monochrome;
+        if (eq(raw, "color-index")) return .color_index;
+        return null;
+    }
+
+    fn compare(self: RangeFeature, op: Comparator, viewport_on_left: bool, raw: []const u8, width: u32, height: u32) Error!bool {
+        const w: f64 = @floatFromInt(width);
+        const h: f64 = @floatFromInt(height);
+        const actual, const expected = switch (self) {
+            .width => .{ w, try lengthPx(raw) },
+            .height => .{ h, try lengthPx(raw) },
+            .resolution => .{ 1.0, try numeric.resolve(raw, .resolution, initial_font_px) },
+            .color, .monochrome, .color_index => .{ if (self == .color) @as(f64, 8) else @as(f64, 0), try integerValue(raw) },
+            .aspect_ratio => b: {
+                const slash = ratioSlash(raw);
+                const numerator = try numeric.resolve(if (slash) |i| trim(raw[0..i]) else raw, .number, initial_font_px);
+                const denominator = if (slash) |i| try numeric.resolve(trim(raw[i + 1 ..]), .number, initial_font_px) else 1;
+                if (numerator < 0 or denominator < 0) return error.UnsupportedMedia;
+                if (height == 0 or denominator == 0) break :b .{
+                    if (height == 0) std.math.inf(f64) else w / h,
+                    if (denominator == 0) std.math.inf(f64) else numerator / denominator,
+                };
+                break :b .{ w * denominator, h * numerator };
+            },
+        };
+        return if (viewport_on_left) op.holds(actual, expected) else op.holds(expected, actual);
+    }
+};
+
 fn range(raw: []const u8, width: u32, height: u32) Error!bool {
-    const first = splitComparison(raw) orelse {
-        const value = viewportAxis(trim(raw), width, height) orelse return error.UnsupportedMedia;
-        return value != 0;
+    const first = splitComparison(raw) orelse return switch (RangeFeature.parse(trim(raw)) orelse return error.UnsupportedMedia) {
+        .width => width != 0,
+        .aspect_ratio => width != 0 or height == 0,
+        .resolution, .color => true,
+        .monochrome, .color_index => false,
+        .height => height != 0,
     };
     if (splitComparison(first.right)) |second| {
         if (first.op == .eq or second.op == .eq or first.op.ascending() != second.op.ascending())
             return error.UnsupportedMedia;
-        const axis = viewportAxis(second.left, width, height) orelse return error.UnsupportedMedia;
-        const lower = try lengthPx(first.left);
-        const upper = try lengthPx(second.right);
-        return first.op.holds(lower, axis) and second.op.holds(axis, upper);
+        const axis = RangeFeature.parse(second.left) orelse return error.UnsupportedMedia;
+        const lower = try axis.compare(first.op, false, first.left, width, height);
+        const upper = try axis.compare(second.op, true, second.right, width, height);
+        return lower and upper;
     }
-    if (viewportAxis(first.left, width, height)) |axis|
-        return first.op.holds(axis, try lengthPx(first.right));
-    if (viewportAxis(first.right, width, height)) |axis|
-        return first.op.holds(try lengthPx(first.left), axis);
+    if (RangeFeature.parse(first.left)) |axis| return axis.compare(first.op, true, first.right, width, height);
+    if (RangeFeature.parse(first.right)) |axis| return axis.compare(first.op, false, first.left, width, height);
     return error.UnsupportedMedia;
 }
 
-fn feature(rest: *[]const u8, width: u32, height: u32, motion: MotionPreference, scheme: ColorPreference) Error!bool {
-    if (rest.len == 0 or rest.*[0] != '(') return error.UnsupportedMedia;
-    const close = std.mem.indexOfScalar(u8, rest.*, ')') orelse return error.UnsupportedMedia;
-    const body = rest.*[1..close];
-    rest.* = trim(rest.*[close + 1 ..]);
+fn feature(body: []const u8, width: u32, height: u32, motion: MotionPreference, scheme: ColorPreference) QueryError!bool {
     const colon = std.mem.indexOfScalar(u8, body, ':') orelse {
         if (eq(trim(body), "prefers-reduced-motion")) return motion == .reduce;
         // Both currently defined schemes are nonzero in boolean context.
-        if (eq(trim(body), "prefers-color-scheme")) return true;
+        if (eq(trim(body), "prefers-color-scheme") or eq(trim(body), "color-gamut") or eq(trim(body), "orientation")) return true;
+        if (eq(trim(body), "grid")) return false;
         return range(body, width, height);
     };
     const key = trim(body[0..colon]);
@@ -138,36 +179,116 @@ fn feature(rest: *[]const u8, width: u32, height: u32, motion: MotionPreference,
         if (eq(value, "landscape")) return width > height;
         return error.UnsupportedMedia;
     }
-    if (eq(key, "width")) return @as(f64, @floatFromInt(width)) == try lengthPx(value);
-    if (eq(key, "height")) return @as(f64, @floatFromInt(height)) == try lengthPx(value);
-    if (eq(key, "min-width")) return @as(f64, @floatFromInt(width)) >= try lengthPx(value);
-    if (eq(key, "max-width")) return @as(f64, @floatFromInt(width)) <= try lengthPx(value);
-    if (eq(key, "min-height")) return @as(f64, @floatFromInt(height)) >= try lengthPx(value);
-    if (eq(key, "max-height")) return @as(f64, @floatFromInt(height)) <= try lengthPx(value);
-    return error.UnsupportedMedia;
+    if (eq(key, "grid")) {
+        const v = try integerValue(value);
+        // The view presents a bitmap, not a grid device. Other integers
+        // do not match either valid value of this discrete feature.
+        return v == 0;
+    }
+    if (eq(key, "color-gamut")) {
+        if (eq(value, "srgb")) return true;
+        if (eq(value, "p3") or eq(value, "rec2020")) return false;
+        return error.IndeterminateMediaFeature;
+    }
+    const op: Comparator, const name = if (std.ascii.startsWithIgnoreCase(key, "min-"))
+        .{ .ge, key[4..] }
+    else if (std.ascii.startsWithIgnoreCase(key, "max-"))
+        .{ .le, key[4..] }
+    else
+        .{ .eq, key };
+    const axis = RangeFeature.parse(name) orelse return error.UnsupportedMedia;
+    return axis.compare(op, true, value, width, height);
 }
 
-fn query(raw: []const u8, width: u32, height: u32, motion: MotionPreference, scheme: ColorPreference) Error!bool {
-    var rest = trim(raw);
-    if (rest.len == 0) return error.UnsupportedMedia;
-    var active: bool = true;
-    if (rest[0] == '(') {
-        active = try feature(&rest, width, height, motion, scheme);
-    } else {
-        const kind = word(&rest);
-        if (eq(kind, "print")) {
-            active = false;
-        } else if (!eq(kind, "all") and !eq(kind, "screen")) {
-            return error.UnsupportedMedia;
+const QueryEnvironment = struct {
+    width: u32,
+    height: u32,
+    motion: MotionPreference,
+    scheme: ColorPreference,
+};
+
+fn conditionTerm(rest: *[]const u8, env: QueryEnvironment, depth: usize) QueryError!FeatureState {
+    if (depth >= 8) return error.UnsupportedMedia;
+    if (rest.len == 0 or rest.*[0] != '(') return error.InvalidMediaQuery;
+    var level: usize = 1;
+    var i: usize = 1;
+    while (i < rest.len) : (i += 1) {
+        switch (rest.*[i]) {
+            '(' => {
+                level += 1;
+                if (level + depth > 8) return error.UnsupportedMedia;
+            },
+            ')' => {
+                level -= 1;
+                if (level == 0) break;
+            },
+            else => {},
         }
     }
-    while (rest.len != 0) {
-        if (!eq(word(&rest), "and")) return error.UnsupportedMedia;
-        // Parse invalid terms even when an earlier feature already failed.
-        const next = try feature(&rest, width, height, motion, scheme);
-        active = active and next;
+    if (level != 0) return error.UnsupportedMedia;
+    const inner = trim(rest.*[1..i]);
+    rest.* = trim(rest.*[i + 1 ..]);
+    if (inner.len == 0) return error.InvalidMediaQuery;
+    var prefix = inner;
+    if (inner[0] == '(' or takeWord(&prefix, "not")) return condition(inner, env, depth + 1, true);
+    const value = feature(inner, env.width, env.height, env.motion, env.scheme) catch |err| switch (err) {
+        error.IndeterminateMediaFeature => return .unproven,
+        else => return err,
+    };
+    return FeatureState.resolved(value);
+}
+
+fn condition(raw: []const u8, env: QueryEnvironment, depth: usize, permit_or: bool) QueryError!FeatureState {
+    var rest = trim(raw);
+    const negate = takeWord(&rest, "not");
+    const first = try conditionTerm(&rest, env, depth);
+    if (negate) {
+        if (rest.len != 0) return error.InvalidMediaQuery;
+        return first.negate();
     }
-    return active;
+    if (rest.len == 0) return first;
+    const conjunction = takeWord(&rest, "and");
+    if (!conjunction and (!permit_or or !takeWord(&rest, "or"))) return error.InvalidMediaQuery;
+    var result = first;
+    while (true) {
+        const next = try conditionTerm(&rest, env, depth);
+        result = result.combine(next, conjunction);
+        if (rest.len == 0) return result;
+        if (!takeWord(&rest, if (conjunction) "and" else "or")) return error.InvalidMediaQuery;
+    }
+}
+
+fn mediaType(rest: *[]const u8) []const u8 {
+    const raw = rest.*;
+    if (raw.len == 0) return "";
+    var len: usize = 0;
+    if (raw[len] == '-') len += 1;
+    if (len == raw.len or !(std.ascii.isAlphabetic(raw[len]) or raw[len] == '_' or raw[len] == '-')) return "";
+    len += 1;
+    while (len < raw.len and (std.ascii.isAlphanumeric(raw[len]) or raw[len] == '-' or raw[len] == '_')) len += 1;
+    rest.* = trim(raw[len..]);
+    return raw[0..len];
+}
+
+fn query(raw: []const u8, env: QueryEnvironment) QueryError!FeatureState {
+    var rest = trim(raw);
+    if (rest.len == 0) return error.InvalidMediaQuery;
+    if (rest[0] == '(') return condition(rest, env, 0, true);
+    const negate = takeWord(&rest, "not");
+    if (negate and rest.len > 0 and rest[0] == '(') return condition(raw, env, 0, true);
+    if (!negate) _ = takeWord(&rest, "only");
+    const kind = mediaType(&rest);
+    if (kind.len == 0 or eq(kind, "and") or eq(kind, "or") or eq(kind, "not") or eq(kind, "only") or eq(kind, "layer"))
+        return error.InvalidMediaQuery;
+    // The fixed medium is screen. Other valid identifiers do not match,
+    // including obsolete types and names this profile has never encountered.
+    const type_matches = eq(kind, "all") or eq(kind, "screen");
+    const matches_features = if (rest.len == 0) FeatureState.supported else b: {
+        if (!takeWord(&rest, "and")) return error.InvalidMediaQuery;
+        break :b try condition(rest, env, 0, false);
+    };
+    const state = FeatureState.resolved(type_matches).combine(matches_features, true);
+    return if (negate) state.negate() else state;
 }
 
 /// Screen projection for bounded media attributes. Unsupported grammar is explicit.
@@ -181,12 +302,21 @@ pub fn matchesWithMotion(raw: []const u8, width: u32, height: u32, motion: Motio
 }
 
 pub fn matchesWithPreferences(raw: []const u8, width: u32, height: u32, motion: MotionPreference, scheme: ColorPreference) Error!bool {
+    return queryList(raw, .{ .width = width, .height = height, .motion = motion, .scheme = scheme }, false);
+}
+
+fn queryList(raw: []const u8, env: QueryEnvironment, recover_invalid: bool) Error!bool {
     if (trim(raw).len == 0) return true;
     var choices = std.mem.splitScalar(u8, raw, ',');
-    var active: bool = false;
+    var active = false;
     while (choices.next()) |part| {
-        const current = try query(part, width, height, motion, scheme);
-        active = active or current;
+        const current = query(part, env) catch |err| switch (err) {
+            error.InvalidMediaQuery => if (recover_invalid) continue else return error.UnsupportedMedia,
+            else => return error.UnsupportedMedia,
+        };
+        // Media Queries' genuinely indeterminate term is non-matching;
+        // not (unknown) cannot turn it into true.
+        active = active or current == .supported;
     }
     return active;
 }
@@ -203,7 +333,7 @@ test "attributes resolve screen, inclusive viewport bounds, and orientation" {
     try std.testing.expectError(error.UnsupportedMedia, matches("screen and", 640, 480));
 }
 
-const GroupError = Error || keyframes.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, MediaDepth, SourceLimit };
+const GroupError = Error || keyframes.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, MediaDepth, SourceLimit };
 
 fn mark(source: []const u8, begin: usize, needles: []const u8) GroupError!?usize {
     var i = begin;
@@ -245,6 +375,42 @@ fn closing(source: []const u8, open: usize) GroupError!usize {
 }
 
 const DeclarationSupport = *const fn ([]const u8) bool;
+pub const FeatureState = enum {
+    supported,
+    rejected,
+    unproven,
+
+    fn resolved(value: bool) FeatureState {
+        return if (value) .supported else .rejected;
+    }
+
+    fn combine(left: FeatureState, right: FeatureState, conjunction: bool) FeatureState {
+        const decisive: FeatureState = if (conjunction) .rejected else .supported;
+        if (left == decisive or right == decisive) return decisive;
+        if (left == .unproven or right == .unproven) return .unproven;
+        return resolved(conjunction);
+    }
+
+    fn negate(state: FeatureState) FeatureState {
+        return switch (state) {
+            .supported => .rejected,
+            .rejected => .supported,
+            .unproven => .unproven,
+        };
+    }
+};
+pub const CertifiedDeclarationSupport = *const fn ([]const u8) FeatureState;
+const SupportProbe = union(enum) {
+    legacy: DeclarationSupport,
+    certified: CertifiedDeclarationSupport,
+
+    fn evaluate(self: SupportProbe, raw: []const u8) FeatureState {
+        return switch (self) {
+            .legacy => |probe| FeatureState.resolved(probe(raw)),
+            .certified => |probe| probe(raw),
+        };
+    }
+};
 
 fn takeWord(rest: *[]const u8, wanted: []const u8) bool {
     const s = rest.*;
@@ -254,12 +420,31 @@ fn takeWord(rest: *[]const u8, wanted: []const u8) bool {
     return true;
 }
 
-fn supportTerm(rest: *[]const u8, evaluate: DeclarationSupport, depth: usize) GroupError!bool {
+fn supportsSyntaxFailure(probe: SupportProbe) GroupError {
+    return if (probe == .certified) error.InvalidSupportsCondition else error.UnsupportedSupports;
+}
+
+fn supportTerm(rest: *[]const u8, evaluate: SupportProbe, depth: usize) GroupError!FeatureState {
     if (depth > 8) return error.MediaDepth;
     const source = rest.*;
-    if (source.len == 0 or source[0] != '(') return error.UnsupportedSupports;
+    if (source.len == 0) return supportsSyntaxFailure(evaluate);
+    var open: usize = 0;
+    var fun: []const u8 = "";
+    if (source[0] != '(') {
+        if (evaluate != .certified) return error.UnsupportedSupports;
+        // General-enclosed functions have no whitespace before '('.
+        open = std.mem.indexOfScalar(u8, source, '(') orelse return error.InvalidSupportsCondition;
+        fun = source[0..open];
+        var ident = fun;
+        if (mediaType(&ident).len != fun.len or ident.len != 0 or fun.len == 0) {
+            // Don't mistake an escaped or internationalized function name
+            // we haven't tokenized for a definitely invalid rule.
+            for (fun) |c| if (c == '\\' or c >= 128) return error.UnsupportedSupports;
+            return error.InvalidSupportsCondition;
+        }
+    }
     var level: usize = 1;
-    var current: usize = 1;
+    var current = open + 1;
     const end = b: {
         while (try mark(source, current, "()")) |next| {
             if (source[next] == '(') {
@@ -273,57 +458,80 @@ fn supportTerm(rest: *[]const u8, evaluate: DeclarationSupport, depth: usize) Gr
         }
         return error.InvalidSyntax;
     };
-    const body = trim(source[1..end]);
-    if (body.len == 0) return error.UnsupportedSupports;
+    const body = trim(source[open + 1 .. end]);
     rest.* = trim(source[end + 1 ..]);
+    if (fun.len != 0) {
+        if (eq(fun, "selector") or eq(fun, "font-tech") or eq(fun, "font-format") or
+            eq(fun, "at-rule") or eq(fun, "named-feature")) return .unproven;
+        return .rejected;
+    }
+    if (body.len == 0) return if (evaluate == .certified) .rejected else error.UnsupportedSupports;
 
     var first = body;
     if (body[0] == '(' or takeWord(&first, "not"))
-        return supportCondition(body, evaluate, depth + 1);
+        return supportCondition(body, evaluate, depth + 1) catch |err| switch (err) {
+            error.InvalidSupportsCondition => .rejected, // Fallback to general-enclosed.
+            else => return err,
+        };
 
-    // declaration: only a simple property identifier can precede the colon.
-    // Do not classify selector(), font-tech(), or unsupported grammar as false.
-    const colon = std.mem.indexOfScalar(u8, body, ':') orelse return error.UnsupportedSupports;
-    const property = trim(body[0..colon]);
-    if (property.len == 0) return error.UnsupportedSupports;
-    for (property) |c| {
-        if (!(std.ascii.isAlphanumeric(c) or c == '-' or c == '_'))
-            return error.UnsupportedSupports;
+    const colon = std.mem.indexOfScalar(u8, body, ':');
+    if (colon) |i| {
+        const property = trim(body[0..i]);
+        var ident = property;
+        if (mediaType(&ident).len == property.len and ident.len == 0 and property.len > 0)
+            return evaluate.evaluate(body);
     }
-    return evaluate(body);
+    if (evaluate != .certified) return error.UnsupportedSupports;
+    // A parenthesized unknown function also falls into general-enclosed,
+    // except that known extended features may be unimplemented, not false.
+    if (std.mem.indexOfScalar(u8, body, '(') != null) {
+        var nested = body;
+        const nested_result = supportTerm(&nested, evaluate, depth + 1) catch |err| switch (err) {
+            error.InvalidSupportsCondition => return .rejected,
+            else => return err,
+        };
+        if (nested.len == 0) return nested_result;
+    }
+    // General-enclosed content with tokenization outside this slice
+    // is kept unproven rather than misclassified as a syntax rejection.
+    for (body) |c| if (c == '\\' or c >= 128) return .unproven;
+    return .rejected;
 }
 
-fn supportCondition(raw: []const u8, evaluate: DeclarationSupport, depth: usize) GroupError!bool {
+fn supportCondition(raw: []const u8, evaluate: SupportProbe, depth: usize) GroupError!FeatureState {
     var rest = trim(raw);
     const negate = takeWord(&rest, "not");
     var answer = try supportTerm(&rest, evaluate, depth);
     if (negate) {
-        if (rest.len != 0) return error.UnsupportedSupports;
-        return !answer;
+        if (rest.len != 0) return supportsSyntaxFailure(evaluate);
+        return answer.negate();
     }
     if (rest.len == 0) return answer;
     const conjunction = takeWord(&rest, "and");
-    if (!conjunction and !takeWord(&rest, "or")) return error.UnsupportedSupports;
+    if (!conjunction and !takeWord(&rest, "or")) return supportsSyntaxFailure(evaluate);
     while (true) {
         const next = try supportTerm(&rest, evaluate, depth);
-        answer = if (conjunction) answer and next else answer or next;
+        answer = answer.combine(next, conjunction);
         if (rest.len == 0) return answer;
-        if (!takeWord(&rest, if (conjunction) "and" else "or")) return error.UnsupportedSupports;
+        if (!takeWord(&rest, if (conjunction) "and" else "or")) return supportsSyntaxFailure(evaluate);
     }
 }
 
-fn groupOpening(source: []const u8) GroupError!?usize {
+fn groupOpening(source: []const u8, recover: bool) GroupError!?usize {
+    var kinds: [16]u8 = undefined;
     var level: usize = 0;
     var from: usize = 0;
     while (try mark(source, from, "([{;})]")) |i| {
         switch (source[i]) {
             '(', '[' => {
+                if (level == kinds.len) return error.MediaDepth;
+                kinds[level] = if (source[i] == '(') ')' else ']';
                 level += 1;
-                if (level > 16) return error.MediaDepth;
             },
             ')', ']' => {
-                if (level == 0) return error.InvalidSyntax;
-                level -= 1;
+                if (level != 0 and kinds[level - 1] == source[i]) {
+                    level -= 1;
+                } else if (!recover) return error.InvalidSyntax;
             },
             else => if (level == 0) return i,
         }
@@ -341,7 +549,7 @@ fn group(
     len: *usize,
     depth: usize,
     active: bool,
-    evaluate: ?DeclarationSupport,
+    evaluate: ?SupportProbe,
     motion: MotionPreference,
     scheme: ColorPreference,
 ) GroupError!void {
@@ -362,8 +570,16 @@ fn group(
                 continue;
             }
         }
-        const open = (try groupOpening(rest)) orelse return error.InvalidSyntax;
+        var at_prelude = if (rest[0] == '@') rest[1..] else "";
+        const at_kind = word(&at_prelude);
+        const certified = if (evaluate) |probe| probe == .certified else false;
+        const recover_conditional = certified and (eq(at_kind, "supports") or eq(at_kind, "media"));
+        const open = (try groupOpening(rest, recover_conditional)) orelse return error.InvalidSyntax;
         if (rest[open] != '{') {
+            if (recover_conditional and rest[open] == ';') {
+                rest = trim(rest[open + 1 ..]);
+                continue;
+            }
             if (rest[0] == '@') return error.UnsupportedAtRule;
             return error.InvalidSyntax;
         }
@@ -380,9 +596,16 @@ fn group(
                 continue;
             }
             const selected = if (eq(kind, "media")) b: {
-                if (rule.len == 0) return error.UnsupportedMedia;
-                break :b try matchesWithPreferences(rule, width, height, motion, scheme);
-            } else if (eq(kind, "supports")) try supportCondition(rule, evaluate orelse return error.UnsupportedAtRule, 0) else return error.UnsupportedAtRule;
+                if (!certified and rule.len == 0) return error.UnsupportedMedia;
+                break :b try queryList(rule, .{ .width = width, .height = height, .motion = motion, .scheme = scheme }, certified);
+            } else if (eq(kind, "supports")) switch (supportCondition(rule, evaluate orelse return error.UnsupportedAtRule, 0) catch |err| switch (err) {
+                error.InvalidSupportsCondition => FeatureState.rejected,
+                else => return err,
+            }) {
+                .supported => true,
+                .rejected => false,
+                .unproven => if (active) return error.FeatureQueryUnproven else false,
+            } else return error.UnsupportedAtRule;
             try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active and selected, evaluate, motion, scheme);
         } else if (active) {
             if (end + 1 > out.len - len.*) return error.SourceLimit;
@@ -410,7 +633,7 @@ pub fn flattenWithMotion(source: []const u8, width: u32, height: u32, out: []u8,
 
 pub fn flattenWithPreferences(source: []const u8, width: u32, height: u32, out: []u8, evaluate: DeclarationSupport, motion: MotionPreference, scheme: ColorPreference) GroupError!usize {
     var len: usize = 0;
-    try group(source, width, height, out, &len, 0, true, evaluate, motion, scheme);
+    try group(source, width, height, out, &len, 0, true, .{ .legacy = evaluate }, motion, scheme);
     return len;
 }
 
@@ -490,4 +713,135 @@ test "color preference reaches nested media and preserves legacy default" {
     try std.testing.expectEqualStrings("p{color:black}", out[0..light_len]);
     const dark_len = try flattenWithPreferences(source, 640, 300, &out, support, .reduce, .dark);
     try std.testing.expectEqualStrings("p{color:white}p{background:black}", out[0..dark_len]);
+}
+
+test "media conditions preserve whole-query negation and explicit grouping" {
+    const expect = std.testing.expect;
+    try expect(try matches("not screen and (width < 600px)", 640, 320));
+    try expect(!try matches("not screen and (width >= 600px)", 640, 320));
+    try expect(try matches("only screen and not (width: 600px)", 640, 320));
+    try expect(try matches("not print and (width: 640px)", 640, 320));
+    try expect(!try matches("tv, speech, print", 640, 320));
+    try expect(try matches("((width: 640px) and (height < 400px)) or (orientation: portrait)", 640, 320));
+    try expect(try matches("not ((width: 200px) or (width: 400px))", 640, 320));
+    try expect(!try matches("not ((width: 200px) or (height: 320px))", 640, 320));
+    for ([_][]const u8{
+        "(width) and (height) or (width)", "screen and (width) or (height)",           "not (width) and (height)",
+        "screen and ((width)",             "(width) or (made-up-future-feature: 1px)", "(((((((((width)))))))))",
+    }) |raw| try std.testing.expectError(error.UnsupportedMedia, matches(raw, 640, 320));
+}
+
+test "media ratios compare reduced equivalent values and viewport boundaries" {
+    const expect = std.testing.expect;
+    try expect(try matches("(aspect-ratio: 8 / 4)", 640, 320));
+    try expect(try matches("(aspect-ratio: 2)", 640, 320));
+    try expect(try matches("(1.5 < aspect-ratio <= 8 / 4)", 640, 320));
+    try expect(try matches("(2/1 >= aspect-ratio > 1/1)", 640, 320));
+    try expect(!try matches("(aspect-ratio < 2/1)", 640, 320));
+    try expect(!try matches("(min-aspect-ratio: 2.01/1)", 640, 320));
+    try expect(try matches("(max-aspect-ratio: +2 / 1.00)", 640, 320));
+    try expect(try matches("(aspect-ratio: .5)", 320, 640));
+    try expect(try matches("(aspect-ratio)", 640, 320));
+    try expect(!try matches("(min-aspect-ratio: 1/0)", 640, 320));
+    try expect(try matches("(max-aspect-ratio: 0/0)", 640, 320));
+    for ([_][]const u8{ "(aspect-ratio: -1/1)", "(aspect-ratio: 1//1)" }) |raw|
+        try std.testing.expectError(error.UnsupportedMedia, matches(raw, 640, 320));
+}
+
+test "media absolute length units use CSS pixels and accept numeric exponents" {
+    for ([_][]const u8{ "1in", "72pt", "6pc", "2.54CM", "25.4mm", "101.6q", "9.6e1px", "6em" }) |value| {
+        var buf: [96]u8 = undefined;
+        const raw = try std.fmt.bufPrint(&buf, "(width: {s})", .{value});
+        try std.testing.expect(try matches(raw, 96, 200));
+        try std.testing.expect(!try matches(raw, 95, 200));
+        try std.testing.expect(!try matches(raw, 97, 200));
+    }
+    for ([_][]const u8{ "(width: 1e+px)", "(width: 6 em)", "(width: 1e999px)" }) |raw|
+        try std.testing.expectError(error.UnsupportedMedia, matches(raw, 96, 200));
+}
+
+test "screen media math applies a typed ratio, resolution, and color profile" {
+    const expect = std.testing.expect;
+    try expect(try matches("(width >= calc(10em + 1px))", 640, 320));
+    try expect(try matches("(aspect-ratio > calc(59/79))", 640, 320));
+    try expect(try matches("(aspect-ratio >= calc(sign(17px - 1rem) * 2) / calc(sign(18px - 1rem)))", 640, 320));
+    try expect(try matches("(resolution >= calc(2x - 96dpi)) and (color: 8) and (not (monochrome))", 640, 320));
+    try expect(try matches("example-v2, not unknown-3 and (min-width:1px)", 640, 320));
+    try expect(!try matches("(resolution < -1dppx) or (color-index > 0)", 640, 320));
+    try std.testing.expectError(error.UnsupportedMedia, matches("(resolution:12px)", 640, 320));
+}
+
+pub fn flattenCertified(
+    source: []const u8,
+    width: u32,
+    height: u32,
+    out: []u8,
+    evaluate: CertifiedDeclarationSupport,
+    motion: MotionPreference,
+    scheme: ColorPreference,
+) GroupError!usize {
+    var len: usize = 0;
+    try group(source, width, height, out, &len, 0, true, .{ .certified = evaluate }, motion, scheme);
+    return len;
+}
+
+test "certified supports cannot mistake a capability gap for unsupported syntax" {
+    const probe = struct {
+        fn sample(raw: []const u8) FeatureState {
+            if (eq(raw, "color: red")) return .supported;
+            if (eq(raw, "color: 20px")) return .rejected;
+            return .unproven;
+        }
+    }.sample;
+    var out: [160]u8 = undefined;
+    const passing = "@supports (color: red) or (other: value) {p{color:green}}" ++ "@supports (color: 20px) and (other: value) {p{color:red}}" ++ "@supports not (color: 20px) {a{color:blue}}";
+    const len = try flattenCertified(passing, 800, 600, &out, probe, .no_preference, .light);
+    try std.testing.expectEqualStrings("p{color:green}a{color:blue}", out[0..len]);
+    for ([_][]const u8{
+        "@supports not (other: value){p{color:red}}",
+        "@supports (other: value) and (color: red){p{color:red}}",
+        "@supports (color: 20px) or (other: value){p{color:red}}",
+    }) |unknown| try std.testing.expectError(error.FeatureQueryUnproven, flattenCertified(unknown, 800, 600, &out, probe, .no_preference, .light));
+}
+
+test "certified media discards only malformed branches and keeps indeterminate conditions inert" {
+    const probe = struct {
+        fn any(_: []const u8) FeatureState {
+            return .unproven;
+        }
+    }.any;
+    const css = "@media not and{p{color:red}} @media or, screen and (width){p{color:green}}" ++ "@media not (color-gamut:dci-p3){p{color:red}}" ++ "@media (color-gamut:srgb) and (grid:calc(2 * sign(1rem - 16px))){a{color:blue}}";
+    var out: [160]u8 = undefined;
+    const len = try flattenCertified(css, 800, 600, &out, probe, .no_preference, .light);
+    try std.testing.expectEqualStrings("p{color:green}a{color:blue}", out[0..len]);
+    try std.testing.expectError(error.UnsupportedMedia, flattenCertified(
+        "@media screen and (width:4ch){p{color:red}}",
+        800,
+        600,
+        &out,
+        probe,
+        .no_preference,
+        .light,
+    ));
+}
+
+test "certified conditional recovery stays local and respects general-enclosed features" {
+    const probe = struct {
+        fn sample(raw: []const u8) FeatureState {
+            return if (eq(raw, "color: green")) .supported else .unproven;
+        }
+    }.sample;
+    const css = "@supports (color: green)); @supports (color: green)) {p{color:red}}" ++ "@supports not extension-name(){a{color:blue}} @supports (extension-name()){p{color:red}}" ++ "@supports (color: green) {p{color:green}}";
+    var out: [160]u8 = undefined;
+    const n = try flattenCertified(css, 800, 600, &out, probe, .no_preference, .light);
+    try std.testing.expectEqualStrings("a{color:blue}p{color:green}", out[0..n]);
+    try std.testing.expectError(error.FeatureQueryUnproven, flattenCertified(
+        "@supports not selector(:has(a)) {p{color:red}}",
+        800,
+        600,
+        &out,
+        probe,
+        .no_preference,
+        .light,
+    ));
 }

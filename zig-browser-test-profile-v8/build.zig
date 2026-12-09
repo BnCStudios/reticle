@@ -113,7 +113,7 @@ pub fn build(b: *std.Build) void {
         .optimize = .ReleaseSafe,
     });
     const retained_cssom = b.addSystemCommand(&.{
-        python,      "-B",                      "../zig-browser-compliance-v5/standards/goal-css56/retain-cssom.py",
+        python,      "-B",                      "../zig-browser-compliance-v5/standards/goal-css57/retain-cssom.py",
         "--source",  wpt_source,                "--wpt-git",
         wpt_git,     "--inventory",             sealed_css_inventory,
         "--workers", b.fmt("{d}", .{css_jobs}),
@@ -134,9 +134,9 @@ pub fn build(b: *std.Build) void {
         retained_cssom.addArg(probe[0]);
         retained_cssom.addArtifactArg(artifact);
     }
-    retained_cssom.addArgs(&.{ "--output", "zig-out/upstream/cssom-retention-v56.json.gz" });
+    retained_cssom.addArgs(&.{ "--output", "zig-out/upstream/cssom-retention-v57.json.gz" });
     retained_cssom.setCwd(b.path("."));
-    b.step("test-cssom-retention", "Replay all 640 previously credited WPT CSSOM and CSS Color fixture variants").dependOn(&retained_cssom.step);
+    b.step("test-cssom-retention", "Replay all 663 previously credited WPT CSSOM and CSS Color fixture variants").dependOn(&retained_cssom.step);
 
     const styled_candidate = b.option([]const u8, "styled-candidate", "Absolute path to a verified local zig-styled-browser executable") orelse "";
     const css_shard_list = b.option([]const u8, "css-shard-list", "Comma-separated deterministic CSS shard indices") orelse "1";

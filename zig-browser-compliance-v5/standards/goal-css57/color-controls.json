@@ -1,0 +1,404 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "d26c6ff98bee92b1e35d6c9d14bc841998bccf08899ec1f45374ac9d0bf4d673",
+  "probe_sha256": "35f987523f02b336b1704c3102fe54fe404df8adaf888fcbe344024666a93413",
+  "results": [
+    {
+      "name": "srgb-premultiplied",
+      "mode": "value",
+      "source": "color-mix(in srgb, rgb(255 0 0 / .25), blue)",
+      "native": {
+        "status": "valid",
+        "serialized": "color(srgb 0.2 0 0.8 / 0.625)"
+      },
+      "chromium": "color(srgb 0.2 0 0.8 / 0.625)",
+      "match": true
+    },
+    {
+      "name": "linear-light",
+      "mode": "value",
+      "source": "color-mix(in srgb-linear, black, white)",
+      "native": {
+        "status": "valid",
+        "serialized": "color(srgb-linear 0.5 0.5 0.5)"
+      },
+      "chromium": "color(srgb-linear 0.5 0.5 0.5)",
+      "match": true
+    },
+    {
+      "name": "p3",
+      "mode": "value",
+      "source": "color-mix(in display-p3, color(display-p3 .4 .1 .2), color(display-p3 .8 .9 .2))",
+      "native": {
+        "status": "valid",
+        "serialized": "color(display-p3 0.6 0.5 0.2)"
+      },
+      "chromium": "color(display-p3 0.6 0.5 0.2)",
+      "match": true
+    },
+    {
+      "name": "lc-hue-shorter",
+      "mode": "value",
+      "source": "color-mix(in oklch shorter hue, oklch(.55 .1 310), oklch(.7 .12 20))",
+      "native": {
+        "status": "valid",
+        "serialized": "oklch(0.625 0.11 345)"
+      },
+      "chromium": "oklch(0.625 0.11 345)",
+      "match": true
+    },
+    {
+      "name": "hsl-hue-longer",
+      "mode": "value",
+      "source": "color-mix(in hsl longer hue, hsl(40deg 50% 50%), hsl(60deg 50% 50%))",
+      "native": {
+        "status": "valid",
+        "serialized": "color(srgb 0.25 0.333333 0.75)"
+      },
+      "chromium": "color(srgb 0.25 0.333333 0.75)",
+      "match": true
+    },
+    {
+      "name": "hwb-hue-decreasing",
+      "mode": "value",
+      "source": "color-mix(in hwb decreasing hue, hwb(50 20% 35%), hwb(340 15% 45%))",
+      "native": {
+        "status": "valid",
+        "serialized": "color(srgb 0.6 0.28125 0.175)"
+      },
+      "chromium": "color(srgb 0.6 0.28125 0.175)",
+      "match": true
+    },
+    {
+      "name": "gamut-retained",
+      "mode": "value",
+      "source": "hwb(from color(srgb 1.2 -.3 -.1) h w b)",
+      "native": {
+        "status": "valid",
+        "serialized": "color(srgb 1.2 -0.3 -0.1)"
+      },
+      "chromium": "color(srgb 1.2 -0.3 -0.1)",
+      "match": true
+    },
+    {
+      "name": "missing-alpha",
+      "mode": "value",
+      "source": "color-mix(in srgb, rgb(255 0 0 / none), rgb(0 0 255 / .5))",
+      "native": {
+        "status": "valid",
+        "serialized": "color(srgb 0.5 0 0.5 / 0.5)"
+      },
+      "chromium": "color(srgb 0.5 0 0.5 / 0.5)",
+      "match": true
+    },
+    {
+      "name": "inherited-color-relative",
+      "mode": "value",
+      "source": "rgb(from currentcolor calc(r / 2) g b / alpha)",
+      "native": {
+        "status": "valid",
+        "serialized": "color(srgb 0.133333 0.533333 0.666667)"
+      },
+      "chromium": "color(srgb 0.133333 0.533333 0.666667)",
+      "match": true
+    },
+    {
+      "name": "nested-alpha",
+      "mode": "value",
+      "source": "alpha(from rgb(from currentcolor r calc(g * .5) b) / .4)",
+      "native": {
+        "status": "valid",
+        "serialized": "color(srgb 0.266667 0.266667 0.666667 / 0.4)"
+      },
+      "chromium": "color(srgb 0.266667 0.266667 0.666667 / 0.4)",
+      "match": true
+    },
+    {
+      "name": "contrast-757575",
+      "mode": "value",
+      "source": "contrast-color(#757575)",
+      "native": {
+        "status": "valid",
+        "serialized": "rgb(255, 255, 255)"
+      },
+      "chromium": "rgb(255, 255, 255)",
+      "match": true
+    },
+    {
+      "name": "contrast-767676",
+      "mode": "value",
+      "source": "contrast-color(#767676)",
+      "native": {
+        "status": "valid",
+        "serialized": "rgb(0, 0, 0)"
+      },
+      "chromium": "rgb(0, 0, 0)",
+      "match": true
+    },
+    {
+      "name": "contrast-nested",
+      "mode": "value",
+      "source": "contrast-color(contrast-color(rebeccapurple))",
+      "native": {
+        "status": "valid",
+        "serialized": "rgb(0, 0, 0)"
+      },
+      "chromium": "rgb(0, 0, 0)",
+      "match": true
+    },
+    {
+      "name": "linear-light",
+      "mode": "pixel",
+      "test_sha256": "7c9d16dbf1ebb2c53bed538200ed67bea39118b0e78889462949e5eeb9d0f081",
+      "native_sha256": "6d196139f834ab34e61a291663836c78b5ad5152979ad6765c765639810a8e72",
+      "chromium_sha256": "6d196139f834ab34e61a291663836c78b5ad5152979ad6765c765639810a8e72",
+      "native_points": [
+        [
+          188,
+          188,
+          188
+        ],
+        [
+          188,
+          188,
+          188
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "chromium_points": [
+        [
+          188,
+          188,
+          188
+        ],
+        [
+          188,
+          188,
+          188
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "match": true
+    },
+    {
+      "name": "hsl-longer",
+      "mode": "pixel",
+      "test_sha256": "817ad2c4da3c28c14c6fabf317526c67337193a51637b45f3cfa3c1a5ae80d84",
+      "native_sha256": "9df9beff3c411fff4a441fc68865c24de8add5fbcfb0405164425947cd859487",
+      "chromium_sha256": "9df9beff3c411fff4a441fc68865c24de8add5fbcfb0405164425947cd859487",
+      "native_points": [
+        [
+          64,
+          85,
+          191
+        ],
+        [
+          64,
+          85,
+          191
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "chromium_points": [
+        [
+          64,
+          85,
+          191
+        ],
+        [
+          64,
+          85,
+          191
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "match": true
+    },
+    {
+      "name": "currentcolor-relative",
+      "mode": "pixel",
+      "test_sha256": "9242130574fb7a0092cae54e1bc605380a353c093d7fa2881b70eb09fc44665d",
+      "native_sha256": "bceff24e35b833b8224ad9d02986b574706d75f3797b7dc5d9e02b483d1309cc",
+      "chromium_sha256": "bceff24e35b833b8224ad9d02986b574706d75f3797b7dc5d9e02b483d1309cc",
+      "native_points": [
+        [
+          51,
+          51,
+          153
+        ],
+        [
+          51,
+          51,
+          153
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "chromium_points": [
+        [
+          51,
+          51,
+          153
+        ],
+        [
+          51,
+          51,
+          153
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "match": true
+    },
+    {
+      "name": "child-rebinds-background",
+      "mode": "pixel",
+      "test_sha256": "67a49d5fe6f7312d4a11f2a38dde2d3083b93b09eaa9e7c661e29ea631398551",
+      "native_sha256": "ee166b0fe671d32a6d0b115ea87b9c13167eef7cb35b923e75b3371ed22fdf7f",
+      "chromium_sha256": "ee166b0fe671d32a6d0b115ea87b9c13167eef7cb35b923e75b3371ed22fdf7f",
+      "native_points": [
+        [
+          128,
+          192,
+          128
+        ],
+        [
+          153,
+          179,
+          204
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "chromium_points": [
+        [
+          128,
+          192,
+          128
+        ],
+        [
+          153,
+          179,
+          204
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "match": true
+    },
+    {
+      "name": "nested-color-references-parent",
+      "mode": "pixel",
+      "test_sha256": "5e736efd1d2e8111e7b70929275208238619eb5a81e61fa66f5e1e9f147f275e",
+      "native_sha256": "74f768155900ab6f0516d4a730820df103536253a400e2c5ca9178e253234494",
+      "chromium_sha256": "74f768155900ab6f0516d4a730820df103536253a400e2c5ca9178e253234494",
+      "native_points": [
+        [
+          128,
+          128,
+          128
+        ],
+        [
+          128,
+          128,
+          128
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "chromium_points": [
+        [
+          128,
+          128,
+          128
+        ],
+        [
+          128,
+          128,
+          128
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "match": true
+    },
+    {
+      "name": "deterministic-contrast",
+      "mode": "pixel",
+      "test_sha256": "8a8af24fe3e7be6dd47449d1af7183d0928803e73b6c80279bddcb9f09552f35",
+      "native_sha256": "66604ca2b097ade8a9579d40eb7c8345be72cdec9f4ab3b1b50772126022930e",
+      "chromium_sha256": "66604ca2b097ade8a9579d40eb7c8345be72cdec9f4ab3b1b50772126022930e",
+      "native_points": [
+        [
+          255,
+          255,
+          255
+        ],
+        [
+          255,
+          255,
+          255
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "chromium_points": [
+        [
+          255,
+          255,
+          255
+        ],
+        [
+          255,
+          255,
+          255
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ],
+      "match": true
+    }
+  ],
+  "count": 19,
+  "matched": 19
+}

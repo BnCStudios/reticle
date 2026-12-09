@@ -1,0 +1,14 @@
+# Nested relative and detached absolute layout
+
+The positioned pass no longer assumes every in-flow box is an immediate body child. It lays out the unchanged normal-flow tree once (with a map from source indices to compact flow indices), then walks the original preorder to propagate relative ancestor shifts without perturbing flow positions. An in-flow static descendant moves with its ancestor; a detached child resolves against the repositioned containing block. An explicit vertical size contributes a percentage basis through nested definite heights, not through minimum height alone.
+
+For supported absolute boxes, used width/height resolve independently. The inset-modified area supplies stretch or available content width, while percentage dimensions and all four percentage margins retain the original containing-block basis (including the padding area for a supported positioned parent). The existing native glyph measurement supplies fit-content, which is not an estimate from character count. Auto margins are solved after final used size, with the horizontal overconstraint distinction. Explicit border-box and content-box sizing are not converted across axes. Changing position does not reserve normal-flow space. No new runtime dependency.
+
+Conservative exclusions: writing-mode changes; arbitrary inline or transformed containing blocks; separate numeric ancestor stacking contexts; positioned action/navigation over overlapping layers; positioning across unproved preceding inline/normal flow when the static inset matters; negative viewport coordinates; fractional geometry not represented by this profile. An inset activating these unproved cases still refuses the frame atomically. This is not full CSS Position conformance.
+
+Standards: [CSS Position Level 3](https://www.w3.org/TR/css-position-3/#abspos-layout), including inset modification, automatic sizing and margin distribution. Authored validation is separate from pinned CSS credit: 19 exact RGB comparisons to Chromium 158.0.8127.107, 19 independent Chromium bounds, and three atomic refusal controls. Run:
+```sh
+python abspos-controls.py /path/to/zig-styled-browser /path/to/chrome-headless-shell /tmp/controls.json /path/to/pinned/WPT/fonts
+python replay-positioned.py --workspace /path/to/workspace --prior /path/to/v56/release-css-progress.json --native /path/to/zig-styled-browser --include-plain --font-plain --batch --jobs 3 --output /tmp/positions.json.gz
+```
+The second command uses the shared original static endpoint, byte-validation, font, loopback, pixel, and attribution rules, restricted to CSS Position and bounded CSS2 position/abspos/z-index/border/margin families. The fixed total CSS denominator remains 40,514. Results already credited at v56 are not re-added. A newly admitted original is not a pass until both engines satisfy its original test–reference pixel relationship.

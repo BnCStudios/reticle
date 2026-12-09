@@ -1,0 +1,390 @@
+{
+  "native_sha256": "d26c6ff98bee92b1e35d6c9d14bc841998bccf08899ec1f45374ac9d0bf4d673",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "matched": [
+    {
+      "name": "aspect-low",
+      "viewport": [
+        100,
+        100
+      ],
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "source_sha256": "bb86a9fdd77f1aba64f8b819f0ab5c00466cd38484f426f085b43d7644c8b2d9",
+      "exact_rgb_sha256": "69ddd1ffd9afa6a73be7fde0e19fd42f1e27d3ed2409df49837f7f7191dd343c"
+    },
+    {
+      "name": "aspect-high",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "bb86a9fdd77f1aba64f8b819f0ab5c00466cd38484f426f085b43d7644c8b2d9",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "aspect-math",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "78bab93e8c8a080ea957faede096508643915898abf327d01f28d135b756ad58",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "aspect-infinite",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "a5f2019e8167c9e125da485390ec85d161dfd7143a08c556577dd623256fe40a",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "device-virtual",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "fd5fc1589c9abbbf5c8ae1ad3281774ef42d8a0add2bc061313c2ee24e1ed23b",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "absolute-unit",
+      "viewport": [
+        96,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "2bd5b007de761a13fcefc65cbeac4ff0fc603a3b75f020ae4f41af1c2875d2aa",
+      "exact_rgb_sha256": "753d89b99c1f3e460084a22140c3d78125d8bc274fd955eae222daa82b81f19a"
+    },
+    {
+      "name": "absolute-unit-cutoff",
+      "viewport": [
+        95,
+        100
+      ],
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "source_sha256": "2bd5b007de761a13fcefc65cbeac4ff0fc603a3b75f020ae4f41af1c2875d2aa",
+      "exact_rgb_sha256": "539fe73c6e0b0d44f6ac04bfacecbc409b914d8255a4d11c44c31f0b00fc27e5"
+    },
+    {
+      "name": "length-rounded",
+      "viewport": [
+        96,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "b08c802cea272b590d03d3ebb3e042eaa040565632be4a648dc5b5a1886f06a3",
+      "exact_rgb_sha256": "753d89b99c1f3e460084a22140c3d78125d8bc274fd955eae222daa82b81f19a"
+    },
+    {
+      "name": "scientific-number",
+      "viewport": [
+        96,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "6ee2866163103126ffc1a93f744d6ea5f39a549c188161052f6401ceb5afb34d",
+      "exact_rgb_sha256": "753d89b99c1f3e460084a22140c3d78125d8bc274fd955eae222daa82b81f19a"
+    },
+    {
+      "name": "typed-math",
+      "viewport": [
+        96,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "4c79b6be8a801b73cc9b7d1068285ad8ce45ff6e0aaf5c53f0aff9b102264cb2",
+      "exact_rgb_sha256": "753d89b99c1f3e460084a22140c3d78125d8bc274fd955eae222daa82b81f19a"
+    },
+    {
+      "name": "typed-math-cutoff",
+      "viewport": [
+        95,
+        100
+      ],
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "source_sha256": "4c79b6be8a801b73cc9b7d1068285ad8ce45ff6e0aaf5c53f0aff9b102264cb2",
+      "exact_rgb_sha256": "539fe73c6e0b0d44f6ac04bfacecbc409b914d8255a4d11c44c31f0b00fc27e5"
+    },
+    {
+      "name": "resolution",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "41a2ebbe7ac99e9321ccd6e0b1744b625373cc027096f50b6f08ddf8ada6b9c3",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "screen-color",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "418c40febe7457fbb9e31381648e10ef5a40fdd83ebd14ddfd369723acfc77d6",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "wide-gamut-not-selected",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "source_sha256": "4fd9182ce17747226a28eb5065cb5236357fc317bede1902f1d2921b0ed1104e",
+      "exact_rgb_sha256": "b128e50e8e02ac34f8568845f1da38e166fd7a1544d7efbe846dbbf1c3bc25e1"
+    },
+    {
+      "name": "gamut-unknown-remains-unknown",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "source_sha256": "7ce90378d55289354f95c199d90a4688f56a677b6668a72ba0f0c9d45a5efd50",
+      "exact_rgb_sha256": "b128e50e8e02ac34f8568845f1da38e166fd7a1544d7efbe846dbbf1c3bc25e1"
+    },
+    {
+      "name": "whole-negative-exclusion",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "source_sha256": "6e45e753ee4ea767e6cc462f0dd7f4d21cb7644fb917db5a31e15470ae216c29",
+      "exact_rgb_sha256": "b128e50e8e02ac34f8568845f1da38e166fd7a1544d7efbe846dbbf1c3bc25e1"
+    },
+    {
+      "name": "whole-negative-inclusion",
+      "viewport": [
+        100,
+        200
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "6e45e753ee4ea767e6cc462f0dd7f4d21cb7644fb917db5a31e15470ae216c29",
+      "exact_rgb_sha256": "6f77fe0dbfa358c377086d1f829a282078145b35c44f22e75488193a5da27c33"
+    },
+    {
+      "name": "nested-short-circuit",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "a022c9592badac3647936b893b80cc02c3f9d9c000c956fd7671ce55ee7a8cb7",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "invalid-branch-recovery",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "280167da7600e3e1787683ab6e189a1e8867e27599d0c268b58195605743df7a",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "invalid-branch-is-not-inversion",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "source_sha256": "a268067ed2f389580606d9fc1c078abbd0fe76ea7dca4d33e8c0e8e8b485b4bf",
+      "exact_rgb_sha256": "b128e50e8e02ac34f8568845f1da38e166fd7a1544d7efbe846dbbf1c3bc25e1"
+    },
+    {
+      "name": "missing-condition-is-all",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "362ce40c63c29b9ab5b236c7634be09ded3348b55147bfd50bcfbd0df02d7ed2",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "supported",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "b7148841ad6cde0a7ec623acb73d601081a9e66cfd08ce575543857bf4089a59",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "negated-supported",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "source_sha256": "3c5f4513db3062c0728bc5ce1412252fa0026497908d131b84aa1859686f304b",
+      "exact_rgb_sha256": "b128e50e8e02ac34f8568845f1da38e166fd7a1544d7efbe846dbbf1c3bc25e1"
+    },
+    {
+      "name": "nested-supported",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "cfd33921502667265818935eb4fd9102811e76783b936e61dc70feaa8723ef47",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "or",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "a5f7ef3b5d73944256bbe0b2c1fc1d9aecb6948bb445bbf9f54c0ff51fee32bf",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "typed-invalid",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        0,
+        128,
+        0
+      ],
+      "source_sha256": "086711c9d90ad021af879e65cc91849c5c68e257a0b81867be0cc14007c78e4a",
+      "exact_rgb_sha256": "8b19b22e1ad1eebdc48fba22a7c404e761326a2b0830ef1e2385e8f2e0596847"
+    },
+    {
+      "name": "typed-invalid-and",
+      "viewport": [
+        200,
+        100
+      ],
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "source_sha256": "697e6529e704524f430dff14c953aff94b5e6ce5b5b8e8479c19f19adcd93ef0",
+      "exact_rgb_sha256": "b128e50e8e02ac34f8568845f1da38e166fd7a1544d7efbe846dbbf1c3bc25e1"
+    }
+  ],
+  "atomic_refusals": [
+    "unsupported-media-dimensions",
+    "missing-feature-is-not-negative",
+    "unsupported-selector-is-not-negative"
+  ],
+  "wpt_credit": 0
+}

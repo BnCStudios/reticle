@@ -190,6 +190,7 @@ fn atom(raw: []const u8) Fault!Scalar {
 }
 
 const Math = struct {
+    bindings: []const Binding = &.{},
     raw: []const u8,
     pos: usize = 0,
     depth: u8 = 0,
@@ -301,10 +302,15 @@ const Math = struct {
             if (!self.white() or !self.take('-') or !self.white()) return error.Unsupported;
             const b = try atom(try self.token());
             _ = self.white();
-            if (!self.take(')') or !length(a.kind) or !length(b.kind)) return error.Unsupported;
+            if (!self.take(')')) return error.Invalid;
+            if (a.kind == .percent and length(b.kind) or b.kind == .percent and length(a.kind)) return error.Invalid;
+            if (!length(a.kind) or !length(b.kind)) return error.Unsupported;
             return .{ .value = .{ .v = 0 }, .sign = .{ .a = a, .b = b }, .constant = false };
         }
         if (self.ch() == '(') return error.Unsupported;
+        for (self.bindings) |binding| {
+            if (same(tok, binding.name)) return .{ .value = .{ .v = binding.value orelse 0 } };
+        }
         const value: Scalar = if (same(tok, "infinity"))
             .{ .v = std.math.inf(f64) }
         else if (same(tok, "-infinity"))
@@ -322,7 +328,7 @@ fn length(unit: Unit) bool {
 const Component = union(enum) { missing, literal: Scalar, calc: Expr };
 fn component(raw: []const u8) Fault!Component {
     if (same(raw, "none")) return .missing;
-    if (raw.len >= 5 and same(raw[0..5], "calc(")) {
+    if (raw.len >= 5 and (same(raw[0..5], "calc(") or same(raw[0..5], "sign("))) {
         var parser: Math = .{ .raw = raw };
         const expression = try parser.root();
         _ = parser.white();
@@ -505,6 +511,22 @@ fn polarRGB(mode: Mode, a: [3]f64) [3]f64 {
     return result;
 }
 
+fn polarExtended(mode: Mode, a: [3]f64) [3]f64 {
+    const h = chromatic(a[0]);
+    var result: [3]f64 = undefined;
+    if (mode == .hwb) {
+        const w = a[1];
+        const b = a[2];
+        if (w + b >= 100) return @splat(w / (w + b) * 255);
+        for (h, &result) |v, *target| target.* = @mulAdd(f64, v, 100 - w - b, w) * 255 / 100;
+        return result;
+    }
+    const l = a[2];
+    const c = (100 - @abs(2 * l - 100)) * (a[1] / 100);
+    for (h, &result) |v, *target| target.* = @mulAdd(f64, v, c, l - c / 2) * 255 / 100;
+    return result;
+}
+
 fn channelType(mode: Mode, i: usize, c: Component, legacy_syntax: bool) Fault!void {
     if (c == .missing) {
         if (legacy_syntax) return error.Invalid;
@@ -550,15 +572,12 @@ fn normalize(mode: Mode, i: usize, value: Scalar) f64 {
 }
 
 fn fnColor(out: *Serial, mode: Mode, body: []const u8, context: ?Context) Fault!void {
-    const first_start = trim(body);
-    if (first_start.len > 4 and same(first_start[0..4], "from") and
-        std.mem.indexOfScalar(u8, ws, first_start[4]) != null) return error.Unsupported;
     const source = try parts(body);
     const wide = mode == .color or mode == .lab or mode == .lch or mode == .oklab or mode == .oklch;
     if (source.commas and (wide or mode == .hwb)) return error.Invalid;
     var start: usize = 0;
     var encoding: []const u8 = "";
-    if (source.len > 0 and same(source.components[0], "from")) return error.Unsupported;
+    if (source.len > 0 and same(source.components[0], "from")) return error.Invalid;
     if (mode == .color) {
         if (source.len == 0) return error.Invalid;
         encoding = source.components[0];
@@ -646,7 +665,33 @@ fn parse(out: *Serial, raw: []const u8, context: ?Context, depth: u8) Fault!void
         var decoded: [64]u8 = undefined;
         const name = try decodedName(prefix, &decoded);
         const body = text[opening + 1 .. text.len - 1];
-        if (modeOf(name)) |m| return fnColor(out, m, body, context);
+        if (modeOf(name)) |m| {
+            if (relativeBody(body)) {
+                const relative = try relativeInput(m, body);
+                if (context) |ctx| return sample(out, try computeRelative(relative, ctx, depth));
+                return specifyRelative(out, relative, depth);
+            }
+            return fnColor(out, m, body, context);
+        }
+        if (same(name, "contrast-color")) {
+            const origin = try contrastInput(body, depth);
+            if (context) |ctx| return legacyInt(out, if (try contrastWhite(origin, ctx, depth)) 0xffffff else 0);
+            try out.add("contrast-color(");
+            try out.add(origin.canonical.slice());
+            return out.add(")");
+        }
+        if (same(name, "alpha")) {
+            const input = try alphaInput(body);
+            if (context) |ctx| return sample(out, try computeAlpha(input, ctx, depth));
+            try out.add("alpha(from ");
+            try parse(out, input.origin, null, depth + 1);
+            if (input.channel) |channel| {
+                if (try knownChannel(channel, alpha_keys)) |c| try validateChannel(.color, 3, c);
+                try out.add(" / ");
+                try specifyChannel(out, channel, alpha_keys);
+            }
+            return out.add(")");
+        }
         if (same(name, "light-dark")) {
             const args = try parts(body);
             if (!args.commas or args.len != 2) return error.Invalid;
@@ -664,14 +709,15 @@ fn parse(out: *Serial, raw: []const u8, context: ?Context, depth: u8) Fault!void
             return out.add(")");
         }
         if (same(name, "color-mix")) return mix(out, body, context, depth);
-        if (words(name, "var env attr color-layers contrast-color device-cmyk alpha")) return error.Unsupported;
+        if (words(name, "var env attr color-layers device-cmyk")) return error.Unsupported;
         return error.Invalid;
     }
     var decoded: [128]u8 = undefined;
     const keyword = try decodedName(text, &decoded);
     const css_wide = words(keyword, "inherit initial unset revert revert-layer revert-rule");
     if (css_wide) {
-        if (context != null or depth != 0) return error.Unsupported;
+        if (depth != 0) return error.Invalid;
+        if (context != null) return error.Unsupported;
         return lower(out, keyword);
     }
     if (same(keyword, "currentcolor")) {
@@ -736,13 +782,128 @@ test "specified clamps legacy channels, keeps modern missing components and reso
     try std.testing.expectEqualStrings("rgb(calc(50% + (10% * sign(1em - 10px))) 0 0 / 0.5)", a.valid.slice());
     for ([_][]const u8{ "rgba(255, 40%, 0, 1)", "hwb(90deg, 50%, 50%)", "color(lch 0 0 0)", "#fffff" }) |v|
         try std.testing.expect(specified(v) == .invalid);
-    try std.testing.expect(specified("rgb(from red r g b)") == .unsupported);
+    try std.testing.expect(specified("rgb(from red r g b)") == .valid);
     try std.testing.expect(computed("currentcolor", .{}) == .unsupported);
 }
 
 const RGBA = struct { channels: [3]?f64, a: ?f64 };
+const Space = union(enum) {
+    rgb: Absolute.Space,
+    lab,
+    lch,
+    oklab,
+    oklch,
+    hsl,
+    hwb,
 
-fn toSrgb(raw: []const u8, context: Context, depth: u8) Fault!RGBA {
+    fn get(raw: []const u8) Fault!Space {
+        for (std.enums.values(Absolute.Space)) |space| {
+            if (same(@tagName(space), raw)) return .{ .rgb = if (space == .xyz) .@"xyz-d65" else space };
+        }
+        for ([_]Space{ .lab, .lch, .oklab, .oklch, .hsl, .hwb }) |space| {
+            if (same(@tagName(space), raw)) return space;
+        }
+        return error.Unsupported;
+    }
+    fn key(self: Space) u32 {
+        return switch (self) {
+            .rgb => |r| @backingInt(r),
+            else => @as(u32, @backingInt(std.meta.activeTag(self))) + 16,
+        };
+    }
+    fn hueIndex(self: Space) ?usize {
+        return switch (self) {
+            .hsl, .hwb => 0,
+            .lch, .oklch => 2,
+            else => null,
+        };
+    }
+    fn componentNames(self: Space) [3]Analogue {
+        return switch (self) {
+            .rgb => .{ .red_x, .green_y, .blue_z },
+            .lab, .oklab => .{ .lightness, .lab_a, .lab_b },
+            .lch, .oklch => .{ .lightness, .colorfulness, .hue },
+            .hsl => .{ .hue, .colorfulness, .lightness },
+            .hwb => .{ .hue, .white, .black },
+        };
+    }
+};
+
+const Analogue = enum { red_x, green_y, blue_z, lightness, colorfulness, hue, lab_a, lab_b, white, black };
+const ColorData = struct {
+    space: Space = .{ .rgb = .srgb },
+    value: RGBA,
+
+    fn linear(self: ColorData) [3]f64 {
+        const c = [3]f64{ self.value.channels[0] orelse 0, self.value.channels[1] orelse 0, self.value.channels[2] orelse 0 };
+        return switch (self.space) {
+            .rgb => |r| Absolute.toLinearSrgb(r, c),
+            .oklab => Absolute.okLabToLinearSrgb(c),
+            .lab => Absolute.labToLinearSrgb(c),
+            .lch, .oklch => lch: {
+                const rad = c[2] * (std.math.pi / 180.0);
+                const lab = [3]f64{ c[0], c[1] * @cos(rad), c[1] * @sin(rad) };
+                break :lch if (self.space == .oklch) Absolute.okLabToLinearSrgb(lab) else Absolute.labToLinearSrgb(lab);
+            },
+            .hsl, .hwb => polar: {
+                var channels = polarExtended(if (self.space == .hsl) .hsl else .hwb, c);
+                for (&channels) |*channel| channel.* /= 255;
+                break :polar Absolute.toLinearSrgb(.srgb, channels);
+            },
+        };
+    }
+
+    fn convert(self: ColorData, target: Space, powerless: bool) Fault!ColorData {
+        if (self.space.key() == target.key()) return self;
+        const lin = self.linear();
+        const output = switch (target) {
+            .rgb => |r| Absolute.fromLinearSrgb(r, lin),
+            .lab => Absolute.linearSrgbToLab(lin),
+            .oklab => Absolute.linearSrgbToOkLab(lin),
+            .lch, .oklch => lch: {
+                const lab = if (target == .oklch) Absolute.linearSrgbToOkLab(lin) else Absolute.linearSrgbToLab(lin);
+                break :lch .{ lab[0], @sqrt(lab[1] * lab[1] + lab[2] * lab[2]), hue(std.math.atan2(lab[2], lab[1]) * (180.0 / std.math.pi)) };
+            },
+            .hsl, .hwb => polar: {
+                const rgb = Absolute.fromLinearSrgb(.srgb, lin);
+                const hi = @max(rgb[0], @max(rgb[1], rgb[2]));
+                const lo = @min(rgb[0], @min(rgb[1], rgb[2]));
+                const d = hi - lo;
+                var h: f64 = 0;
+                if (d > 1e-12) h = hue(60 * (if (hi == rgb[0]) (rgb[1] - rgb[2]) / d else if (hi == rgb[1]) 2 + (rgb[2] - rgb[0]) / d else 4 + (rgb[0] - rgb[1]) / d));
+                const l = (hi + lo) / 2;
+                if (target == .hwb) break :polar .{ h, lo * 100, (1 - hi) * 100 };
+                const saturation = if (d <= 1e-12 or l == 0 or l == 1) 0 else d / (1 - @abs(2 * l - 1));
+                // Extended sRGB outside its gamut can have a negative HSL
+                // saturation; rotate the hue half a turn in that case.
+                break :polar .{ hue(h + (if (saturation < 0) @as(f64, 180) else 0)), @abs(saturation) * 100, l * 100 };
+            },
+        };
+        var result: ColorData = .{ .space = target, .value = .{ .channels = undefined, .a = self.value.a } };
+        for (output, &result.value.channels) |c, *out| {
+            if (!std.math.isFinite(c)) return error.Unsupported;
+            out.* = if (@abs(c) < 1e-12) 0 else c;
+        }
+        const source_names = self.space.componentNames();
+        const target_names = target.componentNames();
+        var sets_missing = true;
+        for (source_names, self.value.channels) |name, c| {
+            if (std.mem.indexOfScalar(Analogue, &target_names, name) == null and c != null) sets_missing = false;
+        }
+        for (target_names, &result.value.channels) |name, *c| {
+            if (std.mem.indexOfScalar(Analogue, &source_names, name)) |i| {
+                if (self.value.channels[i] == null) c.* = null;
+            } else if (sets_missing) c.* = null;
+        }
+        if (powerless) {
+            if ((target == .hsl and output[1] < 0.00004) or (target == .hwb and output[1] + output[2] > 99.99996)) result.value.channels[0] = null;
+            if ((target == .lch and output[1] < 0.0015) or (target == .oklch and output[1] < 0.000004)) result.value.channels[2] = null;
+        }
+        return result;
+    }
+};
+
+fn parseData(raw: []const u8, context: Context, depth: u8) Fault!ColorData {
     if (depth >= 8) return error.Unsupported;
     var storage: [1024]u8 = undefined;
     const text = try clean(raw, &storage);
@@ -757,7 +918,7 @@ fn toSrgb(raw: []const u8, context: Context, depth: u8) Fault!RGBA {
             const v = std.fmt.parseInt(u8, hexes[i * step ..][0..step], 16) catch unreachable;
             values[i] = @as(f64, @floatFromInt(if (step == 1) v * 17 else v)) / 255;
         }
-        return .{ .channels = .{ values[0], values[1], values[2] }, .a = values[3] };
+        return .{ .value = .{ .channels = .{ values[0], values[1], values[2] }, .a = values[3] } };
     }
     const open = std.mem.indexOfScalar(u8, text, '(') orelse {
         var key_buf: [128]u8 = undefined;
@@ -765,77 +926,353 @@ fn toSrgb(raw: []const u8, context: Context, depth: u8) Fault!RGBA {
         if (same(keyword, "currentcolor")) {
             var ctx = context;
             ctx.current = null;
-            return toSrgb(context.current orelse return error.Unsupported, ctx, depth + 1);
+            return parseData(context.current orelse return error.Unsupported, ctx, depth + 1);
         }
-        if (same(keyword, "transparent")) return .{ .channels = @splat(0), .a = 0 };
-        if (named.lookup(keyword)) |rgb| {
-            return .{ .channels = .{
-                @as(f64, @floatFromInt((rgb >> 16) & 255)) / 255,
-                @as(f64, @floatFromInt((rgb >> 8) & 255)) / 255,
-                @as(f64, @floatFromInt(rgb & 255)) / 255,
-            }, .a = 1 };
-        }
-        return error.Unsupported;
+        if (same(keyword, "transparent")) return .{ .value = .{ .channels = @splat(0), .a = 0 } };
+        const rgb = named.lookup(keyword) orelse system: {
+            const system = platform.SystemColor.lookup(keyword) orelse return error.Unsupported;
+            const c = system.rgb(context.scheme orelse return error.Unsupported);
+            break :system @as(u32, c[0]) << 16 | @as(u32, c[1]) << 8 | @as(u32, c[2]);
+        };
+        return .{ .value = .{ .channels = .{
+            @as(f64, @floatFromInt((rgb >> 16) & 255)) / 255,
+            @as(f64, @floatFromInt((rgb >> 8) & 255)) / 255,
+            @as(f64, @floatFromInt(rgb & 255)) / 255,
+        }, .a = 1 } };
     };
-    if (text[text.len - 1] != ')') return error.Invalid;
-    const mode = modeOf(text[0..open]) orelse return error.Unsupported;
-    const p = try parts(text[open + 1 .. text.len - 1]);
+    if (open == 0 or text[text.len - 1] != ')') return error.Invalid;
+    var name_buf: [64]u8 = undefined;
+    const name = try decodedName(text[0..open], &name_buf);
+    const body = text[open + 1 .. text.len - 1];
+    if (same(name, "color-mix")) return computeMix(try mixInput(body, depth), context, depth);
+    if (same(name, "light-dark")) {
+        const args = try parts(body);
+        if (!args.commas or args.len != 2) return error.Invalid;
+        const scheme = context.scheme orelse return error.Unsupported;
+        var omitted: Serial = .{};
+        try parse(&omitted, args.components[if (scheme == .light) 1 else 0], null, depth + 1);
+        return parseData(args.components[if (scheme == .light) 0 else 1], context, depth + 1);
+    }
+    if (same(name, "contrast-color")) {
+        const white = try contrastWhite(try contrastInput(body, depth), context, depth);
+        return .{ .value = .{ .channels = @splat(if (white) 1 else 0), .a = 1 } };
+    }
+    if (same(name, "alpha")) return computeAlpha(try alphaInput(body), context, depth);
+    const mode = modeOf(name) orelse return error.Unsupported;
+    if (relativeBody(body)) return computeRelative(try relativeInput(mode, body), context, depth);
+    const p = try parts(body);
     const skip: usize = if (mode == .color) 1 else 0;
     if (p.len != skip + 3 and p.len != skip + 4) return error.Invalid;
-    var v: [3]?f64 = undefined;
-    for (&v, 0..) |*target, i| {
-        const c = try component(p.components[skip + i]);
-        if (c == .missing) target.* = null else target.* = normalize(mode, i, try pick(c, context));
-    }
-    const a: ?f64 = out: {
-        if (p.len == skip + 3) break :out 1;
-        const c = try component(p.components[skip + 3]);
-        break :out if (c == .missing) null else normalize(mode, 3, try pick(c, context));
+    if (p.slash_before) |at| {
+        if (p.len != skip + 4 or at != skip + 3) return error.Invalid;
+    } else if (!p.commas and p.len != skip + 3) return error.Invalid;
+    if (p.commas and mode != .rgb and mode != .hsl) return error.Invalid;
+    const space: Space = switch (mode) {
+        .color => try Space.get(p.components[0]),
+        .rgb => .{ .rgb = .srgb },
+        .hsl => .hsl,
+        .hwb => .hwb,
+        .lab => .lab,
+        .lch => .lch,
+        .oklab => .oklab,
+        .oklch => .oklch,
     };
-    if (mode == .rgb) {
-        for (&v) |*val| if (val.*) |existing| {
-            val.* = existing / 255;
-        };
-        return .{ .channels = v, .a = a };
+    if (mode == .color and space != .rgb) return error.Invalid;
+    var data: ColorData = .{ .space = space, .value = .{ .channels = undefined, .a = 1 } };
+    var prior: ?Unit = null;
+    for (p.components[skip..p.len], 0..) |token, i| {
+        const c = try component(token);
+        try channelType(mode, i, c, p.commas);
+        if (mode == .rgb and p.commas and i < 3 and prior != null and prior != kind(c)) return error.Invalid;
+        prior = kind(c);
+        const n: ?f64 = if (c == .missing) null else normalize(mode, i, try pick(c, context));
+        if (i == 3) {
+            data.value.a = n;
+        } else {
+            data.value.channels[i] = if (n != null and mode == .rgb) n.? / 255 else n;
+        }
     }
-    if (mode == .color and same(p.components[0], "srgb")) return .{ .channels = v, .a = a };
-    if (mode == .hsl or mode == .hwb) {
-        if (v[0] == null or v[1] == null or v[2] == null) return error.Unsupported;
-        var combined = polarRGB(mode, .{ v[0].?, v[1].?, v[2].? });
-        for (&combined) |*c| c.* /= 255;
-        return .{ .channels = .{ combined[0], combined[1], combined[2] }, .a = a };
-    }
-    const is_lch = mode == .lch or mode == .oklch;
-    if (v[0] == null) return error.Unsupported;
-    // A missing angle is powerless when the resolved chroma is zero. None
-    // channels mapped between different named spaces need general analogous
-    // component tracking, except this exact powerless origin.
-    if (is_lch and v[0].? == 0 and v[1] == null and v[2] == null)
-        return .{ .channels = @splat(0), .a = a };
-    if (v[1] == null or v[2] == null) return error.Unsupported;
-    var channels: [3]f64 = .{ v[0].?, v[1].?, v[2].? };
-    if (is_lch) {
-        const rad = channels[2] * (std.math.pi / 180.0);
-        const chroma = channels[1];
-        channels[1] = chroma * @cos(rad);
-        channels[2] = chroma * @sin(rad);
-    }
-    const lin = switch (mode) {
-        .lab, .lch => Absolute.labToLinearSrgb(channels),
-        .oklab, .oklch => Absolute.okLabToLinearSrgb(channels),
-        .color => convert: {
-            const resolved = for (std.enums.values(Absolute.Space)) |space| {
-                if (same(@tagName(space), p.components[0])) break space;
-            } else return error.Unsupported;
-            break :convert Absolute.toLinearSrgb(resolved, channels);
+    return data;
+}
+
+const Binding = struct { name: []const u8, value: ?f64 };
+const alpha_keys = [4][]const u8{ "", "", "", "alpha" };
+
+fn relativeBody(raw: []const u8) bool {
+    const body = trim(raw);
+    return body.len >= 4 and same(body[0..4], "from") and (body.len == 4 or std.mem.indexOfScalar(u8, ws, body[4]) != null);
+}
+const Relative = struct {
+    space: Space,
+    mode: Mode,
+    origin: []const u8,
+    channels: [3][]const u8,
+    alpha: ?[]const u8,
+};
+fn spaceFor(mode: Mode, name: []const u8) Fault!Space {
+    return switch (mode) {
+        .color => space: {
+            const s = Space.get(name) catch |err| {
+                if (!words(name, space_names)) return error.Invalid;
+                return err;
+            };
+            if (s != .rgb) return error.Invalid;
+            break :space s;
         },
-        else => unreachable,
+        .rgb => .{ .rgb = .srgb },
+        .hsl => .hsl,
+        .hwb => .hwb,
+        .lab => .lab,
+        .lch => .lch,
+        .oklab => .oklab,
+        .oklch => .oklch,
     };
-    for (lin, &v) |c, *result| {
-        if (!std.math.isFinite(c)) return error.Unsupported;
-        result.* = Absolute.encodeExtendedSrgb(c);
+}
+fn keysFor(s: Space) [4][]const u8 {
+    return switch (s) {
+        .rgb => |space| if (space == .@"xyz-d50" or space == .@"xyz-d65") .{ "x", "y", "z", "alpha" } else .{ "r", "g", "b", "alpha" },
+        .lab, .oklab => .{ "l", "a", "b", "alpha" },
+        .lch, .oklch => .{ "l", "c", "h", "alpha" },
+        .hsl => .{ "h", "s", "l", "alpha" },
+        .hwb => .{ "h", "w", "b", "alpha" },
+    };
+}
+fn relativeInput(mode: Mode, body: []const u8) Fault!Relative {
+    const p = try parts(body);
+    if (p.commas or p.len < 2 or !same(p.components[0], "from")) return error.Invalid;
+    const start: usize = if (mode == .color) 3 else 2;
+    const base = start + 3;
+    if (p.len != base and p.len != base + 1) return error.Invalid;
+    if (p.slash_before) |i| {
+        if (i != base or p.len != base + 1) return error.Invalid;
+    } else if (p.len != base) return error.Invalid;
+    return .{
+        .space = try spaceFor(mode, if (mode == .color) p.components[2] else ""),
+        .mode = mode,
+        .origin = p.components[1],
+        .channels = p.components[start..][0..3].*,
+        .alpha = if (p.len == base) null else p.components[base],
+    };
+}
+const Alpha = struct { origin: []const u8, channel: ?[]const u8 };
+fn alphaInput(body: []const u8) Fault!Alpha {
+    const p = try parts(body);
+    if (p.commas or p.len < 2 or p.len > 3 or !same(p.components[0], "from")) return error.Invalid;
+    if (p.len == 2) return error.Invalid;
+    if (p.len != 3 or p.slash_before != 2) return error.Invalid;
+    return .{ .origin = p.components[1], .channel = p.components[2] };
+}
+fn computeAlpha(input: Alpha, ctx: Context, depth: u8) Fault!ColorData {
+    var origin = try parseData(input.origin, ctx, depth + 1);
+    if (input.channel) |channel| origin.value.a = try evaluateChannel(channel, .color, 3, &.{.{ .name = "alpha", .value = origin.value.a }}, ctx);
+    return origin;
+}
+
+fn validateChannel(mode: Mode, index: usize, c: Component) Fault!void {
+    try channelType(mode, index, c, false);
+}
+fn evaluateChannel(raw: []const u8, mode: Mode, index: usize, bindings: []const Binding, ctx: Context) Fault!?f64 {
+    for (bindings) |binding| {
+        if (same(raw, binding.name)) {
+            const v = binding.value orelse return null;
+            if (index == 3) return bound(v, 0, 1);
+            return if (mode == .rgb) v / 255 else v;
+        }
     }
-    return .{ .channels = v, .a = a };
+    const c = c_: {
+        if (raw.len > 5 and same(raw[0..5], "calc(")) {
+            var m: Math = .{ .bindings = bindings, .raw = raw };
+            const x = try m.root();
+            _ = m.white();
+            if (m.pos != raw.len) return error.Invalid;
+            break :c_ Component{ .calc = x };
+        }
+        break :c_ try component(raw);
+    };
+    if (c == .missing) return null;
+    try validateChannel(mode, index, c);
+    const value = try pick(c, ctx);
+    const n = if (std.math.isNan(value.v)) 0 else value.v;
+    if (index == 3) return normalize(mode, index, value);
+    // Relative RGB and hue model channels may be out of range until paint.
+    // LCH/OKLCH chroma and the bounded Lab lightness still use model rules.
+    if (mode == .rgb) return if (value.kind == .percent) n / 100 else n / 255;
+    if (mode == .hsl or mode == .hwb) return if (index == 0) hue(n) else n;
+    return normalize(mode, index, value);
+}
+fn computeRelative(input: Relative, ctx: Context, depth: u8) Fault!ColorData {
+    const base = try (try parseData(input.origin, ctx, depth + 1)).convert(input.space, false);
+    const names = keysFor(input.space);
+    var bindings: [4]Binding = undefined;
+    for (base.value.channels, 0..) |value, i| {
+        bindings[i] = .{ .name = names[i], .value = if (input.mode == .rgb and value != null) value.? * 255 else value };
+    }
+    bindings[3] = .{ .name = "alpha", .value = base.value.a };
+    var result = base;
+    for (input.channels, &result.value.channels, 0..) |raw, *target, i| target.* = try evaluateChannel(raw, input.mode, i, &bindings, ctx);
+    if (input.alpha) |raw| result.value.a = try evaluateChannel(raw, input.mode, 3, &bindings, ctx);
+    return result;
+}
+fn directSymbol(raw: []const u8, names: [4][]const u8) ?[]const u8 {
+    for (names) |name| if (name.len > 0 and same(raw, name)) return name;
+    return null;
+}
+
+fn specifyChannel(out: *Serial, raw: []const u8, names: [4][]const u8) Fault!void {
+    if (directSymbol(raw, names)) |name| return out.add(name);
+    if (same(raw, "none")) return out.add("none");
+    if (same(raw, "sibling-index()") or same(raw, "sibling-count()")) return lower(out, raw);
+    if (raw.len > 5 and same(raw[0..5], "calc(")) {
+        const simple = component(raw) catch |err| {
+            if (err != error.Invalid and err != error.Unsupported) return err;
+            if (raw[raw.len - 1] != ')') return error.Invalid;
+            return specifySymbolicCalc(out, raw[5 .. raw.len - 1], names);
+        };
+        return expr(out, simple.calc);
+    }
+    if (std.mem.indexOfScalar(u8, raw, '(') != null) return error.Unsupported;
+    const v = try atom(raw);
+    return scalar(out, v);
+}
+
+fn unknownNumber(raw: []const u8, names: [4][]const u8) ?[]const u8 {
+    if (directSymbol(raw, names)) |name| return name;
+    if (same(raw, "sibling-index()")) return "sibling-index()";
+    if (same(raw, "sibling-count()")) return "sibling-count()";
+    return null;
+}
+fn specifySymbolicCalc(out: *Serial, raw_: []const u8, names: [4][]const u8) Fault!void {
+    const raw = trim(raw_);
+    try out.add("calc(");
+    if (unknownNumber(raw, names)) |name| {
+        try out.add(name);
+        return out.add(")");
+    }
+    if (try symbolicProduct(out, raw, names)) return out.add(")");
+    var level: u8 = 0;
+    for (raw, 0..) |c, i| {
+        if (c == '(') level += 1;
+        if (c == ')') level -= 1;
+        if (level != 0 or (c != '+' and c != '-') or i == 0 or i + 1 == raw.len) continue;
+        if (std.mem.indexOfScalar(u8, ws, raw[i - 1]) == null or std.mem.indexOfScalar(u8, ws, raw[i + 1]) == null) continue;
+        const l = trim(raw[0..i]);
+        const r = trim(raw[i + 1 ..]);
+        const lhs = unknownNumber(l, names);
+        const rhs = unknownNumber(r, names);
+        if (lhs != null and rhs != null) {
+            try out.add(lhs.?);
+            try out.add(if (c == '+') " + " else " - ");
+            try out.add(rhs.?);
+            return out.add(")");
+        }
+        if (lhs != null or rhs != null) {
+            const token = if (lhs == null) l else r;
+            var n = try atom(token);
+            if (n.kind != .number) return error.Invalid;
+            if (c == '-' and lhs != null) n.v = -n.v;
+            try scalar(out, n);
+            try out.add(if (c == '-' and lhs == null) " - " else " + ");
+            try out.add(lhs orelse rhs.?);
+            return out.add(")");
+        }
+        var x: Serial = .{};
+        var y: Serial = .{};
+        if (try symbolicProduct(&x, l, names) and try symbolicProduct(&y, r, names)) {
+            try out.add("(");
+            try out.add(x.slice());
+            try out.add(if (c == '+') ") + (" else ") - (");
+            try out.add(y.slice());
+            return out.add("))");
+        }
+        return error.Unsupported;
+    }
+    return error.Unsupported;
+}
+fn symbolicProduct(out: *Serial, raw: []const u8, names: [4][]const u8) Fault!bool {
+    var level: u8 = 0;
+    for (raw, 0..) |c, i| {
+        if (c == '(') level += 1;
+        if (c == ')') level -= 1;
+        if (level != 0 or (c != '*' and c != '/')) continue;
+        const left = trim(raw[0..i]);
+        const right = trim(raw[i + 1 ..]);
+        const l = unknownNumber(left, names);
+        const r = unknownNumber(right, names);
+        if ((l == null and r == null) or (l != null and r != null) or (c == '/' and l == null)) return false;
+        const number = atom(if (l == null) left else right) catch return false;
+        if (number.kind != .number) return error.Invalid;
+        if (c == '/') {
+            try out.add(l.?);
+            try out.add(" / ");
+            try scalar(out, number);
+        } else {
+            try scalar(out, number);
+            try out.add(" * ");
+            try out.add(l orelse r.?);
+        }
+        return true;
+    }
+    return false;
+}
+
+fn specifyRelative(out: *Serial, input: Relative, depth: u8) Fault!void {
+    try out.add(@tagName(input.mode));
+    try out.add("(from ");
+    try parse(out, input.origin, null, depth + 1);
+    if (input.mode == .color) {
+        try out.add(" ");
+        try out.add(@tagName(input.space.rgb));
+    }
+    const names = keysFor(input.space);
+    for (input.channels, 0..) |raw, i| {
+        if (try knownChannel(raw, names)) |c| try validateChannel(input.mode, i, c);
+        try out.add(" ");
+        try specifyChannel(out, raw, names);
+    }
+    if (input.alpha) |raw| {
+        if (try knownChannel(raw, names)) |c| try validateChannel(input.mode, 3, c);
+        try out.add(" / ");
+        try specifyChannel(out, raw, names);
+    }
+    return out.add(")");
+}
+fn knownChannel(raw: []const u8, names: [4][]const u8) Fault!?Component {
+    for (names) |v| if (same(raw, v)) return null;
+    if (raw.len > 5 and same(raw[0..5], "calc(")) {
+        if (std.ascii.findIgnoreCase(raw, "sibling-") != null) return null;
+        var bindings: [4]Binding = undefined;
+        var count: usize = 0;
+        for (names) |name| {
+            if (name.len == 0) continue;
+            bindings[count] = .{ .name = name, .value = 1 };
+            count += 1;
+        }
+        var parser: Math = .{ .raw = raw, .bindings = bindings[0..count] };
+        const value = try parser.root();
+        _ = parser.white();
+        if (parser.pos != raw.len) return error.Invalid;
+        return .{ .calc = value };
+    }
+    if (same(raw, "sibling-index()") or same(raw, "sibling-count()")) return null;
+    return try component(raw);
+}
+
+const Contrast = struct { raw: []const u8, canonical: Serial };
+fn contrastInput(body: []const u8, depth: u8) Fault!Contrast {
+    const p = try parts(body);
+    if (p.commas or p.len != 1 or p.slash_before != null) return error.Invalid;
+    var canonical: Serial = .{};
+    try parse(&canonical, p.components[0], null, depth + 1);
+    return .{ .raw = p.components[0], .canonical = canonical };
+}
+fn contrastWhite(input: Contrast, ctx: Context, depth: u8) Fault!bool {
+    const c = try (try parseData(input.raw, ctx, depth + 1)).convert(.{ .rgb = .srgb }, false);
+    var gamma: [3]f64 = undefined;
+    for (c.value.channels, &gamma) |v, *out| out.* = bound(v orelse 0, 0, 1);
+    const lin = Absolute.toLinearSrgb(.srgb, gamma);
+    const luma = lin[0] * 0.2126 + lin[1] * 0.7152 + lin[2] * 0.0722;
+    // Compare the two WCAG 2 relative-luminance contrast ratios.
+    return 1.05 / (luma + 0.05) >= (luma + 0.05) / 0.05;
 }
 
 const MixStop = struct { raw: []const u8, serialized: Serial, weight: ?Component };
@@ -879,95 +1316,192 @@ fn sampleSrgb(out: *Serial, v: RGBA) Fault!void {
     }
     try out.add(")");
 }
-fn mix(out: *Serial, body: []const u8, context: ?Context, depth: u8) Fault!void {
-    const p = try parts(body);
-    if (!p.commas or p.len == 0 or p.slash_before != null) return error.Invalid;
-    var space: []const u8 = "oklab";
-    var direction: []const u8 = "shorter";
+const Mix = struct {
+    space: []const u8,
+    direction: []const u8,
+    stops: [16]MixStop,
+    count: usize,
+};
+
+fn mixInput(body: []const u8, depth: u8) Fault!Mix {
+    var p = try parts(body);
+    if (p.len == 0 or p.slash_before != null) return error.Invalid;
+    if (!p.commas) {
+        p.len = 1;
+        p.components[0] = trim(body);
+    }
+    var args: Mix = .{ .space = "oklab", .direction = "shorter", .count = undefined, .stops = undefined };
     var start: usize = 0;
     const head = try parts(p.components[0]);
     if (head.len > 0 and same(head.components[0], "in")) {
         start = 1;
         if (head.len != 2 and head.len != 4) return error.Invalid;
-        space = head.components[1];
-        const polar = words(space, "hsl hwb lch oklch");
-        if (!(polar or words(space, space_names) or words(space, "lab oklab"))) return error.Invalid;
+        args.space = head.components[1];
+        const polar = words(args.space, "hsl hwb lch oklch");
+        if (!(polar or words(args.space, space_names) or words(args.space, "lab oklab"))) return error.Invalid;
         if (head.len == 4) {
             if (!polar or !same(head.components[3], "hue") or !words(head.components[2], "shorter longer increasing decreasing")) return error.Invalid;
-            direction = head.components[2];
+            args.direction = head.components[2];
         }
-        if (same(space, "xyz")) space = "xyz-d65";
+        if (same(args.space, "xyz")) args.space = "xyz-d65";
     }
-    var stops: [16]MixStop = undefined;
-    const count = p.len - start;
-    for (p.components[start..p.len], stops[0..count]) |color, *stop| stop.* = try mixStop(color, depth);
-    if (count != 2) return error.Unsupported;
-    if (context) |ctx| {
-        var weights: [2]f64 = .{ 0.5, 0.5 };
-        const a = try numericWeight(stops[0].weight, ctx);
-        const b = try numericWeight(stops[1].weight, ctx);
-        if (a) |w| weights[0] = w else if (b) |w| {
-            weights[0] = 1 - w;
+    args.count = p.len - start;
+    if (args.count == 0) return error.Invalid;
+    for (p.components[start..p.len], args.stops[0..args.count]) |color, *stop| stop.* = try mixStop(color, depth);
+    // The pinned Chromium build does not expose the draft variadic form.
+    if (args.count != 2) return error.Unsupported;
+    return args;
+}
+
+fn computeMix(args: Mix, ctx: Context, depth: u8) Fault!ColorData {
+    const space = try Space.get(args.space);
+    var weights: [16]f64 = @splat(0);
+    var sum: f64 = 0;
+    var missing: usize = 0;
+    for (args.stops[0..args.count], weights[0..args.count]) |stop, *w| {
+        w.* = (try numericWeight(stop.weight, ctx)) orelse {
+            missing += 1;
+            continue;
+        };
+        sum += w.*;
+    }
+    const fill = if (missing != 0) @max(0, 1 - sum) / @as(f64, @floatFromInt(missing)) else 0;
+    const total = sum + fill * @as(f64, @floatFromInt(missing));
+    const factor = @min(1, total);
+    const uniform = 1 / @as(f64, @floatFromInt(args.count));
+    for (args.stops[0..args.count], weights[0..args.count]) |stop, *w| {
+        if (stop.weight == null) w.* = fill;
+        w.* = if (total == 0) uniform else w.* / total;
+    }
+    var first = try parseData(args.stops[0].raw, ctx, depth + 1);
+    if (args.count == 2 and (space == .hsl or space == .hwb) and (weights[0] == 0 or weights[1] == 0) and same(args.direction, "shorter")) {
+        // Complete endpoints that require no borrowing can convert directly
+        // into the serialized space without a numerically lossy hue roundtrip.
+        const second = try parseData(args.stops[1].raw, ctx, depth + 1);
+        var complete = first.value.a != null and second.value.a != null;
+        for (first.value.channels, second.value.channels) |a, b| complete = complete and a != null and b != null;
+        if (complete) {
+            var winner = try (if (weights[0] == 0) second else first).convert(.{ .rgb = .srgb }, false);
+            winner.value.a = winner.value.a.? * factor;
+            return winner;
         }
-        if (b) |w| weights[1] = w else if (a) |w| {
-            weights[1] = 1 - w;
-        }
-        const total = weights[0] + weights[1];
-        const alpha_scale = @min(1, total);
-        if (total != 0) {
-            weights[0] /= total;
-            weights[1] /= total;
+    }
+    first = try first.convert(space, true);
+    var combined = first;
+    var used = weights[0];
+    for (args.stops[1..args.count], weights[1..args.count]) |stop, weight| {
+        const next = try (try parseData(stop.raw, ctx, depth + 1)).convert(space, true);
+        combined.value = interpolate(combined.value, next.value, if (used + weight == 0) 0.5 else weight / (used + weight), space.hueIndex(), args.direction);
+        used += weight;
+    }
+    if (combined.value.a) |alpha| combined.value.a = alpha * factor;
+    return combined;
+}
+
+fn interpolate(x: RGBA, y: RGBA, w: f64, hue_idx: ?usize, direction: []const u8) RGBA {
+    const a = x.a orelse y.a orelse 1;
+    const b = y.a orelse x.a orelse 1;
+    const alpha = a * (1 - w) + b * w;
+    var result: RGBA = .{ .channels = @splat(null), .a = if (x.a == null and y.a == null) null else alpha };
+    for (x.channels, y.channels, &result.channels, 0..) |left, right, *out, i| {
+        if (left == null and right == null) continue;
+        var l = left orelse right.?;
+        var r = right orelse left.?;
+        if (hue_idx == i) {
+            const delta = r - l;
+            if (same(direction, "shorter")) {
+                if (delta > 180) l += 360 else if (delta < -180) r += 360;
+            } else if (same(direction, "longer")) {
+                if (delta > 0 and delta < 180) l += 360 else if (delta > -180 and delta <= 0) r += 360;
+            } else if (same(direction, "increasing")) {
+                if (r < l) r += 360;
+            } else if (same(direction, "decreasing")) {
+                if (l < r) l += 360;
+            }
+            out.* = hue(l * (1 - w) + r * w);
         } else {
-            weights = @splat(0.5);
+            out.* = if (alpha == 0) 0 else (l * a * (1 - w) + r * b * w) / alpha;
         }
-        const ca = try toSrgb(stops[0].raw, ctx, depth + 1);
-        const cb = try toSrgb(stops[1].raw, ctx, depth + 1);
-        if (!same(space, "srgb")) {
-            // Complete endpoints are invariant under a zero weight mix in
-            // the hue models. Actual hue interpolation is a separate lane.
-            if (!words(space, "hsl hwb") or !same(direction, "shorter") or (weights[0] != 0 and weights[1] != 0)) return error.Unsupported;
-            var winner = if (weights[1] == 0) ca else cb;
-            for (winner.channels) |c| if (c == null) return error.Unsupported;
-            winner.a = (winner.a orelse return error.Unsupported) * alpha_scale;
-            return sampleSrgb(out, winner);
-        }
-        const left_a = ca.a orelse cb.a orelse 1;
-        const right_a = cb.a orelse ca.a orelse 1;
-        const mixed_alpha = weights[0] * left_a + weights[1] * right_a;
-        var merged: RGBA = .{ .channels = @splat(null), .a = if (ca.a == null and cb.a == null) null else mixed_alpha * alpha_scale };
-        for (ca.channels, cb.channels, &merged.channels) |left, right, *c| {
-            if (left == null and right == null) continue;
-            const lc = left orelse right.?;
-            const rc = right orelse left.?;
-            c.* = if (mixed_alpha == 0) lc * weights[0] + rc * weights[1] else (lc * weights[0] * left_a + rc * weights[1] * right_a) / mixed_alpha;
-        }
-        return sampleSrgb(out, merged);
     }
+    return result;
+}
+
+fn sample(out: *Serial, data: ColorData) Fault!void {
+    var d = data;
+    if (d.space == .hsl or d.space == .hwb) {
+        var complete = d.value.a != null;
+        for (d.value.channels) |c| complete = complete and c != null;
+        if (complete) d = try d.convert(.{ .rgb = .srgb }, false);
+    }
+    const name = switch (d.space) {
+        .rgb => |space| @tagName(space),
+        else => @tagName(d.space),
+    };
+    if (d.space == .rgb) {
+        try out.add("color(");
+        try out.add(name);
+        try out.add(" ");
+    } else {
+        try out.add(name);
+        try out.add("(");
+    }
+    for (d.value.channels, 0..) |maybe, i| {
+        if (i != 0) try out.add(" ");
+        if (maybe) |c| {
+            try out.numeric(c);
+            if ((d.space == .hsl or d.space == .hwb) and i != 0) try out.add("%");
+        } else try out.add("none");
+    }
+    if (d.value.a != 1) {
+        try out.add(" / ");
+        if (d.value.a) |a| try out.numeric(a) else try out.add("none");
+    }
+    return out.add(")");
+}
+
+fn mix(out: *Serial, body: []const u8, context: ?Context, depth: u8) Fault!void {
+    const args = try mixInput(body, depth);
+    if (context) |ctx| return sample(out, try computeMix(args, ctx, depth));
     try out.add("color-mix(");
-    if (!same(space, "oklab")) {
+    if (!same(args.space, "oklab")) {
         try out.add("in ");
-        try lower(out, space);
-        if (!same(direction, "shorter")) {
+        try lower(out, args.space);
+        if (!same(args.direction, "shorter")) {
             try out.add(" ");
-            try lower(out, direction);
+            try lower(out, args.direction);
             try out.add(" hue");
         }
         try out.add(", ");
     }
-    const x = stops[0].weight;
-    const y = stops[1].weight;
-    const x_default = x == null or (x.? == .literal and x.?.literal.v == 50);
-    const y_default = y == null or (y.? == .literal and y.?.literal.v == 50);
-    for (stops[0..2], 0..) |stop, i| {
-        if (i == 1) try out.add(", ");
-        try out.add(stop.serialized.slice());
-        if (x_default and y_default) continue;
+    var sum: f64 = 0;
+    var omitted: usize = 0;
+    var dynamic = false;
+    var effective: [16]f64 = undefined;
+    for (args.stops[0..args.count], effective[0..args.count]) |stop, *w| {
+        w.* = 0;
         if (stop.weight) |c| {
-            try out.add(" ");
-            if (c == .calc) try expr(out, c.calc) else try scalar(out, c.literal);
-        }
+            if (c == .calc) dynamic = true else {
+                w.* = c.literal.v;
+                sum += w.*;
+            }
+        } else omitted += 1;
     }
-    try out.add(")");
+    const default = 100 / @as(f64, @floatFromInt(args.count));
+    const fill = if (omitted == 0) 0 else @max(0, 100 - sum) / @as(f64, @floatFromInt(omitted));
+    var all_default = !dynamic;
+    for (args.stops[0..args.count], effective[0..args.count]) |stop, *w| {
+        if (stop.weight == null) w.* = fill;
+        all_default = all_default and @abs(w.* - default) <= 0.0000005;
+    }
+    for (args.stops[0..args.count], effective[0..args.count], 0..) |stop, w, i| {
+        if (i != 0) try out.add(", ");
+        try out.add(stop.serialized.slice());
+        if (all_default) continue;
+        if (stop.weight == null and dynamic) continue;
+        try out.add(" ");
+        if (stop.weight != null and stop.weight.? == .calc) try expr(out, stop.weight.?.calc) else try scalar(out, .{ .v = w, .kind = .percent });
+    }
+    return out.add(")");
 }
 
 test "real sRGB premultiplied mixing preserves missing alpha, opacity scale and endpoints" {
@@ -979,4 +1513,56 @@ test "real sRGB premultiplied mixing preserves missing alpha, opacity scale and 
     try std.testing.expect(std.mem.startsWith(u8, result.valid.slice(), "color(srgb -0.51"));
     try std.testing.expect(specified("color-mix(in srgb longer hue, red, blue)") == .invalid);
     try std.testing.expect(specified("color-mix(in srgb, -1% red, blue)") == .invalid);
+}
+
+/// Native SDR paint gate. Refuse unresolved contextual colors, transparency
+/// and out-of-gamut colors instead of silently clipping or losing alpha.
+pub fn isPaintFunction(raw: []const u8) bool {
+    if (same(raw, "currentcolor")) return true;
+    const open = std.mem.indexOfScalar(u8, raw, '(') orelse return false;
+    const name = raw[0..open];
+    return words(name, "color-mix contrast-color alpha") or (modeOf(name) != null and raw.len > open + 1 and relativeBody(raw[open + 1 ..]));
+}
+
+pub fn paintFunction(raw: []const u8) ?[3]u8 {
+    return paintFunctionWithContext(raw, .{});
+}
+
+pub fn paintFunctionWithContext(raw: []const u8, context: Context) ?[3]u8 {
+    if (!isPaintFunction(raw)) return null;
+    const value = parseData(raw, context, 0) catch return null;
+    if (value.value.a != 1) return null;
+    for (value.value.channels) |c| if (c == null) return null;
+    const samples = value.convert(.{ .rgb = .srgb }, false) catch return null;
+    var result: [3]u8 = undefined;
+    for (samples.value.channels, &result) |c, *b| {
+        const v = c orelse return null;
+        if (!std.math.isFinite(v) or v < -0.00005 or v > 1.00005) return null;
+        b.* = @intFromFloat(@round(bound(v, 0, 1) * 255));
+    }
+    return result;
+}
+
+test "wide-gamut and polar mixing use typed components rather than clipped RGB" {
+    var result = computed("color-mix(in hsl longer hue, hsl(40deg 50% 50%), hsl(60deg 50% 50%))", .{});
+    try std.testing.expectEqualStrings("color(srgb 0.25 0.333333 0.75)", result.valid.slice());
+    result = computed("color-mix(in srgb-linear, #000, #fff)", .{});
+    try std.testing.expectEqualStrings("color(srgb-linear 0.5 0.5 0.5)", result.valid.slice());
+    result = computed("color-mix(in display-p3, color(display-p3 1 0 0), color(display-p3 0 0 1))", .{});
+    try std.testing.expectEqualStrings("color(display-p3 0.5 0 0.5)", result.valid.slice());
+    try std.testing.expectEqual(@as(?[3]u8, .{ 188, 188, 188 }), paintFunction("color-mix(in srgb-linear, black, white)"));
+    try std.testing.expectEqual(@as(?[3]u8, null), paintFunction("color-mix(in display-p3, color(display-p3 1 0 0), color(display-p3 1 0 0))"));
+    try std.testing.expectEqual(@as(?[3]u8, null), paintFunction("color-mix(in srgb, red 10%, blue 10%)"));
+}
+
+test "nested relative components, alpha and selected contrast are computed" {
+    var result = computed("rgb(from alpha(from #336699 / .5) calc(r * 2) g b / alpha)", .{});
+    try std.testing.expectEqualStrings("color(srgb 0.4 0.4 0.6 / 0.5)", result.valid.slice());
+    result = computed("alpha(from color-mix(in srgb, red, blue) / 20%)", .{});
+    try std.testing.expectEqualStrings("color(srgb 0.5 0 0.5 / 0.2)", result.valid.slice());
+    try std.testing.expectEqual(@as(?[3]u8, @splat(255)), paintFunction("contrast-color(#757575)"));
+    try std.testing.expectEqual(@as(?[3]u8, @splat(0)), paintFunction("contrast-color(#767676)"));
+    try std.testing.expectEqual(@as(?[3]u8, @splat(255)), paintFunction("contrast-color(contrast-color(white))"));
+    try std.testing.expectEqual(@as(?[3]u8, null), paintFunction("contrast-color(currentcolor)"));
+    try std.testing.expect(specified("alpha(from red / 1deg)") == .invalid);
 }

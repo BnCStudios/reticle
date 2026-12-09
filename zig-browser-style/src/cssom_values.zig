@@ -75,6 +75,17 @@ const Kind = enum {
     scale,
     contain,
     grid_flow,
+    track_list,
+    grid_template,
+    table_spacing,
+    margin_trim,
+    custom_names,
+    text_fit,
+    counter_value,
+    font_style,
+    offset_rotate,
+    motion_path,
+    motion_offset,
     columns,
     column_length,
     positive_integer,
@@ -221,6 +232,11 @@ const properties = [_]Property{
     .{ .name = "background-position-x", .kind = .position },
     .{ .name = "background-position-y", .kind = .position },
     .{ .name = "mask-position", .kind = .position },
+    .{ .name = "offset-anchor", .kind = .position },
+    .{ .name = "offset-position", .kind = .position },
+    .{ .name = "offset-distance", .kind = .length },
+    .{ .name = "offset-rotate", .kind = .offset_rotate },
+    .{ .name = "font-style", .kind = .font_style },
     .{ .name = "object-position", .kind = .position },
     .{ .name = "perspective-origin", .kind = .position },
     .{ .name = "transform-origin", .kind = .position },
@@ -263,6 +279,20 @@ const properties = [_]Property{
     .{ .name = "max-inline-size", .kind = .length_fit },
     .{ .name = "max-block-size", .kind = .length_fit },
     .{ .name = "contain", .kind = .contain },
+    .{ .name = "grid", .kind = .grid_template },
+    .{ .name = "grid-template", .kind = .grid_template },
+    .{ .name = "grid-auto-columns", .kind = .track_list },
+    .{ .name = "grid-auto-rows", .kind = .track_list },
+    .{ .name = "grid-template-columns", .kind = .track_list },
+    .{ .name = "grid-template-rows", .kind = .track_list },
+    .{ .name = "counter-increment", .kind = .counter_value },
+    .{ .name = "counter-reset", .kind = .counter_value },
+    .{ .name = "counter-set", .kind = .counter_value },
+    .{ .name = "margin-trim", .kind = .margin_trim },
+    .{ .name = "view-transition-class", .kind = .custom_names },
+    .{ .name = "view-transition-group", .kind = .custom_names },
+    .{ .name = "text-fit", .kind = .text_fit },
+    .{ .name = "border-spacing", .kind = .table_spacing },
     .{ .name = "grid-auto-flow", .kind = .grid_flow },
     .{ .name = "columns", .kind = .columns },
     .{ .name = "column-width", .kind = .column_length },
@@ -286,6 +316,9 @@ const properties = [_]Property{
     .{ .name = "contain-intrinsic-inline-size", .kind = .intrinsic_size },
     .{ .name = "contain-intrinsic-block-size", .kind = .intrinsic_size },
     .{ .name = "clip-path", .kind = .basic_shape },
+    .{ .name = "offset-path", .kind = .motion_path },
+    .{ .name = "offset", .kind = .motion_offset },
+    .{ .name = "object-view-box", .kind = .basic_shape },
     .{ .name = "shape-outside", .kind = .basic_shape },
     .{ .name = "background-blend-mode", .kind = .keyword_list, .words = blend_modes },
     .{ .name = "mix-blend-mode", .kind = .keyword, .words = blend_modes ++ " plus-darker plus-lighter" },
@@ -523,9 +556,11 @@ const Unit = enum {
     vmax,
     vmin,
     vw,
+    s,
+    deg,
 };
 const units = @typeInfo(Unit).@"enum".field_names;
-const Width = enum { number, length_percent };
+const Width = enum { number, length_percent, time, angle };
 
 const Symbol = struct {
     coefficient: f64,
@@ -543,7 +578,12 @@ const Expr = struct {
     symbol_count: u8 = 0,
 
     fn scalar(n: f64, unit: Unit) Expr {
-        var value: Expr = .{ .tag = if (unit == .number) .number else .length_percent, .first_unit = unit, .had_percent = unit == .percent };
+        var value: Expr = .{ .tag = switch (unit) {
+            .number => .number,
+            .s => .time,
+            .deg => .angle,
+            else => .length_percent,
+        }, .first_unit = unit, .had_percent = unit == .percent };
         value.coeff[@backingInt(unit)] = n;
         value.used_units = @as(u64, 1) << @intCast(@backingInt(unit));
         return value;
@@ -595,7 +635,7 @@ const Expr = struct {
             if (b.coeff[0] == 0) return error.Unsupported;
             return a.scale(1 / b.coeff[0]);
         }
-        if (a.tag == .length_percent and b.tag == .length_percent) return error.Invalid;
+        if (a.tag != .number and b.tag != .number) return error.Invalid;
         if (a.tag == .number and a.symbol_count == 0) return b.scale(a.coeff[0]);
         if (b.tag == .number and b.symbol_count == 0) return a.scale(b.coeff[0]);
         if (a.symbol_count != 0 and b.symbol_count != 0) return error.Unsupported;
@@ -672,16 +712,18 @@ fn atom(raw: []const u8) ?Expr {
     const n = number(raw[0..end]) orelse return null;
     const spelling = raw[end..];
     for (units, 0..) |key, i| {
-        if (i > 1 and same(key, spelling)) return .scalar(n, @fromBackingInt(@intCast(i)));
+        if (i > 1 and i != @backingInt(Unit.s) and i != @backingInt(Unit.deg) and same(key, spelling)) return .scalar(n, @fromBackingInt(@intCast(i)));
     }
     return null;
 }
 
+const Dimension = enum { ordinary, time, angle };
 const Calc = struct {
     raw: []const u8,
     pos: usize = 0,
     terms: u8 = 0,
     depth: u8 = 0,
+    dimensional: Dimension = .ordinary,
 
     fn peek(p: *const Calc) u8 {
         return if (p.pos < p.raw.len) p.raw[p.pos] else 0;
@@ -746,6 +788,10 @@ const Calc = struct {
         }
         if (p.raw.len - p.pos >= 5 and same(p.raw[p.pos..][0..5], "sign(")) {
             p.pos += 5;
+            const outer = p.dimensional;
+            if (outer == .time) return error.Unsupported;
+            p.dimensional = .ordinary;
+            defer p.dimensional = outer;
             const input = try p.grouped();
             if (input.symbol_count != 0) return error.Unsupported;
             var arg: Serial = .{};
@@ -769,10 +815,21 @@ const Calc = struct {
                 while (std.ascii.isDigit(p.peek())) p.pos += 1;
             }
         }
+        const unit_start = p.pos;
         while (std.ascii.isAlphabetic(p.peek())) p.pos += 1;
+        if (p.dimensional == .time and p.pos != unit_start) {
+            const u = word(p.raw[unit_start..p.pos], "s ms") orelse return error.Invalid;
+            const n = number(p.raw[start..unit_start]) orelse return error.Invalid;
+            return Expr.scalar(if (same(u, "ms")) n / 1000 else n, .s);
+        }
+        if (p.dimensional == .angle and p.pos != unit_start) {
+            const a = cssAngle(p.raw[start..p.pos]) orelse return error.Invalid;
+            return Expr.scalar(angleDegrees(a), .deg);
+        }
         if (p.peek() == '(') return error.Unsupported;
         _ = p.take('%');
         const numerical = atom(p.raw[start..p.pos]) orelse return error.Invalid;
+        if (p.dimensional != .ordinary and numerical.tag != .number) return error.Invalid;
         const ratio: f64 = switch (numerical.first_unit) {
             .in => 96,
             .cm => 96.0 / 2.54,
@@ -787,8 +844,11 @@ const Calc = struct {
 };
 
 fn calc(raw: []const u8) Fault!?Expr {
+    return calcWithUnits(raw, .ordinary);
+}
+fn calcWithUnits(raw: []const u8, dimensional: Dimension) Fault!?Expr {
     if (raw.len < 5 or !same(raw[0..5], "calc(")) return null;
-    var p: Calc = .{ .raw = raw, .pos = 5 };
+    var p: Calc = .{ .raw = raw, .pos = 5, .dimensional = dimensional };
     const parsed = try p.grouped();
     _ = try p.white();
     if (p.pos != p.raw.len) return error.Invalid;
@@ -885,17 +945,6 @@ fn flex(raw: []const []const u8) Fault!Serial {
     try out.add(if (count > 1) factors[1].slice() else "1");
     try out.add(" ");
     try out.add(if (base) |*b| b.slice() else "0%");
-    return out;
-}
-
-fn flow(raw: []const u8) Fault!Serial {
-    const parsed = Flex.flow(raw) catch return error.Invalid;
-    var out: Serial = .{};
-    if (parsed.direction != .row or parsed.wrap == .nowrap) try cssTag(&out, @tagName(parsed.direction));
-    if (parsed.wrap != .nowrap) {
-        if (out.len > 0) try out.add(" ");
-        try cssTag(&out, @tagName(parsed.wrap));
-    }
     return out;
 }
 
@@ -1230,6 +1279,41 @@ fn singleScalar(raw: []const u8, prop: Property) Fault!Serial {
     return out;
 }
 
+/// Computed time lists convert all terms to seconds before serialization.
+/// Negative math in a duration is clamped at computed-value time only.
+pub fn timeValue(input: []const u8, name: []const u8, computed: bool) Fault!Serial {
+    if (word(std.mem.trim(u8, input, css_space), common_keywords)) |wide| return one(wide);
+    const duration = std.mem.endsWith(u8, name, "duration");
+    var list: CssList = .{ .rest = input };
+    var out: Serial = .{};
+    for (0..16) |i| {
+        const t = (try list.next()) orelse return out;
+        if (i != 0) try out.add(", ");
+        if (same(t, "auto") and same(name, "animation-duration")) {
+            try out.add("auto");
+        } else if (try calcWithUnits(t, .time)) |e| {
+            if (e.tag != .time) return error.Invalid;
+            if (computed) {
+                const secs = e.coeff[@backingInt(Unit.s)];
+                try out.num(if (duration) @max(0, secs) else secs);
+                try out.add("s");
+            } else try e.emit(&out, true);
+        } else {
+            const token = try singleScalar(t, .{ .name = name, .kind = .time_list });
+            if (!computed) {
+                try out.add(token.slice());
+            } else {
+                const v = token.slice();
+                const ms = std.mem.endsWith(u8, v, "ms");
+                const n = number(v[0 .. v.len - @as(usize, if (ms) 2 else 1)]) orelse return error.Invalid;
+                try out.num(if (ms) n / 1000 else n);
+                try out.add("s");
+            }
+        }
+    }
+    return if (list.exhausted) out else error.Unsupported;
+}
+
 fn scalarList(input: []const u8, prop: Property) Fault!Serial {
     // Nested math/variables are a separate typed grammar, not invalid lists.
     if (std.mem.indexOfScalar(u8, input, '(') != null or std.mem.indexOfScalar(u8, input, '\\') != null or std.mem.indexOf(u8, input, "/*") != null)
@@ -1469,16 +1553,156 @@ fn shapePath(out: *Serial, body: []const u8) Fault!void {
     try out.add("\"");
 }
 
+// CSS Shapes 2 command grammar; this is a declaration value, not a path
+// painter. A segment can use coordinate pairs or positions as specified.
+fn shapeCoordinate(out: *Serial, t: []const u8, ctx: ?LengthContext, keywords: []const u8) Fault!void {
+    const v = if (word(t, keywords)) |k| try one(k) else if (ctx) |c| try resolveLength(t, c, false, null) else try length(t, true, "");
+    try joinPosition(out, v);
+}
+fn shapeCommandPoint(out: *Serial, t: []const []const u8, relative: bool, ctx: ?LengthContext) Fault!void {
+    if (relative) {
+        if (t.len != 2) return error.Invalid;
+        try shapeCoordinate(out, t[0], ctx, "");
+        try shapeCoordinate(out, t[1], ctx, "");
+    } else {
+        var pos: Serial = .{};
+        try shapePosition(&pos, t);
+        if (ctx) |c| {
+            const p = try computedObjectPosition(pos.slice(), c);
+            try joinPosition(out, p);
+        } else try joinPosition(out, pos);
+    }
+}
+fn shapeCommandControl(out: *Serial, raw: []const u8, relative: bool, ctx: ?LengthContext) Fault!void {
+    const parts = try ShapeParts.read(raw);
+    var t = parts.slice();
+    var origin: ?[]const u8 = null;
+    if (t.len >= 3 and same(t[t.len - 2], "from")) {
+        origin = word(t[t.len - 1], "origin start end") orelse return error.Invalid;
+        t = t[0 .. t.len - 2];
+    }
+    // A non-default origin is a translation of a coordinate pair, not a
+    // reference box position. Bare <position> uses the default origin.
+    if (origin != null and (t.len != 2 or axisOf(t[0]) != null or axisOf(t[1]) != null)) return error.Invalid;
+    try shapeCommandPoint(out, t, relative or origin != null, ctx);
+    if (origin) |o| if (!same(o, if (relative) "start" else "origin")) {
+        try out.add(" from ");
+        try out.add(o);
+    };
+}
+fn shapeTailIndex(t: []const []const u8, name: []const u8) ?usize {
+    for (t, 0..) |v, i| if (same(v, name)) return i;
+    return null;
+}
+fn shapeCommand(out: *Serial, raw: []const u8, ctx: ?LengthContext) Fault!void {
+    if (same(raw, "close")) return out.add("close");
+    const parts = try ShapeParts.read(raw);
+    const all = parts.slice();
+    if (all.len < 3) return error.Invalid;
+    const cmd = word(all[0], "move line hline vline curve smooth arc") orelse return error.Invalid;
+    const mode = word(all[1], "to by") orelse return error.Invalid;
+    const relative = same(mode, "by");
+    const t = all[2..];
+    try out.add(cmd);
+    try out.add(" ");
+    try out.add(mode);
+    if (word(cmd, "hline vline") != null) {
+        if (t.len != 1) return error.Invalid;
+        return shapeCoordinate(out, t[0], ctx, if (relative) "" else if (same(cmd, "hline")) "left center right x-start x-end" else "top center bottom y-start y-end");
+    }
+    if (word(cmd, "move line") != null) return shapeCommandPoint(out, t, relative, ctx);
+    if (word(cmd, "curve smooth") != null) {
+        const with = shapeTailIndex(t, "with") orelse {
+            if (same(cmd, "curve")) return error.Invalid;
+            return shapeCommandPoint(out, t, relative, ctx);
+        };
+        try shapeCommandPoint(out, t[0..with], relative, ctx);
+        const source_offset = @intFromPtr(t[with].ptr) - @intFromPtr(raw.ptr) + 4;
+        const controls = std.mem.trim(u8, raw[source_offset..], css_space);
+        try out.add(" with");
+        if (shapeDelimiter(controls, '/')) |i| {
+            if (same(cmd, "smooth")) return error.Invalid;
+            try shapeCommandControl(out, controls[0..i], relative, ctx);
+            try out.add(" /");
+            try shapeCommandControl(out, controls[i + 1 ..], relative, ctx);
+        } else try shapeCommandControl(out, controls, relative, ctx);
+        return;
+    }
+    const of = shapeTailIndex(t, "of") orelse return error.Invalid;
+    try shapeCommandPoint(out, t[0..of], relative, ctx);
+    if (of + 1 == t.len) return error.Invalid;
+    var i = of + 1;
+    try out.add(" of");
+    try shapeCoordinate(out, t[i], ctx, "");
+    i += 1;
+    const flags = "cw ccw small large rotate";
+    if (i < t.len and word(t[i], flags) == null) {
+        try shapeCoordinate(out, t[i], ctx, "");
+        i += 1;
+    }
+    var sweep: ?[]const u8 = null;
+    var size: ?[]const u8 = null;
+    var turn: ?Serial = null;
+    while (i < t.len) : (i += 1) {
+        if (word(t[i], "cw ccw")) |k| {
+            if (sweep != null) return error.Invalid;
+            sweep = k;
+        } else if (word(t[i], "small large")) |k| {
+            if (size != null) return error.Invalid;
+            size = k;
+        } else if (same(t[i], "rotate")) {
+            i += 1;
+            if (i == t.len or turn != null) return error.Invalid;
+            turn = try cssAngleExpression(t[i], ctx);
+        } else return error.Invalid;
+    }
+    if (sweep != null and same(sweep.?, "cw")) try out.add(" cw");
+    if (size != null and same(size.?, "large")) try out.add(" large");
+    if (turn) |a| {
+        const zero = if (cssAngle(a.slice())) |angle| angle.scalar == 0 else false;
+        if (!zero) {
+            try out.add(" rotate ");
+            try out.add(a.slice());
+        }
+    }
+}
+fn shapeCommands(body: []const u8, ctx: ?LengthContext, out: *Serial) Fault!void {
+    var list: CssList = .{ .rest = body };
+    const header = (try list.next()) orelse return error.Invalid;
+    const p = try ShapeParts.read(header);
+    var h = p.slice();
+    if (h.len == 0) return error.Invalid;
+    if (word(h[0], "nonzero evenodd")) |fill| {
+        if (same(fill, "evenodd")) try out.add("evenodd ");
+        h = h[1..];
+    }
+    if (h.len == 0 or !same(h[0], "from")) return error.Invalid;
+    var origin: Serial = .{};
+    try shapeCommandPoint(&origin, h[1..], false, ctx);
+    try out.add("from");
+    try out.add(" ");
+    try out.add(origin.slice());
+    var count: usize = 0;
+    while (try list.next()) |segment| {
+        if (count == 48) return error.Unsupported;
+        try out.add(", ");
+        try shapeCommand(out, segment, ctx);
+        count += 1;
+    }
+    if (count == 0) return error.Invalid;
+}
 fn shapeFunction(raw: []const u8) Fault!Serial {
     const open = std.mem.indexOfScalar(u8, raw, '(') orelse return error.Invalid;
     if (raw.len <= open + 1 or raw[raw.len - 1] != ')') return error.Invalid;
-    const name = word(raw[0..open], "circle ellipse inset polygon rect xywh path") orelse
+    const name = word(raw[0..open], "circle ellipse inset polygon rect xywh path shape") orelse
         return if (word(raw[0..open], "shape url image image-set cross-fade linear-gradient repeating-linear-gradient radial-gradient repeating-radial-gradient conic-gradient repeating-conic-gradient element var env") != null) error.Unsupported else error.Invalid;
     const body = raw[open + 1 .. raw.len - 1];
     var out: Serial = .{};
     try out.add(name);
     try out.add("(");
-    if (same(name, "path")) {
+    if (same(name, "shape")) {
+        try shapeCommands(body, null, &out);
+    } else if (same(name, "path")) {
         try shapePath(&out, body);
     } else if (same(name, "polygon")) {
         var rest = body;
@@ -1587,10 +1811,20 @@ fn shapeFunction(raw: []const u8) Fault!Serial {
 }
 
 fn shapeProperty(prop: Property, raw: []const u8) Fault!Serial {
-    const parts = try ShapeParts.read(raw);
+    const trimmed = std.mem.trim(u8, raw, css_space);
+    var auto_closed: Serial = .{};
+    const body_text = if (std.ascii.startsWithIgnoreCase(trimmed, "shape(")) blk: {
+        auto_closed = try finishTransformMath(trimmed);
+        break :blk auto_closed.slice();
+    } else raw;
+    const parts = try ShapeParts.read(body_text);
     const t = parts.slice();
     if (t.len == 1) if (word(t[0], "none inherit initial unset revert revert-layer")) |key| return one(key);
     if (t.len == 0 or t.len > 2) return error.Invalid;
+    if (same(prop.name, "object-view-box")) {
+        if (t.len != 1 or (trackFunction(t[0], "inset") == null and trackFunction(t[0], "rect") == null and trackFunction(t[0], "xywh") == null)) return error.Invalid;
+        return shapeFunction(t[0]);
+    }
     const geometry = if (same(prop.name, "shape-outside"))
         "margin-box border-box padding-box content-box half-border-box"
     else
@@ -2682,6 +2916,8 @@ fn positionOffsets(tokens: []const []const u8, allow_short: bool) Fault!Serial {
 fn graphicPosition(name: []const u8, raw: []const u8) Fault!Serial {
     var remaining = std.mem.trim(u8, raw, css_space);
     if (word(remaining, common_keywords)) |wide| return one(wide);
+    if (same(name, "offset-anchor") or same(name, "offset-position"))
+        if (word(remaining, if (same(name, "offset-anchor")) "auto" else "auto normal")) |key| return one(key);
     const layer = word(name, "background-position background-position-x background-position-y mask-position") != null;
     var result: Serial = .{};
     for (0..16) |_| {
@@ -3501,8 +3737,740 @@ fn animationRange(name: []const u8, raw: []const u8) Fault!Serial {
     }
     return out;
 }
+// CSS Grid 2 §7.2: one bounded grammar for authored tracks and computed
+// implicit-track sizes. It does not invent used layout sizes.
+const Track = struct { value: Serial, fixed: bool };
+
+fn trackFunction(raw: []const u8, name: []const u8) ?[]const u8 {
+    if (raw.len <= name.len + 1 or !same(raw[0..name.len], name) or raw[name.len] != '(' or raw[raw.len - 1] != ')') return null;
+    return raw[name.len + 1 .. raw.len - 1];
+}
+fn trackLength(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    return if (ctx) |c| resolveLength(raw, c, true, null) else length(raw, false, "");
+}
+fn trackBreadth(raw: []const u8, ctx: ?LengthContext, allow_flex: bool) Fault!Track {
+    if (trackFunction(raw, "fit-content") != null or trackFunction(raw, "minmax") != null) return error.Invalid;
+    if (word(raw, "auto min-content max-content")) |key| return .{ .value = try one(key), .fixed = false };
+    if (raw.len > 2 and same(raw[raw.len - 2 ..], "fr")) {
+        if (!allow_flex) return error.Invalid;
+        const n = number(raw[0 .. raw.len - 2]) orelse return error.Invalid;
+        if (n < 0) return error.Invalid;
+        var v: Serial = .{};
+        try v.num(n);
+        try v.add("fr");
+        return .{ .value = v, .fixed = false };
+    }
+    return .{ .value = try trackLength(raw, ctx), .fixed = true };
+}
+fn trackSize(raw: []const u8, ctx: ?LengthContext) Fault!Track {
+    if (trackFunction(raw, "fit-content")) |body| {
+        const v = try trackLength(std.mem.trim(u8, body, css_space), ctx);
+        var out = try one("fit-content(");
+        try out.add(v.slice());
+        try out.add(")");
+        return .{ .value = out, .fixed = false };
+    }
+    if (trackFunction(raw, "minmax")) |body| {
+        var args: CssList = .{ .rest = body };
+        const low = try trackBreadth((try args.next()) orelse return error.Invalid, ctx, false);
+        const high = try trackBreadth((try args.next()) orelse return error.Invalid, ctx, true);
+        if (try args.next() != null) return error.Invalid;
+        var out = try one("minmax(");
+        try out.add(low.value.slice());
+        try out.add(", ");
+        try out.add(high.value.slice());
+        try out.add(")");
+        return .{ .value = out, .fixed = low.fixed or high.fixed };
+    }
+    if (trackFunction(raw, "repeat") != null) return error.Invalid;
+    return trackBreadth(raw, ctx, true);
+}
+const Tracks = struct { value: Serial, fixed: bool, count: usize };
+
+fn trackSkip(input: []const u8) Fault![]const u8 {
+    var rest = std.mem.trimStart(u8, input, css_space);
+    while (std.mem.startsWith(u8, rest, "/*")) {
+        const end = std.mem.indexOfPos(u8, rest, 2, "*/") orelse return error.Invalid;
+        rest = std.mem.trimStart(u8, rest[end + 2 ..], css_space);
+    }
+    return rest;
+}
+fn trackNames(out: *Serial, group: []const u8, keep_empty: bool) Fault!void {
+    var names: Tokens = .{ .raw = group };
+    var first = true;
+    while (names.next() catch return error.Unsupported) |name| {
+        if (deferred(name)) return error.Unsupported;
+        if (!nameWord(name) or word(name, common_keywords ++ " auto span default") != null) return error.Invalid;
+        if (first) {
+            if (out.len != 0) try out.add(" ");
+            try out.add("[");
+        } else try out.add(" ");
+        first = false;
+        try out.add(name);
+    }
+    if (!first) {
+        try out.add("]");
+    } else if (keep_empty) {
+        if (out.len != 0) try out.add(" ");
+        try out.add("[]");
+    }
+}
+fn trackList(input: []const u8, ctx: ?LengthContext, template: bool, nested: bool) Fault!Tracks {
+    var rest = try trackSkip(input);
+    var result: Tracks = .{ .value = .{}, .fixed = true, .count = 0 };
+    if (template and !nested and same(std.mem.trimEnd(u8, rest, css_space), "none"))
+        return .{ .value = try one("none"), .fixed = false, .count = 0 };
+    var auto_repeat = false;
+    var prev_names = false;
+    for (0..40) |_| {
+        if (rest.len == 0) {
+            if (result.count == 0 or (auto_repeat and !result.fixed)) return error.Invalid;
+            return result;
+        }
+        if (rest[0] == '[') {
+            if (!template or prev_names) return error.Invalid;
+            const close = std.mem.indexOfScalar(u8, rest, ']') orelse return error.Invalid;
+            try trackNames(&result.value, rest[1..close], false);
+            rest = try trackSkip(rest[close + 1 ..]);
+            prev_names = true;
+            continue;
+        }
+        prev_names = false;
+        var depth: u8 = 0;
+        var end: usize = 0;
+        while (end < rest.len) : (end += 1) {
+            const ch = rest[end];
+            if (depth == 0 and (std.ascii.isWhitespace(ch) or ch == '[' or std.mem.startsWith(u8, rest[end..], "/*"))) break;
+            if (ch == '(') {
+                if (depth == 8) return error.Unsupported;
+                depth += 1;
+            } else if (ch == ')') {
+                if (depth == 0) return error.Invalid;
+                depth -= 1;
+            }
+        }
+        if (depth != 0 or end == 0) return error.Invalid;
+        const raw = rest[0..end];
+        rest = try trackSkip(rest[end..]);
+        if (result.value.len != 0) try result.value.add(" ");
+        if (trackFunction(raw, "repeat")) |body| {
+            if (!template or nested) return error.Invalid;
+            var args: CssList = .{ .rest = body };
+            const count = (try args.next()) orelse return error.Invalid;
+            const tracks = (try args.next()) orelse return error.Invalid;
+            if (try args.next() != null) return error.Invalid;
+            const auto = word(count, "auto-fill auto-fit");
+            if (auto != null and auto_repeat) return error.Invalid;
+            auto_repeat = auto_repeat or auto != null;
+            const multiplier = if (auto) |key| try one(key) else try integerRangeToken(count, 1);
+            const inner = try trackList(tracks, ctx, true, true);
+            try result.value.add("repeat(");
+            try result.value.add(multiplier.slice());
+            try result.value.add(", ");
+            try result.value.add(inner.value.slice());
+            try result.value.add(")");
+            result.fixed = result.fixed and inner.fixed;
+        } else {
+            const v = try trackSize(raw, ctx);
+            try result.value.add(v.value.slice());
+            result.fixed = result.fixed and v.fixed;
+        }
+        result.count += 1;
+    }
+    return error.Unsupported;
+}
+pub fn gridTrackValue(name: []const u8, raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    const template = word(name, "grid-template-rows grid-template-columns") != null;
+    const trimmed = try trackSkip(raw);
+    if (word(std.mem.trimEnd(u8, trimmed, css_space), common_keywords)) |v| return one(v);
+    if (template and trimmed.len >= 7 and same(trimmed[0..7], "subgrid")) return error.Unsupported;
+    return (try trackList(trimmed, ctx, template, false)).value;
+}
+fn tableSpacing(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    var parts: [8][]const u8 = undefined;
+    const n = try tokenList(raw, &parts);
+    if (n > 2) return error.Invalid;
+    if (n == 1) if (word(parts[0], common_keywords)) |w| return one(w);
+    const a = try noPercentLength(parts[0], ctx, "");
+    if (n == 1) return a;
+    const b = try noPercentLength(parts[1], ctx, "");
+    return collapsePair(a, b);
+}
+pub fn computedTableSpacing(raw: []const u8, ctx: LengthContext) Fault!Serial {
+    return tableSpacing(raw, ctx);
+}
+
+fn marginTrim(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 1) return one(word(tokens[0], "none block block-start block-end") orelse return error.Invalid);
+    if (tokens.len != 2) return error.Invalid;
+    const a = word(tokens[0], "block-start block-end") orelse return error.Invalid;
+    const b = word(tokens[1], "block-start block-end") orelse return error.Invalid;
+    return if (!same(a, b)) one("block") else error.Invalid;
+}
+fn customNames(tokens: []const []const u8, property: []const u8) Fault!Serial {
+    const group = same(property, "view-transition-group");
+    if (group and tokens.len != 1) return error.Invalid;
+    if (tokens.len == 1 and same(tokens[0], "none")) return one("none");
+    if (group) if (word(tokens[0], "nearest contain normal")) |key| return one(key);
+    var out: Serial = .{};
+    for (tokens) |t| {
+        if (deferred(t)) return error.Unsupported;
+        if (!nameWord(t) or word(t, common_keywords ++ " default none") != null) return error.Invalid;
+        if (out.len != 0) try out.add(" ");
+        try out.add(t);
+    }
+    return out;
+}
+fn textFitValue(tokens: []const []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], "none")) return one("none");
+    const op = word(tokens[0], "grow shrink") orelse return error.Invalid;
+    if (tokens.len > 3) return error.Invalid;
+    var out = try one(op);
+    var i: usize = 1;
+    if (tokens.len > i) if (word(tokens[i], "consistent per-line per-line-all")) |mode| {
+        if (ctx == null or !same(mode, "consistent")) {
+            try out.add(" ");
+            try out.add(mode);
+        }
+        i += 1;
+    };
+    if (tokens.len > i) {
+        if (tokens.len != i + 1) return error.Invalid;
+        const suffixes = tokens[i];
+        if (suffixes.len < 2 or suffixes[suffixes.len - 1] != '%') return if (deferred(suffixes)) error.Unsupported else error.Invalid;
+        const n = number(suffixes[0 .. suffixes.len - 1]) orelse return error.Invalid;
+        if (n < 0) return error.Invalid;
+        try out.add(" ");
+        try out.num(n);
+        try out.add("%");
+    }
+    return out;
+}
+pub fn computedTextFit(raw: []const u8, ctx: LengthContext) Fault!Serial {
+    var parts: [8][]const u8 = undefined;
+    const n = try tokenList(raw, &parts);
+    return textFitValue(parts[0..n], ctx);
+}
+fn balancedWrap(tokens: []const []const u8, shorthand: bool) Fault!Serial {
+    var balance = false;
+    var wrap_key: ?[]const u8 = null;
+    var direction: ?[]const u8 = null;
+    var previous_wrap = false;
+    var separated_wrap = false;
+    for (tokens) |t| {
+        if (same(t, "balance")) {
+            if (balance) return error.Invalid;
+            if (separated_wrap) return error.Invalid;
+            balance = true;
+            previous_wrap = true;
+        } else if (word(t, "nowrap wrap wrap-reverse")) |w| {
+            if (wrap_key != null) return error.Invalid;
+            if (separated_wrap) return error.Invalid;
+            wrap_key = w;
+            previous_wrap = true;
+        } else if (shorthand) {
+            if (previous_wrap) separated_wrap = true;
+            if (direction != null) return error.Invalid;
+            direction = word(t, "row row-reverse column column-reverse") orelse return error.Invalid;
+        } else return error.Invalid;
+    }
+    const wrap = wrap_key orelse if (balance) "wrap" else "nowrap";
+    if (balance and same(wrap, "nowrap")) return error.Invalid;
+    const dir = direction orelse "row";
+    var out: Serial = .{};
+    if (shorthand and (!same(dir, "row") or same(wrap, "nowrap"))) try out.add(dir);
+    if ((!shorthand or !same(wrap, "nowrap")) and (!balance or same(wrap, "wrap-reverse"))) {
+        if (out.len > 0) try out.add(" ");
+        try out.add(wrap);
+    }
+    if (balance) {
+        if (out.len > 0) try out.add(" ");
+        try out.add("balance");
+    }
+    return out;
+}
+fn counterIdent(raw: []const u8) Fault!Serial {
+    if (raw.len == 0) return error.Invalid;
+    if (std.mem.indexOfScalar(u8, raw, '\\') == null) {
+        if (!nameWord(raw) or word(raw, common_keywords ++ " none default") != null) return error.Invalid;
+        return one(raw);
+    }
+    var out: Serial = .{};
+    var i: usize = 0;
+    while (i < raw.len) : (i += 1) {
+        const ch = raw[i];
+        if (ch == '\\') {
+            i += 1;
+            if (i == raw.len or std.ascii.isHex(raw[i]) or std.mem.indexOfScalar(u8, "\r\n\x0c", raw[i]) != null) return error.Unsupported;
+            try out.add(raw[i..][0..1]);
+        } else {
+            if (!(std.ascii.isAlphabetic(ch) or ch >= 0x80 or ch == '_' or ch == '-' or (i > 0 and std.ascii.isDigit(ch)))) return error.Invalid;
+            try out.add(raw[i..][0..1]);
+        }
+    }
+    if (word(out.slice(), common_keywords ++ " none default") != null) return error.Invalid;
+    var canonical: Serial = .{};
+    try emitAnimationIdent(&canonical, out.slice());
+    return canonical;
+}
+fn counterToken(rest: *[]const u8) Fault!?[]const u8 {
+    rest.* = try trackSkip(rest.*);
+    if (rest.len == 0) return null;
+    var depth: u8 = 0;
+    var end: usize = 0;
+    while (end < rest.len) : (end += 1) {
+        const ch = rest.*[end];
+        if (depth == 0 and (std.ascii.isWhitespace(ch) or std.mem.startsWith(u8, rest.*[end..], "/*"))) break;
+        if (ch == '\\') {
+            end += 1;
+            if (end == rest.len) return error.Invalid;
+        } else if (ch == '(') {
+            if (depth == 8) return error.Unsupported;
+            depth += 1;
+        } else if (ch == ')') {
+            if (depth == 0) return error.Invalid;
+            depth -= 1;
+        }
+    }
+    if (depth != 0) return error.Invalid;
+    const tok = rest.*[0..end];
+    rest.* = rest.*[end..];
+    return tok;
+}
+fn counterNumber(t: []const u8) bool {
+    if (trackFunction(t, "calc") != null) return true;
+    const head = if (t.len >= 2 and (t[0] == '+' or t[0] == '-')) t[1] else t[0];
+    return std.ascii.isDigit(head) or head == '.';
+}
+pub fn counterValue(name: []const u8, raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    var remaining = raw;
+    var token = (try counterToken(&remaining)) orelse return error.Invalid;
+    if (word(token, common_keywords ++ " none")) |key| {
+        if (try counterToken(&remaining) != null) return error.Invalid;
+        return one(key);
+    }
+    var out: Serial = .{};
+    for (0..24) |_| {
+        if (out.len != 0) try out.add(" ");
+        const reversed = trackFunction(token, "reversed");
+        if (reversed != null and !same(name, "counter-reset")) return error.Invalid;
+        const id = try counterIdent(if (reversed) |r| std.mem.trim(u8, r, css_space) else token);
+        if (reversed != null) try out.add("reversed(");
+        try out.add(id.slice());
+        if (reversed != null) try out.add(")");
+        const next = try counterToken(&remaining);
+        if (next != null and counterNumber(next.?)) {
+            const amount = try integer(next.?, false);
+            try out.add(" ");
+            if (ctx) |c| {
+                const n = try numeric(amount.slice(), c);
+                // CSS rounds half an integer toward positive infinity.
+                try out.num(std.math.clamp(@floor(n + 0.5), -2147483648, 2147483647));
+            } else try out.add(amount.slice());
+            token = (try counterToken(&remaining)) orelse return out;
+        } else {
+            if (reversed == null) try out.add(if (same(name, "counter-increment")) " 1" else " 0");
+            token = next orelse return out;
+        }
+    }
+    return error.Unsupported;
+}
+fn cssAngleExpression(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (try calcWithUnits(raw, .angle)) |e| {
+        if (e.tag != .angle) return error.Invalid;
+        if (ctx) |c| {
+            var out: Serial = .{};
+            try out.num(try angleQuantity(e, c));
+            try out.add("deg");
+            return out;
+        }
+        var out: Serial = .{};
+        try e.emit(&out, true);
+        return out;
+    }
+    const a = cssAngle(raw) orelse return if (deferred(raw)) error.Unsupported else error.Invalid;
+    var out: Serial = .{};
+    try out.num(if (ctx != null) angleDegrees(a) else a.scalar);
+    try out.add(if (ctx != null) "deg" else a.unit);
+    return out;
+}
+fn angleDegrees(a: TransformAngle) f64 {
+    const ratio: f64 = if (same(a.unit, "deg")) 1 else if (same(a.unit, "grad")) 0.9 else if (same(a.unit, "turn")) 360 else 180.0 / std.math.pi;
+    return a.scalar * ratio;
+}
+fn angleQuantity(e: Expr, ctx: LengthContext) Fault!f64 {
+    if (e.tag != .angle) return error.Invalid;
+    var n = e.coeff[@backingInt(Unit.deg)];
+    for (e.symbols[0..e.symbol_count]) |term| {
+        if (term.unit != .deg) return error.Unsupported;
+        n += term.coefficient * try signedContextFactor(term.argument.slice(), ctx);
+    }
+    return n;
+}
+fn specifiedFontStyle(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 1) return one(word(tokens[0], "normal italic oblique") orelse return error.Invalid);
+    if (tokens.len != 2 or !same(tokens[0], "oblique")) return error.Invalid;
+    if (cssAngle(tokens[1])) |a| {
+        const degrees = angleDegrees(a);
+        if (degrees < -90 or degrees > 90) return error.Invalid;
+        if (degrees == 0) return one("normal");
+    }
+    var out = try one("oblique ");
+    const angle = try cssAngleExpression(tokens[1], null);
+    try out.add(angle.slice());
+    return out;
+}
+fn offsetRotate(tokens: []const []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (tokens.len > 2) return error.Invalid;
+    var keyword: ?[]const u8 = null;
+    var angle: ?Serial = null;
+    for (tokens) |t| {
+        if (word(t, "auto reverse")) |k| {
+            if (keyword != null) return error.Invalid;
+            keyword = k;
+        } else {
+            if (angle != null) return error.Invalid;
+            angle = try cssAngleExpression(t, ctx);
+        }
+    }
+    if (ctx != null and keyword != null) {
+        const base: f64 = if (same(keyword.?, "reverse")) 180 else 0;
+        const addition = if (angle) |a| (cssAngle(a.slice()) orelse return error.Unsupported).scalar else 0;
+        if (base + addition == 0) return one("auto");
+        var out = try one("auto ");
+        try out.num(base + addition);
+        try out.add("deg");
+        return out;
+    }
+    var out = if (keyword) |k| try one(k) else Serial{};
+    if (angle) |a| try joinPosition(&out, a);
+    return out;
+}
+pub fn computedMotion(name: []const u8, raw: []const u8, ctx: LengthContext) Fault!Serial {
+    if (same(name, "offset-path")) return motionPath(raw, ctx);
+    if (same(name, "offset-distance")) return resolveLength(raw, ctx, false, null);
+    if (same(name, "offset-anchor") or same(name, "offset-position")) {
+        if (word(raw, if (same(name, "offset-anchor")) "auto" else "auto normal")) |key| return one(key);
+        return computedObjectPosition(raw, ctx);
+    }
+    if (same(name, "offset-rotate")) {
+        var parts: [8][]const u8 = undefined;
+        const n = try tokenList(raw, &parts);
+        return offsetRotate(parts[0..n], ctx);
+    }
+    return error.Unsupported;
+}
+fn trackTokenEnd(raw: []const u8) Fault!usize {
+    var depth: u8 = 0;
+    for (raw, 0..) |ch, i| {
+        if (depth == 0 and (std.ascii.isWhitespace(ch) or ch == '[' or ch == '"' or ch == '\'' or std.mem.startsWith(u8, raw[i..], "/*"))) return i;
+        if (ch == '(') {
+            if (depth == 8) return error.Unsupported;
+            depth += 1;
+        } else if (ch == ')') {
+            if (depth == 0) return error.Invalid;
+            depth -= 1;
+        }
+    }
+    if (depth != 0) return error.Invalid;
+    return raw.len;
+}
+fn flushLineNames(out: *Serial, pending: *Serial) Fault!void {
+    if (pending.len == 0) return;
+    if (out.len != 0) try out.add(" ");
+    try out.add("[");
+    try out.add(pending.slice());
+    try out.add("]");
+    pending.len = 0;
+}
+fn templateAreaRows(input: []const u8) Fault!Serial {
+    var raw = try trackSkip(input);
+    var rows: Serial = .{};
+    var all_areas: Serial = .{};
+    var pending: Serial = .{};
+    var raw_groups: u8 = 0;
+    var saw_names = false;
+    var saw_row = false;
+    var can_size = false;
+    for (0..80) |_| {
+        if (raw.len == 0) {
+            if (!saw_row or raw_groups > 1) return error.Invalid;
+            try flushLineNames(&rows, &pending);
+            _ = try templateAreas(all_areas.slice()); // Check equal widths and rectangular named areas.
+            return rows;
+        }
+        if (raw[0] == '[') {
+            const end = std.mem.indexOfScalar(u8, raw, ']') orelse return error.Invalid;
+            raw_groups += 1;
+            if (!saw_row and raw_groups > 1) return error.Invalid;
+            var validated: Serial = .{};
+            try trackNames(&validated, raw[1..end], false);
+            if (validated.len > 0) {
+                if (pending.len != 0) try pending.add(" ");
+                try pending.add(validated.slice()[1 .. validated.len - 1]);
+                saw_names = true;
+            }
+            raw = try trackSkip(raw[end + 1 ..]);
+        } else if (raw[0] == '"' or raw[0] == '\'') {
+            try flushLineNames(&rows, &pending);
+            raw_groups = 0;
+            saw_names = false;
+            var consumed: usize = 0;
+            _ = try decodeQuoted(raw, &consumed);
+            const area = try templateAreas(raw[0..consumed]);
+            try joinPosition(&rows, area);
+            try joinPosition(&all_areas, area);
+            raw = try trackSkip(raw[consumed..]);
+            saw_row = true;
+            can_size = true;
+        } else {
+            if (!can_size or saw_names) return error.Invalid;
+            const end = try trackTokenEnd(raw);
+            if (end == 0) return error.Invalid;
+            const t = try trackSize(raw[0..end], null);
+            if (!same(t.value.slice(), "auto")) try joinPosition(&rows, t.value);
+            raw = try trackSkip(raw[end..]);
+            can_size = false;
+        }
+    }
+    return error.Unsupported;
+}
+fn isAutoFlow(raw: []const u8) bool {
+    var tokens: Tokens = .{ .raw = raw };
+    const first = (tokens.next() catch return false) orelse return false;
+    if (same(first, "auto-flow")) return true;
+    if (!same(first, "dense")) return false;
+    return same((tokens.next() catch return false) orelse return false, "auto-flow");
+}
+fn implicitFlow(raw: []const u8) Fault!Serial {
+    var tokens: Tokens = .{ .raw = raw };
+    const first = (tokens.next() catch return error.Unsupported) orelse return error.Invalid;
+    var dense = same(first, "dense");
+    if (dense) {
+        if (!same((tokens.next() catch return error.Unsupported) orelse return error.Invalid, "auto-flow")) return error.Invalid;
+    } else if (!same(first, "auto-flow")) return error.Invalid else {
+        const save = tokens.index;
+        if (same((tokens.next() catch return error.Unsupported) orelse "", "dense")) {
+            dense = true;
+        } else tokens.index = save;
+    }
+    var out = try one(if (dense) "auto-flow dense" else "auto-flow");
+    const remaining = try trackSkip(raw[tokens.index..]);
+    if (remaining.len != 0) {
+        const v = trackList(remaining, null, false, false) catch |e| {
+            if (e == error.Unsupported and simpleUnknownTrackFunction(remaining)) return error.Invalid;
+            return e;
+        };
+        if (!same(v.value.slice(), "auto")) try joinPosition(&out, v.value);
+    }
+    return out;
+}
+fn simpleUnknownTrackFunction(raw: []const u8) bool {
+    const p = std.mem.indexOfScalar(u8, raw, '(') orelse return false;
+    return nameWord(raw[0..p]) and word(raw[0..p], "calc min max clamp fit-content minmax repeat var env if sibling-count sibling-index anchor-size random") == null and
+        std.mem.endsWith(u8, raw, "()");
+}
+fn templateValue(name: []const u8, input: []const u8) Fault!Serial {
+    const raw = try trackSkip(input);
+    if (word(std.mem.trimEnd(u8, raw, css_space), common_keywords ++ " none")) |value| return one(value);
+    const slash = shapeDelimiter(raw, '/');
+    const left = std.mem.trim(u8, if (slash) |at| raw[0..at] else raw, css_space);
+    const right = if (slash) |at| std.mem.trim(u8, raw[at + 1 ..], css_space) else "";
+    const has_areas = std.mem.indexOfAny(u8, left, "\"'") != null;
+    if (std.mem.indexOfAny(u8, right, "\"'") != null) return error.Invalid;
+    if (has_areas) {
+        var out = try templateAreaRows(left);
+        if (slash != null) {
+            if (same(right, "none") or right.len == 0) return error.Invalid;
+            const v = try trackList(right, null, true, true); // explicit list, no repeat in this shorthand branch
+            try out.add(" / ");
+            try out.add(v.value.slice());
+        }
+        return out;
+    }
+    if (slash == null or left.len == 0 or right.len == 0) return error.Invalid;
+    const lf = isAutoFlow(left);
+    const rf = isAutoFlow(right);
+    if ((lf or rf) and (!same(name, "grid") or (lf and rf))) return error.Invalid;
+    var out = if (lf) try implicitFlow(left) else try gridTrackValue("grid-template-rows", left, null);
+    const tail = if (rf) try implicitFlow(right) else try gridTrackValue("grid-template-columns", right, null);
+    if (same(out.slice(), "none") and same(tail.slice(), "none")) return out;
+    try out.add(" / ");
+    try out.add(tail.slice());
+    return out;
+}
+fn rayValue(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    const body = trackFunction(raw, "ray") orelse return error.Invalid;
+    const p = try ShapeParts.read(body);
+    const t = p.slice();
+    var angle: ?Serial = null;
+    var position: ?Serial = null;
+    var size: ?[]const u8 = null;
+    var contain_ray = false;
+    var i: usize = 0;
+    const sizes = "closest-side closest-corner farthest-side farthest-corner sides";
+    while (i < t.len) : (i += 1) {
+        if (word(t[i], sizes)) |s| {
+            if (size != null) return error.Invalid;
+            size = s;
+        } else if (same(t[i], "contain")) {
+            if (contain_ray) return error.Invalid;
+            contain_ray = true;
+        } else if (same(t[i], "at")) {
+            if (position != null) return error.Invalid;
+            const start = i + 1;
+            var end = start;
+            while (end < t.len) : (end += 1) {
+                if (word(t[end], sizes ++ " at contain") != null or cssAngle(t[end]) != null or (trackFunction(t[end], "calc") != null and (calcWithUnits(t[end], .angle) catch null) != null)) break;
+            }
+            if (end == start) return error.Invalid;
+            var pos: Serial = .{};
+            try shapePosition(&pos, t[start..end]);
+            position = if (ctx) |c| try computedObjectPosition(pos.slice(), c) else pos;
+            i = end - 1;
+        } else {
+            if (angle != null) return error.Invalid;
+            angle = try cssAngleExpression(t[i], ctx);
+        }
+    }
+    var out = try one("ray(");
+    try out.add((angle orelse return error.Invalid).slice());
+    if (size) |s| if (!same(s, "closest-side")) {
+        try out.add(" ");
+        try out.add(s);
+    };
+    if (contain_ray) try out.add(" contain");
+    if (position) |p_value| {
+        try out.add(" at ");
+        try out.add(p_value.slice());
+    }
+    try out.add(")");
+    return out;
+}
+fn motionPathComponent(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (word(raw, "none border-box padding-box content-box fill-box stroke-box view-box")) |key| return one(key);
+    if (trackFunction(raw, "ray") != null) return rayValue(raw, ctx);
+    if (trackFunction(raw, "path")) |body| if (shapeDelimiter(body, ',') != null) return error.Invalid;
+    if (ctx) |c| {
+        if (trackFunction(raw, "shape")) |body| {
+            var out = try one("shape(");
+            try shapeCommands(body, c, &out);
+            try out.add(")");
+            return out;
+        }
+        // Keep computed path families that still need their own
+        // round-trip or geometry transformations out of the closed lane.
+        return error.Unsupported;
+    }
+    return shapeFunction(raw);
+}
+fn motionPath(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    const p = try ShapeParts.read(raw);
+    const t = p.slice();
+    if (t.len == 0 or t.len > 2) return error.Invalid;
+    if (t.len == 1) if (word(t[0], common_keywords)) |key| return one(key);
+    var shape: ?Serial = null;
+    var box: ?[]const u8 = null;
+    for (t) |v| {
+        if (word(v, "border-box padding-box content-box fill-box stroke-box view-box")) |key| {
+            if (box != null) return error.Invalid;
+            box = key;
+        } else {
+            if (shape != null) return error.Invalid;
+            shape = try motionPathComponent(v, ctx);
+        }
+    }
+    if (shape) |value| {
+        var out = value;
+        if (box) |k| {
+            if (same(out.slice(), "none")) return error.Invalid;
+            if (!same(k, "border-box")) try joinPosition(&out, try one(k));
+        }
+        return out;
+    }
+    return one(box orelse return error.Invalid);
+}
+fn pathStart(raw: []const u8) bool {
+    if (word(raw, "none border-box padding-box content-box fill-box stroke-box view-box") != null) return true;
+    const p = std.mem.indexOfScalar(u8, raw, '(') orelse return false;
+    return word(raw[0..p], "path ray circle ellipse inset polygon shape rect xywh url") != null;
+}
+fn offsetShorthand(raw: []const u8) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords)) |wide| return one(wide);
+    const slash = shapeDelimiter(raw, '/');
+    const before = if (slash) |i| raw[0..i] else raw;
+    const anchor = if (slash) |i| try graphicPosition("offset-anchor", raw[i + 1 ..]) else try one("auto");
+    const p = try ShapeParts.read(before);
+    const t = p.slice();
+    if (t.len == 0) return error.Invalid;
+    var path_index: ?usize = null;
+    for (t, 0..) |v, i| if (pathStart(v)) {
+        path_index = i;
+        break;
+    };
+    if (path_index == null) {
+        var out = try graphicPosition("offset-position", before);
+        if (!same(anchor.slice(), "auto")) {
+            try out.add(" / ");
+            try out.add(anchor.slice());
+        }
+        return out;
+    }
+    const start = path_index.?;
+    var after = start + 1;
+    if (after < t.len and word(t[after], "border-box padding-box content-box fill-box stroke-box view-box") != null) after += 1;
+    const path = try motionPath(before[@intFromPtr(t[start].ptr) - @intFromPtr(before.ptr) .. @intFromPtr(t[after - 1].ptr) - @intFromPtr(before.ptr) + t[after - 1].len], null);
+    var out: Serial = .{};
+    if (start != 0) {
+        const position = try graphicPosition("offset-position", before[0 .. @intFromPtr(t[start].ptr) - @intFromPtr(before.ptr)]);
+        if (!same(position.slice(), "normal")) try joinPosition(&out, position);
+    }
+    try joinPosition(&out, path);
+    var dist: ?Serial = null;
+    var direction: [2][]const u8 = undefined;
+    var count: usize = 0;
+    var seen_separator_after_angle = false;
+    for (t[after..]) |part| {
+        const angle_calc: ?Expr = calcWithUnits(part, .angle) catch null;
+        const could_rotate = word(part, "auto reverse") != null or cssAngle(part) != null or
+            (angle_calc != null and angle_calc.?.tag == .angle);
+        if (could_rotate) {
+            if (count == direction.len or seen_separator_after_angle) return error.Invalid;
+            direction[count] = part;
+            count += 1;
+        } else {
+            if (dist != null) return error.Invalid;
+            dist = try length(part, true, "");
+            if (count > 0) seen_separator_after_angle = true;
+        }
+    }
+    if (dist) |d| if (!same(d.slice(), "0px")) try joinPosition(&out, d);
+    if (count > 0) {
+        const rotation = try offsetRotate(direction[0..count], null);
+        var auto_zero = same(rotation.slice(), "auto");
+        if (count == 2 and std.mem.startsWith(u8, rotation.slice(), "auto "))
+            if (cssAngle(rotation.slice()[5..])) |angle| {
+                auto_zero = angle.scalar == 0;
+            };
+        if (!auto_zero) try joinPosition(&out, rotation);
+    }
+    if (!same(anchor.slice(), "auto")) {
+        try out.add(" / ");
+        try out.add(anchor.slice());
+    }
+    return out;
+}
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    if (prop.kind == .counter_value) return counterValue(prop.name, input, null);
+    if (prop.kind == .motion_path) {
+        const source = if (std.ascii.startsWithIgnoreCase(input, "shape(")) try finishTransformMath(input) else try one(input);
+        return motionPath(source.slice(), null);
+    }
+    if (prop.kind == .motion_offset) return offsetShorthand(input);
+    if (prop.kind == .grid_template) return templateValue(prop.name, input);
+    if (prop.kind == .track_list) return gridTrackValue(prop.name, input, null);
+    if (prop.kind == .table_spacing) return tableSpacing(input, null);
     if (prop.kind == .clip_rect) return computeClipRect(input, null);
     if (prop.kind == .anchor_scope) return anchorScope(prop.name, input);
     if (prop.kind == .hyphen_character) return hyphenCharacter(input);
@@ -3520,7 +4488,8 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (prop.kind == .font_features or prop.kind == .font_variations) return fontTags(input, prop.kind == .font_variations, null);
     if (prop.kind == .shadow) return shadows(input, same(prop.name, "box-shadow"));
     if (prop.kind == .basic_shape) return shapeProperty(prop, input);
-    if (prop.kind == .time_list or prop.kind == .scalar_list) return scalarList(input, prop);
+    if (prop.kind == .time_list) return timeValue(input, prop.name, false);
+    if (prop.kind == .scalar_list) return scalarList(input, prop);
     if (prop.kind == .keyword_list and std.mem.indexOfScalar(u8, input, ',') != null) return commaList(input, prop.words);
     var it: Tokens = .{ .raw = input };
     var list: [8][]const u8 = undefined;
@@ -3598,6 +4567,7 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
             return emitSides(values[0..tokens.len], true);
         },
         .contain => return contain(tokens),
+        .track_list, .table_spacing => unreachable,
         .grid_flow => return gridFlow(tokens),
         .columns => return columnsValue(input, null),
         .intrinsic_size => return intrinsicTokens(tokens, same(prop.name, "contain-intrinsic-size"), null),
@@ -3605,7 +4575,12 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
         .groups => return groupedWords(prop.name, tokens),
         .text_indent => return textIndent(tokens),
         .text_wrap => return textWrap(tokens),
-        .flex_flow => return flow(input),
+        .flex_flow, .flex_wrap => return balancedWrap(tokens, prop.kind == .flex_flow),
+        .margin_trim => return marginTrim(tokens),
+        .custom_names => return customNames(tokens, prop.name),
+        .text_fit => return textFitValue(tokens, null),
+        .font_style => return specifiedFontStyle(tokens),
+        .offset_rotate => return offsetRotate(tokens, null),
         .flex => return flex(tokens),
         .display => return display(tokens),
         .align_content, .justify_content, .align_items, .justify_items, .align_self, .justify_self => return alignParts(prop.kind, tokens),
@@ -3636,7 +4611,6 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
         .font_palette => if (word(first, "normal light dark")) |w| one(w) else if (std.mem.startsWith(u8, first, "--") and nameWord(first)) one(first) else error.Invalid,
         .opacity => opacity(first),
         .flex_direction => one(word(first, "row row-reverse column column-reverse") orelse return error.Invalid),
-        .flex_wrap => one(word(first, "nowrap wrap wrap-reverse") orelse return error.Invalid),
         .flex_factor => factor(first),
         .flex_basis => basis(first),
         .integer, .integer_auto => integer(first, prop.kind == .integer_auto),
@@ -3647,7 +4621,7 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
         .column_rule_width => if (word(first, "thin medium thick")) |w| one(w) else noPercentLength(first, null, ""),
 
         .gap_side => length(first, false, "normal"),
-        .length => prefixedLength(prop, first),
+        .length => if (same(prop.name, "offset-distance")) length(first, true, "") else prefixedLength(prop, first),
         .offset => withOffset(prop, first),
         .length_fit => lengthFit(prop, first),
         .tab_size => numberOrLength(first, prop.name),
@@ -3749,7 +4723,7 @@ test "animation time lists, blending, opacity and snap pairs follow distinct gra
     try std.testing.expect(specified("transition-duration", "-1ms") == .invalid);
     try std.testing.expect(specified("transition-duration", "initial, 1ms") == .invalid);
     try std.testing.expect(specified("animation-delay", "0") == .invalid);
-    try std.testing.expect(specified("animation-delay", "calc(20ms + 20ms)") == .unsupported);
+    try expect("animation-delay", "calc(20ms + 20ms)", "calc(0.04s)");
     try std.testing.expect(specified("mix-blend-mode", "multiply, luminosity") == .invalid);
 }
 
@@ -4009,4 +4983,36 @@ test "typed scrollbar, accent colors and text decoration composition" {
     try std.testing.expect(specified("text-decoration", "overline blue underline") == .invalid);
     try expect("anchor-scope", "--Mixed,--other", "--Mixed, --other");
     try std.testing.expect(specified("anchor-name", "all") == .invalid);
+}
+
+test "grid declaration tracks distinguish fixed repeat and intrinsic lists from painted layout" {
+    try expect("grid-template-columns", "[named] repeat(auto-fill, minmax(16px, 1fr))", "[named] repeat(auto-fill, minmax(16px, 1fr))");
+    try expect("grid-template", "[lead] 'a a' auto [mid] [mid2] 'b b' 1em / 1fr 1fr", "[lead] \"a a\" [mid mid2] \"b b\" 1em / 1fr 1fr");
+    try expect("grid", "none / dense auto-flow 10px", "none / auto-flow dense 10px");
+    try std.testing.expect(specified("grid-template-rows", "repeat(auto-fill, minmax(1fr, 10px))") == .invalid);
+    try std.testing.expect(specified("grid-template", "[] [] 'a'") == .invalid);
+    try std.testing.expect(specified("grid-template", "'a a' 'a b'") == .invalid);
+    try std.testing.expect(specified("grid-auto-rows", "[named] 1em") == .invalid);
+    try std.testing.expect(specified("grid-template-columns", "subgrid [a] [b]") == .unsupported);
+}
+
+test "CSSOM motion paths, segmented curves and dimensional math remain typed" {
+    try expect("offset", "left bottom ray(closest-corner 0rad) auto 30deg 10px / right bottom", "left bottom ray(0rad closest-corner) 10px auto 30deg / right bottom");
+    try expect("shape-outside", "shape(from top left, curve by 20% 20em with 10.3% 30px from origin / 12pt 5.4% from start)", "shape(from left top, curve by 20% 20em with 10.3% 30px from origin / 12pt 5.4%)");
+    try expect("font-style", "oblique calc(30deg + (sign(2cqw - 10px) * 5deg))", "oblique calc(30deg + (5deg * sign(2cqw - 10px)))");
+    try expect("transition-delay", "calc(-2 * (500ms + 1s)), 500ms", "calc(-3s), 500ms");
+    try std.testing.expect(specified("offset", "ray(closest-corner 0deg) reverse 50px 20deg") == .invalid);
+    try std.testing.expect(specified("clip-path", "shape(from 0px 0px, hline by left)") == .invalid);
+    try std.testing.expect(specified("transition-delay", "calc(3s * 1s)") == .invalid);
+    try std.testing.expect(specified("width", "calc(5s)") == .invalid);
+}
+
+test "shortest serialization preserves grammar-specific distinctions" {
+    try expect("counter-set", "chapter -2 alpha", "chapter -2 alpha 0");
+    try expect("flex-flow", "column wrap-reverse balance", "column wrap-reverse balance");
+    try expect("margin-trim", "block-end block-start", "block");
+    try expect("border-spacing", "5px 5px", "5px");
+    try std.testing.expect(specified("flex-flow", "wrap row balance") == .invalid);
+    try std.testing.expect(specified("view-transition-class", "a none") == .invalid);
+    try std.testing.expect(specified("border-spacing", "10%") == .invalid);
 }

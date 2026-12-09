@@ -1,0 +1,382 @@
+{
+  "authored_only": true,
+  "native_sha256": "d26c6ff98bee92b1e35d6c9d14bc841998bccf08899ec1f45374ac9d0bf4d673",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cases": {
+    "stretch-width-only": {
+      "chromium_rect": [
+        30,
+        50,
+        730,
+        84
+      ],
+      "expected_rect": [
+        30,
+        50,
+        730,
+        84
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "6835732ec7c808e242e1039d2859d87f6e0972ff143852c5f8ee265d46074ae8",
+      "native_rgb_sha256": "6835732ec7c808e242e1039d2859d87f6e0972ff143852c5f8ee265d46074ae8",
+      "native_error": null
+    },
+    "stretch-height-only": {
+      "chromium_rect": [
+        30,
+        50,
+        64,
+        490
+      ],
+      "expected_rect": [
+        30,
+        50,
+        64,
+        490
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "1b962aefa49a722fdbf480b9089b36127ef747c76d68dff2e31f0cc1af32d437",
+      "native_rgb_sha256": "1b962aefa49a722fdbf480b9089b36127ef747c76d68dff2e31f0cc1af32d437",
+      "native_error": null
+    },
+    "border-sizing-independent": {
+      "chromium_rect": [
+        30,
+        50,
+        40,
+        490
+      ],
+      "expected_rect": [
+        30,
+        50,
+        40,
+        490
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "cf66a2453adaa2933d93d250a434fa337bb21044f596b28b151db4d53dfe7535",
+      "native_rgb_sha256": "cf66a2453adaa2933d93d250a434fa337bb21044f596b28b151db4d53dfe7535",
+      "native_error": null
+    },
+    "inset-zero-stretch-and-constraints": {
+      "chromium_rect": [
+        0,
+        0,
+        240,
+        99
+      ],
+      "expected_rect": [
+        0,
+        0,
+        240,
+        99
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "86bf55d23de99d2de29f2cf2013e033e302d84a371ca2c695b69f264016e426c",
+      "native_rgb_sha256": "86bf55d23de99d2de29f2cf2013e033e302d84a371ca2c695b69f264016e426c",
+      "native_error": null
+    },
+    "auto-width-empty": {
+      "chromium_rect": [
+        30,
+        40,
+        24,
+        44
+      ],
+      "expected_rect": [
+        30,
+        40,
+        24,
+        44
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "9273c84ca1a8174e7751f4d055871bba081ffb3db465887aab4ab032942a40b6",
+      "native_rgb_sha256": "9273c84ca1a8174e7751f4d055871bba081ffb3db465887aab4ab032942a40b6",
+      "native_error": null
+    },
+    "auto-width-empty-right": {
+      "chromium_rect": [
+        746,
+        40,
+        24,
+        44
+      ],
+      "expected_rect": [
+        746,
+        40,
+        24,
+        44
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "8988531a8a6a815f4fdac665325906a49ecdb0b9682daf58e2f4f45ae06a8969",
+      "native_rgb_sha256": "8988531a8a6a815f4fdac665325906a49ecdb0b9682daf58e2f4f45ae06a8969",
+      "native_error": null
+    },
+    "all-auto-margin-center": {
+      "chromium_rect": [
+        320,
+        250,
+        160,
+        100
+      ],
+      "expected_rect": [
+        320,
+        250,
+        160,
+        100
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "603dc1209527f8443d8f9113a3c866009de96e651d3e0bbaf404b12e6761539c",
+      "native_rgb_sha256": "603dc1209527f8443d8f9113a3c866009de96e651d3e0bbaf404b12e6761539c",
+      "native_error": null
+    },
+    "asymmetric-auto-margin": {
+      "chromium_rect": [
+        610,
+        30,
+        160,
+        100
+      ],
+      "expected_rect": [
+        610,
+        30,
+        160,
+        100
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "ae8051d7254b9a622b592cd4a76e2b3b6507b176df99ae6d70bbf3426be36e42",
+      "native_rgb_sha256": "ae8051d7254b9a622b592cd4a76e2b3b6507b176df99ae6d70bbf3426be36e42",
+      "native_error": null
+    },
+    "overconstrained-auto-width": {
+      "chromium_rect": [
+        30,
+        40,
+        190,
+        20
+      ],
+      "expected_rect": [
+        30,
+        40,
+        190,
+        20
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "29cf148fa8acbe5eb3f80d00593fa148e5a217ab2492fed2a70117d2c124fc01",
+      "native_rgb_sha256": "29cf148fa8acbe5eb3f80d00593fa148e5a217ab2492fed2a70117d2c124fc01",
+      "native_error": null
+    },
+    "one-auto-inset-zeroes-margins": {
+      "chromium_rect": [
+        620,
+        50,
+        140,
+        80
+      ],
+      "expected_rect": [
+        620,
+        50,
+        140,
+        80
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "796cd8c3f91043ee312edc2c1be6f5ef177834e302b0093b553f3884529bdacc",
+      "native_rgb_sha256": "796cd8c3f91043ee312edc2c1be6f5ef177834e302b0093b553f3884529bdacc",
+      "native_error": null
+    },
+    "percentage-margin-width-basis-with-percent-size": {
+      "chromium_rect": [
+        140,
+        66,
+        50,
+        40
+      ],
+      "expected_rect": [
+        140,
+        66,
+        50,
+        40
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "22391606c6172e72d790d1cfb6bc25245318a11e0760f051ff19a9b63e03c2c1",
+      "native_rgb_sha256": "22391606c6172e72d790d1cfb6bc25245318a11e0760f051ff19a9b63e03c2c1",
+      "native_error": null
+    },
+    "nested-content-edge-auto-inset": {
+      "chromium_rect": [
+        30,
+        40,
+        30,
+        40
+      ],
+      "expected_rect": [
+        30,
+        40,
+        30,
+        40
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "ceb8d7c7044fe91d88df83e14bc28bc8293f45eaa64f2e65b4c692fa8dafdab5",
+      "native_rgb_sha256": "ceb8d7c7044fe91d88df83e14bc28bc8293f45eaa64f2e65b4c692fa8dafdab5",
+      "native_error": null
+    },
+    "original-cb-size-percent-not-inset-modified-size": {
+      "chromium_rect": [
+        40,
+        46,
+        100,
+        80
+      ],
+      "expected_rect": [
+        40,
+        46,
+        100,
+        80
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "a4b5c282b393fec8896252305ce3b7edc70f19a4b4d7cccd1ab3cd47747fd0d8",
+      "native_rgb_sha256": "a4b5c282b393fec8896252305ce3b7edc70f19a4b4d7cccd1ab3cd47747fd0d8",
+      "native_error": null
+    },
+    "width-fit-content-text-over-available": {
+      "chromium_rect": [
+        0,
+        20,
+        80,
+        20
+      ],
+      "expected_rect": [
+        0,
+        20,
+        80,
+        20
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "f10cceb4896b1f4dec71b84cfd44c2233b99980184e7ecc796ed338891f59ff5",
+      "native_rgb_sha256": "f10cceb4896b1f4dec71b84cfd44c2233b99980184e7ecc796ed338891f59ff5",
+      "native_error": null
+    },
+    "width-fit-content-text-max-contribution": {
+      "chromium_rect": [
+        30,
+        40,
+        90,
+        10
+      ],
+      "expected_rect": [
+        30,
+        40,
+        90,
+        10
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "9e71ed44a94d8a154ffdfac857dde2b54c7f5700c6433375150141b25cd68ab9",
+      "native_rgb_sha256": "9e71ed44a94d8a154ffdfac857dde2b54c7f5700c6433375150141b25cd68ab9",
+      "native_error": null
+    },
+    "nested-relative-percentage-child-and-static-grandchild": {
+      "chromium_rect": [
+        33,
+        50,
+        60,
+        40
+      ],
+      "expected_rect": [
+        33,
+        50,
+        60,
+        40
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "8eaa9e79d7a83f7549c642b13ee0a98a53995fc175e1d57e872fcd9b10da6757",
+      "native_rgb_sha256": "8eaa9e79d7a83f7549c642b13ee0a98a53995fc175e1d57e872fcd9b10da6757",
+      "native_error": null
+    },
+    "normal-flow-index-remap-after-detached-box": {
+      "chromium_rect": [
+        12,
+        8,
+        32,
+        20
+      ],
+      "expected_rect": [
+        12,
+        8,
+        32,
+        20
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "ed1e2aaaf05591a6a65587741ca39a775d9469085936288cfced2cfc7afb9ff5",
+      "native_rgb_sha256": "ed1e2aaaf05591a6a65587741ca39a775d9469085936288cfced2cfc7afb9ff5",
+      "native_error": null
+    },
+    "minimum-height-alone-does-not-create-percentage-basis": {
+      "chromium_rect": [
+        0,
+        0,
+        100,
+        100
+      ],
+      "expected_rect": [
+        0,
+        0,
+        100,
+        100
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "9e0e2d32c926e142a034e3c1555fb1e6d5df8e6046695a8cc3886444219054f2",
+      "native_rgb_sha256": "9e0e2d32c926e142a034e3c1555fb1e6d5df8e6046695a8cc3886444219054f2",
+      "native_error": null
+    },
+    "relative-percent-uses-parent-resolved-percent-height": {
+      "chromium_rect": [
+        0,
+        50,
+        100,
+        35
+      ],
+      "expected_rect": [
+        0,
+        50,
+        100,
+        35
+      ],
+      "same_geometry": true,
+      "equal_rgb": true,
+      "chromium_rgb_sha256": "bfc53d7f4aa55410bb0ebde8fd7c722db742bd37df22174e926010bae4dc9c11",
+      "native_rgb_sha256": "bfc53d7f4aa55410bb0ebde8fd7c722db742bd37df22174e926010bae4dc9c11",
+      "native_error": null
+    }
+  },
+  "declines": {
+    "fractional-inline-auto-margin": {
+      "atomic_refusal": true,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFractionalMargin\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFractionalMargin"
+    },
+    "left-viewport-clipping": {
+      "atomic_refusal": true,
+      "stderr": "CSS admission did not certify the frame: UnsupportedPositionClipping\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionClipping"
+    },
+    "unsupported-alignment-kept-out": {
+      "atomic_refusal": true,
+      "stderr": "CSS admission refused: normalized rule 3, byte 68: UnsupportedProperty\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet"
+    }
+  }
+}

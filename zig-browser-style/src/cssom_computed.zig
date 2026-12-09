@@ -290,7 +290,7 @@ fn contains(raw: []const u8, token: []const u8) bool {
 fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
     if (raw.len > values.max_input or (p.mode != .extra and std.mem.indexOfScalar(u8, raw, '\\') != null) or contains(raw, "var(") or contains(raw, "env(")) return error.Unsupported;
     return switch (p.mode) {
-        .time_list => computedTime(p, raw),
+        .time_list => values.timeValue(raw, p.name, true),
         .clip_rect => values.computeClipRect(raw, ctx),
         .scroll_spacing => values.computedScrollSpacing(p.name, raw, ctx),
         .extra => Extra.compute(p.name, raw, ctx, null),
@@ -342,25 +342,6 @@ fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
 }
 fn math(raw: []const u8) bool {
     return raw.len > 5 and same(raw[0..5], "calc(");
-}
-
-fn computedTime(p: Property, raw: []const u8) Fault!S {
-    const parsed = try canonical(p, raw);
-    var input_times = std.mem.splitSequence(u8, parsed.slice(), ", ");
-    var out: S = .{};
-    while (input_times.next()) |part| {
-        if (out.len != 0) try out.add(", ");
-        if (same(part, "auto")) {
-            try out.add("auto");
-            continue;
-        }
-        const ms = std.mem.endsWith(u8, part, "ms");
-        if (part.len < 2 or !std.mem.endsWith(u8, part, "s")) return error.Unsupported;
-        const magnitude = number(part[0 .. part.len - (if (ms) @as(usize, 2) else 1)]) orelse return error.Unsupported;
-        try out.num(if (ms) magnitude / 1000 else magnitude);
-        try out.add("s");
-    }
-    return out;
 }
 
 fn fontSize(raw: []const u8, ctx: values.LengthContext) Fault!S {
@@ -478,6 +459,10 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
         if (!same(d.property, prop.name) and !same(d.property, "font-size") and !same(d.property, "color") and !same(d.property, "color-scheme")) {
             if (same(d.property, "writing-mode") and same(d.value, "horizontal-tb")) continue;
             if (same(d.property, "direction") and same(d.value, "ltr")) continue;
+            // text-fit serialization preserves percentages and never uses the
+            // line-height to derive a length; these witnesses are safe here.
+            if (same(prop.name, "text-fit") and same(d.property, "line-height") and
+                (same(d.value, "normal") or (number(d.value) orelse -1) >= 0)) continue;
             if (Extra.needsContainingInline(prop.name) and word(d.property, "width will-change position") != null) continue;
             if (same(prop.name, "z-index") and same(d.property, "position") and word(d.value, "static relative absolute fixed sticky") != null) continue;
             return error.Unsupported;
@@ -818,4 +803,11 @@ test "computed physical scroll lengths and clipping share contextual font dimens
     try check("scroll-margin", "1em -2em 1em -2em", ctx, "40px -80px");
     try check("scroll-padding", "auto 2em 10% 2em", ctx, "auto 80px 10%");
     try std.testing.expectEqual(Status.invalid, computed("scroll-margin-left", "5%", ctx).status);
+}
+
+test "computed value lanes do not depend on invented layout boxes" {
+    const ctx: Context = .{ .setup = &.{.{ .selector = "#target", .property = "font-size", .value = "40px" }} };
+    try check("grid-auto-rows", "fit-content(2em) minmax(calc(20px - 1em), 1fr)", ctx, "fit-content(80px) minmax(0px, 1fr)");
+    try check("offset-anchor", "right 10% bottom 2em", ctx, "90% calc(100% - 80px)");
+    try check("offset-path", "shape(from 1em 50px, vline to 20px)", ctx, "shape(from 40px 50px, vline to 20px)");
 }

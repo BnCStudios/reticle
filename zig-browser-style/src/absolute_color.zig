@@ -222,3 +222,77 @@ test "native absolute color uses real color spaces, not sRGB interpretation of s
         "oklch(from red l c h)",   "oklab(50 0 0 / 1.0 / 1.0)", "lch(50 0 20%)",
     }) |input| try eq(@as(?[3]u8, null), parse(input));
 }
+
+/// Extended-range inverse of toLinearSrgb. The basis reconstructs the source
+/// primaries after decoding, keeping the forward and inverse matrices shared.
+pub fn fromLinearSrgb(space: Space, linear: Channels) Channels {
+    if (space == .@"srgb-linear") return linear;
+    const linear_space = switch (space) {
+        .@"display-p3" => Space.@"display-p3-linear",
+        else => space,
+    };
+    // Encoded basis values are 0 or 1, invariant under every transfer curve.
+    const x = toLinearSrgb(linear_space, .{ 1, 0, 0 });
+    const y = toLinearSrgb(linear_space, .{ 0, 1, 0 });
+    const z = toLinearSrgb(linear_space, .{ 0, 0, 1 });
+    const yz = cross(y, z);
+    const det = dot(x, yz);
+    var out: Channels = .{ dot(linear, yz) / det, dot(linear, cross(z, x)) / det, dot(linear, cross(x, y)) / det };
+    for (&out) |*c| {
+        c.* = switch (space) {
+            .srgb, .@"display-p3" => encodeExtendedSrgb(c.*),
+            .@"a98-rgb" => powerSigned(c.*, 256.0 / 563.0),
+            .@"prophoto-rgb" => if (@abs(c.*) <= 1.0 / 512.0) c.* * 16.0 else powerSigned(c.*, 1.0 / 1.8),
+            .rec2020 => rec: {
+                const a: f64 = 1.09929682680944;
+                const b: f64 = 0.018053968510807;
+                break :rec if (@abs(c.*) < b) c.* * 4.5 else std.math.copysign(a * std.math.pow(f64, @abs(c.*), 0.45) - (a - 1), c.*);
+            },
+            else => c.*,
+        };
+    }
+    return out;
+}
+
+fn cross(a: Channels, b: Channels) Channels {
+    return .{ a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+}
+
+fn dot(a: Channels, b: Channels) f64 {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+pub fn linearSrgbToLab(linear: Channels) Channels {
+    const xyz = fromLinearSrgb(.@"xyz-d50", linear);
+    const ratios: Channels = .{ xyz[0] / (0.3457 / 0.3585), xyz[1], xyz[2] / ((1.0 - 0.3457 - 0.3585) / 0.3585) };
+    var f: Channels = undefined;
+    for (ratios, &f) |v, *o| o.* = if (v > 216.0 / 24389.0) std.math.cbrt(v) else ((24389.0 / 27.0) * v + 16.0) / 116.0;
+    return .{ 116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2]) };
+}
+
+pub fn linearSrgbToOkLab(linear: Channels) Channels {
+    const lms = transform(.{
+        .{ 0.4122214708, 0.5363325363, 0.0514459929 },
+        .{ 0.2119034982, 0.6806995451, 0.1073969566 },
+        .{ 0.0883024619, 0.2817188376, 0.6299787005 },
+    }, linear);
+    var roots: Channels = undefined;
+    for (lms, &roots) |v, *o| o.* = std.math.cbrt(v);
+    return transform(.{
+        .{ 0.2104542553, 0.7936177850, -0.0040720468 },
+        .{ 1.9779984951, -2.4285922050, 0.4505937099 },
+        .{ 0.0259040371, 0.7827717662, -0.8086757660 },
+    }, roots);
+}
+
+test "extended RGB and Lab transforms round trip outside the sRGB cube" {
+    const value: Channels = .{ -0.1, 0.3, 1.15 };
+    for (std.enums.values(Space)) |space| {
+        const actual = toLinearSrgb(space, fromLinearSrgb(space, value));
+        for (value, actual) |x, y| try std.testing.expectApproxEqAbs(x, y, 1e-10);
+    }
+    for (value, labToLinearSrgb(linearSrgbToLab(value)), okLabToLinearSrgb(linearSrgbToOkLab(value))) |x, lab, ok| {
+        try std.testing.expectApproxEqAbs(x, lab, 1e-10);
+        try std.testing.expectApproxEqAbs(x, ok, 1e-6);
+    }
+}

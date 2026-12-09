@@ -114,6 +114,15 @@ const enums = [_]Entry{
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
 pub fn descriptor(name: []const u8) ?Descriptor {
+    if (word(name, "grid-auto-columns grid-auto-rows") != null) return .{ .initial = "auto" };
+    if (eq(name, "border-spacing")) return .{ .initial = "0px", .inherited = true };
+    if (word(name, "text-fit counter-reset counter-set counter-increment") != null) return .{ .initial = "none" };
+    if (word(name, "margin-trim view-transition-group") != null) return .{ .initial = "none" };
+    if (eq(name, "scroll-marker-group")) return .{ .initial = "none" };
+    if (eq(name, "offset-anchor") or eq(name, "offset-rotate")) return .{ .initial = "auto" };
+    if (eq(name, "offset-position")) return .{ .initial = "normal" };
+    if (eq(name, "offset-distance")) return .{ .initial = "0px" };
+    if (eq(name, "offset-path")) return .{ .initial = "none" };
     if (word(name, "animation-name grid-template-areas text-box-trim white-space-trim") != null) return .{ .initial = "none", .inherited = eq(name, "white-space-trim") };
     if (word(name, "text-box-edge text-box block-step-align frame-sizing") != null)
         return .{ .initial = if (eq(name, "text-box")) "normal" else "auto", .inherited = eq(name, "text-box-edge") };
@@ -701,6 +710,34 @@ fn classNames(raw: []const u8, single: bool) F!S {
 
 pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing_inline_px: ?f64) F!S {
     if (std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "animation-name grid-template-areas hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings") == null) return error.Unsupported;
+    if (word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);
+    if (eq(name, "border-spacing")) return V.computedTableSpacing(raw, c);
+    if (eq(name, "text-fit")) return V.computedTextFit(raw, c);
+    if (word(name, "offset-anchor offset-rotate offset-position offset-distance offset-path") != null) return V.computedMotion(name, raw, c);
+    if (word(name, "counter-reset counter-set counter-increment") != null) return V.counterValue(name, raw, c);
+    if (word(name, "margin-trim view-transition-group") != null) return switch (V.specified(name, raw)) {
+        .valid => |value| value,
+        .invalid => error.Invalid,
+        .unsupported => error.Unsupported,
+    };
+    if (eq(name, "overlay")) {
+        // These fresh targets are not in the top layer. Even an authored
+        // auto declaration has computed value none outside the top layer.
+        if (word(raw, "none auto") == null) return error.Invalid;
+        return V.one("none");
+    }
+    if (eq(name, "scroll-marker-group")) {
+        const t = try words(raw);
+        const list = t.slice();
+        if (list.len == 1 and eq(list[0], "none")) return V.one("none");
+        if (list.len > 2) return error.Invalid;
+        const edge = word(list[0], "before after") orelse return error.Invalid;
+        if (list.len == 1) return V.one(edge);
+        const mode = word(list[1], "links tabs") orelse return error.Invalid;
+        var out = try V.one(edge);
+        try append(&out, mode, " ");
+        return out;
+    }
     if (eq(name, "object-position")) return V.computedObjectPosition(raw, c);
     if (eq(name, "overflow-clip-margin")) return V.computedOverflowClipMargin(raw, c);
     if (word(name, "animation-name grid-template-areas text-box-trim text-box-edge text-box white-space-trim block-step-align block-step-round frame-sizing") != null)

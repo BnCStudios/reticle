@@ -1,4 +1,5 @@
 const std = @import("std");
+pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
 pub const GridTemplate = struct { columns: []const grid.Track, rows: []const grid.Track, column_gap: u32 = 0, row_gap: u32 = 0 };
 const flex_rows = @import("flex_row.zig");
@@ -231,6 +232,14 @@ pub const Block = struct {
     flow_parent: ?usize = null,
     grid_template: ?GridTemplate = null,
     grid_item: ?grid.Item = null,
+    columns: ?multicol.Columns = null,
+    break_before: multicol.Break = .auto,
+    break_after: multicol.Break = .auto,
+    avoid_inner_break: bool = false,
+    /// The caller has proved a carrier for solid color only. A physical
+    /// continuation never reuses a UI action, border or decorated subtree.
+    plain_column_slice: bool = false,
+
     flex_row: ?FlexRow = null,
     flex_item: bool = false,
     flex_sizing: ?FlexSizing = null,
@@ -299,6 +308,54 @@ pub const VerticalGeometry = struct {
     }
 };
 
+pub const FragmentSequence = struct {
+    pitch: u32,
+    capacity_64: u32,
+    remaining_64: u32,
+    first_consumed_64: u32,
+
+    pub fn iterator(seq: FragmentSequence, first: Rect, precise: ?VerticalGeometry) FragmentIterator {
+        const y = (precise orelse VerticalGeometry.fromRect(first)).y_64;
+        return .{
+            .x = first.x + seq.pitch,
+            .y_64 = y - seq.first_consumed_64,
+            .width = first.width,
+            .pitch = seq.pitch,
+            .capacity_64 = seq.capacity_64,
+            .remaining_64 = seq.remaining_64,
+        };
+    }
+};
+
+pub const FragmentIterator = struct {
+    x: u32,
+    y_64: u32,
+    width: u32,
+    pitch: u32,
+    capacity_64: u32,
+    remaining_64: u32,
+
+    /// Physical continuation rectangles, after the first fragment.
+    pub fn next(self: *FragmentIterator) ?struct { rect: Rect, precise: ?VerticalGeometry } {
+        if (self.remaining_64 == 0) return null;
+        const height = @min(self.remaining_64, self.capacity_64);
+        const vertical: VerticalGeometry = .{ .y_64 = self.y_64, .height_64 = height };
+        const rect = vertical.toRect(self.x, self.width);
+        self.remaining_64 -= height;
+        self.x += self.pitch;
+        return .{ .rect = rect, .precise = vertical.optional() };
+    }
+};
+
+pub const ColumnDecoration = struct {
+    width: u32,
+    pitch: u32,
+    occupied: usize,
+    content_left: u32,
+    content_top: u32,
+    height_64: u32,
+};
+
 pub const Box = struct {
     id: u32,
     rect: Rect,
@@ -306,6 +363,8 @@ pub const Box = struct {
     first_line: usize,
     line_count: usize,
     actionable: bool,
+    continuations: ?FragmentSequence = null,
+    column_decoration: ?ColumnDecoration = null,
     precise: ?VerticalGeometry = null,
     visible_precise: ?VerticalGeometry = null,
 
@@ -360,7 +419,8 @@ pub const LayoutError = error{
     InputLimit,
     BufferCapacity,
     UnsupportedGridScope,
-} || flex_rows.Error || grid.Error;
+    UnsupportedMulticolScope,
+} || flex_rows.Error || grid.Error || multicol.Error;
 
 /// Boxes and lines use document coordinates; only Box.visible uses viewport coordinates.
 /// Both caller-owned output arrays remain unchanged on every rejected layout.
@@ -377,12 +437,15 @@ pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) 
         const box_height_64 = placed.height_64;
         const y_64 = placed.y_64;
         const first = next_line;
-        var spans = spansFor(block, model, opt);
+        const text_model = placed.lineModel();
+        var spans = spansFor(block, text_model, opt);
         while (spans.next() catch unreachable) |span| {
             const offset = @as(u32, @intCast(next_line - first));
-            const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + offset * line_height_64;
-            const origin_x = box_x + model.content_inset.left;
-            const free_64 = if (block.font != null) model.content_width * subpixels_per_px - span.advance_64 else 0;
+            const fragment = if (placed.column_lines) |column_lines| column_lines.placement(offset) else multicol.Placement{ .column = 0, .y_64 = offset * line_height_64 };
+            const column_x = if (placed.columns) |columns| columns.x(fragment.column) catch unreachable else 0;
+            const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + fragment.y_64;
+            const origin_x = box_x + model.content_inset.left + column_x;
+            const free_64 = if (block.font != null) text_model.content_width * subpixels_per_px - span.advance_64 else 0;
             const line_x_64 = origin_x * subpixels_per_px + if (block.font) |font| switch (font.alignment) {
                 .left => @as(u32, 0),
                 .center => free_64 / 2,
@@ -418,7 +481,9 @@ pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) 
             .visible = if (visible) |clipped| clipped.rect else null,
             .first_line = first,
             .line_count = next_line - first,
-            .actionable = block.kind != .text and !block.disabled and visible != null,
+            .actionable = block.kind != .text and !block.disabled and visible != null and placed.continuations == null,
+            .continuations = placed.continuations,
+            .column_decoration = placed.column_decoration,
             .precise = vertical.optional(),
             .visible_precise = if (visible) |clipped| clipped.precise else null,
         };
@@ -446,9 +511,19 @@ const Prepared = struct {
     height_64: u32,
     line_count: usize = 0,
     flex_inline: ?InlineIntrinsic = null,
+    columns: ?multicol.Geometry = null,
+    column_lines: ?multicol.Lines = null,
+    continuations: ?FragmentSequence = null,
+    column_decoration: ?ColumnDecoration = null,
     used_margin: Margins = .{},
     used_after: MarginStrut = .{},
     parent: ?usize = null,
+
+    fn lineModel(self: Prepared) BoxModel {
+        var model = self.model;
+        if (self.columns) |columns| model.content_width = columns.width;
+        return model;
+    }
 };
 
 fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options) LayoutError!void {
@@ -819,8 +894,16 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 block.margin.top < 0 or block.margin.bottom < 0 or
                 opt.margin_collapse == null)
                 return error.UnsupportedNestedFlow;
-            local.width = prepared[parent].model.content_width;
-            local.containing_height = prepared[parent].model.content_height;
+            if (prepared[parent].columns) |geometry| {
+                if (block.columns != null or block.relative_height != null or
+                    isPercentage(block.min_height) or isPercentage(block.max_height))
+                    return error.UnsupportedMulticolScope;
+                local.width = geometry.width;
+                local.containing_height = null;
+            } else {
+                local.width = prepared[parent].model.content_width;
+                local.containing_height = prepared[parent].model.content_height;
+            }
             local.outer = 0;
             local.padding = 0;
         } else if (block.flex_item) {
@@ -902,6 +985,15 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             block.intrinsic_width = null;
         }
         const model = try modelFor(local, block);
+        const columns: ?multicol.Geometry = if (block.columns) |configuration| blk: {
+            if (block.flex_item or block.flex_row != null or block.grid_template != null or block.kind != .text or
+                block.aspect_ratio != null or opt.margin_collapse == null or
+                block.min_height != null or block.max_height != null or block.relative_height != null)
+                return error.UnsupportedMulticolScope;
+            break :blk try configuration.geometry(model.content_width);
+        } else null;
+        var text_model = model;
+        if (columns) |geometry| text_model.content_width = geometry.width;
         if (grid_area) |area| if (model.content_width + model.content_inset.horizontal() > area.width / subpixels_per_px)
             return error.UnsupportedGridScope;
         const flex_inline: ?InlineIntrinsic = flex_metrics: {
@@ -926,8 +1018,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                     return error.UnsupportedFlexOverflow;
             }
         }
-        var spans = spansFor(block, model, local);
-        const max_columns = model.content_width / opt.cell_width;
+        var spans = spansFor(block, text_model, local);
+        const max_columns = text_model.content_width / opt.cell_width;
         var count: usize = 0;
         // A flex item's tentative block width isn't its used width. The
         // flex solver reflows supported text after main sizing has finished.
@@ -936,10 +1028,17 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             count += 1;
         };
         const line_height_64 = lineHeight64(block, opt);
-        if (!model.ratio_auto_min) if (model.content_height) |n| {
+        if (columns == null and !model.ratio_auto_min) if (model.content_height) |n| {
             if (@as(u64, n) * subpixels_per_px < @as(u64, count) * line_height_64) return error.InvalidMetrics;
         };
-        const content_64: u32 = @as(u32, @intCast(count)) * line_height_64;
+        const column_lines = if (columns) |geometry| try multicol.planLines(
+            block.columns.?,
+            geometry,
+            count,
+            line_height_64,
+            if (model.content_height) |height| height * subpixels_per_px else null,
+        ) else null;
+        const content_64: u32 = if (column_lines) |p| p.height_64 else @as(u32, @intCast(count)) * line_height_64;
         var box_height_64 = try model.boxHeight64(content_64);
         if (block.grid_template) |template| {
             var end = i + 1;
@@ -951,6 +1050,19 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             .height_64 = box_height_64,
             .line_count = count,
             .flex_inline = flex_inline,
+            .columns = columns,
+            .column_lines = column_lines,
+            .column_decoration = if (column_lines) |p| text: {
+                if (p.total == 0) break :text null;
+                break :text .{
+                    .width = columns.?.width,
+                    .pitch = columns.?.pitch,
+                    .occupied = p.placement(p.total - 1).column + 1,
+                    .content_left = model.content_inset.left,
+                    .content_top = model.content_inset.top,
+                    .height_64 = p.height_64,
+                };
+            } else null,
             .used_margin = block.margin,
             .used_after = (MarginStrut{}).include(block.margin.bottom),
         };
@@ -977,6 +1089,18 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             flow_count += 1;
         }
         if (@as(u64, item.y_64) + item.height_64 > max_document_height * subpixels_per_px) return error.InputLimit;
+        if (item.continuations) |fragments| {
+            const continuation_count = 1 + (fragments.remaining_64 - 1) / fragments.capacity_64;
+            if (@as(u64, item.x) + @as(u64, continuation_count) * fragments.pitch + item.model.content_width + item.model.content_inset.horizontal() > max_document_height)
+                return error.ColumnFragmentLimit;
+        }
+        if (item.column_lines) |column_lines| if (column_lines.total != 0) {
+            const last = column_lines.placement(column_lines.total - 1);
+            const offset_x = try item.columns.?.x(last.column);
+            // Range-check publication coordinates, including overflow columns.
+            if (@as(u64, item.x) + item.model.content_inset.left + offset_x + item.columns.?.width > max_document_height)
+                return error.ColumnFragmentLimit;
+        };
     }
     var result = try flow.finish(flow_count);
     result.boxes_written = blocks.len;
@@ -997,6 +1121,10 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
         p -= 1;
         if (!parents[p]) continue;
         const owner = &prepared[p];
+        if (owner.columns != null) {
+            try placeColumnChildren(blocks, p, prepared, &parents);
+            continue;
+        }
         const inset = owner.model.content_inset;
         var local = opt;
         local.margin_collapse = .{
@@ -1064,6 +1192,84 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
 
 fn isPercentage(value: ?Width) bool {
     return if (value) |size| size == .percent else false;
+}
+
+/// This lane admits only boxes which stay whole. In particular don't
+/// publish a moved/clipped approximation for a breakable descendant whose
+/// continuation would need another physical fragment.
+fn placeColumnChildren(blocks: []const Block, p: usize, prepared: *[max_blocks]Prepared, parents: *const [max_blocks]bool) LayoutError!void {
+    const owner = &prepared[p];
+    const geometry = owner.columns.?;
+    const configuration = blocks[p].columns.?;
+    if (owner.line_count != 0) return error.UnsupportedMulticolScope;
+    var ordered: [max_blocks]usize = undefined;
+    var items: [max_blocks]multicol.FlowItem = undefined;
+    var result: [max_blocks]multicol.Placement = undefined;
+    var count: usize = 0;
+    for (blocks[p + 1 ..], p + 1..) |block, i| {
+        if (block.flow_parent != p) continue;
+        const child = &prepared[i];
+        if (parents[i] or child.columns != null or block.flex_row != null or block.grid_template != null or
+            block.flex_item or child.used_margin.top != 0 or child.used_margin.bottom != 0 or
+            child.used_margin.left < 0 or child.used_margin.right < 0 or
+            child.model.x + child.model.content_width + child.model.content_inset.horizontal() > geometry.width)
+            return error.UnsupportedMulticolScope;
+        ordered[count] = i;
+        items[count] = .{
+            .height_64 = child.height_64,
+            .before = block.break_before,
+            .after = block.break_after,
+            .sliceable = block.plain_column_slice and !block.avoid_inner_break and
+                block.kind == .text and child.line_count == 0 and child.model.content_inset.vertical() == 0,
+        };
+        count += 1;
+    }
+    const used = try multicol.placeChildren(configuration, geometry, items[0..count], if (owner.model.content_height) |height| height * subpixels_per_px else null, result[0..count]);
+    owner.height_64 = try owner.model.boxHeight64(used.content_64);
+    owner.column_decoration = .{
+        .width = geometry.width,
+        .pitch = geometry.pitch,
+        .occupied = used.occupied,
+        .content_left = owner.model.content_inset.left,
+        .content_top = owner.model.content_inset.top,
+        .height_64 = used.content_64,
+    };
+    for (ordered[0..count], result[0..count], 0..) |index, fragment, j| {
+        const child = &prepared[index];
+        if (j != 0) {
+            const prior = result[j - 1];
+            const forced = items[j - 1].after == .column or items[j].before == .column;
+            const continued = prepared[ordered[j - 1]].continuations;
+            // A successor can share the final physical column of a split
+            // box even when their initial fragment columns differ.
+            const prior_final_column = if (continued) |sequence|
+                prior.column + 1 + (sequence.remaining_64 - 1) / sequence.capacity_64
+            else
+                prior.column;
+            if (prior_final_column != fragment.column and !forced and !items[j].sliceable and !blocks[index].avoid_inner_break and blocks[index].kind == .text) {
+                // A default breakable box may have needed a continuation.
+                // No such box may be reclassified as atomic just to fit.
+                const prior_end = if (continued) |sequence| blk: {
+                    const trailing = sequence.remaining_64 % sequence.capacity_64;
+                    break :blk if (trailing == 0) sequence.capacity_64 else trailing;
+                } else @as(u64, prior.y_64) + items[j - 1].height_64;
+                if (prior_end < used.column_64 and child.height_64 != 0) return error.UnsupportedMulticolScope;
+            }
+        }
+        child.x = owner.model.content_inset.left + try geometry.x(fragment.column) + child.model.x;
+        child.y_64 = owner.model.content_inset.top * subpixels_per_px + fragment.y_64;
+        const in_first = used.column_64 - fragment.y_64;
+        if (child.height_64 > in_first) {
+            if (!items[j].sliceable or used.column_64 == 0) return error.UnsupportedMulticolScope;
+            child.continuations = .{
+                .pitch = geometry.pitch,
+                .capacity_64 = used.column_64,
+                .remaining_64 = child.height_64 - in_first,
+                .first_consumed_64 = fragment.y_64,
+            };
+            child.height_64 = in_first;
+        }
+    }
 }
 
 /// Bounded CSS block flow. The same state machine
@@ -2174,4 +2380,33 @@ test "flex auto minimum freezes at measured word width and reflows before cross 
     try std.testing.expectError(error.UnsupportedTextWrapping, layout(&blocks, opt, &boxes, &lines));
     try std.testing.expectEqualDeep(prior_boxes, boxes);
     try std.testing.expectEqualDeep(prior_lines, lines[0..2].*);
+}
+
+test "continued column boxes publish each physical paint rect without creating actions or IDs" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 210, .content_height = 60, .columns = .{ .count = 2, .gap = 10, .fill = .auto } },
+        .{ .id = 2, .text = "", .content_height = 20, .flow_parent = 0 },
+        .{ .id = 3, .text = "", .content_height = 75, .flow_parent = 0, .plain_column_slice = true },
+        .{ .id = 4, .text = "", .content_height = 10, .flow_parent = 0 },
+    };
+    const options: Options = .{ .width = 250, .height = 120, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [0]Line = .{};
+    const result = try layout(&blocks, options, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 4), result.boxes_written);
+    try std.testing.expectEqual(@as(u32, 60), result.document_height);
+    try std.testing.expectEqual(@as(u32, 3), boxes[2].id);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 20, .width = 100, .height = 40 }, boxes[2].rect);
+    var fragments = boxes[2].continuations.?.iterator(boxes[2].rect, boxes[2].precise);
+    try std.testing.expectEqualDeep(Rect{ .x = 110, .y = 0, .width = 100, .height = 35 }, fragments.next().?.rect);
+    try std.testing.expect(fragments.next() == null);
+    try std.testing.expectEqualDeep(Rect{ .x = 110, .y = 35, .width = 100, .height = 10 }, boxes[3].rect);
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 105, 20));
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 115, 20));
+
+    const old_boxes = boxes;
+    var refused = blocks;
+    refused[2].plain_column_slice = false;
+    try std.testing.expectError(error.UnsupportedColumnGeometry, layout(&refused, options, &boxes, &lines));
+    try std.testing.expectEqualDeep(old_boxes, boxes);
 }

@@ -117,6 +117,25 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
     for (painted) |box_index| {
         const item = page.boxes[box_index];
         const box = item.geometry;
+        if (box.continuations) |sequence| {
+            // This admitted paint carrier is decoration-free solid color.
+            // All physical slices belong to one non-actionable source node.
+            if (box.actionable or box.line_count != 0 or item.control or item.opacity != 1 or
+                item.border_width != 0 or item.border_edges != null)
+                return error.InconsistentLayout;
+            const fill = if (item.background_color) |color| colorOf(color) else continue;
+            if (box.visible) |first| {
+                try instances.pushVerticalRect(first, box.visible_precise, fill, box.id);
+                decorated = decorated or box.visible_precise != null;
+            }
+            var fragments = sequence.iterator(box.rect, box.precise);
+            while (fragments.next()) |fragment| {
+                const clip_fragment = layout.clipVertical(fragment.rect, fragment.precise, options.height, options.scroll_y) orelse continue;
+                try instances.pushVerticalRect(clip_fragment.rect, clip_fragment.precise, fill, box.id);
+                decorated = decorated or clip_fragment.precise != null;
+            }
+            continue;
+        }
         const rect = box.visible orelse continue;
         const label = page.label(box.id) orelse return error.InconsistentLayout;
         const hit_y = if (box.visible_precise) |v| (v.y_64 + 63) / 64 else rect.y;
@@ -158,6 +177,29 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                     const edge = PaintEdge{ .width = item.border_width, .color = border };
                     try paintIndependentEdges(&events, allocator, instances.count, box.rect, box.precise, options.scroll_y, @splat(edge));
                 } else try paintBorder(&instances, box.rect, item.border_width, options, border, box.id);
+            }
+        }
+        if (item.column_rule) |rule| {
+            if (box.column_decoration) |columns| {
+                const vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+                const unit = layout.subpixels_per_px;
+                const y = @as(i64, vertical.y_64) + @as(i64, columns.content_top) * unit - @as(i64, options.scroll_y) * unit;
+                const top = @max(0, y);
+                const bottom = @min(y + columns.height_64, @as(i64, options.height) * unit);
+                if (top < bottom and columns.occupied > 1) {
+                    const origin = @as(i64, box.rect.x) + columns.content_left;
+                    for (0..columns.occupied - 1) |index| {
+                        const column_x = origin + @as(i64, @intCast(index)) * columns.pitch;
+                        const middle_64 = @divExact((2 * column_x + columns.width + columns.pitch) * unit, 2);
+                        const left = middle_64 - @divExact(@as(i64, rule.width) * unit, 2);
+                        const right = left + @as(i64, rule.width) * unit;
+                        try addEvent(&events, allocator, instances.count, .{ .border = .{
+                            .points = .{ .{ .x = left, .y = top }, .{ .x = right, .y = top }, .{ .x = right, .y = bottom }, .{ .x = left, .y = bottom } },
+                            .color = colorOf(rule.color),
+                        } });
+                    }
+                    decorated = true;
+                }
             }
         }
         for (page.lines[box.first_line..][0..box.line_count]) |line| {
