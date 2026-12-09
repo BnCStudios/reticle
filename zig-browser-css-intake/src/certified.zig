@@ -26,6 +26,7 @@ pub const Receipt = struct {
     initial_focus_absent: bool = false,
     rules_requiring_initial_focus_absence: usize = 0,
     pinned_ahem_loaded: bool = false,
+    container_frame: ?@import("container_frame_stage.zig").Receipt = null,
     rules_admitted: usize = 0,
     exact_compact_rules: usize = 0,
     fixed_scroll_declarations: usize = 0,
@@ -69,6 +70,15 @@ pub const Layers = struct {
 };
 
 pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile) ![]const u8 {
+    return projectLayeredWithOffsets(allocator, scratch_backing, source, style_attributes, proof_index, receipt, layers, selector_profile, null, .linked);
+}
+
+pub const RetainedOffset = struct { flat_offset: usize, compiled_offset: ?usize = null, compiled_ordinal: ?usize = null };
+
+/// Optional source-offset reporting on the genuine proof path. Entries a
+/// caller provided with an exact flat rule boundary are consumed once;
+/// proved absent/invalid rules do not get compiled offsets.
+pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile) ![]const u8 {
     var index = proof_index;
     if (selector_profile != .chromium_158_linux_headless_stock) index.stock_chromium_datetime_hosts_absent = false;
     var digest: [32]u8 = undefined;
@@ -112,6 +122,7 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
     defer scratch.deinit();
     var written: usize = 0;
     var next_mark: usize = 0;
+    var next_offset: usize = 0;
     const ranks = if (layers) |l| l.plan.ranks() else undefined;
     var rest = trim(source);
     while (rest.len != 0) {
@@ -123,6 +134,13 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
         if (receipt.rules_examined == layer.max_proof_rules) return error.CertificationLimit;
         receipt.rules_examined += 1;
         const trace: Trace = .{ .index = receipt.rules_examined, .offset = source.len - rest.len };
+        var ordinal_mark: ?*RetainedOffset = null;
+        if (offsets) |entries| if (next_offset < entries.len and entries[next_offset].flat_offset <= trace.offset) {
+            if (entries[next_offset].flat_offset != trace.offset or entries[next_offset].compiled_offset != null or
+                entries[next_offset].compiled_ordinal != null) return error.UncertifiedStylesheet;
+            ordinal_mark = &entries[next_offset];
+            next_offset += 1;
+        };
         var rank: ?u5 = null;
         if (layers) |l| if (next_mark < l.plan.marked and l.plan.storage[next_mark].offset <= trace.offset) {
             const mark = l.plan.storage[next_mark];
@@ -179,7 +197,11 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
             }
         }
         if (layers) |l| try l.publish(written, rank);
-        if (cascade.parseInto(rule, .linked, parsed)) |_| {
+        if (ordinal_mark) |mark| {
+            mark.compiled_offset = written;
+            mark.compiled_ordinal = receipt.rules_admitted;
+        }
+        if (cascade.parseInto(rule, css_profile, parsed)) |_| {
             if (rule.len > out.len - written) return error.CertificationLimit;
             @memcpy(out[written..][0..rule.len], rule);
             written += rule.len;
@@ -194,7 +216,7 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
                 // Only the byte-exact rule, in the same source position, can
                 // use the exact compact path. Never project mixed declarations.
                 if (project_error == error.UnsupportedCustomProjection) {
-                    try validateCompact(scratch.allocator(), rule, parsed, trace, receipt);
+                    try validateCompact(scratch.allocator(), rule, parsed, trace, receipt, css_profile);
                     if (rule.len > out.len - written) return error.CertificationLimit;
                     @memcpy(out[written..][0..rule.len], rule);
                     written += rule.len;
@@ -222,19 +244,20 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
             written += emitted.len;
             out[written] = '}';
             written += 1;
-            try validateCompact(scratch.allocator(), out[start..written], parsed, trace, receipt);
+            try validateCompact(scratch.allocator(), out[start..written], parsed, trace, receipt, css_profile);
             _ = scratch.reset(.free_all);
         }
         receipt.rules_admitted += 1;
         receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
     }
     if (layers) |l| if (next_mark != l.plan.marked) return error.UncertifiedStylesheet;
+    if (offsets) |entries| if (next_offset != entries.len) return error.UncertifiedStylesheet;
     // Caller uses the navigation arena for this returned slice.
     return out[0..written];
 }
 
-fn validateCompact(scratch: std.mem.Allocator, rule: []const u8, parsed: *cascade.Program, trace: Trace, receipt: *Receipt) !void {
-    cascade.parseCompactInto(rule, .linked, parsed, scratch) catch |err| {
+fn validateCompact(scratch: std.mem.Allocator, rule: []const u8, parsed: *cascade.Program, trace: Trace, receipt: *Receipt, css_profile: cascade.SourceProfile) !void {
+    cascade.parseCompactInto(rule, css_profile, parsed, scratch) catch |err| {
         if (err == error.OutOfMemory) return err;
         receipt.blocked = .{ .rule = trace, .reason = @errorName(err) };
         return error.UncertifiedStylesheet;

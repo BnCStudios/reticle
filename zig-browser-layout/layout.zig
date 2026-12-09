@@ -581,9 +581,101 @@ pub const LayoutError = error{
     UnsupportedFloatScope,
 } || flex_rows.Error || grid.Error || multicol.Error || floats.Error;
 
+pub const InlineMeasurement = struct {
+    generation: u64,
+    owner_id: u32,
+    flow_index: usize,
+    /// CSS pixels quantized to layout's 1/64 unit, not an AABB.
+    content_px64: u32,
+    border_box_px64: u32,
+
+    pub fn confirms(expected: InlineMeasurement, actual: InlineMeasurement) bool {
+        return expected.generation != 0 and expected.generation == actual.generation and
+            expected.owner_id != 0 and expected.owner_id == actual.owner_id and expected.flow_index == actual.flow_index and
+            expected.content_px64 == actual.content_px64 and expected.border_box_px64 == actual.border_box_px64;
+    }
+};
+
+fn inlineMeasurement(generation: u64, owner: u32, flow_index: usize, model: BoxModel) InlineMeasurement {
+    return .{
+        .generation = generation,
+        .owner_id = owner,
+        .flow_index = flow_index,
+        .content_px64 = model.content_width * subpixels_per_px,
+        .border_box_px64 = (model.content_width + model.content_inset.horizontal()) * subpixels_per_px,
+    };
+}
+
+/// Owner proof for a single normal-flow principal box. Intake must bind
+/// these facts to the same immutable DOM/style revision as the final frame.
+/// Actual layout basis is not a substitute for a matching query ancestor.
+pub const IndependentInlineScope = struct {
+    generation: u64,
+    flow_index: usize,
+    containing: union(enum) {
+        /// Used only to constrain placement of an independent ROOT box,
+        /// never as a query measurement or as provenance for nested boxes.
+        initial_containing_block_px: u32,
+        /// Actual completed parent geometry from this same revision.
+        solved_parent: InlineMeasurement,
+    },
+    ordinary_unfragmented_no_scrollbar: bool,
+};
+
+/// Prechild witness using the exact used-width model of the final native
+/// flow. Child styles, enclosing viewport, intrinsic content, and unnamed
+/// query fallback cannot become substitutes for that model. An absent
+/// witness means deferred, while layout errors stay errors.
+pub fn measureIndependentInline(block: Block, scope: IndependentInlineScope) LayoutError!?InlineMeasurement {
+    if (scope.generation == 0 or scope.flow_index >= max_blocks or block.id == 0 or !scope.ordinary_unfragmented_no_scrollbar or
+        block.kind != .text or block.content_width == null or block.relative_width != null or block.intrinsic_width != null or
+        block.padding == null or block.percent_padding.any() or block.percent_margin.left != 0 or block.percent_margin.right != 0 or
+        (block.min_width != null and block.min_width.? != .px) or (block.max_width != null and block.max_width.? != .px) or
+        block.aspect_ratio != null or block.relative_height != null or block.stretch.any() or
+        block.floating != null or block.clear_float != .none or block.columns != null or
+        block.flex_item or block.flex_row != null or block.flex_sizing != null or block.flex_overflow != .visible or
+        block.grid_item != null or block.grid_template != null)
+        return null;
+    const containing = switch (scope.containing) {
+        .initial_containing_block_px => |width| if (block.flow_parent == null) width else return null,
+        .solved_parent => |parent| parent: {
+            if (block.flow_parent == null or parent.flow_index != block.flow_parent.? or parent.flow_index >= scope.flow_index or
+                parent.generation != scope.generation or parent.owner_id == 0 or parent.owner_id == block.id or
+                parent.content_px64 % subpixels_per_px != 0)
+                return null;
+            break :parent parent.content_px64 / subpixels_per_px;
+        },
+    };
+    if (containing == 0 or containing > max_viewport_axis) return null;
+    // Normalize to the actual containing content box. Legacy host padding
+    // may not leak into this standards-only calculation. Block-axis used
+    // shape is intentionally left to final layout and never exposed here.
+    const model = try modelFor(.{
+        .width = containing,
+        .height = 1,
+        .outer = 0,
+        .padding = 0,
+        .gap = 0,
+        .margin_collapse = .{},
+    }, block);
+    return inlineMeasurement(scope.generation, block.id, scope.flow_index, model);
+}
+
 /// Boxes and lines use document coordinates; only Box.visible uses viewport coordinates.
 /// Both caller-owned output arrays remain unchanged on every rejected layout.
 pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) LayoutError!Result {
+    return layoutMeasured(blocks, opt, boxes, lines, 0, null);
+}
+
+/// Opt-in transaction-local witnesses from the final prepared native boxes.
+/// They never modify normal layout output and are written only on success.
+pub fn layoutWithInlineMeasurements(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: []InlineMeasurement) LayoutError!Result {
+    if (generation == 0) return error.InvalidNode;
+    if (measurements.len < blocks.len) return error.BufferCapacity;
+    return layoutMeasured(blocks, opt, boxes, lines, generation, measurements);
+}
+
+fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement) LayoutError!Result {
     var prepared: [max_blocks]Prepared = undefined;
     const preflight = try measureInto(blocks, opt, &prepared);
     if (boxes.len < preflight.boxes_written or lines.len < preflight.lines_written) return error.BufferCapacity;
@@ -591,6 +683,7 @@ pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) 
     for (blocks, 0..) |block, index| {
         const placed = prepared[index];
         const model = placed.model;
+        if (measurements) |typed| typed[index] = inlineMeasurement(generation, block.id, index, model);
         const box_x = placed.x;
         const box_height_64 = placed.height_64;
         const y_64 = placed.y_64;
@@ -3209,4 +3302,41 @@ test "stretch targets the margin box independent of the authored sizing basis" {
     try std.testing.expectEqual(@as(u32, 87), try stretchValue(100, 5, 8, 12, .border_box));
     try std.testing.expectEqual(@as(u32, 0), try stretchValue(10, 5, 8, 12, .content_box));
     try std.testing.expectEqual(@as(u32, 12), try stretchValue(10, 5, 8, 12, .border_box));
+}
+
+test "independent inline witness requires actual same-generation parent and rejects unknown widths atomically" {
+    const opt: Options = .{ .width = 180, .height = 100, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const root = Block{ .id = 10, .text = "", .content_width = 130, .box_sizing = .border_box, .padding = .{ .left = 12, .right = 12 }, .border_width = 3 };
+    const nested = Block{ .id = 11, .text = "", .content_width = 25, .flow_parent = 0, .padding = .{} };
+    const root_scope: IndependentInlineScope = .{ .generation = 17, .flow_index = 0, .containing = .{ .initial_containing_block_px = opt.width }, .ordinary_unfragmented_no_scrollbar = true };
+    const early = (try measureIndependentInline(root, root_scope)).?;
+    try std.testing.expectEqual(@as(u32, 100 * 64), early.content_px64);
+    try std.testing.expectEqual(@as(u32, 130 * 64), early.border_box_px64);
+    try std.testing.expect((try measureIndependentInline(nested, root_scope)) == null);
+    var nested_scope = root_scope;
+    nested_scope.flow_index = 1;
+    nested_scope.containing = .{ .solved_parent = early };
+    const child_early = (try measureIndependentInline(nested, nested_scope)).?;
+    try std.testing.expectEqual(@as(u32, 25 * 64), child_early.content_px64);
+    nested_scope.containing.solved_parent.flow_index = 3;
+    try std.testing.expect((try measureIndependentInline(nested, nested_scope)) == null);
+    nested_scope.containing = .{ .solved_parent = early };
+    nested_scope.generation += 1;
+    try std.testing.expect((try measureIndependentInline(nested, nested_scope)) == null);
+    var auto = root;
+    auto.content_width = null;
+    try std.testing.expect((try measureIndependentInline(auto, root_scope)) == null);
+    auto.relative_width = 50;
+    try std.testing.expect((try measureIndependentInline(auto, root_scope)) == null);
+
+    var boxes: [2]Box = undefined;
+    var final: [2]InlineMeasurement = undefined;
+    _ = try layoutWithInlineMeasurements(&.{ root, nested }, opt, &boxes, &.{}, 17, &final);
+    try std.testing.expect(early.confirms(final[0]));
+    try std.testing.expect(child_early.confirms(final[1]));
+    const before = final;
+    var impossible = nested;
+    impossible.content_width = 181;
+    try std.testing.expectError(error.InvalidMetrics, layoutWithInlineMeasurements(&.{ root, impossible }, opt, &boxes, &.{}, 17, &final));
+    try std.testing.expectEqualDeep(before, final);
 }

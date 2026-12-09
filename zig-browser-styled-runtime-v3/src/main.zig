@@ -10,7 +10,7 @@ pub fn main(init: std.process.Init) u8 {
         var buffer: [256]u8 = undefined;
         var stderr = std.Io.File.stderr().writer(init.io, &buffer);
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -38,6 +38,7 @@ fn run(init: std.process.Init) !void {
     var color: ?paint.ColorPreference = null;
     var certify_static = false;
     var fixed_first_frame = false;
+    var container_first_frame = false;
     var standards_body_flow = false;
     var recover_static_html = false;
     var use_static_xhtml = false;
@@ -117,6 +118,9 @@ fn run(init: std.process.Init) !void {
         } else if (std.mem.eql(u8, args[i], "--fixed-first-frame") and !fixed_first_frame) {
             fixed_first_frame = true;
             i += 1;
+        } else if (std.mem.eql(u8, args[i], "--container-first-frame") and !container_first_frame) {
+            container_first_frame = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--standards-body-flow") and !standards_body_flow) {
             standards_body_flow = true;
             options.outer = 0;
@@ -172,6 +176,10 @@ fn run(init: std.process.Init) !void {
     if (recover_static_html and use_static_xhtml) return error.InvalidViewportArgument;
     if ((recover_static_html or use_static_xhtml) and (!std.mem.eql(u8, args[1], "snapshot") or !standards_body_flow or
         !certify_static or fixed_first_frame or use_scripted_view or use_stable_view or count != 0))
+        return error.InvalidViewportArgument;
+    if (container_first_frame and (!std.mem.eql(u8, args[1], "snapshot") or !certify_static or !fixed_first_frame or
+        !standards_body_flow or recover_static_html or use_static_xhtml or use_scripted_view or use_stable_view or
+        count != 0 or ahem_css != null or local_journey))
         return error.InvalidViewportArgument;
     if (use_scripted_view and use_stable_view) return error.InvalidViewportArgument;
     if ((motion != null or color != null or certify_static or fixture_block_flow) and (use_scripted_view or use_stable_view or count != 0)) return error.InvalidViewportArgument;
@@ -285,6 +293,7 @@ fn run(init: std.process.Init) !void {
             .capture_sheet_budget = capture_route_count != 0 or foreign_count != 0,
             .reference_runtime = if (certify_static and standards_body_flow) .chromium_158_linux_headless_stock else .unspecified,
             .expanded_capture_css_budget = expanded_capture_css_budget,
+            .authored_container_generation = if (container_first_frame) 1 else null,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {

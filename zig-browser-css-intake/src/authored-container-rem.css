@@ -1,0 +1,4 @@
+@container not (min-width:26rem) {
+  .card\:duet { grid-template-columns: repeat(2, minmax(0, 2fr)); }
+  .card\:stack { flex-direction: column-reverse; }
+}

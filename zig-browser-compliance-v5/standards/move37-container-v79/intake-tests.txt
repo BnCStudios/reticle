@@ -1,0 +1,187 @@
+1/186 intake.test.static certificate omits exact absent abbreviation rule and records type proof...OK
+2/186 intake.test.static type proof retains a reachable or ambiguous abbreviation and leaves prior frame...OK
+3/186 intake.test.static type proof cannot omit implied parser tags or reachable selector list branches...OK
+4/186 intake.test.fixed certified first frame omits only the real positive Bootstrap hover selector...OK
+5/186 intake.test.fixed outside-pointer premise cannot omit negative, complex, or malformed hover branches...OK
+6/186 intake.test.real HTML style blocks in source order, independent specificity and inline properties...OK
+7/186 intake.test.a hidden subtree cannot bring back geometry or actions and disabled controls are painted...OK
+8/186 intake.test.inherited color and normalized nested text survive source replacement...OK
+9/186 intake.test.duplicate attrs are first-wins, quoted > stays in its own attribute...OK
+10/186 intake.test.inert style lookalikes and non-CSS style types are not collected...OK
+11/186 intake.test.invalid stylesheet, media, nested styling and inline syntax preserve last frame...OK
+12/186 intake.test.global stylesheet, inline, and token capacities are enforced before commit...OK
+13/186 intake.test.HTML text entity decoding occurs before whitespace normalization and not as markup...OK
+14/186 intake.test.scrolling changes visible hit coordinates without changing document geometry or IDs...OK
+15/186 intake.test.allocator exhaustion and unsupported element geometry leave a prior frame intact...OK
+16/186 intake.test.viewport-dependent style attributes feed the real cascade...OK
+17/186 intake.test.display block only structural ancestor does not acquire a leaf box...OK
+18/186 intake.test.an authored padding longhand only replaces its own compositor side...OK
+19/186 intake.test.ancestor computed color and inline paint runs preserve text layout and action labels...OK
+20/186 intake.test.computed percentage and width constraints produce visible control geometry...OK
+21/186 intake.test.supports conditions use actual cascade capabilities and preserve declaration order...OK
+22/186 intake.test.signed horizontal margins offset the box and retain its authored width...OK
+23/186 intake.test.nested declaration tokens and computed custom values reach layout and Burin paint metadata...OK
+24/186 intake.test.injected allocation failures preserve prior paint beyond old snapshot node limit...OK
+25/186 intake.test.a snapshot node above the independent cap preserves prior paint...OK
+26/186 intake.test.visible inline SVG is a paint gap, not silently omitted...OK
+27/186 intake.test.failed linked integrity keeps the caller's previously committed frame...OK
+28/186 intake.test.dormant before and after do not alter geometry labels or action IDs...OK
+29/186 intake.test.visible generated boxes fail atomically, including empty content and implied shell...OK
+30/186 intake.test.hidden origin and hidden enclosing subtree suppress generated boxes...OK
+31/186 intake.test.simple generated blocks paint in tree order without DOM action IDs...OK
+32/186 intake.test.nested generated after boxes close inner before outer and before next sibling...OK
+33/186 intake.test.fixed-offset scroll behavior is opt-in and preserves actual styling and offset...OK
+34/186 intake.test.fixed-offset projection never touches nested tokens or other properties...OK
+35/186 intake.test.fixed-offset snapshot refuses unhandled scroll behavior and retains prior frame...OK
+36/186 intake.test.standards body default margins apply to implied and explicit body without action...OK
+37/186 intake.test.standards body asymmetric margins padding and fixed content dimensions translate child...OK
+38/186 intake.test.standards body border-box subtracts padding and shrinks percentage child basis...OK
+39/186 intake.test.standards body fixed-offset clipping translates action but leaves stable ID...OK
+40/186 intake.test.standards body rejects flow overflow root geometry and unmodeled nested margins...OK
+41/186 intake.test.standards body options and syntax reject unsupported layouts while legacy stays opt-in...OK
+42/186 intake.test.line height layout refuses a different used value in both profiles...OK
+43/186 intake.test.explicit body inline declarations win and hidden body has no geometry...OK
+44/186 intake.test.owner line-height strut cannot be hidden by descendant reset...OK
+45/186 intake.test.opaque root owns canvas and opaque body paints only clipped border box...OK
+46/186 intake.test.body background propagation is decided by authored root background not UA canvas...OK
+47/186 intake.test.hidden body color neither propagates to canvas nor paints locally...OK
+48/186 intake.test.body backdrop respects independent CSS cascade and does not survive next frame...OK
+49/186 intake.test.hidden root suppresses authored canvas color and used color-scheme...OK
+50/186 intake.test.unregistered inherited family fails at text and preserves prior frame...OK
+51/186 intake.test.unregistered family is inert on hidden and explicit empty paint-only boxes...OK
+52/186 intake.test.trusted fixture builds wrap baseline proportional glyph origins and child flow...OK
+53/186 intake.test.trusted typography requires an owned style and rejects unsupported text atomically...OK
+54/186 intake.test.standards collapse matches Chromium positive sibling and through-empty fixture...OK
+55/186 intake.test.body padding separates child margins and all-empty body collapses through...OK
+56/186 intake.test.authored horizontal rule is an ordinary empty-content block with distinct border widths...OK
+57/186 intake.test.horizontal rule refuses incomplete UA reset and uses default inline auto margins...OK
+58/186 intake.test.isolated visual leaf combines fill sides and trusted text but rejects flattened opacity groups...OK
+59/186 intake.test.zero opacity does not remove owned control hit geometry...OK
+60/186 intake.test.trusted responsive heading uses actual viewport, min-width override and Chromium fractional flow...OK
+61/186 intake.test.trusted heading does not replace its UA weight with merely inherited author weight...OK
+62/186 intake.test.fractional viewport envelope does not create phantom action hit pixels...OK
+63/186 intake.test.global box-sizing does not manufacture wrapper or inline boxes and still affects authored dimensions...OK
+64/186 intake.test.linked CSS flex layout yields real owned anchor geometry and row wrap across widths...OK
+65/186 intake.test.flex profile refuses ambiguous shape and legacy capabilities stay gated...OK
+66/186 intake.test.navigation link policy rejects unowned ambiguous destinations without changing prior frame...OK
+67/186 intake.test.supported flex justify and align coordinates match owned Chromium rows...OK
+68/186 intake.test.flat flex retains CSS safeguards for nested containers RTL and negative child margins...OK
+69/186 intake.test.grouped certified positive hover pruning keeps live branches and specificity...OK
+70/186 intake.test.empty fixed-height flex forms a box under ordinary body margin collapse...OK
+71/186 intake.test.fixed flex cross size preserves automatic align-content stretch through two rows...OK
+72/186 intake.test.positive flex margins set outer geometry and definite item min/max clamp the basis...OK
+73/186 intake.test.space around and space evenly distribute integer outer row spacing...OK
+74/186 intake.test.UA body paragraph margins apply only when unauthored and in bounded standards flow...OK
+75/186 intake.test.ordinary UA paragraph participates in actual neighboring flex flow...OK
+76/186 intake.test.relative offsets preserve normal flow and absolute child resolves to parent padding box...OK
+77/186 intake.test.absolute root inset is viewport-relative and never participates in body margin collapse...OK
+78/186 intake.test.auto and percentage margins use an element's actual containing width...OK
+79/186 intake.test.nested block flow uses content origins, sibling collapse and descendants' intrinsic height...OK
+80/186 intake.test.nested flow refuses escaping margins and overflow without replacing the committed frame...OK
+81/186 intake.test.definite percentage heights use clamped parent content boxes, not viewport or padding edges...OK
+82/186 intake.test.normal block percentage sizing never substitutes a later intrinsic height for an indefinite parent...OK
+83/186 intake.test.minimum block height stops sibling margins from collapsing through an empty box...OK
+84/186 intake.test.nested collapsing whitespace does not create anonymous lines between blocks...OK
+85/186 intake.test.weights share line strut and collapsed run-boundary spaces retain their own advance...OK
+86/186 intake.test.absolute stretch uses original box sizing on the independent definite axis...OK
+87/186 intake.test.nested relative offsets retain the original normal-flow cursor and translate the in-flow subtree...OK
+88/186 intake.test.absolute out-of-flow filtering remaps nested flow owners and preserves paint indices...OK
+89/186 intake.test.body anonymous inline runs join text and spans, honor breaks, and are separated by real block boxes...OK
+90/186 intake.test.body anonymous line refuses incompatible font struts and mixed controls atomically...OK
+91/186 intake.test.visible empty leaf overflow can cross its fixed parent's border without affecting normal flow...OK
+92/186 intake.test.visible overflow extends scroll reach but not the body or fixed parent height...OK
+93/186 intake.test.visible empty overflow stays closed with float clearance or translucent paint...OK
+94/186 intake.test.render-only canonical cluster preserves the input DOM label and selects its original UTF-8 bytes...OK
+95/186 intake.test.nested leading struts keep positive and negative maxima until the real outer cursor...OK
+96/186 intake.test.negative nested sibling margins cancel before enforcing the local cursor bound...OK
+97/186 intake.test.overlap retains the in-flow cursor and separately tracks the earlier leaf paint reach...OK
+98/186 intake.test.visible text overflow retains lines without moving the normal-flow cursor...OK
+99/186 intake.test.binding positive max-height stops the trailing margin but preserves child visual overflow...OK
+100/186 intake.test.fractional preferred heights preserve exact integer used clamps without rounding...OK
+101/186 intake.test.percentage padding uses each containing inline width across both axes...OK
+102/186 intake.test.definite stretch margins fill ordinary and positioned used boxes...OK
+103/186 intake.test.fixed first paint projects literal overscroll boundaries but keeps other syntax...OK
+104/186 intake.test.limited static document scopes retain the live hosts and isolate template fragment rows...OK
+105/186 intake.test.strict document scope refuses declarative, active, and visually overridden hosts atomically...OK
+106/186 intake.test.certified linked byte budget is per document and retains late reachable winners...OK
+107/186 intake.test.cursor projection is literal and only part of a pointer-absent first frame...OK
+108/186 intake.test.ASCII text transform preserves normalized spans, layout and authored input...OK
+109/186 intake.test.unsupported contextual or multi-byte case mapping fails atomically...OK
+110/186 intake.test.certified scripts-off block fallback retains actual child text in the body frame...OK
+111/186 intake.test.certified scripts-off scope rejects unproved resources and malformed or inline fallback atomically...OK
+112/186 intake.test.paint projection refuses real support declarations, never same-sheet text...OK
+113/186 intake.test.certified author layers preserve normal and reversed important precedence before specificity...OK
+114/186 intake.test.explicit expanded capture only extends the aggregate and publishes atomically...OK
+115/186 intake.test.certified supports separates absent proprietary aliases from unknown grammar...OK
+116/186 intake.test.packed layer marks do not expand proof or publish a partial frame...OK
+117/186 intake.test.standalone table commits native text and retains prior frame after unsupported spans...OK
+118/186 intake.test.inherited bottom caption has physical geometry and refusing its text preserves the frame...OK
+119/186 intake.test.pinned stock query knows deferred backdrop grammar but still certifies real declarations...OK
+120/186 intake.test.grid shorthand deferred query does not supply grid layout or unknown grammar...OK
+121/186 intake.test.certified fresh focus is positive-subject only and possible autofocus retains frame...OK
+122/186 intake.test.fixed HTML calendar attribute proof refuses live controls without replacing previous frame...OK
+123/186 intake.test.bounded CSS button appearance preserves paint and action across refusal...OK
+124/186 intake.test.stock Chromium discards whole invalid Firefox pseudo selector lists, not forgiving members...OK
+125/186 intake.test.static form type absence cannot erase resize on a real subject or replace the frame on refusal...OK
+126/186 intake.test.stock fixed datetime field absence never waives a live host, portable mode or rollback...OK
+127/186 media.test.attributes resolve screen, inclusive viewport bounds, and orientation...OK
+128/186 media.test.conditional groups preserve ordinary rules and protect quoted delimiters...OK
+129/186 media.test.media relative lengths use the initial 16px profile at fractional boundaries...OK
+130/186 media.test.range syntax compares on either side or as two ordered bounds...OK
+131/186 media.test.reduced motion discrete and boolean forms use profile preference...OK
+132/186 media.test.light and dark are independent discrete preferences and both boolean true...OK
+133/186 media.test.color preference reaches nested media and preserves legacy default...OK
+134/186 media.test.media conditions preserve whole-query negation and explicit grouping...OK
+135/186 media.test.media ratios compare reduced equivalent values and viewport boundaries...OK
+136/186 media.test.media absolute length units use CSS pixels and accept numeric exponents...OK
+137/186 media.test.screen media math applies a typed ratio, resolution, and color profile...OK
+138/186 media.test.certified supports cannot mistake a capability gap for unsupported syntax...OK
+139/186 media.test.certified media discards only malformed branches and keeps indeterminate conditions inert...OK
+140/186 media.test.certified conditional recovery stays local and respects general-enclosed features...OK
+141/186 media.test.group boundaries preserve escapes instead of treating them as structural tokens...OK
+142/186 media.test.fixed author palette resolves forced-colors but does not negate unknown values...OK
+143/186 media.test.pointer capability media is independent of DOM hover and preserves complete negation...OK
+144/186 media.test.desktop projection omits Tailwind's negated hover media branch without editing selector state...OK
+145/186 media.test.stock pinned Chromium hanging-punctuation capability preserves the actual fallback...OK
+146/186 media.test.stock pinned unforced media profile has no contrast preference...OK
+147/186 ahem_resource.test.altered descriptors and unregistered URLs are never accepted...OK
+148/186 layer_plan.test.packed layered rule metadata keeps every offset and has deterministic overflow...OK
+149/186 integrity.test.strongest SHA-2 family and any peer protect exact bytes...OK
+150/186 keyframes.test.selector list order, authored bracket, duplicates and implicit bounds...OK
+151/186 keyframes.test.invalid selectors remove entire block; supported and malformed names...OK
+152/186 keyframes.test.five unchanged Bootstrap definition bodies stay intact...OK
+153/186 keyframes.test.bounded number of expanded authored offsets...OK
+154/186 container_collector.test.both named size candidates remain guarded through actual media layers and native compilation...OK
+155/186 container_collector.test.removed absence shifts compiler offsets but preserves two identical guarded originals...OK
+156/186 container_collector.test.collector cannot erase unsupported declarations or nested container contexts...OK
+157/186 selector_reach.test.only conjunctive positive anchors and every comma branch prove absence...OK
+158/186 selector_reach.test.ambiguous and unsupported boundary syntax fails open...OK
+159/186 selector_reach.test.only exact unflagged data attributes use the optional proof index...OK
+160/186 selector_reach.test.only known terminal tree-abiding pseudos retain an origin absence proof...OK
+161/186 selector_reach.test.static source type candidates deliberately overapproximate authored start tags...OK
+162/186 selector_reach.test.initial outside-pointer proof is positive-only and every selector branch must be impossible...OK
+163/186 selector_reach.test.hover list projection honors nested commas, missing branches and rejected prefix grammar...OK
+164/186 selector_reach.test.static button input and select absence is never inferred from a present opener...OK
+165/186 selector_reach.test.static HTML attribute spelling permits only a necessary byte-ending witness...OK
+166/186 selector_reach.test.immutable bare attributes are only positive subject anchors...OK
+167/186 selector_reach.test.authored textarea fieldset and legend anchors require their own source openers...OK
+168/186 selector_reach.test.only closed terminal stock Chromium datetime parts borrow a host absence proof...OK
+169/186 rule_plan.test.typed plan preserves authored escaped rem and px container groups...OK
+170/186 rule_plan.test.nested layer and media scopes preserve exact order and authored selector boundaries...OK
+171/186 rule_plan.test.unknown syntax, malformed tokens, and source identity fail atomically...OK
+172/186 rule_plan.test.bounded planner refuses mark overflow instead of truncating a rule list...OK
+173/186 container_values.test.exact Vercel and Tailwind queries use content box and real root rem length...OK
+174/186 container_values.test.nearest eligible container honors names and its own writing mode...OK
+175/186 container_values.test.all queried axes select one container even through disjunction...OK
+176/186 container_values.test.unmodeled grammar remains unknown even under not...OK
+177/186 datetime_hosts.test.possible temporal hosts and HTML parser ambiguities never prove absence...OK
+178/186 static_table_shape.test.lower explicit semantic grids while preserving source roles, groups and the exact cell order...OK
+179/186 static_table_shape.test.ragged, nested, reordered and ambiguous table trees remain outside the profile...OK
+180/186 link_target.test.path resolution keeps the trusted directory, not an ambient base or authority...OK
+181/186 link_target.test.restricted targets cannot introduce a scheme, authority, alternate URL interpretation or excess bytes...OK
+182/186 link_target.test.only same-context default navigation may enter this bounded path...OK
+183/186 link_target.test.exact opening validator counts real attribute names without matching quoted bytes...OK
+184/186 first_letter_ascii.test.first letter includes punctuated prefixes and closing punctuation, but not a following opening or dash...OK
+185/186 first_letter_ascii.test.Unicode punctuation is selected by exact scalar bytes and refuses shaping/bidi dependencies...OK
+186/186 media_numeric.test.media math preserves type and requires whitespace on binary signs...OK
+All 186 tests passed.

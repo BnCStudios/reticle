@@ -1,0 +1,10 @@
+@container not (min-width:1136px) {
+  .panel\:raise { top: 2rem; }
+  .panel\:tuck { right: -3rem; }
+  .panel\:space { margin-top: 2.5rem; }
+  .panel\:narrow { width: 61%; }
+  .panel\:slide { --offset: calc(.125rem * 5); translate: var(--offset) 2px; }
+  .panel\:tilt { rotate: 7deg; }
+  .panel\:label { font-family: var(--fixture-face); --leading: 23px; --weight: 610; font-size: 17px; line-height: 23px; font-weight: var(--weight); }
+  .panel\:label > strong { --weight: 720; color: var(--fixture-ink); font-weight: 720; }
+}

@@ -1,5 +1,7 @@
 const std = @import("std");
 const datetime_hosts = @import("datetime_hosts.zig");
+const stages = @import("container_frame_stage.zig");
+const collector = @import("container_collector.zig");
 const dom = @import("dom");
 const cascade = @import("cascade");
 const layout = @import("layout");
@@ -64,6 +66,8 @@ pub const Preferences = struct {
     capture_sheet_budget: bool = false,
     reference_runtime: viewport_media.ReferenceRuntime = .unspecified,
     expanded_capture_css_budget: bool = false,
+    /// Opt-in authored one-sheet first frame, revision-bound end to end.
+    authored_container_generation: ?u32 = null,
 };
 
 pub const max_input = dom.document_byte_limit;
@@ -576,7 +580,7 @@ fn indexElements(
     }
 }
 
-fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes) !cascade.Computed {
+fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes, stage: ?*stages.Stage) !cascade.Computed {
     const inline_source = indexes[index].attrs.style;
     if (inline_source) |source| {
         if (source.len > max_inline) return error.InlineStyleLimit;
@@ -604,7 +608,15 @@ fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const 
     }
     const element = indexes[index].element.?;
     const parents = ancestors[0..count];
-    const resolved = try program.computeResolvedWithScratch(element, parents, inline_source, inherited, allocator, scratch_allocator);
+    const resolved = if (stage) |current| computed: {
+        const host = current.host;
+        var subject: stages.Subject = .{
+            .stage = current,
+            .eligible_host = if (host != null and isDescendant(doc, index, host.?.source_node)) host else null,
+            .root_font_px = inherited.root_font_px,
+        };
+        break :computed try program.computeAtFrontier(current.generation, subject.frontier(program), element, parents, inline_source, inherited, allocator, scratch_allocator);
+    } else try program.computeResolvedWithScratch(element, parents, inline_source, inherited, allocator, scratch_allocator);
     if (!indexes[index].attrs.hidden and resolved.style.display != .none)
         boxes.* = try observeGenerated(program, element, parents, resolved, scratch_allocator);
     return resolved;
@@ -659,6 +671,7 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
                 .suppressed => {},
                 .empty => {
                     if (generated.style.appearance != null) return error.UnsupportedAuthorAppearanceScope;
+                    if (generated.style.container_type == .inline_size) return error.UnprovenContainerFrame;
                     @field(result, @tagName(target)) = generated.style;
                 },
                 .unrepresented => return error.UnsupportedGeneratedBox,
@@ -1578,7 +1591,7 @@ fn legacySupportsDeclaration(raw: []const u8) bool {
     return cascade.supportsDeclaration(raw);
 }
 
-fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool, layer_plan: *author_layers.Plan) !usize {
+fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool, layer_plan: *author_layers.Plan, container_source: ?*?[]const u8) !usize {
     std.debug.assert(ignored.len == doc.nodes.len);
     const imported_limit: usize = if (prefs.capture_sheet_budget) limit: {
         if (receipt == null or loader == null) return error.UnsupportedStylesheetPolicy;
@@ -1693,6 +1706,13 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     }
     // Resource admission is independent of the smaller supported cascade.
     // No stylesheet can be applied before all admitted bytes are verified.
+    if (container_source) |raw| {
+        // Reuse exact active resource admission, then borrow immutable inline bytes.
+        if (admitted.items.len != 1 or loader != null or parsed != null or receipt == null)
+            return error.UnprovenContainerFrame;
+        raw.* = admitted.items[0];
+        return 0;
+    }
     if (admitted.items.len == 0) return 0;
     const parsed_sheet = if (receipt == null) try scratch.create(cascade.Program) else null;
     const profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
@@ -2258,6 +2278,10 @@ const BodyFlow = struct {
     }
 
     fn apply(self: BodyFlow, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !layout.Result {
+        return self.applyMeasured(blocks, opt, boxes, lines, body, body_precise, 0, null);
+    }
+
+    fn applyMeasured(self: BodyFlow, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, generation: u64, measurements: ?[]layout.InlineMeasurement) !layout.Result {
         // A small fixed body must not hide a bad viewport width or scroll.
         _ = try layout.measure(&.{}, opt);
         var local = opt;
@@ -2265,7 +2289,10 @@ const BodyFlow = struct {
         local.scroll_y = 0;
         local.containing_height = self.fixed_height;
         local.margin_collapse = .{ .before = self.padding.top == 0, .after = self.padding.bottom == 0 and self.fixed_height == null };
-        var result = try layout.layout(blocks, local, boxes, lines);
+        var result = if (measurements) |actual|
+            try layout.layoutWithInlineMeasurements(blocks, local, boxes, lines, generation, actual)
+        else
+            try layout.layout(blocks, local, boxes, lines);
         const scale = layout.subpixels_per_px;
         const used_content_64 = result.document_height_64 orelse result.document_height * scale;
         const content_height_64 = self.height_bounds.used(self.fixed_height, used_content_64) catch return error.UnsupportedBodyGeometryOverflow;
@@ -2696,7 +2723,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const marks: []author_layers.Mark = if (receipt != null) try allocator.alloc(author_layers.Mark, author_layers.max_layered_rules) else &.{};
     defer if (marks.len != 0) allocator.free(marks);
     var layer_plan = author_layers.Plan.init(marks);
-    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan) else 0;
+    if (prefs.authored_container_generation) |generation| {
+        if (generation == 0 or attrs != null or receipt == null or loader != null or prefs.pinned_ahem != null or
+            prefs.body_geometry != .standards_block_fixture or prefs.reference_runtime != .chromium_158_linux_headless_stock or
+            !initialFocusAbsent(prefs, source))
+            return error.UnprovenContainerFrame;
+    }
+    var container_source: ?[]const u8 = null;
+    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, if (prefs.authored_container_generation != null) &container_source else null) else 0;
     const indexes = try allocator.alloc(NodeInfo, doc.nodes.len);
     defer allocator.free(indexes);
     const attr_storage = try allocator.alloc(cascade.Attribute, if (attrs != null) max_attributes else @min(max_attributes, source.len));
@@ -2727,7 +2761,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
     }
-    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan) else raw_len;
+    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, null) else raw_len;
     const sheet = try allocator.create(cascade.Program);
     defer allocator.destroy(sheet);
     var proof_storage: std.heap.ArenaAllocator = .init(allocator);
@@ -2760,7 +2794,34 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .plan = &layer_plan,
         .out = try proof_storage.allocator().alloc(cascade.RuleLayer, @min(layer_plan.marked, author_layers.max_proof_rules)),
     };
-    const compiler_source = if (receipt) |trace| proof: {
+    const candidate: ?collector.Candidate = if (container_source) |raw| collected: {
+        for (indexes, ignored, doc.nodes) |entry, skip, node| {
+            if (entry.attrs.style != null or (skip and node.kind == .element and isAny(node.value, &.{ "style", "link" })))
+                return error.UnprovenContainerFrame;
+        }
+        const proof_alloc = proof_storage.allocator();
+        const selector_index = try Presence.init(proof_alloc, indexes, source, false);
+        const compiled = try collector.collect(proof_alloc, raw, .{
+            .generation = prefs.authored_container_generation.?,
+            .width = options.width,
+            .height = options.height,
+            .motion = prefs.motion,
+            .scheme = prefs.color,
+        }, .{
+            .ctx = &selector_index,
+            .contains = Presence.contains,
+            .containsExactAttribute = Presence.containsExactAttribute,
+        });
+        if (compiled.original_guard_candidates == 0) return error.UnprovenContainerFrame;
+        const scope = receipt.?.scope;
+        const doc_hash = receipt.?.document_sha256;
+        receipt.?.* = compiled.certificate;
+        receipt.?.scope = scope;
+        receipt.?.document_sha256 = doc_hash;
+        receipt.?.source_sha256 = std.fmt.bytesToHex(compiled.source_plan.sha256, .lower);
+        break :collected compiled;
+    } else null;
+    const compiler_source = if (candidate) |compiled| compiled.compiler_input else if (receipt) |trace| proof: {
         const original_digest = trace.source_sha256;
         defer {
             if (prefs.scroll_behavior == .static_fixed_offset) trace.source_sha256 = original_digest;
@@ -2819,7 +2880,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         });
     } else css[0..css_len];
     const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
-    if (receipt != null and layer_plan.count != 0)
+    if (candidate) |compiled|
+        try cascade.parseCompactLayeredInto(compiler_source, .container_inline, sheet, proof_storage.allocator(), compiled.layer_marks)
+    else if (receipt != null and layer_plan.count != 0)
         try cascade.parseCompactLayeredInto(compiler_source, source_profile, sheet, proof_storage.allocator(), layered_proof.out[0..layered_proof.written])
     else if (receipt != null)
         try cascade.parseCompactInto(compiler_source, source_profile, sheet, proof_storage.allocator())
@@ -2850,7 +2913,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     defer allocator.destroy(next);
     next.* = .{};
     if (receipt) |trace| next.certification = trace.*;
-    if (receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
+    var container_stage: ?stages.Stage = if (candidate) |compiled| initialized: {
+        if (implied_shell != .none) return error.UnprovenContainerFrame;
+        break :initialized try stages.Stage.init(&compiled, container_source.?, sheet, prefs.authored_container_generation.?);
+    } else null;
+    if (container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
         try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, next))
     {
         out.* = next.*;
@@ -2942,7 +3009,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 // host. Its contents remain disconnected, but the resulting
                 // visible host box is outside this bounded admission path.
                 var generated: GeneratedBoxes = .{};
-                const host = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated);
+                const host = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |*sizing| sizing else null);
                 if ((host.style.display orelse .none) != .none or generated.active())
                     return blockDocumentScope(receipt.?);
             }
@@ -2956,7 +3023,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const lang = languageAttribute(element, prefs.recovered_static_xhtml);
                 if (lang) |local| state.turkic_case = turkicLanguage(local);
                 var generated: GeneratedBoxes = .{};
-                var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated);
+                var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |*sizing| sizing else null);
                 const direct_body_inline = trusted and standards_body and isDirectBodyChild(doc, i, body_index) and
                     isAny(tag, &.{ "span", "b", "strong", "br" });
                 const relative_bold = trusted and standards_body and isAny(tag, &.{ "b", "strong" }) and
@@ -2969,6 +3036,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
+                if (style.container_type == .inline_size and (container_stage == null or node_attrs.hidden or style.display != .block or
+                    !normalBlockTag(tag) or !isDirectBodyChild(doc, i, body_index) or grid_item or flex_item or
+                    (style.position orelse .static) != .static or (style.float orelse .none) != .none or
+                    (style.clear orelse .none) != .none or style.hasColumns() or hasTranslation(style) or
+                    (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
+                    preferredAspectRatio(style) != null or (style.opacity orelse 1) != 1 or unproved_direction))
+                    return error.UnprovenContainerFrame;
                 if (style.border_collapse != null and !node_attrs.hidden and style.display != .none) return error.UnsupportedTableStyle;
                 // Visible scripting-disabled noscript is not inert. Admit its
                 // actual author-specified block only in ordinary body flow.
@@ -3344,8 +3418,48 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         state.owner = try addPlan(&plans, &count, i, state, button, style);
                         plans[state.owner.?].first_letter = generated.first_letter;
                         plans[state.owner.?].flow_parent = nested_parent;
-                        plans[state.owner.?].flow_root = is_flow_root;
+                        // Inline-size containment independently formats children,
+                        // without replacing the author-computed display value.
+                        plans[state.owner.?].flow_root = is_flow_root or style.container_type == .inline_size;
                         plans[state.owner.?].overflow_hidden_bfc = hidden_bfc;
+                        if (style.container_type == .inline_size) {
+                            const sizing = if (container_stage) |*active| active else unreachable;
+                            const flow = body_flow orelse return error.UnprovenContainerFrame;
+                            if (sizing.host != null or nested_parent != null or flex_item or grid_item or is_multicol or
+                                button or generated.active() or generated.first_letter != null or
+                                (style.width == null or style.width.? != .px))
+                                return error.UnprovenContainerFrame;
+                            const owner = state.owner.?;
+                            const plan = plans[owner];
+                            const authored = layout.Block{
+                                .id = plan.id,
+                                .text = "",
+                                .flow_root = true,
+                                .content_width = style.width.?.px,
+                                .content_height = fixedHeight(style.height),
+                                .relative_height = percentHeight(style.height),
+                                .min_width = try widthBound(style.min_width),
+                                .max_width = try widthBound(style.max_width),
+                                .padding = paddingFor(style, 0) orelse .{},
+                                .percent_padding = percentagePaddingFor(style),
+                                .min_height = heightBound(style.min_height),
+                                .max_height = heightBound(style.max_height),
+                                .stretch = stretchFor(style),
+                                .margin = .{ .left = nonPercentMargin(style.margin_left), .right = nonPercentMargin(style.margin_right) },
+                                .percent_margin = .{ .left = marginPercent(style.margin_left), .right = marginPercent(style.margin_right) },
+                                .auto_margin = .{ .left = marginIsAuto(style.margin_left), .right = marginIsAuto(style.margin_right) },
+                                .box_sizing = if (style.box_sizing == .border_box) .border_box else .content_box,
+                                .border_edges = if (plan.border_edges) |edges| edges.widths() else null,
+                                .border_width = style.border_width orelse 0,
+                            };
+                            const witness = (try layout.measureIndependentInline(authored, .{
+                                .generation = sizing.generation,
+                                .flow_index = owner,
+                                .containing = .{ .initial_containing_block_px = flow.width },
+                                .ordinary_unfragmented_no_scrollbar = true,
+                            })) orelse return error.UnprovenContainerFrame;
+                            sizing.host = .{ .source_node = i, .width = witness };
+                        }
                         if (is_multicol) plans[state.owner.?].columns = try mapColumns(style, computed.font_px);
                         plans[state.owner.?].flex_item = flex_item;
                         if (grid_parent) |parent| {
@@ -3845,7 +3959,24 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             block.aspect_ratio == null and block.flex_overflow == .visible and !plans[i].style.hasCornerPaint() and
             block.font != null;
     };
-    next.result = if (body_flow) |flow|
+    next.result = if (container_stage) |*sizing| measured: {
+        if (any_positioned) return error.UnprovenContainerFrame;
+        for (blocks[0..count]) |block| {
+            if (block.floating != null or block.clear_float != .none or block.flex_row != null or block.flex_item or
+                block.columns != null or block.grid_template != null or block.grid_item != null)
+                return error.UnprovenContainerFrame;
+        }
+        const flow = body_flow orelse return error.UnprovenContainerFrame;
+        var actual: [layout.max_blocks]layout.InlineMeasurement = undefined;
+        const laid = try flow.applyMeasured(blocks[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision, sizing.generation, actual[0..count]);
+        const confirmed = try sizing.confirm(actual[0..count]);
+        // Empty formatting contexts can interact with the outer collapsing
+        // sibling strut; do not certify that boundary in this profile.
+        if (geometry[sizing.host.?.width.flow_index].rect.height == 0) return error.UnprovenContainerFrame;
+        receipt.?.container_frame = confirmed;
+        next.certification = receipt.?.*;
+        break :measured laid;
+    } else if (body_flow) |flow|
         try flow.applyPositioned(blocks[0..count], placements[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
     else
         try layout.layout(blocks[0..count], options, geometry[0..count], &next.lines);
@@ -5942,8 +6073,8 @@ fn tableBackground(next: *Frame, raw: auto_table.Rect, left: u32, top: u32, sour
 
 fn tableCompute(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, index: usize, parent: cascade.Computed) !cascade.Computed {
     var gen: GeneratedBoxes = .{};
-    const result = try compute(sheet, doc, indexes, index, parent, arena, alloc, shell, &gen);
-    if (gen.active() or gen.first_letter != null or
+    const result = try compute(sheet, doc, indexes, index, parent, arena, alloc, shell, &gen, null);
+    if (gen.active() or gen.first_letter != null or result.style.container_type == .inline_size or
         (result.style.display != .none and result.style.appearance != null)) return error.UnsupportedTableStyle;
     return result;
 }

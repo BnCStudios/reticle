@@ -423,7 +423,22 @@ test "attributes resolve screen, inclusive viewport bounds, and orientation" {
 }
 
 const layer = @import("layer_plan.zig");
-const LayerContext = struct { plan: *layer.Plan, parent: ?layer.Id, base: usize };
+const LayerContext = struct { plan: *layer.Plan, parent: ?layer.Id, base: usize, origins: ?*Origins = null };
+pub const Origin = struct { stylesheet_offset: usize, flat_offset: usize };
+pub const Origins = struct {
+    source: []const u8,
+    storage: []Origin,
+    count: usize = 0,
+
+    fn mark(self: *Origins, raw: []const u8, flat: usize) GroupError!void {
+        if (self.count == self.storage.len) return error.SourceLimit;
+        const start = @intFromPtr(self.source.ptr);
+        const at = @intFromPtr(raw.ptr);
+        if (at < start or at - start >= self.source.len) return error.InvalidSyntax;
+        self.storage[self.count] = .{ .stylesheet_offset = at - start, .flat_offset = flat };
+        self.count += 1;
+    }
+};
 const GroupError = Error || keyframes.Error || layer.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, UnsupportedScrollBehaviorFeatureQuery, UnsupportedStaticCursorFeatureQuery, MediaDepth, SourceLimit };
 
 fn mark(source: []const u8, begin: usize, needles: []const u8) GroupError!?usize {
@@ -768,7 +783,7 @@ fn group(
                 const ctx = layer_context orelse return error.UnsupportedAtRule;
                 if (kind.ptr != rest[1..].ptr) return error.UnsupportedLayerName;
                 const parent = if (active) try ctx.plan.block(ctx.parent, rule) else ctx.parent;
-                try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active, evaluate, motion, scheme, .{ .plan = ctx.plan, .parent = parent, .base = ctx.base });
+                try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active, evaluate, motion, scheme, .{ .plan = ctx.plan, .parent = parent, .base = ctx.base, .origins = ctx.origins });
                 rest = trim(rest[end + 1 ..]);
                 continue;
             }
@@ -797,7 +812,10 @@ fn group(
             } else return error.UnsupportedAtRule;
             try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active and selected, evaluate, motion, scheme, layer_context);
         } else if (active) {
-            if (layer_context) |ctx| if (ctx.parent) |id| try ctx.plan.mark(ctx.base + len.*, id);
+            if (layer_context) |ctx| {
+                if (ctx.parent) |id| try ctx.plan.mark(ctx.base + len.*, id);
+                if (ctx.origins) |origins| try origins.mark(rest, ctx.base + len.*);
+            }
             if (end + 1 > out.len - len.*) return error.SourceLimit;
             @memcpy(out[len.*..][0 .. end + 1], rest[0 .. end + 1]);
             len.* += end + 1;
@@ -999,6 +1017,32 @@ pub fn flattenCertifiedWithLayers(
 ) GroupError!usize {
     var len: usize = 0;
     try group(source, width, height, out, &len, 0, true, .{ .certified = .{ .function = evaluate, .projection = projection } }, motion, scheme, .{ .plan = plan, .parent = null, .base = output_base });
+    return len;
+}
+
+/// Standalone author collector only. Existing renderer flattening never
+/// receives a guard carrier or these detached source observations.
+pub fn flattenCertifiedWithOrigins(
+    source: []const u8,
+    width: u32,
+    height: u32,
+    out: []u8,
+    evaluate: CertifiedDeclarationSupport,
+    motion: MotionPreference,
+    scheme: ColorPreference,
+    projection: FeatureProjection,
+    plan: *layer.Plan,
+    origins: *Origins,
+) GroupError!usize {
+    if (source.ptr != origins.source.ptr or source.len != origins.source.len or origins.count != 0)
+        return error.InvalidSyntax;
+    var len: usize = 0;
+    try group(source, width, height, out, &len, 0, true, .{ .certified = .{ .function = evaluate, .projection = projection } }, motion, scheme, .{
+        .plan = plan,
+        .parent = null,
+        .base = 0,
+        .origins = origins,
+    });
     return len;
 }
 

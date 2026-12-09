@@ -39,6 +39,7 @@ pub const ParseError = error{
     InvalidSyntax,
     UnsupportedSelector,
     UnsupportedProperty,
+    UnprovenConditionalRule,
     UnsupportedValue,
     UnsupportedAlphaColor,
     VariableLimit,
@@ -164,12 +165,14 @@ pub const BorderCollapse = enum { separate, collapse };
 pub const CaptionSide = enum { top, bottom };
 /// Canonical computed CSS value. Native theme selection is a separate step.
 pub const Appearance = enum { none, auto, button };
+pub const ContainerType = enum { normal, inline_size };
 
 pub const Style = struct {
     vertical_align: ?VerticalAlign = null,
     border_collapse: ?BorderCollapse = null,
     caption_side: ?CaptionSide = null,
     appearance: ?Appearance = null,
+    container_type: ?ContainerType = null,
     float: ?Float = null,
     clear: ?Clear = null,
     position: ?Position = null,
@@ -663,7 +666,7 @@ const Declarations = struct {
         }
     }
 };
-const Rule = struct { selectors: Span, declarations: Declarations, layer: ?u5 = null };
+const Rule = struct { selectors: Span, declarations: Declarations, layer: ?u5 = null, source_offset: usize };
 pub const RuleLayer = struct { offset: usize, rank: u5 };
 
 /// Borrows selector spelling from immutable source bytes. Keep those bytes
@@ -676,6 +679,17 @@ pub const projectCustom = @import("certified_vars.zig").projectWithStats;
 pub fn checkInline(raw: []const u8) ParseError!void {
     _ = try parseDeclarations(raw);
 }
+
+/// A stage owner provides a verdict at the compiled source ordinal for
+/// this subject. Unknown is deliberately not false.
+pub const RuleState = enum { eligible, ineligible, unproven };
+pub const RuleIdentity = struct { ordinal: usize, source_offset: usize, layer: ?u5 };
+pub const RuleFrontier = struct {
+    program: *const Program,
+    generation: u64,
+    ctx: *const anyopaque,
+    state: *const fn (*const anyopaque, RuleIdentity) RuleState,
+};
 
 pub const Program = struct {
     certify_values: bool = false,
@@ -730,7 +744,24 @@ pub const Program = struct {
     /// Use separately reclaimable work memory for compact certified variables,
     /// rather than accumulating resolver scratch in the revision arena.
     pub fn computeResolvedWithScratch(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
-        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator);
+        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator, null);
+    }
+
+    /// Runs the ordinary cascade with transaction-local per-subject
+    /// eligibility. Existing order, layers, selector rank, custom variable
+    /// priority and inline declarations use the same winner logic.
+    /// Generated boxes are refused until they also share this frontier.
+    pub fn computeAtFrontier(self: *const Program, generation: u64, frontier: RuleFrontier, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        if (generation == 0 or frontier.generation != generation or frontier.program != self or self.has_generated)
+            return error.UnprovenConditionalRule;
+        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator, frontier);
+    }
+
+    pub fn ruleIdentityAt(self: *const Program, offset: usize) ?RuleIdentity {
+        for (self.rules[0..self.count], 0..) |rule, ordinal|
+            if (rule.source_offset == offset)
+                return .{ .ordinal = ordinal, .source_offset = offset, .layer = rule.layer };
+        return null;
     }
 
     pub fn matchesFirstLetter(self: *const Program, element: Element, ancestors: []const Element) ParseError!bool {
@@ -747,10 +778,10 @@ pub const Program = struct {
     /// The owner supplies the origin's computed style as its pseudo parent;
     /// selector ancestors are the actual origin's ancestors.
     pub fn computeGeneratedWithScratch(self: *const Program, target: GeneratedTarget, element: Element, ancestors: []const Element, origin: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
-        return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator);
+        return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null);
     }
 
-    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
@@ -766,7 +797,7 @@ pub const Program = struct {
             try vars.Resolver.init(parent.custom);
         defer if (self.compact_variables) resolver.deinitCompact(scratch_allocator);
         var local = false;
-        for (self.rules[0..self.count]) |rule| {
+        for (self.rules[0..self.count], 0..) |rule, ordinal| {
             var best: ?u32 = null;
             for (self.selectors[rule.selectors.start..rule.selectors.end]) |selector| {
                 if (selector.generated != target) continue;
@@ -774,6 +805,11 @@ pub const Program = struct {
                 if (try matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors)) best = selector.rank;
             }
             if (best) |rank| {
+                if (frontier) |gate| switch (gate.state(gate.ctx, .{ .ordinal = ordinal, .source_offset = rule.source_offset, .layer = rule.layer })) {
+                    .eligible => {},
+                    .ineligible => continue,
+                    .unproven => return error.UnprovenConditionalRule,
+                };
                 try rule.declarations.apply(rank, rule.layer, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
                 local = local or rule.declarations.custom_count != 0;
             }
@@ -1797,6 +1833,7 @@ pub fn declarationEvidence(raw: []const u8) DeclarationEvidence {
 pub fn supportsDeclaration(raw: []const u8) bool {
     const sep = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
     const name = canonicalProperty(trim(raw[0..sep]));
+    if (std.ascii.eqlIgnoreCase(name, "container-type")) return false;
     if (std.ascii.eqlIgnoreCase(name, "font")) {
         _ = FontShorthand.parse(trim(raw[sep + 1 ..])) catch return false;
         return true;
@@ -1902,6 +1939,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime isGap(field)) return 0;
     if (comptime cornerIndex(field) != null) return .{};
     if (comptime std.mem.eql(u8, field, "appearance")) return .none;
+    if (comptime std.mem.eql(u8, field, "container_type")) return .normal;
     if (comptime std.mem.eql(u8, field, "background_clip")) return .border_box;
     if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
     return null;
@@ -1955,6 +1993,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         ColumnRuleColor => try parseBorderColor(value),
         Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) try Translate.list(value) else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
+        ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "initial", .normal }, .{ "unset", .normal } }),
         Appearance => try keyword(value, Appearance, &.{ .{ "none", .none }, .{ "auto", .auto }, .{ "button", .button }, .{ "initial", .none }, .{ "unset", .none } }),
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
         Overflow => try overflowValue(value),
@@ -3130,10 +3169,10 @@ fn checkStaticIdentity(identity: StaticIdentity, raw: []const u8) ParseError!voi
 }
 
 fn parseDeclarations(body: []const u8) ParseError!Declarations {
-    return parseDeclarationsWithStorage(body, null);
+    return parseDeclarationsWithStorage(body, null, false);
 }
 
-fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input) ParseError!Declarations {
+fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool) ParseError!Declarations {
     @setEvalBranchQuota(10000);
     var declarations: Declarations = .{};
     var entries: DeclarationEntries = .{ .rest = body };
@@ -3199,6 +3238,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
         if (!deferred and try definitelyInvalidBoxSize(name, value)) continue;
         const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
+        if (!containers and std.ascii.eqlIgnoreCase(name, "container-type")) return error.UnsupportedProperty;
         if (std.ascii.eqlIgnoreCase(name, "font")) {
             if (deferred) return error.UnsupportedValue;
             try putFontShorthand(&declarations, value, important);
@@ -3409,6 +3449,10 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
 }
 
 fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!Declarations {
+    return parseCompactDeclarationsFor(body, arena, false);
+}
+
+fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool) (ParseError || error{OutOfMemory})!Declarations {
     var entries: DeclarationEntries = .{ .rest = body };
     var custom_count: usize = 0;
     var ordinary_count: usize = 0;
@@ -3428,7 +3472,7 @@ fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseEr
     }
     const storage = try arena.alloc(vars.Input, custom_count);
     errdefer arena.free(storage);
-    return parseDeclarationsWithStorage(body, storage);
+    return parseDeclarationsWithStorage(body, storage, containers);
 }
 
 fn betweenRules(source: []const u8) ParseError![]const u8 {
@@ -3599,7 +3643,7 @@ pub fn parse(source: []const u8) ParseError!Program {
     return scratch;
 }
 
-pub const SourceProfile = enum { inline_only, linked };
+pub const SourceProfile = enum { inline_only, linked, container_inline };
 
 /// Build into caller-owned scratch. On failure this scratch must be discarded.
 /// Linked input must have been admitted by the caller under a separate
@@ -3644,8 +3688,9 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const close = boundary.close;
         const selectors = try parseSelectors(program, trim(rest[0..open]));
         const body = rest[open + 1 .. close];
-        const declarations = parseDeclarations(body) catch |err| switch (err) {
-            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarations(body, arena) else return err,
+        const containers = profile == .container_inline;
+        const declarations = parseDeclarationsWithStorage(body, null, containers) catch |err| switch (err) {
+            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers) else return err,
             else => return err,
         };
         var selected_layer: ?u5 = null;
@@ -3661,7 +3706,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
                 mark_index += 1;
             }
         }
-        program.rules[program.count] = .{ .selectors = selectors, .declarations = declarations, .layer = selected_layer };
+        program.rules[program.count] = .{ .selectors = selectors, .declarations = declarations, .layer = selected_layer, .source_offset = source.len - rest.len };
         program.count += 1;
         rest = try betweenRules(rest[close + 1 ..]);
     }
