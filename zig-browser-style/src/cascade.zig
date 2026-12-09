@@ -591,6 +591,7 @@ pub const Computed = struct {
     text_color_inherits_parent: bool = false,
     /// True when this node has a winning author weight rather than UA/inheritance by absence.
     font_weight_authored: bool = false,
+    text_align_authored: bool = false,
     margin_top_authored: bool = false,
     margin_bottom_authored: bool = false,
     custom: []const vars.Property = &.{},
@@ -786,6 +787,7 @@ pub const Program = struct {
         const stylesheet_font_weight = pending[font_weight_index];
         const stylesheet_weight_authored = weight_authored;
         const stylesheet_text_align = pending[text_align_index];
+        const stylesheet_align_authored = priorities[text_align_index].present;
         const font_family_index = comptime fieldIndex("font_family");
         const inherited_font_family = parent.style.font_family;
         const stylesheet_font_family: FontFamilyWinner = .{
@@ -833,8 +835,10 @@ pub const Program = struct {
             out.color_scheme = parent.style.color_scheme;
         }
         const weight_from_inline = priorities[font_weight_index].order & inline_bit != 0;
-        out.font_weight = try resolveTextStyle("font_weight", pending[font_weight_index], parent.style.font_weight, if (weight_from_inline) stylesheet_font_weight else null, &resolver, &weight_authored, weight_from_inline and stylesheet_weight_authored);
-        out.text_align = try resolveTextStyle("text_align", pending[text_align_index], parent.style.text_align, if (priorities[text_align_index].order & inline_bit != 0) stylesheet_text_align else null, &resolver, null, false);
+        out.font_weight = try resolveTextStyle("font_weight", pending[font_weight_index], parent.style.font_weight, if (weight_from_inline) stylesheet_font_weight else null, &resolver, &weight_authored, weight_from_inline and stylesheet_weight_authored, .unknown);
+        const align_from_inline = priorities[text_align_index].order & inline_bit != 0;
+        var align_authored = priorities[text_align_index].present;
+        out.text_align = try resolveTextStyle("text_align", pending[text_align_index], parent.style.text_align, if (align_from_inline) stylesheet_text_align else null, &resolver, &align_authored, align_from_inline and stylesheet_align_authored, if (target == null) parentTextDirection(element, ancestors) else .unknown);
         out.font_family = try resolveFontFamily(.{
             .specified = pending[font_family_index],
             .value = out.font_family orelse inherited_font_family,
@@ -927,9 +931,9 @@ pub const Program = struct {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
             const custom_storage = try resolver.finish(properties, allocator);
-            return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
+            return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
         }
-        return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
+        return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
     }
 };
 
@@ -1752,6 +1756,16 @@ fn fieldIndex(comptime want: []const u8) usize {
 
 pub const DeclarationEvidence = enum { supported, rejected, unproven };
 
+/// The registered unprefixed filter grammar defers validation when a
+/// syntactically valid var() is present. This proves only a query operand;
+/// it must not add the property to parsed/painted declarations.
+pub fn deferredBackdropFilterQuery(raw: []const u8) bool {
+    const colon = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
+    if (!std.ascii.eqlIgnoreCase(trim(raw[0..colon]), "backdrop-filter")) return false;
+    const inspected = @import("conditional_value.zig").inspect(trim(raw[colon + 1 ..])) catch return false;
+    return inspected.has_var;
+}
+
 /// A false from the bounded cascade can mean "valid but not implemented".
 /// Never let that flip a certified @supports not() branch. The specified
 /// grammar has a separate invalid/unsupported distinction.
@@ -2105,7 +2119,22 @@ fn isLineHeightWide(value: []const u8) bool {
     return false;
 }
 
-fn resolveTextStyle(comptime field: []const u8, pending: ?Deferred, inherited: @FieldType(Style, field), stylesheet: ?Deferred, resolver: *vars.Resolver, authored: ?*bool, stylesheet_authored: bool) ParseError!@FieldType(Style, field) {
+/// The actual parent's HTML direction. CSS direction is not projected by
+/// the certified style engine. Unresolved auto direction fails closed.
+fn parentTextDirection(element: Element, ancestors: []const Element) TextStyle.Direction {
+    if (ancestors.len == 0 and (element.root or element.nameEqual(element.tag, "html"))) return .root;
+    for (ancestors) |parent| {
+        if (parent.attr("dir")) |attribute| {
+            if (std.ascii.eqlIgnoreCase(attribute, "ltr")) return .ltr;
+            if (std.ascii.eqlIgnoreCase(attribute, "rtl")) return .rtl;
+            if (std.ascii.eqlIgnoreCase(attribute, "auto")) return .unknown;
+        }
+        if (parent.nameEqual(parent.tag, "bdi")) return .unknown;
+    }
+    return .ltr;
+}
+
+fn resolveTextStyle(comptime field: []const u8, pending: ?Deferred, inherited: @FieldType(Style, field), stylesheet: ?Deferred, resolver: *vars.Resolver, authored: ?*bool, stylesheet_authored: bool, parent_direction: TextStyle.Direction) ParseError!@FieldType(Style, field) {
     const specified = pending orelse return inherited;
     var scratch: [vars.max_tokens]u8 = undefined;
     const raw = switch (specified) {
@@ -2121,7 +2150,7 @@ fn resolveTextStyle(comptime field: []const u8, pending: ?Deferred, inherited: @
         error.UnsupportedSyntax => return error.UncertifiedComputedValue,
     };
     return switch (parsed) {
-        .value => |value| if (is_weight) value.computed(inherited orelse TextStyle.initial_weight) else value,
+        .value => |value| if (is_weight) value.computed(inherited orelse TextStyle.initial_weight) else value.computed(inherited, parent_direction) orelse return error.UncertifiedComputedValue,
         .wide => |directive| switch (directive) {
             .inherit, .unset => inherited,
             .revert => blk: {
@@ -2131,7 +2160,7 @@ fn resolveTextStyle(comptime field: []const u8, pending: ?Deferred, inherited: @
             .initial => if (is_weight) TextStyle.initial_weight else TextStyle.initial_align,
             .revert_layer => blk: {
                 if (authored) |flag| flag.* = stylesheet_authored;
-                if (stylesheet) |prior| break :blk try resolveTextStyle(field, prior, inherited, null, resolver, authored, false);
+                if (stylesheet) |prior| break :blk try resolveTextStyle(field, prior, inherited, null, resolver, authored, false, parent_direction);
                 break :blk inherited;
             },
         },
@@ -5152,4 +5181,23 @@ test "bounded forgiving selectors discard only proven invalid arms and preserve 
     try std.testing.expectEqual(@as(?Width, null), value.max_width);
     try std.testing.expectError(error.UnsupportedSelector, parse(":is(.hit, :hover) {width:1px}"));
     try std.testing.expectError(error.UnsupportedSelector, parse("div:not(.hit, ::before) {width:1px}"));
+}
+
+test "webkit match-parent computes from parent direction and retains absolute inherited values" {
+    const program = try parse("p{text-align:-webkit-match-parent}html{text-align:-webkit-match-parent}");
+    const explicit_ltr: Element = .{ .tag = "section", .attributes = &.{.{ .name = "dir", .value = "ltr" }} };
+    const explicit_rtl: Element = .{ .tag = "section", .attributes = &.{.{ .name = "dir", .value = "rtl" }} };
+    const automatic: Element = .{ .tag = "section", .attributes = &.{.{ .name = "dir", .value = "auto" }} };
+    const rtl_child: Element = .{ .tag = "p", .attributes = explicit_rtl.attributes };
+    const ltr_child: Element = .{ .tag = "p", .attributes = explicit_ltr.attributes };
+    try std.testing.expectEqual(TextAlign.left, (try program.computeWithParent(rtl_child, &.{explicit_ltr}, null, .{ .text_align = .start })).text_align.?);
+    try std.testing.expectEqual(TextAlign.right, (try program.computeWithParent(ltr_child, &.{explicit_rtl}, null, .{ .text_align = .start })).text_align.?);
+    try std.testing.expectEqual(TextAlign.right, (try program.computeWithParent(rtl_child, &.{explicit_ltr}, null, .{ .text_align = .end })).text_align.?);
+    try std.testing.expectEqual(TextAlign.left, (try program.computeWithParent(ltr_child, &.{explicit_rtl}, null, .{ .text_align = .end })).text_align.?);
+    for ([_]TextAlign{ .left, .right, .center }) |value|
+        try std.testing.expectEqual(value, (try program.computeWithParent(ltr_child, &.{automatic}, null, .{ .text_align = value })).text_align.?);
+    try std.testing.expectError(error.UncertifiedComputedValue, program.computeWithParent(ltr_child, &.{automatic}, null, .{ .text_align = .start }));
+    try std.testing.expectEqual(TextAlign.start, (try program.compute(.{ .tag = "html", .root = true, .attributes = explicit_rtl.attributes })).text_align.?);
+    try std.testing.expect(supportsDeclaration("text-align:-webkit-match-parent"));
+    try std.testing.expect(!supportsDeclaration("text-align:match-parent"));
 }

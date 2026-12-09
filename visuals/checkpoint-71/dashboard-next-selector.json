@@ -1,0 +1,75 @@
+{
+  "resources": {
+    "https://getbootstrap.com/docs/5.3/examples/dashboard/": {
+      "source": "exact SHA-verified v17 archived document",
+      "sha256": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+      "bytes": 21872
+    },
+    "https://getbootstrap.com/docs/5.3/dist/css/bootstrap.min.css": {
+      "source": "held v24 capture",
+      "sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+      "bytes": 232360,
+      "matches_html_sri": true
+    },
+    "https://getbootstrap.com/docs/5.3/examples/dashboard/dashboard.css": {
+      "source": "held v24 capture",
+      "sha256": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d",
+      "bytes": 639,
+      "matches_html_sri": null
+    }
+  },
+  "samples": {
+    "v70": {
+      "renderer_sha256": "3116d95a58b29ec5c836d96b92e80a3d0f72501335c4f8c2cff8489c75c156d1",
+      "replay": {
+        "exit": 1,
+        "stderr": "CSS admission refused: normalized rule 47, byte 7979: UnsupportedValue\nCSS admission progress: 25 rules admitted (1 exact compact), 21 proven absent; 85 of 117 projected custom declarations retained\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/docs/5.3/examples/dashboard/",
+            200
+          ],
+          [
+            "/docs/5.3/dist/css/bootstrap.min.css",
+            200
+          ],
+          [
+            "/docs/5.3/examples/dashboard/dashboard.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--fixed-first-frame"
+        ]
+      }
+    },
+    "alias": {
+      "renderer_sha256": "b41ebf23148a19b0161e8cd6ddf9f93234871c0ebd93f2f854d487415c99e7b1",
+      "replay": {
+        "exit": 1,
+        "stderr": "CSS admission refused: normalized rule 51, byte 8165: UnsupportedSelector\nCSS admission progress: 29 rules admitted (1 exact compact), 21 proven absent; 85 of 117 projected custom declarations retained\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+        "stdout_bytes": 0,
+        "requests": [
+          [
+            "/docs/5.3/examples/dashboard/",
+            200
+          ],
+          [
+            "/docs/5.3/dist/css/bootstrap.min.css",
+            200
+          ],
+          [
+            "/docs/5.3/examples/dashboard/dashboard.css",
+            200
+          ]
+        ],
+        "profile_args": [
+          "--certify-static",
+          "--fixed-first-frame"
+        ]
+      }
+    }
+  }
+}

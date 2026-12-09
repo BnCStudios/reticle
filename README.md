@@ -1,6 +1,6 @@
-# Checkpoint 70: native table captions and stock runtime capability
+# Checkpoint 71: parent alignment and deferred backdrop queries
 
-[Same ten URLs and actual caption test images](visuals/checkpoint-70/README.md).
+[Same ten URLs and real table control images](visuals/checkpoint-71/README.md).
 
 | Pinned suite | Verified |
 | --- | ---: |
@@ -8,19 +8,19 @@
 | JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) |
 | WPT inert HTML tree records | 1,810 / 1,973 (91.74%) |
 
-The narrow standalone table renderer lays out and paints empty captions above
-or below the table, including inherited side selection, CSS-wide values,
-and padding contributions to minimum width. It rejects unsupported visible
-caption content atomically. Eleven authored comparisons match Chromium
-pixel for pixel, and five controls retain refusal.
+The supported parent-alignment path resolves logical start and end against
+the parent's direction and preserves explicit physical alignment. The
+limited native standards table path distinguishes header defaults from
+explicit inheritance and the prefixed value. It does not enable unsupported
+RTL paint. All 12 authored captures match exactly, and four reject
+unsupported cases without output.
 
-The certified stock Chromium reference profile records that the defined
-experimental CSS hanging-punctuation feature is off there. It does not claim
-all browsers reject the property, and it keeps other uncertain capabilities
-unproved.
+The pinned stock CSS capability profile recognizes deferred unprefixed
+backdrop-filter grammar without enabling filter paint. A matched but
+unsupported backdrop declaration still refuses. All 2,467 previously
+passing original CSS tests replayed. No new original WPT credit.
 
-All 2,467 prior CSS variants replayed; no new original WPT credit. 161/161
-native ReleaseSafe intake tests. Renderer SHA-256
-`3116d95a58b29ec5c836d96b92e80a3d0f72501335c4f8c2cff8489c75c156d1`.
+Native ReleaseSafe 162 intake and 160 cascade. Renderer SHA-256
+`9feba31a58f7cf23aaa80297977dec7a6279a0cbc41505384e94b970af1410c3`.
 
-[CSS ledger](zig-browser-compliance-v5/standards/goal-css70/release-css-progress.json)
+[CSS ledger](zig-browser-compliance-v5/standards/goal-css71/release-css-progress.json)

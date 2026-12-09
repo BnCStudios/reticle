@@ -1553,6 +1553,11 @@ fn certifiedDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
     };
 }
 
+fn certifiedStockChromiumDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
+    if (cascade.deferredBackdropFilterQuery(raw)) return .supported;
+    return certifiedDeclarationSupport(raw);
+}
+
 fn legacySupportsDeclaration(raw: []const u8) bool {
     const colon = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
     const key = std.mem.trim(u8, raw[0..colon], css_spaces);
@@ -1695,7 +1700,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             options.width,
             options.height,
             css[len..],
-            certifiedDeclarationSupport,
+            if (prefs.reference_runtime == .chromium_158_linux_headless_stock) certifiedStockChromiumDeclarationSupport else certifiedDeclarationSupport,
             prefs.motion,
             prefs.color,
             projection,
@@ -5995,7 +6000,12 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
             r += 1;
         } else if (c < shape.cell_count and shape.cells[c].node == i) {
             if ((unmodeled.vertical_align orelse .baseline) != .top) return error.UnsupportedTableStyle;
-            if (shape.cells[c].kind == .header and (!cs.font_weight_authored or cs.style.text_align == null)) return error.UnsupportedTableStyle;
+            var cell_typography = cs;
+            if (shape.cells[c].kind == .header) {
+                if (!cs.font_weight_authored) return error.UnsupportedTableStyle;
+                if (!cs.text_align_authored and (cs.style.text_align orelse .start) == .start)
+                    cell_typography.style.text_align = .center;
+            }
             unmodeled.vertical_align = null;
             unmodeled.background_color = null;
             const pad: layout.Insets = .{
@@ -6029,7 +6039,7 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
             for (label) |ch| if (ch < ' ' or ch > '~') return error.UnsupportedTableStyle;
             const metrics = if (label.len == 0) null else m: {
                 const result = try arena.create(layout.TextMetrics);
-                result.* = try resolveTrustedMetrics(provider, cs, label, false, ahem);
+                result.* = try resolveTrustedMetrics(provider, cell_typography, label, false, ahem);
                 // This table painter does not model ink crossing neighboring
                 // cell backgrounds or collapsed borders.
                 if (!result.face.tight_cell_ink or (result.line_height_64 orelse result.line_height * table_unit) < result.face.ascent_64 + result.face.descent_64)
@@ -6179,4 +6189,40 @@ test "inherited bottom caption has physical geometry and refusing its text prese
     try std.testing.expectError(error.UnsupportedTableCaptionText, buildWithPreferences(a, css ++ "<caption>Wii</caption>" ++ cells, body_fixture_options, prefs, null, &receipt, &frame));
     try std.testing.expectEqualDeep(first, frame.boxes[0]);
     try std.testing.expectEqualDeep(result, frame.result);
+}
+
+test "pinned stock query knows deferred backdrop grammar but still certifies real declarations" {
+    const Feature = viewport_media.FeatureState;
+    for ([_][]const u8{
+        "backdrop-filter:var(--tw)",
+        "BACKDROP-FILTER:Var(--tw)",
+        "backdrop-filter:var(--fallback,blur(2px))",
+        "backdrop-filter:var(--tw) rubbish",
+        "backdrop-filter:var(--tw,)",
+    }) |decl| {
+        try std.testing.expectEqual(Feature.unproven, certifiedDeclarationSupport(decl));
+        try std.testing.expectEqual(Feature.supported, certifiedStockChromiumDeclarationSupport(decl));
+    }
+    for ([_][]const u8{
+        "-webkit-backdrop-filter:var(--tw)",
+        "backdrop-filter:var(no-custom-property)",
+        "backdrop-filter:var(--tw",
+        "future-filter:var(--tw)",
+    }) |decl| try std.testing.expectEqual(Feature.unproven, certifiedStockChromiumDeclarationSupport(decl));
+    try std.testing.expectEqual(Feature.supported, certifiedStockChromiumDeclarationSupport("backdrop-filter:blur(0)"));
+    try std.testing.expectEqual(Feature.rejected, certifiedStockChromiumDeclarationSupport("backdrop-filter:blur(-5px)"));
+
+    const query = "@supports ((-webkit-backdrop-filter:var(--tw)) or (backdrop-filter:var(--tw)))";
+    const html = "<!doctype html><style>p{color:red}" ++ query ++ "{p{color:green}}</style><p>Candidate</p>";
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    const prefs: Preferences = .{ .reference_runtime = .chromium_158_linux_headless_stock };
+    try buildWithPreferences(a, html, test_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
+    const committed = frame.result;
+
+    const active = "<!doctype html><style>" ++ query ++ "{p{backdrop-filter:blur(8px)}}</style><p>Not painted</p>";
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, active, test_options, prefs, null, &receipt, &frame));
+    try std.testing.expectEqualDeep(committed, frame.result);
 }

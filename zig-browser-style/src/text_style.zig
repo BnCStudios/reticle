@@ -40,7 +40,30 @@ pub const Weight = union(enum) {
 };
 
 pub const ParsedWeight = union(enum) { wide: Wide, value: Weight };
-pub const ParsedAlign = union(enum) { wide: Wide, value: Align };
+pub const Direction = enum { root, ltr, rtl, unknown };
+pub const SpecifiedAlign = union(enum) {
+    keyword: Align,
+    webkit_match_parent,
+
+    pub fn computed(self: SpecifiedAlign, inherited: ?Align, parent_direction: Direction) ?Align {
+        if (self == .keyword) return self.keyword;
+        if (parent_direction == .root) return .start;
+        return switch (inherited orelse initial_align) {
+            .start => switch (parent_direction) {
+                .ltr => .left,
+                .rtl => .right,
+                else => null,
+            },
+            .end => switch (parent_direction) {
+                .ltr => .right,
+                .rtl => .left,
+                else => null,
+            },
+            .left, .right, .center => |absolute| absolute,
+        };
+    }
+};
+pub const ParsedAlign = union(enum) { wide: Wide, value: SpecifiedAlign };
 
 fn keyword(raw: []const u8, comptime K: type) ?K {
     for (std.enums.values(K)) |tag| {
@@ -66,7 +89,8 @@ fn map(err: tokens.Error) Error {
 pub fn parseAlign(raw: []const u8) Error!ParsedAlign {
     const value = tokens.singleToken(raw) catch |err| return map(err);
     if (wide(value)) |directive| return .{ .wide = directive };
-    if (keyword(value, Align)) |alignment| return .{ .value = alignment };
+    if (keyword(value, Align)) |alignment| return .{ .value = .{ .keyword = alignment } };
+    if (std.ascii.eqlIgnoreCase(value, "-webkit-match-parent")) return .{ .value = .webkit_match_parent };
     // Do not simplify justification, match-parent, legacy UA alignment,
     // authored alignment characters, or future syntax to one of our modes.
     if (value.len == 0) return error.InvalidSyntax;
@@ -109,8 +133,8 @@ test "font-weight full numeric range, CSS number tokens, and relative weights at
 }
 
 test "text-align stays logical until layout and unsupported effects never alias to implemented modes" {
-    for (std.enums.values(Align)) |value| try std.testing.expectEqual(value, (try parseAlign(@tagName(value))).value);
-    try std.testing.expectEqual(Align.end, (try parseAlign(" /*lead*/ END /**/")).value);
+    for (std.enums.values(Align)) |value| try std.testing.expectEqual(value, (try parseAlign(@tagName(value))).value.keyword);
+    try std.testing.expectEqual(Align.end, (try parseAlign(" /*lead*/ END /**/")).value.keyword);
     try std.testing.expectEqual(Wide.revert_layer, (try parseAlign("revert-layer")).wide);
     try std.testing.expectEqual(Wide.revert, (try parseWeight("revert")).wide);
     for ([_][]const u8{ "justify", "justify-all", "match-parent", "-webkit-center", "'.'" }) |raw|
