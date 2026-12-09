@@ -8,19 +8,19 @@ const number = @import("font_length.zig").number;
 
 pub const max_input = 1024;
 pub const max_serialized = 256;
-const Fault = error{ Invalid, Unsupported };
+pub const Fault = error{ Invalid, Unsupported };
 pub const Serial = struct {
     bytes: [max_serialized]u8 = undefined,
     len: usize = 0,
     pub fn slice(self: *const Serial) []const u8 {
         return self.bytes[0..self.len];
     }
-    fn add(self: *Serial, s: []const u8) Fault!void {
+    pub fn add(self: *Serial, s: []const u8) Fault!void {
         if (s.len > self.bytes.len - self.len) return error.Unsupported;
         @memcpy(self.bytes[self.len..][0..s.len], s);
         self.len += s.len;
     }
-    fn num(self: *Serial, v: f64) Fault!void {
+    pub fn num(self: *Serial, v: f64) Fault!void {
         var scratch: [96]u8 = undefined;
         if (!std.math.isFinite(v) or @abs(v) > 1e18) return error.Unsupported;
         const out = std.fmt.bufPrint(&scratch, "{d}", .{if (v == 0) @as(f64, 0) else v}) catch return error.Unsupported;
@@ -30,6 +30,7 @@ pub const Serial = struct {
 pub const Answer = union(enum) { valid: Serial, invalid, unsupported };
 
 const Kind = enum {
+    basic_shape,
     groups,
     time_list,
     scalar_list,
@@ -76,6 +77,8 @@ const Kind = enum {
 const Property = struct { name: []const u8, kind: Kind, words: []const u8 = "" };
 const blend_modes = "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity";
 const properties = [_]Property{
+    .{ .name = "clip-path", .kind = .basic_shape },
+    .{ .name = "shape-outside", .kind = .basic_shape },
     .{ .name = "background-blend-mode", .kind = .keyword_list, .words = blend_modes },
     .{ .name = "mix-blend-mode", .kind = .keyword, .words = blend_modes ++ " plus-darker plus-lighter" },
     .{ .name = "opacity", .kind = .opacity },
@@ -243,7 +246,7 @@ fn word(raw: []const u8, list: []const u8) ?[]const u8 {
     while (choices.next()) |piece| if (same(piece, raw)) return piece;
     return null;
 }
-fn one(value: []const u8) Fault!Serial {
+pub fn one(value: []const u8) Fault!Serial {
     var out: Serial = .{};
     try out.add(value);
     return out;
@@ -1058,8 +1061,335 @@ fn snapPair(kind: Kind, parts: []const []const u8) Fault!Serial {
     return out;
 }
 
+const ShapeParts = struct {
+    items: [24][]const u8 = undefined,
+    len: usize = 0,
+    fn read(raw: []const u8) Fault!ShapeParts {
+        var it: Tokens = .{ .raw = raw };
+        var self: ShapeParts = .{};
+        while (it.next() catch return error.Unsupported) |item| {
+            if (self.len == self.items.len) return error.Unsupported;
+            self.items[self.len] = item;
+            self.len += 1;
+        }
+        return self;
+    }
+    fn slice(self: *const ShapeParts) []const []const u8 {
+        return self.items[0..self.len];
+    }
+};
+
+fn shapePosition(out: *Serial, raw: []const []const u8) Fault!void {
+    const x = "left right center";
+    const y = "top bottom center";
+    if (raw.len == 4) {
+        const a = raw[0];
+        const b = raw[2];
+        const flip = word(a, "top bottom") != null and word(b, "left right") != null;
+        if (!flip and !(word(a, "left right") != null and word(b, "top bottom") != null)) return error.Invalid;
+        const horizontal: usize = if (flip) 2 else 0;
+        const vertical: usize = if (flip) 0 else 2;
+        try out.add(word(raw[horizontal], x).?);
+        try out.add(" ");
+        try out.add((try length(raw[horizontal + 1], true, "")).slice());
+        try out.add(" ");
+        try out.add(word(raw[vertical], y).?);
+        try out.add(" ");
+        try out.add((try length(raw[vertical + 1], true, "")).slice());
+        return;
+    }
+    if (raw.len == 1) {
+        if (word(raw[0], "top bottom")) |v| {
+            try out.add("center ");
+            try out.add(v);
+            return;
+        }
+        try out.add((try length(raw[0], true, x)).slice());
+        try out.add(" center");
+        return;
+    }
+    if (raw.len != 2) return error.Invalid;
+    const flipped = word(raw[0], y) != null and word(raw[1], x) != null and
+        (word(raw[0], "top bottom") != null or word(raw[1], "left right") != null);
+    const a = try length(raw[if (flipped) 1 else 0], true, x);
+    const b = try length(raw[if (flipped) 0 else 1], true, y);
+    try out.add(a.slice());
+    try out.add(" ");
+    try out.add(b.slice());
+}
+
+fn shapeJoin(out: *Serial, raw: []const []const u8, negative: bool, keyword: []const u8, compact: bool) Fault!void {
+    var values: [4]Serial = undefined;
+    if (raw.len == 0 or raw.len > values.len) return error.Invalid;
+    for (raw, 0..) |token, i| values[i] = try length(token, negative, keyword);
+    var count = raw.len;
+    if (compact and count == 4 and same(values[1].slice(), values[3].slice())) count -= 1;
+    if (compact and count == 3 and same(values[0].slice(), values[2].slice())) count -= 1;
+    if (compact and count == 2 and same(values[0].slice(), values[1].slice())) count -= 1;
+    for (values[0..count], 0..) |v, i| {
+        if (i != 0) try out.add(" ");
+        try out.add(v.slice());
+    }
+}
+
+fn shapeDelimiter(raw: []const u8, sep: u8) ?usize {
+    var depth: usize = 0;
+    var quoted: u8 = 0;
+    for (raw, 0..) |c, i| {
+        if (quoted != 0) {
+            if (c == quoted) quoted = 0;
+            continue;
+        }
+        switch (c) {
+            '"', '\'' => quoted = c,
+            '(' => depth += 1,
+            ')' => if (depth > 0) {
+                depth -= 1;
+            },
+            else => if (c == sep and depth == 0) return i,
+        }
+    }
+    return null;
+}
+
+fn shapePathNumber(raw: []const u8, i: *usize) Fault!f64 {
+    const a = i.*;
+    if (i.* < raw.len and (raw[i.*] == '+' or raw[i.*] == '-')) i.* += 1;
+    const before = i.*;
+    while (i.* < raw.len and std.ascii.isDigit(raw[i.*])) i.* += 1;
+    var digits = i.* - before;
+    if (i.* < raw.len and raw[i.*] == '.') {
+        i.* += 1;
+        const after = i.*;
+        while (i.* < raw.len and std.ascii.isDigit(raw[i.*])) i.* += 1;
+        digits += i.* - after;
+    }
+    if (digits == 0) return error.Invalid;
+    if (i.* < raw.len and (raw[i.*] == 'e' or raw[i.*] == 'E')) {
+        i.* += 1;
+        if (i.* < raw.len and (raw[i.*] == '+' or raw[i.*] == '-')) i.* += 1;
+        const exponent = i.*;
+        while (i.* < raw.len and std.ascii.isDigit(raw[i.*])) i.* += 1;
+        if (i.* == exponent) return error.Invalid;
+    }
+    return number(raw[a..i.*]) orelse error.Unsupported;
+}
+
+fn shapePath(out: *Serial, body: []const u8) Fault!void {
+    var raw = std.mem.trim(u8, body, " \t\r\n");
+    if (shapeDelimiter(raw, ',')) |cut| {
+        const fill = word(std.mem.trim(u8, raw[0..cut], " \t\r\n"), "evenodd nonzero") orelse return error.Invalid;
+        if (same(fill, "evenodd")) try out.add("evenodd, ");
+        raw = std.mem.trim(u8, raw[cut + 1 ..], " \t\r\n");
+    }
+    if (raw.len < 2 or (raw[0] != '"' and raw[0] != '\'') or raw[raw.len - 1] != raw[0]) return error.Invalid;
+    if (std.mem.indexOfScalar(u8, raw, '\\') != null) return error.Unsupported;
+    const path = raw[1 .. raw.len - 1];
+    if (std.mem.indexOfScalar(u8, path, raw[0]) != null) return error.Invalid;
+    var i: usize = 0;
+    var command: u8 = 0;
+    var first = true;
+    try out.add("\"");
+    while (true) {
+        while (i < path.len and std.ascii.isWhitespace(path[i])) i += 1;
+        if (i == path.len) break;
+        if (std.ascii.isAlphabetic(path[i])) {
+            command = path[i];
+            i += 1;
+        } else if (!first and path[i] == ',' and command != 0) {
+            i += 1;
+        } else if (command == 0) return error.Invalid;
+        const upper = std.ascii.toUpper(command);
+        if (first and upper != 'M') return error.Invalid;
+        const arity: usize = switch (upper) {
+            'M', 'L', 'T' => 2,
+            'H', 'V' => 1,
+            'S', 'Q' => 4,
+            'C' => 6,
+            'A' => 7,
+            'Z' => 0,
+            else => return error.Invalid,
+        };
+        if (!first) try out.add(" ");
+        first = false;
+        const label: [1]u8 = .{if (upper == 'Z') 'Z' else command};
+        try out.add(&label);
+        for (0..arity) |n| {
+            while (i < path.len and std.ascii.isWhitespace(path[i])) i += 1;
+            if (n != 0 and i < path.len and path[i] == ',') {
+                i += 1;
+                while (i < path.len and std.ascii.isWhitespace(path[i])) i += 1;
+            }
+            const flags = upper == 'A' and (n == 3 or n == 4);
+            const value = if (flags) blk: {
+                if (i == path.len or (path[i] != '0' and path[i] != '1')) return error.Invalid;
+                const flag: f64 = @floatFromInt(path[i] - '0');
+                i += 1;
+                break :blk flag;
+            } else try shapePathNumber(path, &i);
+            if (upper == 'A' and n < 2 and value < 0) return error.Invalid;
+            try out.add(" ");
+            try out.num(value);
+        }
+        if (upper == 'M') command = if (command == 'm') 'l' else 'L';
+        if (upper == 'Z') command = 0;
+    }
+    if (first) return error.Invalid;
+    try out.add("\"");
+}
+
+fn shapeFunction(raw: []const u8) Fault!Serial {
+    const open = std.mem.indexOfScalar(u8, raw, '(') orelse return error.Invalid;
+    if (raw.len <= open + 1 or raw[raw.len - 1] != ')') return error.Invalid;
+    const name = word(raw[0..open], "circle ellipse inset polygon rect xywh path") orelse
+        return if (word(raw[0..open], "shape url image image-set cross-fade linear-gradient repeating-linear-gradient radial-gradient repeating-radial-gradient conic-gradient repeating-conic-gradient element var env") != null) error.Unsupported else error.Invalid;
+    const body = raw[open + 1 .. raw.len - 1];
+    var out: Serial = .{};
+    try out.add(name);
+    try out.add("(");
+    if (same(name, "path")) {
+        try shapePath(&out, body);
+    } else if (same(name, "polygon")) {
+        var rest = body;
+        var n: usize = 0;
+        if (shapeDelimiter(rest, ',')) |k| {
+            const lead = try ShapeParts.read(rest[0..k]);
+            const t = lead.slice();
+            const fill = if (t.len != 0) word(t[0], "nonzero evenodd") else null;
+            const off: usize = if (fill == null) 0 else 1;
+            const rounded = off < t.len and same(t[off], "round");
+            if (fill != null or rounded) {
+                if (rounded and t.len != off + 2 or !rounded and t.len != off) return error.Invalid;
+                if (fill != null and same(fill.?, "evenodd")) {
+                    try out.add("evenodd");
+                    n = 1;
+                }
+                if (rounded) {
+                    const r = try length(t[off + 1], false, "");
+                    if (std.mem.indexOfScalar(u8, r.slice(), '%') != null) return error.Invalid;
+                    if (!same(r.slice(), "0px")) {
+                        if (n != 0) try out.add(" ");
+                        try out.add("round ");
+                        try out.add(r.slice());
+                        n = 1;
+                    }
+                }
+                rest = rest[k + 1 ..];
+            }
+        }
+        while (true) {
+            const k = shapeDelimiter(rest, ',');
+            const p = try ShapeParts.read(if (k) |j| rest[0..j] else rest);
+            if (p.len != 2) return error.Invalid;
+            if (n != 0) try out.add(", ");
+            try shapeJoin(&out, p.slice(), true, "", false);
+            n += 1;
+            if (k) |j| {
+                rest = rest[j + 1 ..];
+            } else break;
+        }
+    } else if (same(name, "circle") or same(name, "ellipse")) {
+        const parts = try ShapeParts.read(body);
+        const t = parts.slice();
+        var split = t.len;
+        for (t, 0..) |piece, i| if (same(piece, "at")) {
+            split = i;
+            break;
+        };
+        const n: usize = if (same(name, "circle")) 1 else 2;
+        if (split != 0 and split != n) return error.Invalid;
+        const sizes = t[0..split];
+        const omit = sizes.len == 0 or (same(sizes[0], "closest-side") and (n == 1 or same(sizes[1], "closest-side")));
+        if (!omit) try shapeJoin(&out, sizes, false, "closest-side farthest-side closest-corner farthest-corner", false);
+        if (split < t.len) {
+            if (!omit) try out.add(" ");
+            try out.add("at ");
+            try shapePosition(&out, t[split + 1 ..]);
+        }
+    } else {
+        const tokens = try ShapeParts.read(body);
+        const t = tokens.slice();
+        var split = t.len;
+        for (t, 0..) |piece, i| if (same(piece, "round")) {
+            split = i;
+            break;
+        };
+        const inset = same(name, "inset");
+        if (!inset and split != 4) return error.Invalid;
+        if (same(name, "xywh")) {
+            try shapeJoin(&out, t[0..2], true, "", false);
+            try out.add(" ");
+            try shapeJoin(&out, t[2..4], false, "", false);
+        } else try shapeJoin(&out, t[0..split], true, if (inset) "" else "auto", inset);
+        if (split < t.len) {
+            var byte: usize = 0;
+            var ws: []const u8 = body;
+            for (body, 0..) |_, i| {
+                if (std.mem.startsWith(u8, body[i..], t[split]) and (i == 0 or std.ascii.isWhitespace(body[i - 1]))) {
+                    byte = i + t[split].len;
+                    break;
+                }
+            }
+            if (byte == 0) return error.Unsupported;
+            ws = body[byte..];
+            var horiz: Serial = .{};
+            var vert: Serial = .{};
+            if (shapeDelimiter(ws, '/')) |j| {
+                const v = try ShapeParts.read(ws[j + 1 ..]);
+                try shapeJoin(&vert, v.slice(), false, "", true);
+                ws = ws[0..j];
+            }
+            const h = try ShapeParts.read(ws);
+            try shapeJoin(&horiz, h.slice(), false, "", true);
+            if (!same(horiz.slice(), "0px") or (vert.len != 0 and !same(vert.slice(), "0px"))) {
+                try out.add(" round ");
+                try out.add(horiz.slice());
+                if (vert.len != 0 and !same(horiz.slice(), vert.slice())) {
+                    try out.add(" / ");
+                    try out.add(vert.slice());
+                }
+            }
+        }
+    }
+    try out.add(")");
+    return out;
+}
+
+fn shapeProperty(prop: Property, raw: []const u8) Fault!Serial {
+    const parts = try ShapeParts.read(raw);
+    const t = parts.slice();
+    if (t.len == 1) if (word(t[0], "none inherit initial unset revert revert-layer")) |key| return one(key);
+    if (t.len == 0 or t.len > 2) return error.Invalid;
+    const geometry = if (same(prop.name, "shape-outside"))
+        "margin-box border-box padding-box content-box half-border-box"
+    else
+        "margin-box border-box padding-box content-box fill-box stroke-box view-box half-border-box";
+    var box: ?[]const u8 = null;
+    var body: ?Serial = null;
+    for (t) |item| {
+        if (word(item, geometry)) |keyword| {
+            if (box != null) return error.Invalid;
+            box = keyword;
+        } else {
+            if (body != null) return error.Invalid;
+            body = try shapeFunction(item);
+        }
+    }
+    if (body) |b| {
+        var result = b;
+        const omit = if (same(prop.name, "shape-outside")) "margin-box" else "border-box";
+        if (box) |k| if (!same(k, omit)) {
+            try result.add(" ");
+            try result.add(k);
+        };
+        return result;
+    }
+    return one(box orelse return error.Invalid);
+}
+
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    if (prop.kind == .basic_shape) return shapeProperty(prop, input);
     if (prop.kind == .time_list or prop.kind == .scalar_list) return scalarList(input, prop);
     if (prop.kind == .keyword_list and std.mem.indexOfScalar(u8, input, ',') != null) return commaList(input, prop.words);
     var it: Tokens = .{ .raw = input };
@@ -1220,4 +1550,147 @@ test "animation time lists, blending, opacity and snap pairs follow distinct gra
     try std.testing.expect(specified("animation-delay", "0") == .invalid);
     try std.testing.expect(specified("animation-delay", "calc(20ms + 20ms)") == .unsupported);
     try std.testing.expect(specified("mix-blend-mode", "multiply, luminosity") == .invalid);
+}
+
+pub const LengthContext = struct { em: f64 = 16, rem: f64 = 16, viewport_width: f64 = 1280, viewport_height: f64 = 720 };
+
+const Resolved = struct { px: f64 = 0, percent: ?f64 = null };
+
+fn pxUnit(unit: Unit, ctx: LengthContext) Fault!f64 {
+    return switch (unit) {
+        .px => 1,
+        .cm => 96.0 / 2.54,
+        .mm => 96.0 / 25.4,
+        .q => 96.0 / 101.6,
+        .in => 96,
+        .pt => 96.0 / 72.0,
+        .pc => 16,
+        .em => ctx.em,
+        .rem => ctx.rem,
+        .vw => ctx.viewport_width / 100,
+        .vh => ctx.viewport_height / 100,
+        .vmin => @min(ctx.viewport_width, ctx.viewport_height) / 100,
+        .vmax => @max(ctx.viewport_width, ctx.viewport_height) / 100,
+        else => error.Unsupported,
+    };
+}
+
+fn resolveExpr(e: Expr, ctx: LengthContext, percent_base: ?f64, depth: u8) Fault!Resolved {
+    if (depth > 6 or e.tag != .length_percent) return error.Unsupported;
+    var result: Resolved = .{ .percent = if (e.had_percent) 0 else null };
+    for (e.coeff, 0..) |coef, i| {
+        if (coef == 0) continue;
+        const unit: Unit = @fromBackingInt(@intCast(i));
+        if (unit == .percent) result.percent = coef else result.px += coef * try pxUnit(unit, ctx);
+    }
+    for (e.symbols[0..e.symbol_count]) |part| {
+        if (part.coefficient == 0) continue;
+        const coef = part.coefficient * try evaluateSign(part.argument.slice(), ctx, percent_base, depth + 1);
+        if (part.unit == .percent) result.percent = (result.percent orelse 0) + coef else result.px += coef * try pxUnit(part.unit, ctx);
+    }
+    if (percent_base) |base| {
+        result.px += (result.percent orelse 0) * base / 100;
+        result.percent = null;
+    }
+    if (!std.math.isFinite(result.px)) return error.Unsupported;
+    return result;
+}
+
+fn evaluateSign(raw: []const u8, ctx: LengthContext, base: ?f64, depth: u8) Fault!f64 {
+    if (depth > 6) return error.Unsupported;
+    var parser: Calc = .{ .raw = raw };
+    _ = try parser.white();
+    const e = try parser.sum();
+    _ = try parser.white();
+    if (parser.pos != raw.len) return error.Unsupported;
+    const magnitude = if (e.tag == .number) try resolveNumber(e, ctx, base, depth + 1) else m: {
+        const parts = try resolveExpr(e, ctx, base, depth + 1);
+        if (parts.percent) |p| {
+            if (parts.px != 0) return error.Unsupported;
+            break :m p;
+        }
+        break :m parts.px;
+    };
+    return if (magnitude == 0) 0 else if (magnitude < 0) -1 else 1;
+}
+
+fn resolveNumber(e: Expr, ctx: LengthContext, base: ?f64, depth: u8) Fault!f64 {
+    if (e.tag != .number) return error.Invalid;
+    var result = e.coeff[0];
+    for (e.symbols[0..e.symbol_count]) |part| {
+        if (part.coefficient != 0) result += part.coefficient * try evaluateSign(part.argument.slice(), ctx, base, depth + 1);
+    }
+    return result;
+}
+
+pub fn resolveLength(raw: []const u8, ctx: LengthContext, nonnegative: bool, percent_base: ?f64) Fault!Serial {
+    const math = try calc(raw);
+    const e = math orelse atom(raw) orelse return error.Unsupported;
+    if (e.tag == .number) return if (math == null and e.coeff[0] == 0) one("0px") else error.Invalid;
+    if (math == null and nonnegative and e.coeff[@backingInt(e.first_unit)] < 0) return error.Invalid;
+    const r = try resolveExpr(e, ctx, percent_base, 0);
+    var out: Serial = .{};
+    if (r.percent) |percent| {
+        if (r.px == 0) {
+            try out.num(if (nonnegative) @max(0, percent) else percent);
+            try out.add("%");
+        } else {
+            try out.add("calc(");
+            try out.num(percent);
+            try out.add(if (r.px < 0) "% - " else "% + ");
+            try out.num(@abs(r.px));
+            try out.add("px)");
+        }
+    } else {
+        try out.num(if (nonnegative) @max(0, r.px) else r.px);
+        try out.add("px");
+    }
+    return out;
+}
+
+pub fn signedContextFactor(raw: []const u8, ctx: LengthContext) Fault!f64 {
+    return evaluateSign(raw, ctx, null, 0);
+}
+
+pub fn numeric(raw: []const u8, ctx: LengthContext) Fault!f64 {
+    if (try calc(raw)) |e| return resolveNumber(e, ctx, null, 0);
+    return number(raw) orelse error.Unsupported;
+}
+
+pub fn alphaNumeric(raw: []const u8, depth: u8) Fault!f64 {
+    if (depth > 5) return error.Unsupported;
+    if (try calc(raw)) |e| {
+        if (e.symbol_count != 0) return error.Unsupported;
+        if (e.tag == .number) return e.coeff[0];
+        if (e.used_units != (@as(u64, 1) << @backingInt(Unit.percent))) return error.Invalid;
+        return e.coeff[@backingInt(Unit.percent)] / 100;
+    }
+    if (std.mem.indexOfScalar(u8, raw, '(')) |open| {
+        if (!std.mem.endsWith(u8, raw, ")")) return error.Unsupported;
+        const name = word(raw[0..open], "min max clamp") orelse return error.Unsupported;
+        var args = std.mem.splitScalar(u8, raw[open + 1 .. raw.len - 1], ',');
+        var values: [16]f64 = undefined;
+        var n: usize = 0;
+        var percent: ?bool = null;
+        while (args.next()) |arg| {
+            if (n == values.len) return error.Unsupported;
+            const token = std.mem.trim(u8, arg, " \r\n\t\x0c");
+            if (deferred(token)) return error.Unsupported;
+            const this_percent = std.mem.endsWith(u8, token, "%");
+            if (percent) |p| {
+                if (p != this_percent) return error.Invalid;
+            } else percent = this_percent;
+            values[n] = try alphaNumeric(token, depth + 1);
+            n += 1;
+        }
+        if (same(name, "clamp")) {
+            if (n != 3) return error.Invalid;
+            return @max(values[0], @min(values[1], values[2]));
+        }
+        var result = values[0];
+        for (values[1..n]) |v| result = if (same(name, "min")) @min(result, v) else @max(result, v);
+        return result;
+    }
+    const result = try opacity(raw);
+    return number(result.slice()) orelse error.Unsupported;
 }

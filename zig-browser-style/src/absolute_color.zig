@@ -23,6 +23,10 @@ fn decodeSrgb(value: f64) f64 {
     return std.math.copysign(std.math.pow(f64, (@abs(value) + 0.055) / 1.055, 2.4), value);
 }
 
+pub fn encodeExtendedSrgb(value: f64) f64 {
+    return std.math.copysign(encodeSrgb(@abs(value)), value);
+}
+
 fn encodeSrgb(value: f64) f64 {
     if (value <= 0.0031308) return value * 12.92;
     return 1.055 * std.math.pow(f64, value, 1.0 / 2.4) - 0.055;
@@ -40,7 +44,7 @@ const xyz_srgb: Matrix = .{
     .{ 705.0 / 12673.0, -2585.0 / 12673.0, 705.0 / 667.0 },
 };
 
-fn labToLinearSrgb(v: Channels) Channels {
+pub fn labToLinearSrgb(v: Channels) Channels {
     const white: Channels = .{ 0.3457 / 0.3585, 1, (1.0 - 0.3457 - 0.3585) / 0.3585 };
     const kappa = 24389.0 / 27.0;
     const epsilon = 216.0 / 24389.0;
@@ -54,7 +58,7 @@ fn labToLinearSrgb(v: Channels) Channels {
     return transform(xyz_srgb, transform(d50_d65, xyz));
 }
 
-fn okLabToLinearSrgb(v: Channels) Channels {
+pub fn okLabToLinearSrgb(v: Channels) Channels {
     const projected = transform(.{
         .{ 1, 0.3963377774, 0.2158037573 },
         .{ 1, -0.1055613458, -0.0638541728 },
@@ -69,9 +73,9 @@ fn okLabToLinearSrgb(v: Channels) Channels {
     }, cubed);
 }
 
-const Space = enum { srgb, @"srgb-linear", @"display-p3", @"display-p3-linear", @"a98-rgb", @"prophoto-rgb", rec2020, xyz, @"xyz-d50", @"xyz-d65" };
+pub const Space = enum { srgb, @"srgb-linear", @"display-p3", @"display-p3-linear", @"a98-rgb", @"prophoto-rgb", rec2020, xyz, @"xyz-d50", @"xyz-d65" };
 
-fn toLinearSrgb(space: Space, v: Channels) Channels {
+pub fn toLinearSrgb(space: Space, v: Channels) Channels {
     var lin = v;
     switch (space) {
         .srgb, .@"display-p3" => for (&lin) |*x| {

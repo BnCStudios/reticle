@@ -1,0 +1,3654 @@
+{
+  "pin": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "native_sha256": "3937653e993b7e6c7014729a2432ba78c8906d41fc39f3a559c23f0b9a139b6a",
+  "standalone": 53832,
+  "admitted_details": {
+    "test/built-ins/Object/getOwnPropertyDescriptors/exception-not-object-coercible.js": {
+      "blob": "c7d152060757e089ffe7c0accf3d8a52466900b9",
+      "sha256": "e4efe4ffcc21d4bc8516f46febaac11274fc782abcf259063a33c0223172e7d7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/function-length.js": {
+      "blob": "edb1c02835530453eb51c54a321ce42c72387fda",
+      "sha256": "f9b0eab57d4c66883ac80cd2db665c7945856256c68705aefe9fbc853a1c9065",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/function-name.js": {
+      "blob": "96311da564a834a2953623521f7ac03fbd4b6e1b",
+      "sha256": "267c9c0c576c6d6a9c1d808308857139b3185f679a290f654a161a42d7e900df",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/function-property-descriptor.js": {
+      "blob": "2e4b9a3dbb45f89a75c655a19b999b967dcad06e",
+      "sha256": "9d71deff2902eca1a2363ae7cf382cc72ec0283b3fa437c769778ef0ec471e9c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/inherited-properties-omitted.js": {
+      "blob": "574dbb8ed2cc1aba2eab623bd47347144025f44c",
+      "sha256": "5ba2baa45aa2fcf4e115204716d85097509383be3b6710620d6a0a0ca7f2015e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/normal-object.js": {
+      "blob": "455601e2d3fecdb0a0df7b929c4b3aab78cdb778",
+      "sha256": "70f87ded91d703ad866cd5d737133e926186c812877562051482459eb768d84d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/primitive-booleans.js": {
+      "blob": "0a4bc6feec96389f196144f833e284d234b28baa",
+      "sha256": "4e36843f8e95cf21ab5fef996d28ab55db56de880f97f2e5be0fb6482dc961a1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/primitive-numbers.js": {
+      "blob": "811e1db02f813218806f6ef2889c67dd098f2c0f",
+      "sha256": "6f126098c66adc1454470f51241f9c75500b9d56bde7ef8ea6bb423ced4fda65",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/primitive-strings.js": {
+      "blob": "3ce4b71a96bd3a495176fb0cce7607ddfafc6217",
+      "sha256": "e701e7269de0c1a5b964bc53342e9f5496347e008cad6682601dcf0d97efda04",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/tamper-with-global-object.js": {
+      "blob": "3895399c7650c933a38551e056675de9b78ae728",
+      "sha256": "7f26dd5d6a7e8f58d4be4298f910ff01c8def8d5d295dd5938123486f3ba2b77",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Object/getOwnPropertyDescriptors/tamper-with-object-keys.js": {
+      "blob": "6cb8a5070fa1c8b529f9bec5aab904f34c15b2be",
+      "sha256": "1a95df3d5c2a33e4da49e2356aad5af5c909de503429f557ddd316ce8b3bcf67",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/apply/apply.js": {
+      "blob": "ea68f2e6476731fe3906b8fb071bd9ebfc33ed4e",
+      "sha256": "fdfb8294bc4b8f7400c41c6d7b79992992edcb71a3879be0653384213d9aeb97",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/apply/call-target.js": {
+      "blob": "5654d51686fd78090ae78cd12c263dc7e77e34f3",
+      "sha256": "071466ecaa503686ca047b5a3ffb80bb10f1c77e9a09e84b67aa02c9259836b5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/apply/length.js": {
+      "blob": "04895b48ae3276a998e85bdaf1606792620a7bb3",
+      "sha256": "d54232c364d0e57973de73ed805ffc00e154aa9a3eb32488f9ee845811828749",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/apply/name.js": {
+      "blob": "164e965c4656fcbf3756ba57dac69f76ffa1f199",
+      "sha256": "c88092fe8668ee61977901e90894ca7f6d59fe158c0ec0651f7512aacf390570",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/apply/return-target-call-result.js": {
+      "blob": "ee4c802bbf6efb56f32e9ade637d8873175a047f",
+      "sha256": "8ac856d3a9029821f1f534b4a1047b71a1a50d4dd5ac970806e3601120b4248c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/apply/target-is-not-callable-throws.js": {
+      "blob": "15a175799d66b3f206a9283f6bd7f048cba52841",
+      "sha256": "11ecc08abab21cdb00586db9281e974c9eef9fc248233e5e62a4d0ddf729c43b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/construct/construct.js": {
+      "blob": "7bdcbc1fe7638f380739c1fa4aea12b6eb7f24ac",
+      "sha256": "d5fd20273a51315b27cdd39e097e87ec0d2e9a0619251cd21787129ad7767703",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/defineProperty/define-properties.js": {
+      "blob": "03ad44e5803556e46c679f2c2f5ccd9ffb2e77ba",
+      "sha256": "e3a3c9e95572ce96c0217bd8cb39c20895a58936eb932e160a844ef2f08b0932",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/defineProperty/defineProperty.js": {
+      "blob": "aba9848adc9ed6c86756b8127b1779146925f0b1",
+      "sha256": "793285184a8b43fd3057152ad9db4888c9fea245ced011992f9c040b1796cee8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/defineProperty/length.js": {
+      "blob": "3b0cf36d47b759cb487aab7b16077f8861748616",
+      "sha256": "87c673a91d1fe5afb39b04ad47bd9a282471570fe115d9864bf8781991d44d50",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/defineProperty/name.js": {
+      "blob": "24754c2f066ba1fecc54cdf739201efb84df42d7",
+      "sha256": "4318621b38ede4ea79893c322faba5c16592d5e824e213b9852f2e2127c36dc0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/defineProperty/return-abrupt-from-attributes.js": {
+      "blob": "458afc2ddaea670989acfa16bbe8a9af648e185d",
+      "sha256": "de3f1c3e90c378c3c41198cfb8ae98ff7b5945219afc3cffb71b7a856ffedc18",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/defineProperty/return-abrupt-from-property-key.js": {
+      "blob": "392d3aa0f154ed791bde7437bfe0029fb8b502b1",
+      "sha256": "221b67f2da2af2d9bab8d64849a4f50d7e12816eeb9709e16290eddf2ee894a5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/defineProperty/return-boolean.js": {
+      "blob": "4e0ba306a72a1cc577df727c1bb592f719f8e058",
+      "sha256": "10954ac1f6339366290747324db151fcdbf8ca886721ee2e1ca3f74fcf6fa335",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/defineProperty/target-is-not-object-throws.js": {
+      "blob": "3df6f8c11eae511a45dc261b67490fe47555c6f3",
+      "sha256": "3cd1c6965cd42e5c883d0502d50b53c73fbff4079a671e8766bb31dc66ab5cc4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/deleteProperty/delete-properties.js": {
+      "blob": "816f00d66fc5e95dee4aa4a257cceb1af661f50b",
+      "sha256": "72b5abad40698d0ad8069d4e71830e39fa75cedd047cce4216d4fe5c75918162",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/deleteProperty/deleteProperty.js": {
+      "blob": "4b5a0004c1cae921a09d7354138fc6b42d62efab",
+      "sha256": "9412a125f2faa855cfc555f1972e08cd2e216c815c5311c75618b5ce2de0a323",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/deleteProperty/length.js": {
+      "blob": "f3b72ae4c3d0ae4b9a33cbbb0766cfc77cd34172",
+      "sha256": "5e45de033203ad24980cdd4e1675813e15c531b1b9679cc3ab49fe8cf3891e0f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/deleteProperty/name.js": {
+      "blob": "337f2dc61fb9d1dc7cbeec0d2e6c64fe7dd7e8c6",
+      "sha256": "89f6ab6589e2b79718fb13a3043d74e8d504906312020915c0c849370b89d34f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/deleteProperty/return-abrupt-from-property-key.js": {
+      "blob": "695f8aff7dbc677f4d3d69db30c195c0119d162a",
+      "sha256": "442bf121a355571979f99def048ed0e6a74877eeb651b2512bb7f8ba605b7ae2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/deleteProperty/return-boolean.js": {
+      "blob": "60ddff6b8a684f38bfabf1115a08bdff7cadd164",
+      "sha256": "ebd0f91a656118978eb5f96aba23c5ce4c213030b4fdd3554a703ca32251b067",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/deleteProperty/target-is-not-object-throws.js": {
+      "blob": "3c17c080302017e0bf7c8f8103af354887f95c73",
+      "sha256": "837e920af224776c66bb3cd98323f329da1af3f05e91e5674eac68be5c373573",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/enumerate/undefined.js": {
+      "blob": "f17547ffe343475a24fb55fa571e9a0bef70eade",
+      "sha256": "b987c8f21f5d2f3cc02be1619721f6b02ed85ded6675345b87bf36cf91577a02",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/get/get.js": {
+      "blob": "18fe00194f0bb67497ce6d151658ce9b72703998",
+      "sha256": "0768d34d784874dc4de42b44179256c4f53e8496ebf3add8e29da0d925d09edc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/get/length.js": {
+      "blob": "5902df30191066b7a1ae2ca544e94e301e9a1cfa",
+      "sha256": "cf5ef3fc3722244b62fd1503117e8d0f4ef043c06491162129802920b1dfc814",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/get/name.js": {
+      "blob": "811d875cb9e9b555640b3e5bf1ccfdd016f26bc9",
+      "sha256": "39442d99634cd4748acd8dbeca808d67b0aca237824daf6cbf3ea9857da08f25",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/get/return-abrupt-from-property-key.js": {
+      "blob": "1e8d7e2e16cc98e3b4a7ad5d75c06adc10952060",
+      "sha256": "fd5e5277a72ee4bba4783ff236ec3a323408adc0c2a749f961cfa44c2861d1e5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/get/return-abrupt-from-result.js": {
+      "blob": "98077799cc3517d66f7c06e19a53adc3c6ec4b74",
+      "sha256": "5cbcb42d16413dd77a33b48d4cda890a9bb9d9374c34bc038a1843e30e5ff771",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/get/return-value-from-receiver.js": {
+      "blob": "06315b42d901f876e603a95de75f8fc01f88bdb7",
+      "sha256": "f57f9ed41001c092b77a22ecd182da9f86af3bc60939351e2ac0c5e096c647ab",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/get/return-value.js": {
+      "blob": "ebfa33b800606096bed3e303580602a35eb9086c",
+      "sha256": "130e3475441af78a87f9f8902ff566bc23818249efd46ea801fe9a27b7cc0f53",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/get/target-is-not-object-throws.js": {
+      "blob": "f4a91722adc640cacb505f00d8aaa8d74f848120",
+      "sha256": "b974475ac96123249f87e0feb5085dad80e0ce610c96a67747b4144653c38510",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/getOwnPropertyDescriptor.js": {
+      "blob": "8600188b4fb728d32c9264063b56880498acb2af",
+      "sha256": "235ab3f5c4bf267f8ccc1c3c2159375b864837f40a379f92b9442284f096d548",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/length.js": {
+      "blob": "ec78d558d1cd195fe786548881cadfd0a229897f",
+      "sha256": "b9401e083764f0f129eeffd5c7b1410f384b8bc7b5ccd3ef7ce931833e03c698",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/name.js": {
+      "blob": "03d111b78d8306cf85f61191cdeabcdd60684da6",
+      "sha256": "dd742075dfb9b4f629407f357b42a2d3a25b41ecc8120cbe103cdffd0a891a37",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/return-abrupt-from-property-key.js": {
+      "blob": "9df239485812ebeb4015d79e055a3ad9167dc3b8",
+      "sha256": "80ee88ce5a9b44e8613f1cf5b9fa95fb8880f8b8f3c521f5ce90154059f9a875",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/target-is-not-object-throws.js": {
+      "blob": "ff73c24760c6ae2f28832a6b575cc795b1096181",
+      "sha256": "aa5d5121b759c5d4a74c13bbf99b8f4b20647ee58db1ea523533a8cd6fca7408",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/undefined-own-property.js": {
+      "blob": "01a94cc8aa0505a380a31264a5d10bf08e25afea",
+      "sha256": "11a92e67c247a3de9602fbb4c666a7efb37d5d8b6c5e55607c666654f1b1af9c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/undefined-property.js": {
+      "blob": "0efaab91be86943e7a0a9eff06339bf80cad3fd5",
+      "sha256": "00fbb7dc69ec82426e9c8f388bc744d7c855703ff925c963c3590e1cadfdcdb0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getPrototypeOf/getPrototypeOf.js": {
+      "blob": "1511a5b16fd2593262213ecbeccfbe0fc163ff78",
+      "sha256": "15a381b59a97c08d45a348ac5b05ac2622f3eac531f0973f8b762bb99a3bfe1a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getPrototypeOf/length.js": {
+      "blob": "e930c716405a63ab0b5ce0bcf85086b38a595161",
+      "sha256": "f97a46def7cbf83a0c2cc96723e1250d90aae243973c136aaaa3968147af1a39",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getPrototypeOf/name.js": {
+      "blob": "ed81349fc3caf6c6ab54463fdb6d8a1ab385e0e2",
+      "sha256": "6aa708ebbb70e334ea91ed64fbca385a0686e087245c3881b24c5c345c87f874",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getPrototypeOf/null-prototype.js": {
+      "blob": "5098134316d6ea91d0274609700da6d5538b04e1",
+      "sha256": "b4686e76947c9caa1f201ec63b6464523cdd48b0cced947bccb1bd5608452aac",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getPrototypeOf/return-prototype.js": {
+      "blob": "e94c16a55e36aebbc958896eb2e9fc43ba399899",
+      "sha256": "7172fd29acdf4b683d8fa06f8ac83706a786673382197333656f71cfd9242774",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getPrototypeOf/skip-own-properties.js": {
+      "blob": "e60679410e9286d62b2d0c407db73ebcb1ddca3b",
+      "sha256": "d999cf31a71686777293c4dc8b22e467d46cfc55a92b92a93014cfbbda009452",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/getPrototypeOf/target-is-not-object-throws.js": {
+      "blob": "7b4c79ad5aacee0bfd791ef5012dc02ebe983b15",
+      "sha256": "6c704ea1a8f1129abb197d045df257399e1d368bd6c4d3cd98957c52743d677c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/has/has.js": {
+      "blob": "a69ce1aaf219e12049a09d9228ed8e95ee35a267",
+      "sha256": "4c54ccac44cf1b3fe8c8e1d400f481cdde176fb12a25813eeaffabe41e8a3495",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/has/length.js": {
+      "blob": "290603a67c04422af53f3cbbd3cf221b3ee32cde",
+      "sha256": "579304ac24522bf801cdbeb237082cda2f7fbc5379f87ffe6c9b69e344a8d5c6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/has/name.js": {
+      "blob": "b05e37d8ef2ec2631b8fcfdc8d07b3ccc25e04ad",
+      "sha256": "d135d2b7b5e5e12ebb7381efc81bbc00fdf3efeb28bf66e642f9eafeb7433a94",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/has/return-abrupt-from-property-key.js": {
+      "blob": "bacf39f4908e98a6c436452212ebaab3d8dc0fc1",
+      "sha256": "3afd8a9ae90f2d7a13ef45076d10bab096b8c345a24bab2fa0ca1774ffcc4f86",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/has/return-boolean.js": {
+      "blob": "b53450ad78b646cd08de6e0ba9efb4d33fc60456",
+      "sha256": "02aaba01391081c5d44f77cd0020c5453e1b08623d9dfdd6631979d3a0b649f9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/has/target-is-not-object-throws.js": {
+      "blob": "ba52a0c249a13d9d1c064ade526f5eea80d756a4",
+      "sha256": "e69751175935b2b05c666630c52f0fe8c83c9289c88510515b736731c4c28b96",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/isExtensible/isExtensible.js": {
+      "blob": "e7023b0ad3aaf11bf76793ae0b8ac9e78de1a02d",
+      "sha256": "d23748922e43a78d985ce53c4d852c6a85efdbb6528fd250ba679ecd756cf655",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/isExtensible/length.js": {
+      "blob": "aaaba4964ddc55a1204552b7b21e79cb3994e085",
+      "sha256": "5be3d4b6db0c8e32a89a10ac169f5f03d704f6668d6511f38800eecdbdd95770",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/isExtensible/name.js": {
+      "blob": "dbca505c147f75a4f310955f69312733b88075a7",
+      "sha256": "b35b7d4714c326208fd52654e66223625e2fe44b8d5c6f34b6463b4cfdb1c661",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/isExtensible/return-boolean.js": {
+      "blob": "4dba4ac3f025e74463cd5c56831f0d73dff83de7",
+      "sha256": "16302ae50322e96c33d744091db42cabb37a758be7ba8c475e7e51a4802d6101",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/isExtensible/target-is-not-object-throws.js": {
+      "blob": "89f81fdd1bf3e5622019d080ccdfbf901e3d49d7",
+      "sha256": "8e0046127f4d29938ae7e856528c6698bfc336a699a8ec47e1fdbed28a0b8181",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/object-prototype.js": {
+      "blob": "0f2e87df5104038170a02d2c69617ea4b680441a",
+      "sha256": "686a068ed4882e96650369fd7045fbe476e3cf72f1de4285e5676d916849ce07",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/ownKeys/length.js": {
+      "blob": "c269647829ae272054eeeabd7ab67b68700c3dd4",
+      "sha256": "fc139d6fd80155e4c97a57828a7a38163969882514aa7ba4640b3f6fa1a6d13e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/ownKeys/name.js": {
+      "blob": "8fd178825e7a3b22b8d63840581922d37ddccdaa",
+      "sha256": "4571b80aa73312c4392287cb3cc444d87dedb09150718b27b3f1873019fb84a5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/ownKeys/ownKeys.js": {
+      "blob": "c89159bf22b0c7a088cf188b28e7f032256412ed",
+      "sha256": "289edac2b53e9322e5b2b9a61aab946937d4f59bee244d5222fa45614afca251",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/ownKeys/target-is-not-object-throws.js": {
+      "blob": "f3328957a5b16d3c7a4d0dc3cdac15b017147f30",
+      "sha256": "c3de82a816907394d445fc19b5ceba709045e272efd20366fa9a9370dbcbc409",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/preventExtensions/always-return-true-from-ordinary-object.js": {
+      "blob": "363068683a1dee702014e664127941df427494c6",
+      "sha256": "dad470d0019f07c00878fa8bbf855dd9f6f06f4adb7de0f1e1c36b3ff273e4ad",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/preventExtensions/length.js": {
+      "blob": "7c0cf8f35db859e63ea6f72f8717bf7ca734707a",
+      "sha256": "e498b197a410970f7623e22fb46e8eb0b558f7cc59d24da508ba324c75492a1c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/preventExtensions/name.js": {
+      "blob": "8c814d51fd18822db427c547c9405ad68e561679",
+      "sha256": "67d55893f2f1ae8fa2fb96d3eb7d1bfa18dd7198d28a4aa250c227ec56637ace",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/preventExtensions/prevent-extensions.js": {
+      "blob": "2778c143b03bf50afa8d1ed86a8b15b42f309634",
+      "sha256": "560f48d310ec83ffb6e3b2e968bebb442295ae0c33e1e83444560b08d5412730",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/preventExtensions/preventExtensions.js": {
+      "blob": "065c57cb3ce702a8a8ae50d0f87e4ef722702c8d",
+      "sha256": "7f9f201d66741bd68e3635cf08ce22263ad75b6244bdd5905ab5fe644845f01b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/preventExtensions/target-is-not-object-throws.js": {
+      "blob": "41ae57f94481040a38fcd0a417e251623bccba80",
+      "sha256": "ce1cc546d6035ce56d341eb506987bddec64f4db9e26ec5a10ad0dc513ec1c03",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/prop-desc.js": {
+      "blob": "2fe659d8ed544a737a1e358d56ce9cb677166dde",
+      "sha256": "e5456ed16f2f5ceb981c6f8f2cbef226ebc93fb4dc5054439f398af5cd61544e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/set/set.js": {
+      "blob": "d5af25f7407d2d78904f4162fb59f3b1d8caa1d3",
+      "sha256": "acc70fb2d0399fdcd831d889a1a406066f9d14ae7a1b7055bc7bf8b8ee03ca2a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/Reflect/setPrototypeOf/setPrototypeOf.js": {
+      "blob": "e59fa50b7289d1fb888f44135a28f8792d4ddc93",
+      "sha256": "61d5c949ff58af03907515783df9552cbf14b5f95cc693e1745d61d60deb9758",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    }
+  },
+  "admitted_files": 81,
+  "attempted_modes": 162,
+  "verified_ids": [
+    "test/built-ins/Object/getOwnPropertyDescriptors/exception-not-object-coercible.js",
+    "test/built-ins/Object/getOwnPropertyDescriptors/normal-object.js",
+    "test/built-ins/Object/getOwnPropertyDescriptors/primitive-booleans.js",
+    "test/built-ins/Object/getOwnPropertyDescriptors/primitive-numbers.js",
+    "test/built-ins/Object/getOwnPropertyDescriptors/primitive-strings.js",
+    "test/built-ins/Reflect/apply/apply.js",
+    "test/built-ins/Reflect/apply/length.js",
+    "test/built-ins/Reflect/apply/name.js",
+    "test/built-ins/Reflect/apply/return-target-call-result.js",
+    "test/built-ins/Reflect/apply/target-is-not-callable-throws.js",
+    "test/built-ins/Reflect/construct/construct.js",
+    "test/built-ins/Reflect/defineProperty/define-properties.js",
+    "test/built-ins/Reflect/defineProperty/defineProperty.js",
+    "test/built-ins/Reflect/defineProperty/length.js",
+    "test/built-ins/Reflect/defineProperty/name.js",
+    "test/built-ins/Reflect/defineProperty/return-abrupt-from-attributes.js",
+    "test/built-ins/Reflect/defineProperty/return-abrupt-from-property-key.js",
+    "test/built-ins/Reflect/defineProperty/return-boolean.js",
+    "test/built-ins/Reflect/defineProperty/target-is-not-object-throws.js",
+    "test/built-ins/Reflect/deleteProperty/delete-properties.js",
+    "test/built-ins/Reflect/deleteProperty/deleteProperty.js",
+    "test/built-ins/Reflect/deleteProperty/length.js",
+    "test/built-ins/Reflect/deleteProperty/name.js",
+    "test/built-ins/Reflect/deleteProperty/return-abrupt-from-property-key.js",
+    "test/built-ins/Reflect/deleteProperty/return-boolean.js",
+    "test/built-ins/Reflect/deleteProperty/target-is-not-object-throws.js",
+    "test/built-ins/Reflect/enumerate/undefined.js",
+    "test/built-ins/Reflect/get/get.js",
+    "test/built-ins/Reflect/get/length.js",
+    "test/built-ins/Reflect/get/name.js",
+    "test/built-ins/Reflect/get/return-abrupt-from-property-key.js",
+    "test/built-ins/Reflect/get/return-abrupt-from-result.js",
+    "test/built-ins/Reflect/get/return-value-from-receiver.js",
+    "test/built-ins/Reflect/get/return-value.js",
+    "test/built-ins/Reflect/get/target-is-not-object-throws.js",
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/getOwnPropertyDescriptor.js",
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/length.js",
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/name.js",
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/return-abrupt-from-property-key.js",
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/target-is-not-object-throws.js",
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/undefined-own-property.js",
+    "test/built-ins/Reflect/getOwnPropertyDescriptor/undefined-property.js",
+    "test/built-ins/Reflect/getPrototypeOf/getPrototypeOf.js",
+    "test/built-ins/Reflect/getPrototypeOf/length.js",
+    "test/built-ins/Reflect/getPrototypeOf/name.js",
+    "test/built-ins/Reflect/getPrototypeOf/null-prototype.js",
+    "test/built-ins/Reflect/getPrototypeOf/return-prototype.js",
+    "test/built-ins/Reflect/getPrototypeOf/skip-own-properties.js",
+    "test/built-ins/Reflect/getPrototypeOf/target-is-not-object-throws.js",
+    "test/built-ins/Reflect/has/has.js",
+    "test/built-ins/Reflect/has/length.js",
+    "test/built-ins/Reflect/has/name.js",
+    "test/built-ins/Reflect/has/return-abrupt-from-property-key.js",
+    "test/built-ins/Reflect/has/return-boolean.js",
+    "test/built-ins/Reflect/has/target-is-not-object-throws.js",
+    "test/built-ins/Reflect/isExtensible/isExtensible.js",
+    "test/built-ins/Reflect/isExtensible/length.js",
+    "test/built-ins/Reflect/isExtensible/name.js",
+    "test/built-ins/Reflect/isExtensible/return-boolean.js",
+    "test/built-ins/Reflect/isExtensible/target-is-not-object-throws.js",
+    "test/built-ins/Reflect/object-prototype.js",
+    "test/built-ins/Reflect/ownKeys/length.js",
+    "test/built-ins/Reflect/ownKeys/name.js",
+    "test/built-ins/Reflect/ownKeys/ownKeys.js",
+    "test/built-ins/Reflect/ownKeys/target-is-not-object-throws.js",
+    "test/built-ins/Reflect/preventExtensions/always-return-true-from-ordinary-object.js",
+    "test/built-ins/Reflect/preventExtensions/length.js",
+    "test/built-ins/Reflect/preventExtensions/name.js",
+    "test/built-ins/Reflect/preventExtensions/prevent-extensions.js",
+    "test/built-ins/Reflect/preventExtensions/preventExtensions.js",
+    "test/built-ins/Reflect/preventExtensions/target-is-not-object-throws.js",
+    "test/built-ins/Reflect/set/set.js",
+    "test/built-ins/Reflect/setPrototypeOf/setPrototypeOf.js"
+  ],
+  "verified_all_required_modes": 73,
+  "results": [
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/exception-not-object-coercible.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/exception-not-object-coercible.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/function-length.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/function-length.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/function-name.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/function-name.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/function-property-descriptor.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/function-property-descriptor.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/inherited-properties-omitted.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 11,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/inherited-properties-omitted.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 11,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/normal-object.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/normal-object.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/primitive-booleans.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/primitive-booleans.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/primitive-numbers.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 6,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 6,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/primitive-numbers.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 6,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 6,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/primitive-strings.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 17,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 17,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/primitive-strings.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 17,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 17,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/tamper-with-global-object.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/tamper-with-global-object.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/tamper-with-object-keys.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Object/getOwnPropertyDescriptors/tamper-with-object-keys.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/apply.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/apply.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/call-target.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/call-target.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/return-target-call-result.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/return-target-call-result.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/target-is-not-callable-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/apply/target-is-not-callable-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/construct/construct.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/construct/construct.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/define-properties.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 6,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 6,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/define-properties.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 6,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 6,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/defineProperty.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/defineProperty.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/return-abrupt-from-attributes.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/return-abrupt-from-attributes.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/return-abrupt-from-property-key.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/return-abrupt-from-property-key.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/return-boolean.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 10,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 10,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/return-boolean.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 10,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 10,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/target-is-not-object-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/defineProperty/target-is-not-object-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/delete-properties.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/delete-properties.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/deleteProperty.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/deleteProperty.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/return-abrupt-from-property-key.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/return-abrupt-from-property-key.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/return-boolean.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/return-boolean.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/target-is-not-object-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/deleteProperty/target-is-not-object-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/enumerate/undefined.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/enumerate/undefined.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/get.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/get.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/return-abrupt-from-property-key.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/return-abrupt-from-property-key.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/return-abrupt-from-result.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/return-abrupt-from-result.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/return-value-from-receiver.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/return-value-from-receiver.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/return-value.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 5,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/return-value.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 5,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/target-is-not-object-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/get/target-is-not-object-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/getOwnPropertyDescriptor.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/getOwnPropertyDescriptor.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/return-abrupt-from-property-key.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/return-abrupt-from-property-key.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/target-is-not-object-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/target-is-not-object-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/undefined-own-property.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/undefined-own-property.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/undefined-property.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getOwnPropertyDescriptor/undefined-property.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/getPrototypeOf.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/getPrototypeOf.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/null-prototype.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/null-prototype.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/return-prototype.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/return-prototype.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/skip-own-properties.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/skip-own-properties.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/target-is-not-object-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/getPrototypeOf/target-is-not-object-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/has.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/has.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/return-abrupt-from-property-key.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/return-abrupt-from-property-key.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/return-boolean.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/return-boolean.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/target-is-not-object-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/has/target-is-not-object-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/isExtensible.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/isExtensible.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/return-boolean.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/return-boolean.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/target-is-not-object-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/isExtensible/target-is-not-object-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/object-prototype.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/object-prototype.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/ownKeys/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/ownKeys/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/ownKeys/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/ownKeys/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/ownKeys/ownKeys.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/ownKeys/ownKeys.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/ownKeys/target-is-not-object-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/ownKeys/target-is-not-object-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/always-return-true-from-ordinary-object.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/always-return-true-from-ordinary-object.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/length.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/length.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/name.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/name.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/prevent-extensions.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/prevent-extensions.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/preventExtensions.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/preventExtensions.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/target-is-not-object-throws.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/preventExtensions/target-is-not-object-throws.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/prop-desc.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 10,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/prop-desc.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 10,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/set/set.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/set/set.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/setPrototypeOf/setPrototypeOf.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/Reflect/setPrototypeOf/setPrototypeOf.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,5501 @@
+{
+  "pin": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "native_sha256": "2348b6de5e17b5ec7050b33a4f29e8e972f929ab124c538e2243fa61c4d91f20",
+  "standalone": 53832,
+  "admitted_details": {
+    "test/built-ins/JSON/15.12-0-1.js": {
+      "blob": "1d0776cc74ea760b87efb01d4e50b037c00e9401",
+      "sha256": "82db5162e4bbdc73aa2fb23c4182aae629ec611bb727a21632d737ec1ea61f54",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/15.12-0-2.js": {
+      "blob": "5c086b5336e4e64c7f26776977973b147ea3ed1e",
+      "sha256": "16bf06df6dcef8c9df5f05aebcbbcf4e4116fbe192d5b095a40dda41a0b0fcc1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/15.12-0-3.js": {
+      "blob": "4e082c49f0fa1f1a4f3d3c5b13fc13b633678bf0",
+      "sha256": "586f89ffa4447196b95549877a1d78a99bade3ed60ff997fb5cc3389d4d10d1c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/15.12-0-4.js": {
+      "blob": "804c336872659a3a87090e5a24b3ab1bc8c47234",
+      "sha256": "d24141085365089ad18045418198ad19b238d80669d0fb284538da991c95ccd9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/isRawJSON/basic.js": {
+      "blob": "2aa1054a039a1ff0f696846583b6a9bb0a7bddf8",
+      "sha256": "bd2dc990a1d1d9bc90e210680696aae8ce1f8d2cacf7df9e15da0461f57b271c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/isRawJSON/length.js": {
+      "blob": "170653a910cac3fa8f8fae549d7e875398d1fabd",
+      "sha256": "c96a4b0b0fe64157bd2aa446d5e854259b42f43b54ec8ffce0dcca9bfc3d628e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/isRawJSON/name.js": {
+      "blob": "08168bf94e4e3401fbaa0f356933ecfabb185cd1",
+      "sha256": "2219f24dcebb72ee3fc19d04c2aa396c56309b1e971af0c2dfd24cf044e24f48",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/isRawJSON/prop-desc.js": {
+      "blob": "1b041ff7085fac7d795a1f2420945c3593994df9",
+      "sha256": "84cde781ec922031572c0798f3ccd82bf7e56824e5bb6bba70b9e611ab66eccb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-0-1.js": {
+      "blob": "6134ce18f066d84c2324e24236a25c557737ee67",
+      "sha256": "db4713276ffbff94b8d1dfab034da1e36c2f78de6517861df015cded3115b915",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-0-2.js": {
+      "blob": "e2e3f87e102f4ca670bab139c3665549f5f62cb6",
+      "sha256": "0d9cac9c7243507d2fddc53185697c1b96151549d6c18b8305fc96a78521b387",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-0-3.js": {
+      "blob": "32fe7723100dda04c926431924c657116a1a8dab",
+      "sha256": "efd1f899fa91953f2eae3212cae40787ae076ccdb7499f6fb59b9360b6ce19de",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-0-4.js": {
+      "blob": "879335aa1852de23ee429fa6d0fa6bb55492312b",
+      "sha256": "1ee706449cd122635bddb624093a2b8114d0799ad91f578a5b4b3bc12f4151c9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-0-5.js": {
+      "blob": "59aff18b63d1912d7f18e4d4114ba5a7b52fe812",
+      "sha256": "532114dc37868ee7a64ca756879bbf412078f452ca43349b510e8ec5a744be42",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-0-6.js": {
+      "blob": "ff2889373fd5ff653294bfc0d0edd3981b431a82",
+      "sha256": "6cff9e4a372953ace45845cead4674c65eeb860d973b0cff408a06f6ed1b21c9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-0-8.js": {
+      "blob": "d342003b96f669356af012acf2668dc4bfbcdaff",
+      "sha256": "f6e241b4178b87a3b33a3b45f48560415528031ddc194311d9eaf1bfacc45e75",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-0-9.js": {
+      "blob": "5deb8a5813931886755d1dfdd16608e68d2537e2",
+      "sha256": "3f698c9045969a4247ea6b2975c00e6be3c52b03181baae1e2de6905d38c0b74",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g1-1.js": {
+      "blob": "4325a2899d5bac412949d71c5ad5a1294a15ea81",
+      "sha256": "413748fdc41f1d50598357a7078eba477c34846ac7966170a9766fccac73ced8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g1-2.js": {
+      "blob": "4c71c01a765d1a34575daa4a888bfc2fc12c45c6",
+      "sha256": "0c811f6f7857b6bfbf5d69a92e8a3cedf570fd6131b491e02d6e529b71549a6b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g1-3.js": {
+      "blob": "80e533c416537fd0ad3d5c0b880c48a659b73ba5",
+      "sha256": "a230413718b0be0b56ee9e7f38819a29c2d62835c98cfb92eb7aeec0c14f369c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g1-4.js": {
+      "blob": "b00e82b558d73004ee0a146fc949887a64272d99",
+      "sha256": "714fdf2715aaa1c396f64b86f539999f2af06b257deae8e40fa9684dac70a740",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g2-1.js": {
+      "blob": "7358d4ffd70717f27f30d59076c0e7b56c77ca84",
+      "sha256": "a79bbadf783af08afcb7fd0b41e17cfd2f66ac112ad7818633dbe93cc30a73d8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g2-2.js": {
+      "blob": "dcef87ac525e44123f49ceb4c5fc6f73515bd2f9",
+      "sha256": "a350288e47d9515f6483105d9cb0b13359b914846ba12aedf0a267a93f8635a3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g2-3.js": {
+      "blob": "4809d42250ac4710f1946b6c506afd5938cf440a",
+      "sha256": "d6f63ce5bb5fb51844c305ec88441da4630669362c6ef3112fcc87326609e794",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g2-4.js": {
+      "blob": "cf4a5d47f17fefdf85a811eeaa8dadfd0a9b89b6",
+      "sha256": "a861f88358642ec7f2d4fb7f33085f588e3685ced6d6af9e1435ec50509e6e69",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g2-5.js": {
+      "blob": "c9c9d34b6d7403a20f9f5d08f08d78db725f01fe",
+      "sha256": "23996bb5c4925c0a6f195107a414fc62a81979db0b7b5964aa8411dfaa9a6dd7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g4-1.js": {
+      "blob": "d7b8a458485ef6b279360a875ac88201ca679f51",
+      "sha256": "8bca8f642f8ddc4bbf9b6ef6daa36b5408dd6217f935bb0e7cbc47636978f5cd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g4-2.js": {
+      "blob": "5022dcbca34e5c4b251b2a68c1fe4a08bc514a4b",
+      "sha256": "c741632d491dd4016827d6fc126e919ea54c93add4da138d24dcc1b480929a0f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g4-3.js": {
+      "blob": "9d13dbb696e3221801024de9daaf428822f0beb0",
+      "sha256": "b824c863324b8515b1509d7302f52496243d0b6554a81d068f46c42b007c1d80",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g4-4.js": {
+      "blob": "e222184eb6e44dd36747c1e8a726446466b4732f",
+      "sha256": "6b27d37e2d36e376ffe83623eebf0dcef350d1f9cba12a027ab3de2167881a0e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g5-1.js": {
+      "blob": "ebe955db2405b760c716156718009eb839c04e60",
+      "sha256": "182f766fd54c7ea509ed71679f86725ca274803f4c87010f14150205d38dd037",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g5-2.js": {
+      "blob": "d03a299208e6254fa9b207a207b721ab24566594",
+      "sha256": "cfc63550a5c6a135d07e019f4d05801bfabcc694902b6ee4d8372182807ad483",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g5-3.js": {
+      "blob": "e577bd6f6090264c5bf833a7ef88753a750879b1",
+      "sha256": "b3f5db35f2dec019195707abf4dea347c070b5a7dac538366d5f44d90d538032",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g6-1.js": {
+      "blob": "68c3da37d513313fdb109527e9d81f7ed12e3d9c",
+      "sha256": "16d46c09d06af77dddb9f828638a41267947755a20cceac1907a7269192429be",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g6-2.js": {
+      "blob": "5ac859ec06f820e8884ed0a42d7b17b4e050c269",
+      "sha256": "f636d58f61ec7c2dd47ced34f2bf20aa0391140dcfd7c21f1787571956c1e65a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g6-3.js": {
+      "blob": "d18c65d7d524dbfecf75c1ad88b8ac868032e4da",
+      "sha256": "cbf0b016938a9bfccbab08021ab13c02c805cb71bce353ce5932e76b74626f5d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g6-4.js": {
+      "blob": "e36e0c32f4f5cf93d192dc9f2d4ac2d63a666e17",
+      "sha256": "345c4d254871c2a320d36b2d671ef10ed056202ba406f0ffcab9e0b164704225",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g6-5.js": {
+      "blob": "1b9b8a7f46e04d3d8ba38596c7fb5fa72e2d21b7",
+      "sha256": "0d2f808fa54e0ff663852a05bb12b6103d9e62067b3c5b5b0914993d0987c59e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g6-6.js": {
+      "blob": "a56aa8c218533ab9e11399fac4e9aab1ae30975c",
+      "sha256": "62ab6d4d5c483f25acff36ae5d387169c01be2c6354e9abdadaa6b01467cddd3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.1.1-g6-7.js": {
+      "blob": "93d9c3da8641fc30171ee4b148ae652c5e1b2424",
+      "sha256": "e17a5d954919313e7d9779b1151798c9322886e860b279da83b35b2ef3016447",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-1.js": {
+      "blob": "d307ad6d0ee2d57c77a0f3377e23c519370c7749",
+      "sha256": "77b5eb59c8bdb2217ceb9965d8cafcd3ecede3b2304f61a3721b44824341c451",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-10.js": {
+      "blob": "24f298c884de2c142b527ef1419d4913fbf121eb",
+      "sha256": "ac0437c49bc36d59ec855c1f6e2d096575dab413b6fe5b8a97d02a3952d23f86",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-2.js": {
+      "blob": "6af5601aef66e85972fa0cffe367cb6d9d5a2534",
+      "sha256": "bc909e3cfc831ef6f5db095c9d162d17afe7c9057080a036ca6bb99fb8338c48",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-3.js": {
+      "blob": "0bd6dc9e9eaded2b7d4a990fbc3a31eb79564853",
+      "sha256": "90a9ef5f7cb6f6755fd33835b9af927f5775623d51006078ea3158198e7bd190",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-4.js": {
+      "blob": "819f7160fbcdd18de29cc520d62ae4adf5a3c6df",
+      "sha256": "cdc5f917975a95add95ae44903a28d47d86a1a27247f1db406f69808c8a38494",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-5.js": {
+      "blob": "ebd3e27be5d85f4ccf36dcbde2896bcc9d6ef8ff",
+      "sha256": "4d5adabdb8d531050322cc647b14f7ba19fd87ac90eddbc1b64974fd50da5c19",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-6.js": {
+      "blob": "80f4a5de68f215d25899b97f112b33b577d62307",
+      "sha256": "a7c46a69a60883bff563ffd9f5f417e9897f87e8ec5e0857da3de55fb40bfe0e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-7.js": {
+      "blob": "ed1db8a0956e5d3cd35bdc85e34815cbafac9980",
+      "sha256": "2abd93a4bb0d0c73a1bb7fa8de04ce108268d7541be66a38ad92224111aa6ce7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-8.js": {
+      "blob": "ae58602b3e602442a8f15497a39ed12751657eb0",
+      "sha256": "8b32cdb8128c95ef712922e6bcf86e816415c24c39256ecbdc8f4810c90ba48f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/15.12.2-2-9.js": {
+      "blob": "02b7bb72dc185d4db4147c23e98ef5458d0e547c",
+      "sha256": "3549b2b1c7673ff732bc09b3bc8efb8ab50064e517fc269bddccb9e75c30bc53",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/S15.12.2_A1.js": {
+      "blob": "399556835bc371224adc451b1d1d01f897a13fb1",
+      "sha256": "0d9cb588f6deb268741ef06d655141e535d3f6e91885c15f701c0755dfae9d24",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/duplicate-proto.js": {
+      "blob": "5f6ccc8de951bae7c31fa81b7439d9218713f4c8",
+      "sha256": "8f8c30416f47cc81226c3ca11ba7d9dfe7df2c790cbd8749e72ed9afd25ec544",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/invalid-whitespace.js": {
+      "blob": "67842820ee8703c20745767d6de1084d06dfe203",
+      "sha256": "9beae6a39dae02f089061118eb9c189a7b687cff6d0792d6421499e7632d6ee4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/length.js": {
+      "blob": "92efc36fb476a1fc86b112f94648e26766ba08eb",
+      "sha256": "9d88fc2a42c5f884ee4c9863986b49d17d89fe98f6250fba3bcbcbbfbbc74229",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/name.js": {
+      "blob": "a58d73f473ce60b1669026f9de66d5aefaff796f",
+      "sha256": "d153a7c9df1ba30774394b7b0f8d92e4a0094e78c4ed2da1c3e9e8a972cc2f62",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/prop-desc.js": {
+      "blob": "ce67eb8dab5a9e4979fde76e4dbc25baa57cf630",
+      "sha256": "a9d069b336762f6f81b39501bdb69483b5d9438cc735acc49dc0e1a3db0df933",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/reviver-array-get-prop-from-prototype.js": {
+      "blob": "d5f6c01b81774226a0d987ff8c24437cac6e7943",
+      "sha256": "ff6613d829f490a8d37b0b1c1343785b27d254e6fd319be14a7cde2affa2cd4c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/reviver-array-non-configurable-prop-create.js": {
+      "blob": "349a6a7af6b0d8c5060fe05febf9d657e79afb27",
+      "sha256": "2d6c1dd2030e0856e259d175799299784fdc140e637999ff7c0f5c91e86c2ace",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/reviver-array-non-configurable-prop-delete.js": {
+      "blob": "a8609ac38f333970753f8293b111fa368279e792",
+      "sha256": "85e1ad418781c995809f606c314180e522274a3988f0a1d8a985c469c4defae0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/reviver-call-err.js": {
+      "blob": "1f7795a6941b5bb8e1195aca4ba2797844d9a7d2",
+      "sha256": "4f634a900304566b5949eefea5caa939e03ddf721154be7abdf352ee822441e2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/reviver-get-name-err.js": {
+      "blob": "6aabaa370b5d78f55218f5df76adf55724f7cc23",
+      "sha256": "0982623e337203f59b178ad88eb77970838461b0b6c76321372f222687629c0f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/reviver-object-get-prop-from-prototype.js": {
+      "blob": "f69839c776c370eaccfa934851fbcc0ec15915be",
+      "sha256": "fec837450824d1829be4cd79ed4d22b7f6da010fc0b838319505faf98525868c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/reviver-object-non-configurable-prop-create.js": {
+      "blob": "95f803dbdf14dece3b0d841f5bbde8acb0ff3fcb",
+      "sha256": "0765f5092eede7a0f6a4c9b0cd9b6b9968bae0ae44cb57f8517b82cdbf4ef5f0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/reviver-object-non-configurable-prop-delete.js": {
+      "blob": "cde956c582fb4888b6fdeb9b1b6d66d7d2b65fa7",
+      "sha256": "a09681803625617741fcb14e48cb27f6e0915d899b88bc149eb0bac52ff2b2fe",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/reviver-wrapper.js": {
+      "blob": "2cbd679e9f977dda7e89c9c77bb9a07e7365f2ea",
+      "sha256": "1601cebd99f56e08167fe98916934e91ca87eaa03d19ab991181f129a6c362cb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/text-negative-zero.js": {
+      "blob": "f9289a916bf52897587711df17c323392a63b3c5",
+      "sha256": "efc3fcd94a0601af715a237f9c11e6df3f03e4a85b05ccbe2cb4a088dc523aac",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/text-object-abrupt.js": {
+      "blob": "8ede14f514b0b823ee1794f57586d18b14f25fe6",
+      "sha256": "783e8f9b18bb08dfc28ec3402cfa79c56294b62b7d422e96954c5ccd5815d73f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/parse/text-object.js": {
+      "blob": "d1dd305220dee157552640fb12f84fd639bc3db7",
+      "sha256": "f14d06f1527302b1a8010c72e65988b31ffcec69072338604bf75617eeca3778",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/prop-desc.js": {
+      "blob": "9c06000ebe03e713704e96730a01499a5641733b",
+      "sha256": "14fd895dc17309b601de70f9b48044c740103ee0bc9cd6e6766af945a0e4a808",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/rawJSON/basic.js": {
+      "blob": "26720737126cb6ead2bd3ccfef9d1da709eeaceb",
+      "sha256": "f0db40863d3220adece83b965e464d4c320d9ff500668280fc8b67966760674f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/rawJSON/bigint-raw-json-can-be-stringified.js": {
+      "blob": "31e3ad1541fa78cf3b3f781ca59c56ddf8f9932f",
+      "sha256": "0c33eb60e50e21947caf3a874d228d14a4edeb93b974a7fac32f342e6df272e9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/rawJSON/illegal-empty-and-start-end-chars.js": {
+      "blob": "e7af3828ee4d38bf831e33ef9c8eee1f95c9e502",
+      "sha256": "763718a974a7f26f775c8b651e696adf28071169e04e3ad444833d99b73c9d43",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/rawJSON/invalid-JSON-text.js": {
+      "blob": "5fc5e3f8b73a89c63b0f25d9b59fd92b512b8fcb",
+      "sha256": "83dd0dd6e90368ecacac35f70588410eb537116a04e1417ec4a5895c187326ba",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/rawJSON/length.js": {
+      "blob": "73afda194cdd823ecc6fafd09908d30abdca5263",
+      "sha256": "c9dd1b31784ae98a43c5b47396bb8b7e7a8d88dff3a7075a76db0416ff48a8e7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/rawJSON/name.js": {
+      "blob": "ae864d86fcb6bb3733b46ce35c83d5b1887a9ed5",
+      "sha256": "14d6ac31a774740896a45b0b71e11299074b9731e8205b1a496d8f0e6183788f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/rawJSON/prop-desc.js": {
+      "blob": "9ab33f27d5c1ff2cc1cb04fd1a9e70a9efb024fb",
+      "sha256": "8c99d9ce98b3ec253d75b2aa0510403dd5a4033442c5391510ecb380b3327511",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/length.js": {
+      "blob": "e39803f2a1da9bafc6c527079ceac32b52e2b9cc",
+      "sha256": "7e4d827dc9ee7e9a31bbb0a724895e135672229f12e86e15156d288129c1b1bf",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/name.js": {
+      "blob": "e28c3b622513caf9e96d0a612fde64e7b95d7c5e",
+      "sha256": "fec32512851ed2740b4880463eda1ab89de679218e376fb6491ef77ae8448288",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/prop-desc.js": {
+      "blob": "5826d76c0a713ea11ee3cac3806988577ca4ec2f",
+      "sha256": "b303c43940be0b895e01eaf26a47b81116afff7d5869fba3182f4c716a19b5b2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-array-duplicates.js": {
+      "blob": "265b95eb7a100cb6fdee58f6792eff4519c878ab",
+      "sha256": "96eddcddc1deb1302a8f9d6f05bdddee6c88aea2ee8550eef07e6b9155ccc5cc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-array-empty.js": {
+      "blob": "c09479df38e92129d465a0915f9e47e63a38e6c1",
+      "sha256": "a5ca60e336fff16841bc06aa83f1c138a5efb7ab0b73d84f1eec9a7ef7db3d82",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-array-number-object.js": {
+      "blob": "0a4754bd56ab7741d424ad68ef65f8c550e0b112",
+      "sha256": "300cadfec9693d6b56137c3a7783b6fcff1029043346081febff145891a454d1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-array-number.js": {
+      "blob": "3f0416d15b95abe34bffe578cfe16e504573ab69",
+      "sha256": "102523940797c30c95acbbd5a3aba5132b5f359ea4794f4402e3ff9f7e2cc077",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-array-order.js": {
+      "blob": "4c9e5072525902e275279c081aceb830ffaf8cbc",
+      "sha256": "bae85ab5fd563f632a360e6e3a7160755f3b77849fc2a3645a1a3683fa602441",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-array-string-object.js": {
+      "blob": "899e5c590bad47b4b5d907f54734a063a4232c43",
+      "sha256": "65ce333752c3ecc6dbfa58432903abd42685a6b35d200518ef01a854f9996d2b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-array-undefined.js": {
+      "blob": "22e568435910a5612ab33b25517aa3635159a03d",
+      "sha256": "44d2e523de78311fc4429e57143ef4af17dff9d0466e917f851ff76b0c985eef",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-function-abrupt.js": {
+      "blob": "1be7ca9f9322f3f67665de53ccd25c5997eb9bf2",
+      "sha256": "b1ae22d8c2f44b6260700a241ea8507ac323bec8c92e9558c2dab4479ce039d9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-function-array-circular.js": {
+      "blob": "a6e2771287587440750b05bbfa964058d57d5e18",
+      "sha256": "20492167fd972601fa287b0f7c688726ac7d8fb5f6345220bd1c7759a787fe61",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-function-object-circular.js": {
+      "blob": "7510def98768f836a58464a1ffe0574c169e825e",
+      "sha256": "a06e28a360693589c8669153aac0b3a8f0cf9d6d3ffc65f8db42ded2673c730f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-function-object-deleted-property.js": {
+      "blob": "3bab431327191166f97e8972ff96ce4946bd8dfe",
+      "sha256": "1ba9fe5656818c6f6f350009e791f758ec554fda1c4a8d54323d6bb1d399e9dd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-function-result-undefined.js": {
+      "blob": "51125e385c37354e3b6d2eda660ed2c878e6be3a",
+      "sha256": "c3d0a95a594ab584c21007bafe76727a3c930e15c2f7c073f7cab9111116772c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-function-result.js": {
+      "blob": "3e507eef0bb00464e0321ffc26b3853c6ea71798",
+      "sha256": "ea042114b0e6437f752168701918a1c93c570ec3ce8caf927622033288cfa57c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-function-tojson.js": {
+      "blob": "bb7819b2fbc1fb267faa9bd15b5448a52ff3e36c",
+      "sha256": "c56c42c37b481c4e32572b1ec8dbb952eb28930efac4d025db19df24018002c7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/replacer-function-wrapper.js": {
+      "blob": "d96e6ad8e5d7c49c9130057a7025d429a5123b15",
+      "sha256": "75f9cf0c2dc65c920e3f6009d015a9fe2a5a7c2ca60bd094d378747c2b342196",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/space-number-float.js": {
+      "blob": "d6e94a9b92ee17a354b584886ec8fa3eadb024b1",
+      "sha256": "436750263b27deda68d31fe06b40c7611e6f8441fb9a5e90e6480e61a84c5a8b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/space-number-object.js": {
+      "blob": "754e0aa58443d001e39ce052bdbcef1a0240b71e",
+      "sha256": "be97c44613cade569073d4ee357d538dc7d59bc91ae1577e54d37384de525618",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/space-number-range.js": {
+      "blob": "b2dfd267dc6f8fc331c8edb6acf7ecad2fd437f8",
+      "sha256": "dbdadc07a578d7f01d3bf8a5795fd41095f1cba3c43b671c8d4d5a5d4be098f7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/space-number.js": {
+      "blob": "b0834e8908f3e1c3e29f6ab2867b5496c8ee08ca",
+      "sha256": "ea8e33806654a1ea0a133cbea01d127b42dad49569c963168b5b2d3456f26236",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/space-string-object.js": {
+      "blob": "636c21ef3b0469a1d36924c9ce599c65e0485658",
+      "sha256": "a993ca055fbc2c908770f0f53ba594cf40b155b160b987f1fd18d30a328169e2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/space-string-range.js": {
+      "blob": "ea2f99cac9b4968ec993aef7502390ebe122d92a",
+      "sha256": "66bcf5d2b3e2dc7d7506e129cf638ba36a90c24e02e98a1dbd1eb9f1bd0efeec",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/space-string.js": {
+      "blob": "fdd55bc81a7c71942196d60e1d7665b84ece4170",
+      "sha256": "87779db0a3965a0bbcdf89c6a544d35bed7b03a25f6eb00f07ff20234b65919a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-array-circular.js": {
+      "blob": "8c154dc60433259b61ef1d0cd2997dff3c7d797d",
+      "sha256": "129c94b36b0c9309aa8b5a553d3440d859ac23a55537849d511d179a2cf67af6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-bigint-replacer.js": {
+      "blob": "03878ec5c1f2a9db087f601a148688c09efad4c4",
+      "sha256": "cafd9e9791f204bb1efc971d9ecfa6b61fd4f99d36a87b4f6612bf14471406a8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-bigint-tojson-receiver.js": {
+      "blob": "5e23f8198e9f10446a79e97db04a32d321239db8",
+      "sha256": "29feda9115f4a6b18137dea6283e4d80d7aae6cda2e086c4f43e62e3710712e2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-bigint-tojson.js": {
+      "blob": "bf4f531f2a5a8aa3ec33dad202e2d19efd9eccf9",
+      "sha256": "68ad0b222423646f35141117de96910ff25c8c3b91b7cbacbd1b4fa29ec6ce5e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-bigint.js": {
+      "blob": "80d17799ef4b957be8da3fb5a0de1859d4676a69",
+      "sha256": "40cf5ac386eecc3008915da97786367eb6e3e3baa3ea48fbeef6c0341bd26083",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-boolean-object.js": {
+      "blob": "6a10b0c10f2f809d321101aedb1179348787c30b",
+      "sha256": "78fbff88eedcf93ac93b608afd1355374f327f2154fc0641bedf836eecb6e0ee",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-function.js": {
+      "blob": "aeb76df2acff714c89b74d4349f8e9b2be235900",
+      "sha256": "8c97718ab16dc2747771cfb130cd6b535deebcae085103bb4919d087aabace4c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-number-negative-zero.js": {
+      "blob": "5cae54eb36a130348b92396dbb2790ab0af9ad93",
+      "sha256": "37abdf5aa752c2057f4be49c889a23317df6dab26bf9983ae9a48a43c097342b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-number-non-finite.js": {
+      "blob": "e8f03f7373e0f9f26bdb3418b6c64454ded82015",
+      "sha256": "1424ebc5f91d75e3157e27d00bcbbb72b3c2620c59991009eb4d1732356b96ef",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-number-object.js": {
+      "blob": "84fa4da8d5e79a0003cfb9eb85dd85c59e101e65",
+      "sha256": "1f0874144be1df9da88d4583ecfad719a432b70dc1de0eda3188881a7ff5d91b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-number.js": {
+      "blob": "5dab3d8061a08172cace42fffbb664c28165b398",
+      "sha256": "39727602ee3328e2d6c58cc843f0d47ef7eb06c33ad5e28ff267ac24875e0839",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-object-abrupt.js": {
+      "blob": "55fd0a61ff4deb38de35dac489fa4af407b2cc80",
+      "sha256": "796db36af4bc7f473278a43da0318a9e2b226ee1f3c1d886ed6a387c3c5479b2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-object-circular.js": {
+      "blob": "d65c585525cfed7e4c63eb92732c0231a37d0364",
+      "sha256": "ab483984e301f98d6f7264f2be8325b3e565fe45fc967ad26151e7a7346822b4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-primitive-top-level.js": {
+      "blob": "a313e54e3cbe4ac47276ef82db7494f6b83e6685",
+      "sha256": "8829b6686a5bc3399edc7a23bf4abe02f5706b0b712d9eec3590e5785c2bc6e8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-string-escape-ascii.js": {
+      "blob": "5751c43fdb832142035f175ef0a319f5bc51e461",
+      "sha256": "8185a70c7e050b19f02491618f462f53796bccde59463dfa2fc4dfd0dfd1eb50",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-string-escape-unicode.js": {
+      "blob": "6f35ba16a1d3cc4f88ab4dbc66eeabb6725f1a61",
+      "sha256": "a95921cf6d7579ab39c645d41ebd954dadb340cb95a739101ed81ffd2fdebef2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-string-object.js": {
+      "blob": "0d008610afaeed6a88abd96b8dda88dfc9e083ff",
+      "sha256": "a40019566aa1ddaf840e2982977934ca36949aebf1e45e6d680e525dd059405a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-tojson-abrupt.js": {
+      "blob": "dec8810f7c93ab5d6e50543f925276e0b949a185",
+      "sha256": "645a4276d756b95753a93229e3d1b0b0ca5d031844a2f35af1627c448b5986d2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-tojson-arguments.js": {
+      "blob": "bed1c13267547cf1ef02f8ea76109c3a39309b8e",
+      "sha256": "70b168004784bfcb7ad549cffae8854a8865fe607a5428db52424b5de4ed5f19",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-tojson-array-circular.js": {
+      "blob": "21890f811967c3f239ffdd62d4eebf774770db27",
+      "sha256": "88e4838a16bb8a811a7843836d32688e00d1e51614514cf35d3fe3b3ca7422ed",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-tojson-not-function.js": {
+      "blob": "9a250091866e972537b62fedbc6b1b8d7b65ff79",
+      "sha256": "0207ba9ecec0650b33c105c6d46b03b39e1149247eb25dfaf99633d64f0c7c92",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-tojson-object-circular.js": {
+      "blob": "7cb2c8be0fecdd4b92e44434a8aa3c619d87b395",
+      "sha256": "1f5384d8fde63369a52d5a5a4949880387d8f2f4bf22213f5cda97abcee30662",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    },
+    "test/built-ins/JSON/stringify/value-tojson-result.js": {
+      "blob": "33409452b4b851ba539bb62ae06a565e6cc6971a",
+      "sha256": "c858bd7398bfa2c77879c51ab296396cde127e674f2c5446edaad9d25f96c85c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ]
+    }
+  },
+  "admitted_files": 123,
+  "attempted_modes": 246,
+  "verified_ids": [
+    "test/built-ins/JSON/parse/15.12.1.1-0-1.js",
+    "test/built-ins/JSON/parse/15.12.1.1-0-2.js",
+    "test/built-ins/JSON/parse/15.12.1.1-0-3.js",
+    "test/built-ins/JSON/parse/15.12.1.1-0-4.js",
+    "test/built-ins/JSON/parse/15.12.1.1-0-5.js",
+    "test/built-ins/JSON/parse/15.12.1.1-0-6.js",
+    "test/built-ins/JSON/parse/15.12.1.1-0-8.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g1-1.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g1-2.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g1-3.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g1-4.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g2-1.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g2-2.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g2-3.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g2-4.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g2-5.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g4-1.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g4-2.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g4-3.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g4-4.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g5-1.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g5-2.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g5-3.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g6-1.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g6-2.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g6-3.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g6-4.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g6-5.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g6-6.js",
+    "test/built-ins/JSON/parse/15.12.1.1-g6-7.js",
+    "test/built-ins/JSON/parse/S15.12.2_A1.js",
+    "test/built-ins/JSON/parse/duplicate-proto.js",
+    "test/built-ins/JSON/parse/invalid-whitespace.js",
+    "test/built-ins/JSON/parse/reviver-array-non-configurable-prop-create.js",
+    "test/built-ins/JSON/parse/reviver-array-non-configurable-prop-delete.js",
+    "test/built-ins/JSON/parse/reviver-call-err.js",
+    "test/built-ins/JSON/parse/reviver-object-non-configurable-prop-create.js",
+    "test/built-ins/JSON/parse/reviver-object-non-configurable-prop-delete.js",
+    "test/built-ins/JSON/parse/reviver-wrapper.js",
+    "test/built-ins/JSON/parse/text-negative-zero.js",
+    "test/built-ins/JSON/parse/text-object.js",
+    "test/built-ins/JSON/stringify/replacer-array-empty.js",
+    "test/built-ins/JSON/stringify/replacer-array-number-object.js",
+    "test/built-ins/JSON/stringify/replacer-array-number.js",
+    "test/built-ins/JSON/stringify/replacer-array-order.js",
+    "test/built-ins/JSON/stringify/replacer-array-string-object.js",
+    "test/built-ins/JSON/stringify/replacer-array-undefined.js",
+    "test/built-ins/JSON/stringify/replacer-function-abrupt.js",
+    "test/built-ins/JSON/stringify/replacer-function-array-circular.js",
+    "test/built-ins/JSON/stringify/replacer-function-object-circular.js",
+    "test/built-ins/JSON/stringify/replacer-function-result-undefined.js",
+    "test/built-ins/JSON/stringify/replacer-function-result.js",
+    "test/built-ins/JSON/stringify/replacer-function-wrapper.js",
+    "test/built-ins/JSON/stringify/space-number-float.js",
+    "test/built-ins/JSON/stringify/space-number-range.js",
+    "test/built-ins/JSON/stringify/space-number.js",
+    "test/built-ins/JSON/stringify/space-string-object.js",
+    "test/built-ins/JSON/stringify/space-string-range.js",
+    "test/built-ins/JSON/stringify/space-string.js",
+    "test/built-ins/JSON/stringify/value-array-circular.js",
+    "test/built-ins/JSON/stringify/value-bigint-replacer.js",
+    "test/built-ins/JSON/stringify/value-boolean-object.js",
+    "test/built-ins/JSON/stringify/value-function.js",
+    "test/built-ins/JSON/stringify/value-number-negative-zero.js",
+    "test/built-ins/JSON/stringify/value-number-non-finite.js",
+    "test/built-ins/JSON/stringify/value-primitive-top-level.js",
+    "test/built-ins/JSON/stringify/value-string-escape-unicode.js",
+    "test/built-ins/JSON/stringify/value-string-object.js",
+    "test/built-ins/JSON/stringify/value-tojson-arguments.js",
+    "test/built-ins/JSON/stringify/value-tojson-array-circular.js",
+    "test/built-ins/JSON/stringify/value-tojson-object-circular.js",
+    "test/built-ins/JSON/stringify/value-tojson-result.js"
+  ],
+  "verified_all_required_modes": 72,
+  "results": [
+    {
+      "path": "test/built-ins/JSON/15.12-0-1.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/15.12-0-1.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/15.12-0-2.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/15.12-0-2.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/15.12-0-3.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/15.12-0-3.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/15.12-0-4.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/15.12-0-4.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/isRawJSON/basic.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 17,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/isRawJSON/basic.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 17,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/isRawJSON/length.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/isRawJSON/length.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/isRawJSON/name.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/isRawJSON/name.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/isRawJSON/prop-desc.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/isRawJSON/prop-desc.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-1.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-1.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-2.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-2.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-3.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-3.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-4.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-4.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-5.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-5.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-6.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-6.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-8.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-8.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-9.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 0,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-0-9.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 0,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g1-1.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g1-1.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g1-2.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g1-2.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g1-3.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g1-3.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g1-4.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g1-4.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-1.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-1.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-2.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-2.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-3.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-3.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-4.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-4.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-5.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g2-5.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g4-1.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g4-1.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g4-2.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g4-2.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g4-3.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g4-3.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g4-4.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g4-4.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g5-1.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g5-1.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g5-2.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g5-2.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g5-3.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g5-3.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-1.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-1.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-2.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-2.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-3.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-3.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-4.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-4.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-5.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-5.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-6.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-6.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-7.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.1.1-g6-7.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-1.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-1.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-10.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-10.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-2.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-2.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-3.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-3.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-4.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-4.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-5.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-5.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-6.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-6.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-7.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-7.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-8.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-8.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-9.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/15.12.2-2-9.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 32,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/S15.12.2_A1.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/S15.12.2_A1.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/duplicate-proto.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/duplicate-proto.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/invalid-whitespace.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 16,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 16,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/invalid-whitespace.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 16,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 16,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/length.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/length.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/name.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/name.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/prop-desc.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/prop-desc.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-array-get-prop-from-prototype.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-array-get-prop-from-prototype.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-array-non-configurable-prop-create.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-array-non-configurable-prop-create.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-array-non-configurable-prop-delete.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-array-non-configurable-prop-delete.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-call-err.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-call-err.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-get-name-err.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-get-name-err.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-object-get-prop-from-prototype.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-object-get-prop-from-prototype.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-object-non-configurable-prop-create.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-object-non-configurable-prop-create.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-object-non-configurable-prop-delete.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-object-non-configurable-prop-delete.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-wrapper.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 12,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 12,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/reviver-wrapper.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 12,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 12,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/text-negative-zero.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 5,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/text-negative-zero.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 5,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/text-object-abrupt.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/text-object-abrupt.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/text-object.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/parse/text-object.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/prop-desc.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 1,
+        "assertion_failed": true,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 10,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/prop-desc.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 1,
+        "assertion_failed": true,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 10,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/basic.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 16,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/basic.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 16,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/bigint-raw-json-can-be-stringified.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/bigint-raw-json-can-be-stringified.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/illegal-empty-and-start-end-chars.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 9,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/illegal-empty-and-start-end-chars.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 9,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/invalid-JSON-text.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/invalid-JSON-text.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/length.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/length.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/name.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/name.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/prop-desc.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/rawJSON/prop-desc.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/length.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/length.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/name.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/name.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/prop-desc.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/prop-desc.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": true,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-duplicates.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-duplicates.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-empty.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-empty.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-number-object.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-number-object.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-number.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-number.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-order.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-order.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-string-object.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-string-object.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-undefined.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-array-undefined.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-abrupt.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-abrupt.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-array-circular.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-array-circular.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-object-circular.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-object-circular.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-object-deleted-property.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-object-deleted-property.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-result-undefined.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 6,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 6,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-result-undefined.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 6,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 6,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-result.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 10,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 10,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-result.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 10,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 10,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-tojson.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "InvalidOperands",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-tojson.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "InvalidOperands",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-wrapper.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 12,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 12,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/replacer-function-wrapper.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": true,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 12,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 12,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-number-float.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-number-float.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-number-object.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-number-object.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-number-range.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-number-range.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-number.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-number.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-string-object.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-string-object.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-string-range.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-string-range.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-string.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/space-string.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-array-circular.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-array-circular.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-bigint-replacer.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-bigint-replacer.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-bigint-tojson-receiver.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-bigint-tojson-receiver.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-bigint-tojson.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-bigint-tojson.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-bigint.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-bigint.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-boolean-object.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-boolean-object.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-function.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-function.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-number-negative-zero.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-number-negative-zero.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-number-non-finite.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-number-non-finite.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-number-object.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-number-object.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-number.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 345,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-number.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "ObjectLimit",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium_observed": {
+        "assertions": 345,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-object-abrupt.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-object-abrupt.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-object-circular.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-object-circular.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-primitive-top-level.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 6,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 6,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-primitive-top-level.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 6,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 6,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-string-escape-ascii.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 35,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-string-escape-ascii.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 35,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-string-escape-unicode.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 12,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 12,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-string-escape-unicode.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 12,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 12,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-string-object.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-string-object.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-abrupt.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-abrupt.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-arguments.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 12,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 12,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-arguments.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 12,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 12,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-array-circular.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-array-circular.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-not-function.js",
+      "mode": "non_strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-not-function.js",
+      "mode": "strict",
+      "zig": "engine_gap",
+      "chromium": "uncredited",
+      "helper": false,
+      "zig_observed": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-object-circular.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-object-circular.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-result.js",
+      "mode": "non_strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    },
+    {
+      "path": "test/built-ins/JSON/stringify/value-tojson-result.js",
+      "mode": "strict",
+      "zig": "match",
+      "chromium": "match",
+      "helper": false,
+      "zig_observed": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium_observed": {
+        "assertions": 4,
+        "assertion_failed": false,
+        "error": null
+      }
+    }
+  ]
+}

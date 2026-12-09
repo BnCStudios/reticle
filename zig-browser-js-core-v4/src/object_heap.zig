@@ -7,7 +7,7 @@ pub const max_objects: usize = 24;
 pub const max_properties: usize = 128;
 pub const max_own_keys: usize = max_properties + 1;
 pub const max_name_bytes: usize = 48;
-pub const Error = error{ ObjectLimit, PropertyLimit, InvalidObjectRef, InvalidPropertyKey, InvalidArrayLength, PropertyNotWritable, IncompatibleDescriptor, ObjectNotExtensible };
+pub const Error = error{ ObjectLimit, PropertyLimit, InvalidObjectRef, InvalidPropertyKey, InvalidArrayLength, PropertyNotWritable, IncompatibleDescriptor, ObjectNotExtensible, AccessorReadRequired };
 pub const Ref = struct {
     slot: u16,
     epoch: u64,
@@ -98,14 +98,30 @@ pub fn Store(comptime Value: type) type {
 
             const assignment: Attributes = .{ .writable = true, .enumerable = true, .configurable = true };
         };
-        pub const Descriptor = struct { value: Value, attributes: Attributes };
+        pub const Descriptor = struct {
+            value: Value,
+            attributes: Attributes,
+            accessor: bool = false,
+            getter: ?Value = null,
+            setter: ?Value = null,
+        };
         pub const DescriptorPatch = struct {
             value: ?Value = null,
             writable: ?bool = null,
             enumerable: ?bool = null,
             configurable: ?bool = null,
+            getter: ?Value = null,
+            setter: ?Value = null,
         };
-        const Property = struct { object: u16, key: Key, value: Value, attributes: Attributes };
+        const Property = struct {
+            object: u16,
+            key: Key,
+            value: Value,
+            attributes: Attributes,
+            accessor: bool = false,
+            getter: ?Value = null,
+            setter: ?Value = null,
+        };
 
         objects: [max_objects]Slot = undefined,
         properties: [max_properties]Property = undefined,
@@ -195,7 +211,9 @@ pub fn Store(comptime Value: type) type {
         pub fn get(self: *const Self, ref: Ref, key: Key) Error!?Value {
             try self.validateRef(ref);
             if (!key.valid()) return error.InvalidPropertyKey;
-            return if (self.locate(ref, key)) |i| self.properties[i].value else null;
+            const i = self.locate(ref, key) orelse return null;
+            if (self.properties[i].accessor) return error.AccessorReadRequired;
+            return self.properties[i].value;
         }
 
         pub fn has(self: *const Self, ref: Ref, key: Key) Error!bool {
@@ -211,7 +229,7 @@ pub fn Store(comptime Value: type) type {
             const slot = &self.objects[ref.slot];
             if (slot.kind == .array and key.isLength()) return error.InvalidArrayLength;
             if (self.locate(ref, key)) |i| {
-                if (!self.properties[i].attributes.writable) return error.PropertyNotWritable;
+                if (self.properties[i].accessor or !self.properties[i].attributes.writable) return error.PropertyNotWritable;
                 self.properties[i].value = value;
                 return;
             }
@@ -230,31 +248,50 @@ pub fn Store(comptime Value: type) type {
             if (!key.valid()) return error.InvalidPropertyKey;
             const i = self.locate(ref, key) orelse return null;
             const prop = &self.properties[i];
-            return .{ .value = prop.value, .attributes = prop.attributes };
+            return .{ .value = prop.value, .attributes = prop.attributes, .accessor = prop.accessor, .getter = prop.getter, .setter = prop.setter };
         }
 
-        /// Call only for an ordinary object. Value equality uses the owning
-        /// VM's SameValue relation, including signed zero and heap identity.
-        /// A present value is distinct from the absence of a value member.
-        pub fn defineOwnData(self: *Self, ref: Ref, key: Key, patch: DescriptorPatch, missing_value: Value, same_value: bool) Error!void {
+        /// Validate and apply a bounded data or accessor property descriptor.
+        /// Equality of explicitly supplied operands uses the owning VM's
+        /// SameValue relation, which knows the identities of live callables.
+        pub const SameOperands = struct { value: bool = false, getter: bool = false, setter: bool = false };
+
+        pub fn defineOwnData(self: *Self, ref: Ref, key: Key, patch: DescriptorPatch, missing_value: Value, same: SameOperands) Error!void {
             const kind_ = try self.kind(ref);
+            const changing_to_accessor = patch.getter != null or patch.setter != null;
+            const changing_to_data = patch.value != null or patch.writable != null;
             if (!key.valid() or (kind_ == .array and key.isLength())) return error.InvalidPropertyKey;
+            if (changing_to_accessor and changing_to_data) return error.IncompatibleDescriptor;
             const slot = &self.objects[ref.slot];
             if (self.locate(ref, key)) |i| {
                 const current = &self.properties[i];
                 const old = current.attributes;
+                const is_accessor = if (changing_to_accessor) true else if (changing_to_data) false else current.accessor;
                 if (!old.configurable) {
-                    if (patch.configurable == true) return error.IncompatibleDescriptor;
+                    if (patch.configurable == true or is_accessor != current.accessor) return error.IncompatibleDescriptor;
                     if (patch.enumerable) |proposed| if (proposed != old.enumerable) return error.IncompatibleDescriptor;
-                    if (!old.writable and (patch.writable == true or (patch.value != null and !same_value)))
+                    if (current.accessor) {
+                        if ((patch.getter != null and !same.getter) or (patch.setter != null and !same.setter))
+                            return error.IncompatibleDescriptor;
+                    } else if (!old.writable and (patch.writable == true or (patch.value != null and !same.value))) {
                         return error.IncompatibleDescriptor;
+                    }
                 }
-                if (patch.value) |value| current.value = value;
+                if (is_accessor != current.accessor) {
+                    current.value = missing_value;
+                    current.getter = null;
+                    current.setter = null;
+                }
+                if (is_accessor) {
+                    if (patch.getter) |value| current.getter = value;
+                    if (patch.setter) |value| current.setter = value;
+                } else if (patch.value) |value| current.value = value;
                 current.attributes = .{
-                    .writable = patch.writable orelse old.writable,
+                    .writable = if (is_accessor) false else patch.writable orelse old.writable,
                     .enumerable = patch.enumerable orelse old.enumerable,
                     .configurable = patch.configurable orelse old.configurable,
                 };
+                current.accessor = is_accessor;
                 return;
             }
             if (!slot.extensible) return error.ObjectNotExtensible;
@@ -265,6 +302,9 @@ pub fn Store(comptime Value: type) type {
                 .object = ref.slot,
                 .key = key,
                 .value = patch.value orelse missing_value,
+                .accessor = changing_to_accessor,
+                .getter = patch.getter,
+                .setter = patch.setter,
                 .attributes = .{
                     .writable = patch.writable orelse false,
                     .enumerable = patch.enumerable orelse false,
@@ -351,7 +391,7 @@ pub fn Store(comptime Value: type) type {
             if (!try self.lengthWritable(ref) or !try self.extensible(ref)) return false;
             for (self.properties[0..self.property_count]) |p| {
                 if (p.object != ref.slot or p.key != .index) continue;
-                if (!p.attributes.writable or !p.attributes.configurable) return false;
+                if (p.accessor or !p.attributes.writable or !p.attributes.configurable) return false;
             }
             return true;
         }

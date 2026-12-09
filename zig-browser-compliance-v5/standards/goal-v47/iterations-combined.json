@@ -1,0 +1,6003 @@
+{
+  "admitted": 93,
+  "admitted_details": {
+    "test/language/expressions/arrow-function/empty-function-body-returns-undefined.js": {
+      "blob": "4ae7ca0d0756d132b35a51b049d3cd6fa7757085",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "56f655180bb1fd930caa43c81933fc7a53af6b836a6fd48c9d99d5bade13ffdf",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/expression-body-implicit-return.js": {
+      "blob": "ab77b9cd8ea23b9055c7505e068285a210a1cd5d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d4268cc791620bd175d5ca507c040f174b5a3fda900cc85024a01e0bb8829f90",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/low-precedence-expression-body-no-parens.js": {
+      "blob": "dfd61f49aab008c447dcdfded14407e5df7b4e35",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6e6d92c5e4d34909f05759aa6daef80b2499a93ff3e004f608c7a3814cd375a0",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/object-literal-return-requires-body-parens.js": {
+      "blob": "0b2469f78ba983668a462bbc41e79d3c7d79bf07",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d51bd2601c28ec0785c3425fcbcc550dac06e224eb7cb2723be1fcf5454f5c00",
+      "tags": [
+        "closed-closure",
+        "ordinary-property",
+        "record-literal"
+      ]
+    },
+    "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly-missing.js": {
+      "blob": "62416b8c543e5257d1400b10ae9a82710a1dfeea",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6d05444748ffa3b379c67383bd164a6f4982e1d5c05b775b919774c72f017b5d",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly.js": {
+      "blob": "84f8f8fd6821b249e3bf0a16b695c563e67085fb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "28bbedeea97116287abc9999b823e2fff3ca737eaaa95f4a9f4d51f72c4a04a7",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-assignmentexpression.js": {
+      "blob": "0b933bab257ecd47be73623c2036411494325180",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c23bdffcc494cdb21440a0162d9c53c6a14bc2aed857349222942d832be5f227",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-functionbody.js": {
+      "blob": "9a651b93286b0b31536b3af4078008156bb74344",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0d02ccae72725099d8eab41451f93bf8dd1c6ad049c0307105116455c41f615a",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-assignmentexpression.js": {
+      "blob": "8ac7d0e1156b2a57f93e85b43698fde243cc8e25",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "caa402f7681f8bd2afab67c3b42416629ec02efa950226a8292e342579e2c0ed",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-functionbody.js": {
+      "blob": "03712fa37aa8d9453e53f7b6b8121a7083c0a832",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "acacf80727da5a33dc2aa3fe19ed367be4f635f703c3b027c9bddcf1c699220a",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-assignmentexpression.js": {
+      "blob": "128a9788eac57fb23b150748ed72e1ca20beec2e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d6502f655fd2428970ba73eabe4a66941c79b12862c90efb22839a24f2962fe7",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-functionbody.js": {
+      "blob": "b01f4822bf78c321c7c9718476a5ee3b9d815999",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c984ff1830289e66a3d459ba2860d5ecf1f808211257888d348c20dea23c1809",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-assignmentexpression.js": {
+      "blob": "9086c9c4615f1d11c9b930e08d463a612d69a057",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d43494c8b2863e59be4b9f6a2695abef195e850b255c2ad496fc77c493941469",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-functionbody.js": {
+      "blob": "dba9b66dc9418b474c482b23ffda15d2dfb4e696",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1b9f02844eb6ea696c24f338c9e7baa82c09fb95d9b439c41ebe29529d6a48d4",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/arrow-function/syntax/variations.js": {
+      "blob": "6583994b9e7e4e83cad1563e4ff8b861dafc6e62",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "231de84181db2d11d8b1c1ca3a00c89268004061654a53baf4b0aa9a9b24fe55",
+      "tags": [
+        "closed-closure"
+      ]
+    },
+    "test/language/expressions/function/S10.1.1_A1_T2.js": {
+      "blob": "f03a3227ffb0c18daa30186cf3cd91c77f5f41fd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1929e47626a1704fbb6c6ed59b8efa1741802f389c1b3728c673b5e2a45205e4",
+      "tags": [
+        "closed-closure",
+        "closed-iife",
+        "control-flow",
+        "named-private-function-expression"
+      ]
+    },
+    "test/language/expressions/function/named-no-strict-reassign-fn-name-in-body-in-arrow.js": {
+      "blob": "f15b4f56e65d5ac3a9bdeb97d856f3dbf32f9bff",
+      "modes": [
+        "non_strict"
+      ],
+      "sha256": "6aecb1acf3dc2eea13a4168aa859c0467adf33b27844e4f5afc47a91b50acd3a",
+      "tags": [
+        "assignment-update",
+        "closed-closure",
+        "named-private-function-expression"
+      ]
+    },
+    "test/language/expressions/function/named-no-strict-reassign-fn-name-in-body.js": {
+      "blob": "942238b3ddd708ca19e25c65ab2d7ba59e05c1f6",
+      "modes": [
+        "non_strict"
+      ],
+      "sha256": "a08a4e0c537456596753477bc4bfd29bf53e9162bdd098eeccf77e83968eaec5",
+      "tags": [
+        "assignment-update",
+        "closed-closure",
+        "named-private-function-expression"
+      ]
+    },
+    "test/language/statements/const/syntax/const.js": {
+      "blob": "cead2dbe585d32b43f425c15965e367cc520c1fe",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "cff2be796d2c320d9fa80bd6bbc2ce4ae7051af6c9856425f0e5152aa6f49a9b",
+      "tags": [
+        "control-flow"
+      ]
+    },
+    "test/language/statements/do-while/S12.6.1_A1.js": {
+      "blob": "9b998771867ed8f1e90059b4b873a14aae7e624c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5b28dcb2a436a2611971f6c77b2963e7e2acc79db69a136575cb9644a686c9e6",
+      "tags": [
+        "assignment-update",
+        "closed-zero-or-once-loop",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/do-while/S12.6.1_A4_T1.js": {
+      "blob": "e269df9ad497e267d976639d6092431b886a8a1e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0909e56b55dacd736caa86c1668d23d1157da91b026c8e6b53911a4245b22318",
+      "tags": [
+        "assignment-update",
+        "closed-zero-or-once-loop",
+        "control-flow",
+        "typeof"
+      ]
+    },
+    "test/language/statements/for-in/head-const-bound-names-fordecl-tdz.js": {
+      "blob": "53c6dbf9bb6e03d0246cdd092b7b5ed8b361763f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f0b0b8dfbfcfb763a9955f2081f6c3fcfb23bc634880b8f6eedb8516406da830",
+      "tags": [
+        "iterator-lexical-tdz-referenceerror"
+      ]
+    },
+    "test/language/statements/for-in/head-const-fresh-binding-per-iteration.js": {
+      "blob": "d988eec67cf80599a741ab1bfcf51e12afcae994",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "72988fd598245f01ae754cb7a47f40a9cf7051ce23e1266cc76659a7fcac0b56",
+      "tags": [
+        "array-literal",
+        "assignment-update",
+        "bounded-builtin-for-of"
+      ]
+    },
+    "test/language/statements/for-in/head-let-bound-names-fordecl-tdz.js": {
+      "blob": "a0e50ce4c02a0aef89d8286c37004918cce81585",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fdb2b130eb2bf99557c1215470b54114bda8b7b48f0049fcf9f21fd29f8e7183",
+      "tags": [
+        "iterator-lexical-tdz-referenceerror"
+      ]
+    },
+    "test/language/statements/for-in/head-var-bound-names-in-stmt.js": {
+      "blob": "58e318061974fe98179ed4bf503fff2a3064ed89",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "73f6d8bea7ebd73686600666dea01092aae6379238f85dcacd1bed4023fe96e6",
+      "tags": [
+        "assignment-update",
+        "bounded-builtin-for-in",
+        "record-literal"
+      ]
+    },
+    "test/language/statements/for-of/array-contract-expand.js": {
+      "blob": "896a66b2acc2f0a0e2911960a03a30ad0c99a09d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d02034ae25dd95ee962db83eb18a872f7042dcf5b247f01ecba1b420fcd9be51",
+      "tags": [
+        "array-literal",
+        "array-native-pop",
+        "array-native-push",
+        "assignment-update",
+        "bounded-balanced-array-iterator-mutation",
+        "bounded-builtin-for-of",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/for-of/array-contract.js": {
+      "blob": "be426d8d5e962a6b90dcbece07dd3562adb5946e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "de06ee4e4896f278e73ff3dc33a23a05694351e48e2d20d081c284afb19cd071",
+      "tags": [
+        "array-literal",
+        "array-native-pop",
+        "assignment-update",
+        "bounded-builtin-for-of"
+      ]
+    },
+    "test/language/statements/for-of/array-expand-contract.js": {
+      "blob": "9c0e9ee16dbd295a8c155fc954771ba653d7dbf0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "466044ddc9d5806596b19a5ebdee86d60fb2b51201c0abe35bd5ddb1b8f2fdb2",
+      "tags": [
+        "array-literal",
+        "array-native-pop",
+        "array-native-push",
+        "assignment-update",
+        "bounded-balanced-array-iterator-mutation",
+        "bounded-builtin-for-of"
+      ]
+    },
+    "test/language/statements/for-of/array.js": {
+      "blob": "fe3eb331353926596f5a773c5afe5be7f566b848",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "79a771f2739e8f33b488bffafe21c93c8ea5c5fc35e2a1077e3b7f4eca921160",
+      "tags": [
+        "array-hole",
+        "array-literal",
+        "assignment-update",
+        "bounded-builtin-for-of",
+        "ordinary-property"
+      ]
+    },
+    "test/language/statements/for-of/head-const-bound-names-fordecl-tdz.js": {
+      "blob": "5692340e542f0a1ef166876ddba6f3b220fb3c43",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "dd2ab731f930093395276edfd18d72f5b6ba1b9e5d21c87efc8e00e52a83504f",
+      "tags": [
+        "iterator-lexical-tdz-referenceerror"
+      ]
+    },
+    "test/language/statements/for-of/head-const-fresh-binding-per-iteration.js": {
+      "blob": "9c2b5eedf596e463841137116a6a669cd92fdb5f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "493b9d476fe4a81db5343027c43f30746c6438ab62d0b305662a08e8a674de24",
+      "tags": [
+        "iterator-fresh-captured-lexical-binding"
+      ]
+    },
+    "test/language/statements/for-of/head-let-bound-names-fordecl-tdz.js": {
+      "blob": "2dabe7c8aa659ba1e883c603435e42ae13c4ef94",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e707464896212da3750b3fd106a1d2921a1091a2afca4c77adeee31e5dc575b9",
+      "tags": [
+        "iterator-lexical-tdz-referenceerror"
+      ]
+    },
+    "test/language/statements/for-of/head-let-fresh-binding-per-iteration.js": {
+      "blob": "870275807a98458413fe2f26cb1597a1dffe4274",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4ef1bfc2817ba940ef5dd2aced695f11f105c457be041d398d785f34b9f5903d",
+      "tags": [
+        "iterator-fresh-captured-lexical-binding"
+      ]
+    },
+    "test/language/statements/for-of/head-var-bound-names-in-stmt.js": {
+      "blob": "22f76ae28289b4fb41f78448ae674c7f882bf6d7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "12af6b9dcf4ea3bfd803f7d0e58eff04d66ea49d33c29f3831d8c078cd712d76",
+      "tags": [
+        "array-literal",
+        "assignment-update",
+        "bounded-builtin-for-of"
+      ]
+    },
+    "test/language/statements/for/S12.6.3_A11.1_T1.js": {
+      "blob": "cd437ba737e2f207b8b6eeaa6182305a95e0dbe6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5a7e9afce3a27b7117e8c099488d03c5d19d9a31effd677c968a61ca6713ff67",
+      "tags": [
+        "assignment-update",
+        "closed-bounded-classic-for",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/for/S12.6.3_A11_T1.js": {
+      "blob": "ef20ba1dd918b63d1d9a2614c33ca93daec5459b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "cc30857fe2d2d4f21d80a0c21c1ab29e7172a19cf56b0f095d884735c9e42047",
+      "tags": [
+        "assignment-update",
+        "closed-bounded-classic-for",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/for/S12.6.3_A12.1_T1.js": {
+      "blob": "54a18fcd9d8687c5feb5f91c71ee0b9868a697e7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ee0eb8a5754c046b7c9d1d89123e45122fca5be1f7115ccad58fc2f817d3890b",
+      "tags": [
+        "assignment-update",
+        "closed-bounded-classic-for",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/for/S12.6.3_A12_T1.js": {
+      "blob": "df25586ae5f1ad6216234680cafe8d428bac25a9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4559b6208212d7bc3b6f22aad7fd6791fc03e4459df63b8d418184c6bd978c1f",
+      "tags": [
+        "assignment-update",
+        "closed-bounded-classic-for",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/function/S10.1.1_A1_T1.js": {
+      "blob": "855226cf9099c46796385353d9b3a82a1851a6f0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f9555e85129ba847c370f74646ee81817ceb56c010a26486d0aef9620ef4cc0f",
+      "tags": [
+        "control-flow",
+        "direct-function",
+        "typeof"
+      ]
+    },
+    "test/language/statements/function/S13.2.1_A4_T1.js": {
+      "blob": "b0e7a4e8f53d8bd6f09e0d6e9ae052851e02a8a3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "70714d94b791ae02d35517762f6bd4fa0e28a703f3923ccb9507b332d835e71f",
+      "tags": [
+        "control-flow",
+        "direct-function",
+        "ordinary-property",
+        "property-write",
+        "record-literal"
+      ]
+    },
+    "test/language/statements/function/S13.2.1_A4_T2.js": {
+      "blob": "81c494c8828007fae1c186a8a3ae64238c9c5b6f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "36a3a34e25761f76952ef20328f025b8330daabf22d253dcd07d750deb126b61",
+      "tags": [
+        "control-flow",
+        "direct-function",
+        "ordinary-property",
+        "property-write",
+        "record-literal"
+      ]
+    },
+    "test/language/statements/function/S13.2.1_A7_T1.js": {
+      "blob": "c35ea1815a3c7033d72c5435e27cd4dd61c7b8fc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "df496e66c937d6f1ef1d387177b1d2e6a38311532781935052c6611ca84b1dc8",
+      "tags": [
+        "closed-try",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/S13.2.1_A7_T2.js": {
+      "blob": "fe650a201e954f03bba0c0cd17cd177bd2e56041",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7092bfdb79e40758482417e14ff135f645e1ef8dc271ef243e1adc73b70f480b",
+      "tags": [
+        "closed-closure",
+        "closed-try"
+      ]
+    },
+    "test/language/statements/function/S13.2.1_A9.1_T1.js": {
+      "blob": "960cea2f974295f374891ab0e07781cdbc8d96ad",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f0f393ad1aece3463076651d5831c4a1b297ad0882f2c3c50792c6c1dccb4073",
+      "tags": [
+        "assignment-update",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/S13.2.1_A9.1_T2.js": {
+      "blob": "859216bc028dd7f9b3508440eb6f0be326775663",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6db1e99f8d21630c12524db8dfa419d41ab830e794ed1ea29235ca79b71d2760",
+      "tags": [
+        "assignment-update",
+        "closed-closure",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/function/S13.2.1_A9_T1.js": {
+      "blob": "982a1a71ded25f1fb334bd0e04014a3621f0571c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f22f8e3625fbf2714d3d881470adea4d6981ae6bf0802d77aaa176c3c5e0a509",
+      "tags": [
+        "assignment-update",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/S13.2.1_A9_T2.js": {
+      "blob": "fa4afe96be5e30f73546a58992ec9e1eeaddeb5b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6dcf92455ca1b63e3d3bee92855fa5e452444a64304ec13e44036dd7cc787cd3",
+      "tags": [
+        "assignment-update",
+        "closed-closure",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/function/S13.2_A3.js": {
+      "blob": "b28178ddca291974bd16561d78678f23d2c97557",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "da8027d4ffb9f8f2d0778dc3e711b5776fb2370b7478bd0b288e9596acf6fb01",
+      "tags": [
+        "closed-function-metadata",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/S13_A8_T1.js": {
+      "blob": "99b9e8766610012638368e1177bd531e3bcb7635",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3f7ae5607c35c4098f5e8997bcca0507192e4115b109bff34ff76fb467173da3",
+      "tags": [
+        "closed-arguments-read",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/S13_A8_T2.js": {
+      "blob": "64590f9983ea4b6ad55d9539bd13e34fbe8f979f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9b3e2664eb0d87f9d1c4e66540dca0261f1e2c1136d90253b67d3c3767f07843",
+      "tags": [
+        "closed-arguments-read",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/dflt-params-arg-val-not-undefined.js": {
+      "blob": "4fc16707872d768cc2e2df5ff5bec8044003a219",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6fba1b34c224caf108d95e6083376b043caa88d65b9ed726b604b6de15e8b527",
+      "tags": [
+        "assignment-update",
+        "direct-function",
+        "record-literal"
+      ]
+    },
+    "test/language/statements/function/dflt-params-arg-val-undefined.js": {
+      "blob": "e521b6b662492d0da34bf60de7b3059cc5adc658",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "06ae03d7dcac2e82c9337efad6a68d620ed8fb5dfea46284b14e6968d56cf576",
+      "tags": [
+        "assignment-update",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/dflt-params-ref-prior.js": {
+      "blob": "504dade30857a6409ed91c5cfd7d8db2715961ab",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e55e58e22e37dcb4c7edb99a90f220334b1766d1ded306b962a6b1ff40ab89d2",
+      "tags": [
+        "assignment-update",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/dflt-params-trailing-comma.js": {
+      "blob": "61ac65498fbae151c51744b5c2f61eab0ca8f38c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "60b637476f80cb0fba34a7b0a57574cc03ba1370d2dcf38a93d9f40d343ee43a",
+      "tags": [
+        "assignment-update",
+        "closed-function-metadata",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/params-dflt-ref-arguments.js": {
+      "blob": "b0a6011f0923fcce90f103fca796c1e3204924ba",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "29b781a17cdd1aa3ee4096c6ec3017da2c73f0b5970327c5e6387c1db79923c7",
+      "tags": [
+        "assignment-update",
+        "closed-arguments-read",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/params-trailing-comma-multiple.js": {
+      "blob": "5dfed438e95a6f3f9fe1282b0fa4b0c0e5a61d85",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c5672d4c1ab5c7c94e7aab91795cd90662be4f2b512f6a472c95492bb6c9dfec",
+      "tags": [
+        "assignment-update",
+        "closed-function-metadata",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/function/params-trailing-comma-single.js": {
+      "blob": "0cdaa47e1c454c2aeba7fc8b5b981c3c178489dd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "89ae3feb4b1daa0275c7caf9badf0971d539413d70f3ddf73768af9a9a972ce7",
+      "tags": [
+        "assignment-update",
+        "closed-function-metadata",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/if/S12.5_A1.1_T1.js": {
+      "blob": "5aefb459ed0f01ba112ca01e6c0dc2a4f770ca68",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a6a2a4a5dd754230c43491b12022c4e8f7bb8ca505813126f6c74f532439ac04",
+      "tags": [
+        "control-flow"
+      ]
+    },
+    "test/language/statements/if/S12.5_A1.1_T2.js": {
+      "blob": "f6e90dc23a8fa1b7f6431a2d140b4aca89497e1a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "52c7c351ffcf1b9981c8e106ebd8bf773a6c27dc3bd4406b2940dd3c82467e1f",
+      "tags": [
+        "assignment-update",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/if/S12.5_A10_T1.js": {
+      "blob": "3d7d03aab593e31165b9d9201602e0778924e08b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "19b88e976ef67435a6c28e8e15b0521a7c8d5e14c9609942cf24e7c7b3a2e508",
+      "tags": [
+        "closed-closure",
+        "control-flow",
+        "named-private-function-expression"
+      ]
+    },
+    "test/language/statements/if/S12.5_A10_T2.js": {
+      "blob": "4cdc749a71cc51c5ebeb1d41072b17b79db2abfd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d83a4b17fb48fef0f252f99c9283e57f7ae30809c8bb328ddbde7b032af35c70",
+      "tags": [
+        "closed-iife",
+        "control-flow",
+        "named-private-function-expression"
+      ]
+    },
+    "test/language/statements/if/S12.5_A12_T1.js": {
+      "blob": "be2ed14d68e21859d5dcce18bee64b14a919a335",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1a3142caca1171c3073549948a17cb998334b94313ed50ec8a679c0afba64877",
+      "tags": [
+        "control-flow"
+      ]
+    },
+    "test/language/statements/if/S12.5_A12_T2.js": {
+      "blob": "589bb1f1979ed8f382c453bfc33e62be2c152e4c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "35f21b1e1c4ab86751fe55683af85e4d88724ffd94644f791a032232e6a23771",
+      "tags": [
+        "control-flow"
+      ]
+    },
+    "test/language/statements/if/S12.5_A12_T3.js": {
+      "blob": "d0ab593876a77df74e1318611672a7a0e22d4e1e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5ec48c73728faf786bbd0f172e6545be11b0b284be5afe655030522ddaa33f7a",
+      "tags": [
+        "control-flow"
+      ]
+    },
+    "test/language/statements/if/S12.5_A12_T4.js": {
+      "blob": "bfbdeaf12913acedc226a44ab6f68a0c9f86dddf",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c89b291dd116c7bec98ea29a393e6f3adbd6d202130ac5fabe615df895be392f",
+      "tags": [
+        "assignment-update",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/if/S12.5_A1_T1.js": {
+      "blob": "9b265824024eea469dba41bfb68efcef988a4120",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7b2620f9a76d9db5bc6d32955b4a0ea3ca49c89d639c6f1bb1f551b07d17e4ce",
+      "tags": [
+        "control-flow"
+      ]
+    },
+    "test/language/statements/if/S12.5_A1_T2.js": {
+      "blob": "0c1485adc5f0810dcf22bf60937f262cea93f01d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d8098ce9d5e373736a56e5da70ffa4ef22f76025b93d4afabf57eb6388956e0e",
+      "tags": [
+        "assignment-update",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/if/S12.5_A4.js": {
+      "blob": "dfff173132785957e0d07c8cfd6021eb76906313",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f8b2de2499e4373aad863e99b2153111d3f8e48e0c2c68ccebb1038e3817bc6d",
+      "tags": [
+        "closed-closure",
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/let/syntax/let.js": {
+      "blob": "8442501c96b594eafbf6527fa6348f7c1ac778e0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a139d59945d40ecd66a15c6314c1b68b83466e4fc54b8e031f69579eec07c780",
+      "tags": [
+        "control-flow"
+      ]
+    },
+    "test/language/statements/return/S12.9_A3.js": {
+      "blob": "bf15b7a80684c62fdee0a35008d02ca454f6f4ba",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4d30009a3e1ad93636eebfdb49e787973c735186fece008b4a73afa65d0f27ae",
+      "tags": [
+        "assignment-update",
+        "closed-closure",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/return/S12.9_A5.js": {
+      "blob": "bc8bcc75c1ff6c9fef4d683596e8c25584f3ca54",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c6a385621a877dd8a655367c17affa1f3aad38b57f46542d29a3a9f3183b1b34",
+      "tags": [
+        "assignment-update",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/return/line-terminators.js": {
+      "blob": "640f859397b83c0ffd6481d26429c3f83b66f48a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fdef09dcd8ad13a7ae6b1c179594b89988e0481b627166400e5344e875a4eb52",
+      "tags": [
+        "closed-iife"
+      ]
+    },
+    "test/language/statements/switch/S12.11_A1_T1.js": {
+      "blob": "12ac50bff639a16c83b460a81f0224084cd2cc39",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f2e41a32eb72b90d8c45b848ea9a97e0a4942b039d9f19d1e82ee006af309eb7",
+      "tags": [
+        "assignment-update",
+        "closed-switch",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/switch/S12.11_A1_T3.js": {
+      "blob": "93bd169ecbc59fa73e6d825a0ecf4fde9c9874b0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "83be074016845171f7b6b168657fbd2928b9cf41992df5f3f842d42211ffb963",
+      "tags": [
+        "assignment-update",
+        "closed-switch",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/switch/S12.11_A4_T1.js": {
+      "blob": "ed76d4f6cf469906dbe18935880f988dcf34da96",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0bd5c02dec302cc551ede955b52293d3aa78871cc6c32c407c5defcb5346abc5",
+      "tags": [
+        "assignment-update",
+        "closed-switch",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/try/12.14-4.js": {
+      "blob": "15eb3d668ebff4764f2f98bfe1d8f09248a0a45f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "400ec239e4c1ccf81be99a2eed5332b7d5e097bd4b7ab0d5acbc4c64a4c7adea",
+      "tags": [
+        "closed-try",
+        "record-literal"
+      ]
+    },
+    "test/language/statements/try/12.14-8.js": {
+      "blob": "d8dedd33d48bd62fca60dd6c547123cf76a31ded",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5caafc4937def7c80b83c598da10527d3513874aa77ab701ede2c20c542484c1",
+      "tags": [
+        "closed-try",
+        "ordinary-property",
+        "record-literal"
+      ]
+    },
+    "test/language/statements/try/S12.14_A1.js": {
+      "blob": "a588aff041d6d450fb3db46319aa9f536d217fd2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f1bb6ab07ba4fd26d4faf90eb8fe4ecff1dde55be4866da08a96ade9139410ec",
+      "tags": [
+        "assignment-update",
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A11_T1.js": {
+      "blob": "f0e37ff0adc2f74945c615b72f89fef1236321e9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6a87d99d9fd9e5b0c04fdc2e78f835692b7b5a502250962cd1ad45ad01d9e68a",
+      "tags": [
+        "closed-bounded-classic-for",
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A11_T4.js": {
+      "blob": "4ea72f7852795510385e6f71d02aed71f80ef556",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9c66ac34ccfccc23f357f8cdba488b90dce042fa496317eb0fba25c68cf5ed2e",
+      "tags": [
+        "assignment-update",
+        "closed-bounded-classic-for",
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A15.js": {
+      "blob": "a248b4cf16877aa3283c1799af662b3ffe932d52",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7d585da538d4f9a8cb5ad60f234c4b96c6ddeea672538d99a713d1596ee99a3d",
+      "tags": [
+        "assignment-update",
+        "closed-switch",
+        "closed-try",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/try/S12.14_A18_T1.js": {
+      "blob": "863411d745b159a21983e8e2d40f8df68636a8d7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "45402b634c131f7618f77771958f4f412edb3a39d0d502e24f03489d3133def8",
+      "tags": [
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A18_T2.js": {
+      "blob": "2d11fe14085d80547920320dc40c6332390143cf",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "08f9ac1185ca26fb38209feb82c1e4f1195094fe9ef7ab9092602be82ad9823c",
+      "tags": [
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A18_T3.js": {
+      "blob": "e0484373c84781378db4d025507a2cc591262aa1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d53f9342008604a15b34e0efb0d07efa0dfb34a492c17b4f3510691c3b4bb255",
+      "tags": [
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A18_T4.js": {
+      "blob": "6598a75e052cb1ec8d92a96311d2e2f21e25617d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "25f5399e7073cd66cf0dd1263742964f9f51c3f8f09400ee152abfb2faaa1110",
+      "tags": [
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A18_T5.js": {
+      "blob": "242b0c87c60bf7e03129abbc89be69dc77ed9dd7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fcda46fe31fe0e5a797631e16f61e5d8136c77948752d4296abc1e9271e242b3",
+      "tags": [
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A2.js": {
+      "blob": "63a5f7b60febed0e807df0cf8d0a385f33bb584d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "54d64b2518c2d87f1f8da0a95f3a583f469537449b1650631d9dd5ff741fe146",
+      "tags": [
+        "assignment-update",
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A5.js": {
+      "blob": "afad0910ae1028813195f6c94dbd126a35aef674",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "58815c3c94ded9408b1017e3dd048d00561deba52d2e8a2dd0c7fe485c572238",
+      "tags": [
+        "assignment-update",
+        "closed-switch",
+        "closed-try",
+        "control-flow",
+        "direct-function"
+      ]
+    },
+    "test/language/statements/try/S12.14_A7_T2.js": {
+      "blob": "7f20c2d5bcb4baeff4396d29b2a864c6a97c310e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "978d1ed9ffbd0b164fb23f464a618414dcb26e2d6fc4235245b5d06b6e87c4da",
+      "tags": [
+        "assignment-update",
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A7_T3.js": {
+      "blob": "371f92ef8faf387b8aa7e29bd53fc483c16e9e99",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0ba90a4ab5541ffa060300cc1d2d3a762a5928ed44372e4fed6d6472a5a3ccaf",
+      "tags": [
+        "assignment-update",
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/try/S12.14_A8.js": {
+      "blob": "b52618107a2f5167e5fdaee8aa7ffad1d508c45d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e8a8d71f763bd948a131d9b53b1c8796a6eae460fc498b5cf3ad139fb3360b81",
+      "tags": [
+        "closed-try",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/variable/S12.2_A3.js": {
+      "blob": "c095ba203c0d223e91afbdc6cf93d93ca6d4a38d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a3bfb7b5c5f5b4abbe70a647578bb39fa2c7a6a1898e1f75e724944f146a4463",
+      "tags": [
+        "assignment-update",
+        "closed-closure",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/while/S12.6.2_A1.js": {
+      "blob": "7d850c2696fa945e19b17fa7a7e4e26dd45c668b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5632a2fb1b7a1fa6c0add6eb5ed6ed9b8633a626684efa2273f96ae561caa0ad",
+      "tags": [
+        "assignment-update",
+        "closed-zero-or-once-loop",
+        "control-flow"
+      ]
+    }
+  },
+  "advanced_for": true,
+  "attempted_modes": 184,
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "candidate_paths": 3243,
+  "counts": {
+    "attempted_file_modes": 184,
+    "chromium": {
+      "match": 184
+    },
+    "verified_file_modes": 182,
+    "zig": {
+      "match": 182,
+      "mismatch": 2
+    }
+  },
+  "enrolled_modes": 184,
+  "iterable_native": true,
+  "native_sha256": "3937653e993b7e6c7014729a2432ba78c8906d41fc39f3a559c23f0b9a139b6a",
+  "new_ids": [
+    "test/language/expressions/arrow-function/empty-function-body-returns-undefined.js",
+    "test/language/expressions/arrow-function/expression-body-implicit-return.js",
+    "test/language/expressions/arrow-function/low-precedence-expression-body-no-parens.js",
+    "test/language/expressions/arrow-function/object-literal-return-requires-body-parens.js",
+    "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly-missing.js",
+    "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-assignmentexpression.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-functionbody.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-assignmentexpression.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-functionbody.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-assignmentexpression.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-functionbody.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-assignmentexpression.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-functionbody.js",
+    "test/language/expressions/arrow-function/syntax/variations.js",
+    "test/language/expressions/function/S10.1.1_A1_T2.js",
+    "test/language/statements/const/syntax/const.js",
+    "test/language/statements/for-in/head-const-bound-names-fordecl-tdz.js",
+    "test/language/statements/for-in/head-const-fresh-binding-per-iteration.js",
+    "test/language/statements/for-in/head-let-bound-names-fordecl-tdz.js",
+    "test/language/statements/for-in/head-var-bound-names-in-stmt.js",
+    "test/language/statements/for-of/array-contract-expand.js",
+    "test/language/statements/for-of/array-contract.js",
+    "test/language/statements/for-of/array-expand-contract.js",
+    "test/language/statements/for-of/array.js",
+    "test/language/statements/for-of/head-const-bound-names-fordecl-tdz.js",
+    "test/language/statements/for-of/head-const-fresh-binding-per-iteration.js",
+    "test/language/statements/for-of/head-let-bound-names-fordecl-tdz.js",
+    "test/language/statements/for-of/head-let-fresh-binding-per-iteration.js",
+    "test/language/statements/for-of/head-var-bound-names-in-stmt.js",
+    "test/language/statements/for/S12.6.3_A11.1_T1.js",
+    "test/language/statements/for/S12.6.3_A11_T1.js",
+    "test/language/statements/for/S12.6.3_A12.1_T1.js",
+    "test/language/statements/for/S12.6.3_A12_T1.js",
+    "test/language/statements/function/S13.2.1_A4_T1.js",
+    "test/language/statements/function/S13.2.1_A4_T2.js",
+    "test/language/statements/function/S13.2.1_A7_T2.js",
+    "test/language/statements/function/S13.2.1_A9.1_T2.js",
+    "test/language/statements/function/S13.2.1_A9_T2.js",
+    "test/language/statements/function/S13_A8_T1.js",
+    "test/language/statements/function/S13_A8_T2.js",
+    "test/language/statements/function/dflt-params-arg-val-not-undefined.js",
+    "test/language/statements/function/params-dflt-ref-arguments.js",
+    "test/language/statements/if/S12.5_A10_T1.js",
+    "test/language/statements/if/S12.5_A10_T2.js",
+    "test/language/statements/if/S12.5_A4.js",
+    "test/language/statements/let/syntax/let.js",
+    "test/language/statements/return/S12.9_A3.js",
+    "test/language/statements/return/line-terminators.js",
+    "test/language/statements/try/12.14-4.js",
+    "test/language/statements/try/12.14-8.js",
+    "test/language/statements/try/S12.14_A11_T1.js",
+    "test/language/statements/try/S12.14_A11_T4.js",
+    "test/language/statements/try/S12.14_A18_T5.js",
+    "test/language/statements/variable/S12.2_A3.js"
+  ],
+  "paths": [
+    "test/language/expressions/arrow-function/",
+    "test/language/expressions/function/",
+    "test/language/statements/function/",
+    "test/language/statements/let/",
+    "test/language/statements/const/",
+    "test/language/statements/variable/",
+    "test/language/statements/for/",
+    "test/language/statements/while/",
+    "test/language/statements/do-while/",
+    "test/language/statements/if/",
+    "test/language/statements/switch/",
+    "test/language/statements/try/",
+    "test/language/statements/return/",
+    "test/language/statements/for-in/",
+    "test/language/statements/for-of/"
+  ],
+  "pin": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "refused": {
+    "active_induction_binding_write": 2,
+    "aggregate_unbound_typeof": 17,
+    "arguments_object_outside_scope": 5,
+    "bounded_loop_integer_expected": 6,
+    "capacity_growing_array_call_in_loop": 2,
+    "closure_arity": 1,
+    "computed_or_prototype_key": 122,
+    "cyclic_direct_calls": 1,
+    "duplicate_or_nonlocal_function": 2,
+    "expected_identifier": 927,
+    "external_fixture_helpers": 144,
+    "identifier_or_expression_outside_scope": 355,
+    "iterator_lhs_not_closed_local": 3,
+    "iterator_source_not_proved_builtin": 14,
+    "loop_condition_not_provably_false": 22,
+    "nested_function_unapproved": 13,
+    "nested_or_function_iterator_outside_scope": 8,
+    "no_observable_iteration_assertion": 21,
+    "positive_classic_only": 687,
+    "protected_binding": 49,
+    "special_execution_mode": 2,
+    "unapproved_assertion": 228,
+    "unapproved_builtin": 90,
+    "unapproved_function_metadata": 14,
+    "unapproved_iteration_constructor": 60,
+    "unapproved_member_call": 27,
+    "unexpected_statement_boundary": 6,
+    "unguarded_legacy_assertion": 85,
+    "unknown_token": 6,
+    "unproved_callable_scope": 1,
+    "unproved_counted_for_context": 3,
+    "unproved_existing_induction_binding": 93,
+    "unproved_inline_closure_limits": 3,
+    "unproved_previous_induction_initialization": 4,
+    "unsafe_assignment_target": 28,
+    "unsafe_exception_control_flow": 5,
+    "unsafe_function_names": 4,
+    "unsafe_this_access": 15,
+    "unsupported_shape": 75
+  },
+  "results": [
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/empty-function-body-returns-undefined.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/empty-function-body-returns-undefined.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/empty-function-body-returns-undefined.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/empty-function-body-returns-undefined.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/empty-function-body-returns-undefined.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/empty-function-body-returns-undefined.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/expression-body-implicit-return.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/expression-body-implicit-return.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/expression-body-implicit-return.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/expression-body-implicit-return.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/expression-body-implicit-return.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/expression-body-implicit-return.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/low-precedence-expression-body-no-parens.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/low-precedence-expression-body-no-parens.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/low-precedence-expression-body-no-parens.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/low-precedence-expression-body-no-parens.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/low-precedence-expression-body-no-parens.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/low-precedence-expression-body-no-parens.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/object-literal-return-requires-body-parens.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/object-literal-return-requires-body-parens.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/object-literal-return-requires-body-parens.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/object-literal-return-requires-body-parens.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/object-literal-return-requires-body-parens.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/object-literal-return-requires-body-parens.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly-missing.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly-missing.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly-missing.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly-missing.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly-missing.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly-missing.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-assignmentexpression.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-assignmentexpression.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-assignmentexpression.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-assignmentexpression.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-assignmentexpression.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-assignmentexpression.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-functionbody.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-functionbody.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-functionbody.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-functionbody.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-functionbody.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-functionbody.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-assignmentexpression.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-assignmentexpression.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-assignmentexpression.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-assignmentexpression.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-assignmentexpression.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-assignmentexpression.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-functionbody.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-functionbody.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-functionbody.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-functionbody.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-functionbody.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-functionbody.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-assignmentexpression.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-assignmentexpression.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-assignmentexpression.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-assignmentexpression.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-assignmentexpression.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-assignmentexpression.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-functionbody.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-functionbody.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-functionbody.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-functionbody.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-functionbody.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-functionbody.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-assignmentexpression.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-assignmentexpression.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-assignmentexpression.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-assignmentexpression.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-assignmentexpression.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-assignmentexpression.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-functionbody.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-functionbody.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-functionbody.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-functionbody.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-functionbody.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-functionbody.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/variations.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/language/expressions/arrow-function/syntax/variations.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/arrow-function/syntax/variations.js",
+      "syntactic_assertions": 6,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/arrow-function/syntax/variations.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/language/expressions/arrow-function/syntax/variations.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/arrow-function/syntax/variations.js",
+      "syntactic_assertions": 6,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/function/S10.1.1_A1_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/expressions/function/S10.1.1_A1_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/function/S10.1.1_A1_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/function/S10.1.1_A1_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/expressions/function/S10.1.1_A1_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/expressions/function/S10.1.1_A1_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/function/named-no-strict-reassign-fn-name-in-body-in-arrow.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/function/named-no-strict-reassign-fn-name-in-body-in-arrow.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/function/named-no-strict-reassign-fn-name-in-body-in-arrow.js",
+      "syntactic_assertions": 2,
+      "zig": "mismatch",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "ImmutableBinding",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/expressions/function/named-no-strict-reassign-fn-name-in-body.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/expressions/function/named-no-strict-reassign-fn-name-in-body.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/expressions/function/named-no-strict-reassign-fn-name-in-body.js",
+      "syntactic_assertions": 2,
+      "zig": "mismatch",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "ImmutableBinding",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/const/syntax/const.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/const/syntax/const.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/const/syntax/const.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/const/syntax/const.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/const/syntax/const.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/const/syntax/const.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/do-while/S12.6.1_A1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/do-while/S12.6.1_A1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/do-while/S12.6.1_A1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/do-while/S12.6.1_A1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/do-while/S12.6.1_A1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/do-while/S12.6.1_A1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/do-while/S12.6.1_A4_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/do-while/S12.6.1_A4_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/do-while/S12.6.1_A4_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/do-while/S12.6.1_A4_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/do-while/S12.6.1_A4_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/do-while/S12.6.1_A4_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-in/head-const-bound-names-fordecl-tdz.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-in/head-const-bound-names-fordecl-tdz.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-in/head-const-bound-names-fordecl-tdz.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-in/head-const-bound-names-fordecl-tdz.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-in/head-const-bound-names-fordecl-tdz.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-in/head-const-bound-names-fordecl-tdz.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-in/head-const-fresh-binding-per-iteration.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-in/head-const-fresh-binding-per-iteration.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-in/head-const-fresh-binding-per-iteration.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-in/head-const-fresh-binding-per-iteration.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-in/head-const-fresh-binding-per-iteration.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-in/head-const-fresh-binding-per-iteration.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-in/head-let-bound-names-fordecl-tdz.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-in/head-let-bound-names-fordecl-tdz.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-in/head-let-bound-names-fordecl-tdz.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-in/head-let-bound-names-fordecl-tdz.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-in/head-let-bound-names-fordecl-tdz.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-in/head-let-bound-names-fordecl-tdz.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-in/head-var-bound-names-in-stmt.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/for-in/head-var-bound-names-in-stmt.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-in/head-var-bound-names-in-stmt.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-in/head-var-bound-names-in-stmt.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/for-in/head-var-bound-names-in-stmt.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-in/head-var-bound-names-in-stmt.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/array-contract-expand.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/statements/for-of/array-contract-expand.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-of/array-contract-expand.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/array-contract-expand.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/statements/for-of/array-contract-expand.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-of/array-contract-expand.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/array-contract.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/for-of/array-contract.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-of/array-contract.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/array-contract.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/for-of/array-contract.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-of/array-contract.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/array-expand-contract.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/for-of/array-expand-contract.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-of/array-expand-contract.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/array-expand-contract.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/for-of/array-expand-contract.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-of/array-expand-contract.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 9,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/array.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 9
+      },
+      "id": "test/language/statements/for-of/array.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-of/array.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 9,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 9,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/array.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 9
+      },
+      "id": "test/language/statements/for-of/array.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-of/array.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 9,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-const-bound-names-fordecl-tdz.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-of/head-const-bound-names-fordecl-tdz.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-of/head-const-bound-names-fordecl-tdz.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-const-bound-names-fordecl-tdz.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-of/head-const-bound-names-fordecl-tdz.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-of/head-const-bound-names-fordecl-tdz.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-const-fresh-binding-per-iteration.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/for-of/head-const-fresh-binding-per-iteration.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-of/head-const-fresh-binding-per-iteration.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-const-fresh-binding-per-iteration.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/for-of/head-const-fresh-binding-per-iteration.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-of/head-const-fresh-binding-per-iteration.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-let-bound-names-fordecl-tdz.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-of/head-let-bound-names-fordecl-tdz.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-of/head-let-bound-names-fordecl-tdz.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-let-bound-names-fordecl-tdz.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/for-of/head-let-bound-names-fordecl-tdz.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-of/head-let-bound-names-fordecl-tdz.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-let-fresh-binding-per-iteration.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/for-of/head-let-fresh-binding-per-iteration.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-of/head-let-fresh-binding-per-iteration.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-let-fresh-binding-per-iteration.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/for-of/head-let-fresh-binding-per-iteration.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-of/head-let-fresh-binding-per-iteration.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-var-bound-names-in-stmt.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/for-of/head-var-bound-names-in-stmt.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for-of/head-var-bound-names-in-stmt.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for-of/head-var-bound-names-in-stmt.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/for-of/head-var-bound-names-in-stmt.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for-of/head-var-bound-names-in-stmt.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for/S12.6.3_A11.1_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/for/S12.6.3_A11.1_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for/S12.6.3_A11.1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for/S12.6.3_A11.1_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/for/S12.6.3_A11.1_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for/S12.6.3_A11.1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for/S12.6.3_A11_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/for/S12.6.3_A11_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for/S12.6.3_A11_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for/S12.6.3_A11_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/for/S12.6.3_A11_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for/S12.6.3_A11_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for/S12.6.3_A12.1_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/for/S12.6.3_A12.1_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for/S12.6.3_A12.1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for/S12.6.3_A12.1_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/for/S12.6.3_A12.1_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for/S12.6.3_A12.1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for/S12.6.3_A12_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/for/S12.6.3_A12_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/for/S12.6.3_A12_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/for/S12.6.3_A12_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/for/S12.6.3_A12_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/for/S12.6.3_A12_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S10.1.1_A1_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S10.1.1_A1_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S10.1.1_A1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S10.1.1_A1_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S10.1.1_A1_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S10.1.1_A1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A4_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A4_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13.2.1_A4_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A4_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A4_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13.2.1_A4_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A4_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A4_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13.2.1_A4_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A4_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A4_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13.2.1_A4_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A7_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A7_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13.2.1_A7_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A7_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A7_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13.2.1_A7_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A7_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A7_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13.2.1_A7_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A7_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A7_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13.2.1_A7_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A9.1_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A9.1_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13.2.1_A9.1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A9.1_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A9.1_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13.2.1_A9.1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A9.1_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A9.1_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13.2.1_A9.1_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A9.1_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A9.1_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13.2.1_A9.1_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A9_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A9_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13.2.1_A9_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A9_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A9_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13.2.1_A9_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A9_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A9_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13.2.1_A9_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2.1_A9_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2.1_A9_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13.2.1_A9_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2_A3.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2_A3.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13.2_A3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13.2_A3.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13.2_A3.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13.2_A3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13_A8_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13_A8_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13_A8_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13_A8_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13_A8_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13_A8_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13_A8_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13_A8_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/S13_A8_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/S13_A8_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/function/S13_A8_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/S13_A8_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 13,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/dflt-params-arg-val-not-undefined.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 13
+      },
+      "id": "test/language/statements/function/dflt-params-arg-val-not-undefined.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/dflt-params-arg-val-not-undefined.js",
+      "syntactic_assertions": 13,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 13,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 13,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/dflt-params-arg-val-not-undefined.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 13
+      },
+      "id": "test/language/statements/function/dflt-params-arg-val-not-undefined.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/dflt-params-arg-val-not-undefined.js",
+      "syntactic_assertions": 13,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 13,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/dflt-params-arg-val-undefined.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/dflt-params-arg-val-undefined.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/dflt-params-arg-val-undefined.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/dflt-params-arg-val-undefined.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/dflt-params-arg-val-undefined.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/dflt-params-arg-val-undefined.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/dflt-params-ref-prior.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/dflt-params-ref-prior.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/dflt-params-ref-prior.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/dflt-params-ref-prior.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/dflt-params-ref-prior.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/dflt-params-ref-prior.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/dflt-params-trailing-comma.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/dflt-params-trailing-comma.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/dflt-params-trailing-comma.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/dflt-params-trailing-comma.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/dflt-params-trailing-comma.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/dflt-params-trailing-comma.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/params-dflt-ref-arguments.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/params-dflt-ref-arguments.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/params-dflt-ref-arguments.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/params-dflt-ref-arguments.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/params-dflt-ref-arguments.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/params-dflt-ref-arguments.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/params-trailing-comma-multiple.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/params-trailing-comma-multiple.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/params-trailing-comma-multiple.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/params-trailing-comma-multiple.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/function/params-trailing-comma-multiple.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/params-trailing-comma-multiple.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/params-trailing-comma-single.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/statements/function/params-trailing-comma-single.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/function/params-trailing-comma-single.js",
+      "syntactic_assertions": 3,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/function/params-trailing-comma-single.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/statements/function/params-trailing-comma-single.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/function/params-trailing-comma-single.js",
+      "syntactic_assertions": 3,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A1.1_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A1.1_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A1.1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A1.1_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A1.1_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A1.1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A1.1_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A1.1_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A1.1_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A1.1_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A1.1_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A1.1_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A10_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A10_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A10_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A10_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A10_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A10_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A10_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A10_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A10_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A10_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A10_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A10_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A12_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A12_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A12_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A12_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A12_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A12_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A12_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A12_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A12_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A12_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A12_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A12_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A12_T3.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A12_T3.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A12_T3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A12_T3.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A12_T3.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A12_T3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A12_T4.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A12_T4.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A12_T4.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A12_T4.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A12_T4.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A12_T4.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A1_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A1_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A1_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A1_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A1_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A1_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A1_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A1_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A1_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A1_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A4.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A4.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/if/S12.5_A4.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/if/S12.5_A4.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/if/S12.5_A4.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/if/S12.5_A4.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/let/syntax/let.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/statements/let/syntax/let.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/let/syntax/let.js",
+      "syntactic_assertions": 3,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/let/syntax/let.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/statements/let/syntax/let.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/let/syntax/let.js",
+      "syntactic_assertions": 3,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/return/S12.9_A3.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/return/S12.9_A3.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/return/S12.9_A3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/return/S12.9_A3.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/return/S12.9_A3.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/return/S12.9_A3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/return/S12.9_A5.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/return/S12.9_A5.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/return/S12.9_A5.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/return/S12.9_A5.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/return/S12.9_A5.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/return/S12.9_A5.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/return/line-terminators.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/return/line-terminators.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/return/line-terminators.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/return/line-terminators.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/statements/return/line-terminators.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/return/line-terminators.js",
+      "syntactic_assertions": 4,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/switch/S12.11_A1_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/switch/S12.11_A1_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/switch/S12.11_A1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/switch/S12.11_A1_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/switch/S12.11_A1_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/switch/S12.11_A1_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/switch/S12.11_A1_T3.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/switch/S12.11_A1_T3.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/switch/S12.11_A1_T3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/switch/S12.11_A1_T3.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/switch/S12.11_A1_T3.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/switch/S12.11_A1_T3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/switch/S12.11_A4_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/switch/S12.11_A4_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/switch/S12.11_A4_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/switch/S12.11_A4_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/switch/S12.11_A4_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/switch/S12.11_A4_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/12.14-4.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/try/12.14-4.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/12.14-4.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/12.14-4.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/try/12.14-4.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/12.14-4.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/12.14-8.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/try/12.14-8.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/12.14-8.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/12.14-8.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/statements/try/12.14-8.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/12.14-8.js",
+      "syntactic_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A11_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A11_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A11_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A11_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A11_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A11_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A11_T4.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A11_T4.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A11_T4.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A11_T4.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A11_T4.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A11_T4.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A15.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A15.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A15.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A15.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A15.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A15.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A18_T1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A18_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A18_T1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A18_T1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A18_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A18_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A18_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A18_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T3.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A18_T3.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A18_T3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T3.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A18_T3.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A18_T3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T4.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A18_T4.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A18_T4.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T4.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A18_T4.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A18_T4.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T5.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/try/S12.14_A18_T5.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A18_T5.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A18_T5.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/try/S12.14_A18_T5.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A18_T5.js",
+      "syntactic_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A5.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A5.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A5.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A5.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A5.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A5.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A7_T2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A7_T2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A7_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A7_T2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A7_T2.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A7_T2.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A7_T3.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A7_T3.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A7_T3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A7_T3.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A7_T3.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A7_T3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A8.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A8.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/try/S12.14_A8.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/try/S12.14_A8.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/try/S12.14_A8.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/try/S12.14_A8.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/variable/S12.2_A3.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/variable/S12.2_A3.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/variable/S12.2_A3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/variable/S12.2_A3.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/variable/S12.2_A3.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/variable/S12.2_A3.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/while/S12.6.2_A1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/while/S12.6.2_A1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/while/S12.6.2_A1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/while/S12.6.2_A1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/language/statements/while/S12.6.2_A1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/while/S12.6.2_A1.js",
+      "syntactic_assertions": 0,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    }
+  ],
+  "standalone": 53832,
+  "support": 294,
+  "tracked": 54126,
+  "unique_new_verified": 55,
+  "verified_all_required_modes": 91,
+  "verified_ids": [
+    "test/language/expressions/arrow-function/empty-function-body-returns-undefined.js",
+    "test/language/expressions/arrow-function/expression-body-implicit-return.js",
+    "test/language/expressions/arrow-function/low-precedence-expression-body-no-parens.js",
+    "test/language/expressions/arrow-function/object-literal-return-requires-body-parens.js",
+    "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly-missing.js",
+    "test/language/expressions/arrow-function/statement-body-requires-braces-must-return-explicitly.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-assignmentexpression.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-concisebody-functionbody.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-assignmentexpression.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-bindingidentifier-lineterminator-concisebody-functionbody.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-assignmentexpression.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-concisebody-functionbody.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-assignmentexpression.js",
+    "test/language/expressions/arrow-function/syntax/arrowparameters-cover-lineterminator-concisebody-functionbody.js",
+    "test/language/expressions/arrow-function/syntax/variations.js",
+    "test/language/expressions/function/S10.1.1_A1_T2.js",
+    "test/language/statements/const/syntax/const.js",
+    "test/language/statements/do-while/S12.6.1_A1.js",
+    "test/language/statements/do-while/S12.6.1_A4_T1.js",
+    "test/language/statements/for-in/head-const-bound-names-fordecl-tdz.js",
+    "test/language/statements/for-in/head-const-fresh-binding-per-iteration.js",
+    "test/language/statements/for-in/head-let-bound-names-fordecl-tdz.js",
+    "test/language/statements/for-in/head-var-bound-names-in-stmt.js",
+    "test/language/statements/for-of/array-contract-expand.js",
+    "test/language/statements/for-of/array-contract.js",
+    "test/language/statements/for-of/array-expand-contract.js",
+    "test/language/statements/for-of/array.js",
+    "test/language/statements/for-of/head-const-bound-names-fordecl-tdz.js",
+    "test/language/statements/for-of/head-const-fresh-binding-per-iteration.js",
+    "test/language/statements/for-of/head-let-bound-names-fordecl-tdz.js",
+    "test/language/statements/for-of/head-let-fresh-binding-per-iteration.js",
+    "test/language/statements/for-of/head-var-bound-names-in-stmt.js",
+    "test/language/statements/for/S12.6.3_A11.1_T1.js",
+    "test/language/statements/for/S12.6.3_A11_T1.js",
+    "test/language/statements/for/S12.6.3_A12.1_T1.js",
+    "test/language/statements/for/S12.6.3_A12_T1.js",
+    "test/language/statements/function/S10.1.1_A1_T1.js",
+    "test/language/statements/function/S13.2.1_A4_T1.js",
+    "test/language/statements/function/S13.2.1_A4_T2.js",
+    "test/language/statements/function/S13.2.1_A7_T1.js",
+    "test/language/statements/function/S13.2.1_A7_T2.js",
+    "test/language/statements/function/S13.2.1_A9.1_T1.js",
+    "test/language/statements/function/S13.2.1_A9.1_T2.js",
+    "test/language/statements/function/S13.2.1_A9_T1.js",
+    "test/language/statements/function/S13.2.1_A9_T2.js",
+    "test/language/statements/function/S13.2_A3.js",
+    "test/language/statements/function/S13_A8_T1.js",
+    "test/language/statements/function/S13_A8_T2.js",
+    "test/language/statements/function/dflt-params-arg-val-not-undefined.js",
+    "test/language/statements/function/dflt-params-arg-val-undefined.js",
+    "test/language/statements/function/dflt-params-ref-prior.js",
+    "test/language/statements/function/dflt-params-trailing-comma.js",
+    "test/language/statements/function/params-dflt-ref-arguments.js",
+    "test/language/statements/function/params-trailing-comma-multiple.js",
+    "test/language/statements/function/params-trailing-comma-single.js",
+    "test/language/statements/if/S12.5_A1.1_T1.js",
+    "test/language/statements/if/S12.5_A1.1_T2.js",
+    "test/language/statements/if/S12.5_A10_T1.js",
+    "test/language/statements/if/S12.5_A10_T2.js",
+    "test/language/statements/if/S12.5_A12_T1.js",
+    "test/language/statements/if/S12.5_A12_T2.js",
+    "test/language/statements/if/S12.5_A12_T3.js",
+    "test/language/statements/if/S12.5_A12_T4.js",
+    "test/language/statements/if/S12.5_A1_T1.js",
+    "test/language/statements/if/S12.5_A1_T2.js",
+    "test/language/statements/if/S12.5_A4.js",
+    "test/language/statements/let/syntax/let.js",
+    "test/language/statements/return/S12.9_A3.js",
+    "test/language/statements/return/S12.9_A5.js",
+    "test/language/statements/return/line-terminators.js",
+    "test/language/statements/switch/S12.11_A1_T1.js",
+    "test/language/statements/switch/S12.11_A1_T3.js",
+    "test/language/statements/switch/S12.11_A4_T1.js",
+    "test/language/statements/try/12.14-4.js",
+    "test/language/statements/try/12.14-8.js",
+    "test/language/statements/try/S12.14_A1.js",
+    "test/language/statements/try/S12.14_A11_T1.js",
+    "test/language/statements/try/S12.14_A11_T4.js",
+    "test/language/statements/try/S12.14_A15.js",
+    "test/language/statements/try/S12.14_A18_T1.js",
+    "test/language/statements/try/S12.14_A18_T2.js",
+    "test/language/statements/try/S12.14_A18_T3.js",
+    "test/language/statements/try/S12.14_A18_T4.js",
+    "test/language/statements/try/S12.14_A18_T5.js",
+    "test/language/statements/try/S12.14_A2.js",
+    "test/language/statements/try/S12.14_A5.js",
+    "test/language/statements/try/S12.14_A7_T2.js",
+    "test/language/statements/try/S12.14_A7_T3.js",
+    "test/language/statements/try/S12.14_A8.js",
+    "test/language/statements/variable/S12.2_A3.js",
+    "test/language/statements/while/S12.6.2_A1.js"
+  ]
+}

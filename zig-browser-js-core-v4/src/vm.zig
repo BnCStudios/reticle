@@ -1,8 +1,10 @@
 const std = @import("std");
+const json_lex = @import("json_lex.zig");
 const heap = @import("object_heap.zig");
 const bigint_core = @import("bigint.zig");
 const string_units = @import("string_units.zig");
 const number_decimal = @import("number_decimal.zig");
+const ExactSum = @import("math_exact_sum.zig").Sum;
 const unicode_case = @import("unicode_case.zig");
 pub const bigint_decimal_capacity = bigint_core.decimal_capacity;
 
@@ -17,6 +19,7 @@ pub const max_name = 48;
 pub const max_string = 1024;
 pub const max_args = 8;
 pub const max_functions = 48;
+const max_classes: u16 = 16;
 pub const max_callables = 80;
 pub const max_captures = 256;
 pub const max_cells = 128;
@@ -92,6 +95,9 @@ pub const CallableRef = struct {
     const native_error_base: u16 = 0x8000;
     const object_native_base: u16 = 0x9000;
     const array_native_base: u16 = 0xa000;
+    const class_base: u16 = 0x4000;
+    const reflect_native_base: u16 = 0xb000;
+    const collection_native_base: u16 = 0xc000;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -179,6 +185,7 @@ const Binding = struct {
     value: Value,
     immutable: bool,
     initialized: bool = false,
+    enumeration_lexical: bool = false,
     script_var: bool = false,
     cell: ?u16 = null,
 };
@@ -186,6 +193,29 @@ const Binding = struct {
 /// Declared by the engine, not inferred from an error name. A null failure
 /// phase means an input/work budget rejection (or successful evaluation).
 pub const FailurePhase = enum { parse, setup, runtime };
+
+const CollectionKind = enum { Map, Set };
+const CollectionOp = enum {
+    Map,
+    Set,
+    mapGet,
+    mapSet,
+    mapHas,
+    mapDelete,
+    mapClear,
+    mapForEach,
+    setAdd,
+    setHas,
+    setDelete,
+    setClear,
+    setForEach,
+};
+const collection_capacity = 64;
+const CollectionEntry = struct { owner: heap.Ref, serial: u64, key: Value, value: Value };
+const CollectionState = struct {
+    brand: CollectionKind,
+    len: u16 = 0,
+};
 
 pub const State = struct {
     items: [max_bindings]Binding = undefined,
@@ -195,6 +225,12 @@ pub const State = struct {
     callable_epoch: u64 = 0,
     object_prototype: ?heap.Ref = null,
     array_prototype: ?heap.Ref = null,
+    reflect_namespace: ?heap.Ref = null,
+    reflect_functions: [@typeInfo(Parser.ReflectOperation).@"enum".field_names.len]?heap.Ref = @splat(null),
+    collection_prototypes: [2]?heap.Ref = @splat(null),
+    collections: [heap.max_objects]?CollectionState = @splat(null),
+    collection_entries: [collection_capacity]?CollectionEntry = @splat(null),
+    collection_serial: u64 = 0,
 
     pub fn formatBigInt(self: *const State, value: Value, output: []u8) Error![]const u8 {
         if (value != .bigint) return error.BigIntTypeError;
@@ -204,7 +240,7 @@ pub const State = struct {
 
     const Remap = struct { old: bigint_core.Ref, new: bigint_core.Ref };
 
-    fn moveValue(old: *const bigint_core.Store, new: *bigint_core.Store, remaps: *[max_bindings + heap.max_properties + 1]Remap, used: *usize, value: *Value) Error!void {
+    fn moveValue(old: *const bigint_core.Store, new: *bigint_core.Store, remaps: *[max_bindings + heap.max_properties + 2 * collection_capacity + 1]Remap, used: *usize, value: *Value) Error!void {
         if (value.* != .bigint) return;
         const old_ref = value.bigint;
         for (remaps[0..used.*]) |map| {
@@ -226,12 +262,16 @@ pub const State = struct {
         if (self.bigints.epoch == std.math.maxInt(u64)) return error.BigIntLimit;
         // Only live roots and the returned value cross the transaction.
         var new: bigint_core.Store = .{ .epoch = self.bigints.epoch + 1 };
-        var remaps: [max_bindings + heap.max_properties + 1]Remap = undefined;
+        var remaps: [max_bindings + heap.max_properties + 2 * collection_capacity + 1]Remap = undefined;
         var used: usize = 0;
         for (self.items[0..self.len]) |*binding| try moveValue(&self.bigints, &new, &remaps, &used, &binding.value);
         var index: usize = 0;
         while (self.objects.valueAt(index)) |value| : (index += 1)
             try moveValue(&self.bigints, &new, &remaps, &used, value);
+        for (&self.collection_entries) |*slot| if (slot.*) |*entry| {
+            try moveValue(&self.bigints, &new, &remaps, &used, &entry.key);
+            try moveValue(&self.bigints, &new, &remaps, &used, &entry.value);
+        };
         try moveValue(&self.bigints, &new, &remaps, &used, result);
         self.bigints = new;
     }
@@ -328,6 +368,8 @@ const Kind = enum {
     @"continue",
     @"switch",
     function,
+    class,
+    extends,
     @"return",
     throw,
     @"try",
@@ -583,14 +625,14 @@ const Lexer = struct {
                 const bytes = self.source[start..self.pos];
                 if (std.mem.eql(u8, bytes, "debugger")) break :blk .debugger;
                 for ([_]struct { []const u8, Kind }{
-                    .{ "true", .true },     .{ "false", .false },           .{ "null", .null },            .{ "undefined", .undefined },
-                    .{ "let", .let },       .{ "const", .@"const" },        .{ "if", .@"if" },             .{ "else", .@"else" },
-                    .{ "typeof", .typeof }, .{ "void", .void },             .{ "delete", .delete },        .{ "new", .new },
-                    .{ "this", .this },     .{ "var", .@"var" },            .{ "while", .@"while" },       .{ "do", .do },
-                    .{ "for", .@"for" },    .{ "break", .@"break" },        .{ "continue", .@"continue" }, .{ "switch", .@"switch" },
-                    .{ "case", .case },     .{ "default", .default },       .{ "function", .function },    .{ "return", .@"return" },
-                    .{ "throw", .throw },   .{ "try", .@"try" },            .{ "catch", .@"catch" },       .{ "finally", .finally },
-                    .{ "in", .in },         .{ "instanceof", .instanceof },
+                    .{ "true", .true },         .{ "false", .false },      .{ "null", .null },            .{ "undefined", .undefined },
+                    .{ "let", .let },           .{ "const", .@"const" },   .{ "if", .@"if" },             .{ "else", .@"else" },
+                    .{ "typeof", .typeof },     .{ "void", .void },        .{ "delete", .delete },        .{ "new", .new },
+                    .{ "this", .this },         .{ "var", .@"var" },       .{ "while", .@"while" },       .{ "do", .do },
+                    .{ "for", .@"for" },        .{ "break", .@"break" },   .{ "continue", .@"continue" }, .{ "switch", .@"switch" },
+                    .{ "case", .case },         .{ "default", .default },  .{ "class", .class },          .{ "extends", .extends },
+                    .{ "function", .function }, .{ "return", .@"return" }, .{ "throw", .throw },          .{ "try", .@"try" },
+                    .{ "catch", .@"catch" },    .{ "finally", .finally },  .{ "in", .in },                .{ "instanceof", .instanceof },
                 }) |rule| if (std.mem.eql(u8, bytes, rule[0])) break :blk rule[1];
                 for ([_][]const u8{
                     "break",  "case",   "catch",   "class", "continue", "default", "delete",     "do",
@@ -784,14 +826,23 @@ fn decode(raw: []const u8, strict: bool) Error!String {
 const Cursor = struct { lexer: Lexer, token: Token };
 
 const Declarations = struct {
-    const Entry = struct { scope: usize, function_scope: usize, name: []const u8, immutable: bool, script_var: bool };
-    const Parameter = struct { name: []const u8, initializer: ?Cursor = null };
+    const Entry = struct { scope: usize, function_scope: usize, name: []const u8, immutable: bool, script_var: bool, class_lexical: bool = false };
+    const Parameter = struct {
+        name: []const u8 = "",
+        pattern: ?Cursor = null,
+        initializer: ?Cursor = null,
+        rest: bool = false,
+    };
     const Function = struct {
         name: []const u8,
         offset: usize,
         declaration: bool,
         owner: usize,
-        has_default: bool = false,
+        has_parameter_expressions: bool = false,
+        non_simple_parameters: bool = false,
+        method: bool = false,
+        parameter_names: [max_bindings][]const u8 = undefined,
+        parameter_name_count: usize = 0,
         arrow: bool = false,
         concise: bool = false,
         params: [max_args]Parameter = undefined,
@@ -867,8 +918,8 @@ const Declarations = struct {
                 if (func.declaration and func.owner != 0 and item.scope == func.owner and
                     !item.script_var and std.mem.eql(u8, item.name, func.name)) return error.DuplicateBinding;
                 if (item.scope == func.scope and !item.script_var) {
-                    for (func.params[0..func.param_count]) |param| {
-                        if (std.mem.eql(u8, item.name, param.name)) return error.DuplicateBinding;
+                    for (func.parameter_names[0..func.parameter_name_count]) |param| {
+                        if (std.mem.eql(u8, item.name, param)) return error.DuplicateBinding;
                     }
                 }
             }
@@ -902,6 +953,7 @@ const Declarations = struct {
         for (self.entries[0..self.len]) |e| {
             if (e.scope != scope or e.script_var) continue;
             try state.predeclare(e.name, e.immutable);
+            state.items[state.len - 1].enumeration_lexical = e.class_lexical;
         }
     }
 };
@@ -932,16 +984,46 @@ const Parser = struct {
     callable_count: u16 = 0,
     call_depth: usize = 0,
     top_callables: [max_functions]?CallableRef = @splat(null),
+    classes: [max_classes]ClassRecord = undefined,
+    class_count: u16 = 0,
+    method_properties: [max_callables]?heap.Ref = @splat(null),
+
     this_value: ?Value = null,
     this_needs_box: bool = false,
     arguments_view: ?ArgumentsView = null,
+    formal_collector: ?*FormalCollector = null,
+
+    const ClassRecord = struct {
+        properties: heap.Ref,
+        prototype: heap.Ref,
+        parent: ?CallableRef,
+        initializer: ?CallableRef = null,
+    };
+    const FormalCollector = struct {
+        names: [max_bindings][]const u8 = undefined,
+        count: usize = 0,
+        duplicate: bool = false,
+        contains_expression: bool = false,
+
+        fn add(self: *FormalCollector, name: []const u8) Error!void {
+            for (self.names[0..self.count]) |prior| {
+                if (std.mem.eql(u8, prior, name)) {
+                    self.duplicate = true;
+                    return;
+                }
+            }
+            if (self.count == self.names.len) return error.BindingLimit;
+            self.names[self.count] = name;
+            self.count += 1;
+        }
+    };
 
     const ArgumentsView = struct {
         actual: []const Value,
         function: *const Declarations.Function,
         parameters: [max_args]usize,
     };
-    const Cell = struct { value: Value, initialized: bool };
+    const Cell = struct { value: Value, initialized: bool, enumeration_lexical: bool = false };
     const Capture = struct { name: [max_name]u8, len: usize, immutable: bool, script_var: bool, cell: u16 };
     const Closure = struct { function: *const Declarations.Function, begin: u16, end: u16, lexical_this: ?Value };
 
@@ -965,13 +1047,14 @@ const Parser = struct {
 
     fn bindingCell(self: *const Parser, i: usize) Cell {
         const binding = &self.state.items[i];
-        return if (binding.cell) |cell| self.cells[cell] else .{ .value = binding.value, .initialized = binding.initialized };
+        return if (binding.cell) |cell| self.cells[cell] else .{ .value = binding.value, .initialized = binding.initialized, .enumeration_lexical = binding.enumeration_lexical };
     }
 
     fn setBinding(self: *Parser, i: usize, value: Value) void {
         const binding = &self.state.items[i];
         if (binding.cell) |cell| {
-            self.cells[cell] = .{ .value = value, .initialized = true };
+            self.cells[cell].value = value;
+            self.cells[cell].initialized = true;
         } else {
             binding.value = value;
             binding.initialized = true;
@@ -983,6 +1066,7 @@ const Parser = struct {
             if (binding.cell) |cell| {
                 binding.value = self.cells[cell].value;
                 binding.initialized = self.cells[cell].initialized;
+                binding.enumeration_lexical = self.cells[cell].enumeration_lexical;
                 binding.cell = null;
             }
         }
@@ -993,7 +1077,7 @@ const Parser = struct {
         if (binding.cell) |cell| return cell;
         if (self.cell_count == max_cells) return error.CallableLimit;
         const index = self.cell_count;
-        self.cells[index] = .{ .value = binding.value, .initialized = binding.initialized };
+        self.cells[index] = .{ .value = binding.value, .initialized = binding.initialized, .enumeration_lexical = binding.enumeration_lexical };
         self.cell_count += 1;
         binding.cell = index;
         return index;
@@ -1124,6 +1208,7 @@ const Parser = struct {
             },
             .@"catch", .finally => return error.InvalidSyntax,
             .function => return self.functionDeclaration(),
+            .class => return self.classDeclaration(active),
             .@"return" => {
                 _ = try self.advance();
                 if (self.function_scope == 0) return error.InvalidSyntax;
@@ -1202,6 +1287,7 @@ const Parser = struct {
         self.return_value = .undefined;
         const value = self.statement(true) catch |err| switch (err) {
             error.ScriptThrow => return .{ .thrown = self.thrown },
+            error.BigIntTypeError => return .{ .thrown = try self.makeError(.TypeError, &.{}) },
             else => return err,
         };
         return .{ .value = value, .flow = self.loop_flow, .returned = self.return_value };
@@ -1290,9 +1376,256 @@ const Parser = struct {
     }
 
     fn singleStatement(self: *Parser, active: bool) Error!Value {
-        if (self.tok.kind == .let or self.tok.kind == .@"const") return error.InvalidSyntax;
+        if (self.tok.kind == .let or self.tok.kind == .@"const" or self.tok.kind == .class) return error.InvalidSyntax;
         if (self.tok.kind == .function) return error.UnsupportedSyntax;
         return self.statement(active);
+    }
+
+    fn patternStarts(kind: Kind) bool {
+        return kind == .lbracket or kind == .lbrace;
+    }
+
+    fn afterPattern(self: *const Parser) Error!Cursor {
+        return patternEnd(self.mark());
+    }
+
+    fn patternEnd(initial: Cursor) Error!Cursor {
+        var look = initial.lexer;
+        var closes: [max_depth]Kind = undefined;
+        var depth: usize = 0;
+        var node = initial.token;
+        while (true) {
+            const close: ?Kind = switch (node.kind) {
+                .lbracket => .rbracket,
+                .lbrace => .rbrace,
+                .lparen => .rparen,
+                else => null,
+            };
+            if (close) |kind| {
+                if (depth == closes.len) return error.DepthLimit;
+                closes[depth] = kind;
+                depth += 1;
+            } else if (node.kind == .rbracket or node.kind == .rbrace or node.kind == .rparen) {
+                if (depth == 0 or closes[depth - 1] != node.kind) return error.InvalidSyntax;
+                depth -= 1;
+                if (depth == 0) {
+                    const next = try look.next();
+                    return .{ .lexer = look, .token = next };
+                }
+            } else if (node.kind == .eof) return error.InvalidSyntax;
+            node = try look.next();
+        }
+    }
+
+    fn patternRest(self: *Parser) Error!bool {
+        if (self.tok.kind != .dot) return false;
+        const offset = self.tokenOffset();
+        if (!std.mem.startsWith(u8, self.tokens.source[offset..], "...")) return error.InvalidSyntax;
+        for (0..3) |_| _ = try self.need(.dot);
+        return true;
+    }
+
+    fn patternLeaf(self: *Parser, binding: LoopBinding, value: Value, active: bool, prepare: bool) Error!void {
+        const name = (try self.need(.name)).bytes;
+        if (self.tokens.strict and strictFunctionNameForbidden(name)) return error.InvalidSyntax;
+        const lexical = binding == .mutable or binding == .immutable;
+        if (prepare and binding == .parameter) {
+            const collector = self.formal_collector orelse return error.UnsupportedSyntax;
+            try collector.add(name);
+        } else if (prepare and binding != .assignment) {
+            if (self.validating) {
+                if ((binding == .script_variable and self.function_scope == 0) or (lexical and self.scope == 0)) {
+                    if (self.findBinding(name)) |index| {
+                        if (lexical or !self.state.items[index].script_var) return error.DuplicateBinding;
+                    }
+                }
+                try self.declarations.record(self.scope, self.function_scope, name, binding == .immutable, !lexical);
+            } else if (lexical) {
+                if (self.findBinding(name)) |index| self.state.items[index].enumeration_lexical = true;
+            }
+        }
+        if (!active) return;
+        const index = self.findBinding(name) orelse return error.MissingBinding;
+        if (binding == .assignment) {
+            _ = try self.bindingValue(index);
+            if (self.state.items[index].immutable) return self.raiseNativeException(.TypeError);
+        }
+        self.setBinding(index, value);
+    }
+
+    fn patternTarget(self: *Parser, binding: LoopBinding, value: Value, active: bool, prepare: bool) Error!void {
+        if (patternStarts(self.tok.kind))
+            return self.destructuringPattern(binding, value, active, prepare);
+        return self.patternLeaf(binding, value, active, prepare);
+    }
+
+    fn patternElement(self: *Parser, binding: LoopBinding, value: Value, active: bool, prepare: bool) Error!void {
+        if (!patternStarts(self.tok.kind)) {
+            const start_target = self.mark();
+            _ = try self.need(.name);
+            const actual = if (try self.eat(.assign)) blk: {
+                if (binding == .parameter and prepare) self.formal_collector.?.contains_expression = true;
+                const execute = active and value == .undefined;
+                const default = try self.expression(1, execute);
+                break :blk if (execute) default else value;
+            } else value;
+            const after = self.mark();
+            self.rewind(start_target);
+            try self.patternLeaf(binding, actual, active, prepare);
+            self.rewind(after);
+            return;
+        }
+        const start_target = self.mark();
+        const end_target = try self.afterPattern();
+        self.rewind(end_target);
+        const actual = if (try self.eat(.assign)) blk: {
+            if (binding == .parameter and prepare) self.formal_collector.?.contains_expression = true;
+            const execute = active and value == .undefined;
+            const default = try self.expression(1, execute);
+            break :blk if (execute) default else value;
+        } else value;
+        const after = self.mark();
+        self.rewind(start_target);
+        try self.destructuringPattern(binding, actual, active, prepare);
+        self.rewind(after);
+    }
+
+    fn nextPatternValue(self: *Parser, sequence: *Enumeration) Error!?Value {
+        const next = try self.nextEnumeration(sequence);
+        if (next == null) sequence.* = .empty;
+        return next;
+    }
+
+    fn destructuringPattern(self: *Parser, binding: LoopBinding, value: Value, active: bool, prepare: bool) Error!void {
+        try self.enter();
+        defer self.depth -= 1;
+        try self.charge(active);
+        if (try self.eat(.lbracket)) {
+            var text: String = undefined;
+            var sequence: Enumeration = if (active) try self.makeEnumeration(&value, .values, &text) else .empty;
+            while (self.tok.kind != .rbracket) {
+                try self.charge(active);
+                if (try self.eat(.comma)) {
+                    if (active) _ = try self.nextPatternValue(&sequence);
+                    continue;
+                }
+                if (try self.patternRest()) {
+                    if (active) {
+                        const out = try self.state.objects.create(.array);
+                        var index: u32 = 0;
+                        while (try self.nextPatternValue(&sequence)) |item| : (index += 1)
+                            try self.state.objects.put(out, .{ .index = index }, item);
+                        try self.patternTarget(binding, .{ .object = out }, true, prepare);
+                    } else try self.patternTarget(binding, .undefined, false, prepare);
+                    break;
+                }
+                const input: Value = if (active) (try self.nextPatternValue(&sequence)) orelse .undefined else .undefined;
+                try self.patternElement(binding, input, active, prepare);
+                if (!try self.eat(.comma)) break;
+            }
+            _ = try self.need(.rbracket);
+            // These admitted Array/String built-ins have no observable
+            // iterator return method; no custom iterator-close claim.
+            return;
+        }
+        _ = try self.need(.lbrace);
+        const source = if (active) try self.arrayReceiver(value) else undefined;
+        var keys: [heap.max_own_keys]heap.Key = undefined;
+        var key_count: usize = 0;
+        while (self.tok.kind != .rbrace) {
+            try self.charge(active);
+            if (try self.patternRest()) {
+                if (active) {
+                    const out = try self.patternCopyRest(source, keys[0..key_count]);
+                    try self.patternLeaf(binding, .{ .object = out }, true, prepare);
+                } else try self.patternLeaf(binding, .undefined, false, prepare);
+                break;
+            }
+            const key_cursor = self.mark();
+            const computed = try self.eat(.lbracket);
+            if (computed and binding == .parameter and prepare) self.formal_collector.?.contains_expression = true;
+            const token = self.tok;
+            const key: heap.Key = if (computed) blk: {
+                const property = try self.expression(1, active);
+                _ = try self.need(.rbracket);
+                break :blk if (active) try self.propertyKey(property) else .{ .index = 0 };
+            } else blk: {
+                _ = try self.advance();
+                const text = switch (token.kind) {
+                    .text => try decode(token.bytes, self.tokens.strict),
+                    .num => try toString(.{ .number = std.fmt.parseFloat(f64, token.bytes) catch return error.InvalidSyntax }),
+                    .radix_num => try toString(.{ .number = parseRadix(token.bytes) }),
+                    .legacy_octal => try toString(.{ .number = parseIntegerRadix(token.bytes, 3) }),
+                    else => if (identifierName(token)) try String.init(token.bytes) else return error.InvalidSyntax,
+                };
+                break :blk try heap.Key.fromJsString(text.slice());
+            };
+            const direct = try self.eat(.colon);
+            if (!direct) {
+                if (computed or token.kind != .name) return error.InvalidSyntax;
+                self.rewind(key_cursor);
+            }
+            if (key_count == keys.len) return error.WorkLimit;
+            keys[key_count] = key;
+            key_count += 1;
+            const field = if (active) try self.propertyGet(.{ .object = source, .key = key }) else .undefined;
+            try self.patternElement(binding, field, active, prepare);
+            if (!try self.eat(.comma)) break;
+        }
+        _ = try self.need(.rbrace);
+    }
+
+    fn patternCopyRest(self: *Parser, source: heap.Ref, excluded: []const heap.Key) Error!heap.Ref {
+        const result = try self.state.objects.create(.ordinary);
+        // Virtual string own indices are not exposed by ownKeys.
+        if (try self.state.objects.boxedPrimitive(source)) |box| {
+            if (box == .string) {
+                const length = string_units.length(box.string.slice()) catch return error.InvalidString;
+                for (0..length) |i| {
+                    try self.charge(true);
+                    const key: heap.Key = .{ .index = @intCast(i) };
+                    if (enumerationSeen(excluded, key)) continue;
+                    const field = try self.propertyGet(.{ .object = source, .key = key });
+                    try self.putOwn(result, key, field);
+                }
+            }
+        }
+        var order: [heap.max_own_keys]heap.Key = undefined;
+        for (try self.state.objects.ownKeys(source, true, &order)) |key| {
+            try self.charge(true);
+            if (enumerationSeen(excluded, key)) continue;
+            const field = try self.propertyGet(.{ .object = source, .key = key });
+            try self.putOwn(result, key, field);
+        }
+        return result;
+    }
+
+    fn destructuringDeclaration(self: *Parser, binding: LoopBinding, active: bool) Error!void {
+        const head = self.mark();
+        try self.destructuringPattern(binding, .undefined, false, self.validating or active);
+        _ = try self.need(.assign);
+        const value = try self.expression(1, active);
+        if (!active) return;
+        const after = self.mark();
+        self.rewind(head);
+        try self.destructuringPattern(binding, value, true, false);
+        self.rewind(after);
+    }
+
+    fn destructuringAssignment(self: *Parser, opening: Cursor, active: bool) Error!Value {
+        const head = self.mark();
+        if (!active) {
+            try self.destructuringPattern(.assignment, .undefined, false, false);
+        } else self.rewind(opening);
+        _ = try self.need(.assign);
+        const value = try self.expression(1, active);
+        if (active) {
+            const after = self.mark();
+            self.rewind(head);
+            try self.destructuringPattern(.assignment, value, true, false);
+            self.rewind(after);
+        }
+        return value;
     }
 
     fn declare(self: *Parser, active: bool) Error!void {
@@ -1300,6 +1633,11 @@ const Parser = struct {
             .@"var" => {
                 _ = try self.advance();
                 while (true) {
+                    if (patternStarts(self.tok.kind)) {
+                        try self.destructuringDeclaration(.script_variable, active);
+                        if (!try self.eat(.comma)) break;
+                        continue;
+                    }
                     const name = (try self.need(.name)).bytes;
                     if (self.validating) {
                         if (self.function_scope == 0) {
@@ -1324,6 +1662,11 @@ const Parser = struct {
             .let, .@"const" => {
                 const immutable = (try self.advance()).kind == .@"const";
                 while (true) {
+                    if (patternStarts(self.tok.kind)) {
+                        try self.destructuringDeclaration(if (immutable) .immutable else .mutable, active);
+                        if (!try self.eat(.comma)) break;
+                        continue;
+                    }
                     const name = (try self.need(.name)).bytes;
                     if (self.validating) {
                         if (self.scope == 0 and self.findBinding(name) != null) return error.DuplicateBinding;
@@ -1345,6 +1688,241 @@ const Parser = struct {
         if (empty and self.tok.kind == .semicolon) return active;
         const value = try self.expression(1, active);
         return active and value.truthy();
+    }
+
+    const EnumerationKind = enum { properties, values };
+    const LoopBinding = enum { assignment, script_variable, mutable, immutable, parameter };
+    const EnumerationHeader = struct {
+        kind: EnumerationKind,
+        binding: LoopBinding,
+        name: []const u8,
+        members: usize = 0,
+        pattern: bool = false,
+    };
+
+    fn enumerationHead(self: *const Parser) Error!?EnumerationHeader {
+        var look = self.tokens;
+        var tk = self.tok;
+        const binding: LoopBinding = switch (tk.kind) {
+            .let => .mutable,
+            .@"const" => .immutable,
+            .@"var" => .script_variable,
+            .name, .lbrace, .lbracket => .assignment,
+            else => return null,
+        };
+        if (binding != .assignment) tk = try look.next();
+        const is_pattern = patternStarts(tk.kind);
+        if (tk.kind != .name and !is_pattern) return null;
+        const name = tk.bytes;
+        var after = if (is_pattern) (try patternEnd(.{ .lexer = look, .token = tk })).token else try look.next();
+        const members = if (binding == .assignment and !is_pattern) try scanMembers(&look, &after) else 0;
+        const kind: EnumerationKind = if (after.kind == .in)
+            .properties
+        else if (after.kind == .name and std.mem.eql(u8, after.bytes, "of"))
+            .values
+        else
+            return null;
+        return .{ .kind = kind, .binding = binding, .name = name, .members = members, .pattern = is_pattern };
+    }
+
+    const Enumeration = union(enum) {
+        empty,
+        array: struct { ref: heap.Ref, index: u32 = 0 },
+        scalars: std.unicode.Wtf8Iterator,
+        properties: struct {
+            next: ?heap.Ref,
+            current: ?heap.Ref = null,
+            pending: [heap.max_own_keys]heap.Key = undefined,
+            count: usize = 0,
+            index: usize = 0,
+            seen: [heap.max_own_keys + heap.max_objects]heap.Key = undefined,
+            seen_count: usize = 0,
+            string_index: u32 = 0,
+            string_len: u32 = 0,
+            seen_string_len: u32 = 0,
+        },
+    };
+
+    fn makeEnumeration(self: *Parser, value: *const Value, kind: EnumerationKind, owned_text: *String) Error!Enumeration {
+        if (kind == .properties) {
+            if (value.* == .null or value.* == .undefined) return .empty;
+            if (value.* == .callable) return error.UnsupportedSyntax;
+            const object = if (value.* == .object) value.object else switch (value.*) {
+                .string => (try self.makeBox(.String, &.{value.*})).object,
+                .boolean => (try self.makeBox(.Boolean, &.{value.*})).object,
+                .number => (try self.makeBox(.Number, &.{value.*})).object,
+                else => return error.UnsupportedSyntax,
+            };
+            return .{ .properties = .{ .next = object } };
+        }
+        if (value.* == .string) {
+            owned_text.* = value.string;
+        } else if (value.* == .object) {
+            if ((try self.state.objects.kind(value.object)) == .array and (try self.actualPrototypeRoots(value.object)).array)
+                return .{ .array = .{ .ref = value.object } };
+            const inner = try self.state.objects.boxedPrimitive(value.object) orelse return self.raiseNativeException(.TypeError);
+            if (inner != .string or try self.state.objects.prototype(value.object) != .standard)
+                return self.raiseNativeException(.TypeError);
+            owned_text.* = inner.string;
+        } else return self.raiseNativeException(.TypeError);
+        const wtf = std.unicode.Wtf8View.init(owned_text.slice()) catch return error.InvalidString;
+        return .{ .scalars = wtf.iterator() };
+    }
+
+    fn enumerationKey(key: heap.Key) Error!Value {
+        return .{ .string = switch (key) {
+            .index => |index| blk: {
+                var text: String = .{};
+                const bytes = std.fmt.bufPrint(&text.buf, "{d}", .{index}) catch return error.StringLimit;
+                text.len = bytes.len;
+                break :blk text;
+            },
+            .name => |name| try String.fromCanonical(name.slice()),
+        } };
+    }
+
+    fn nextEnumeration(self: *Parser, cursor: *Enumeration) Error!?Value {
+        try self.charge(true);
+        switch (cursor.*) {
+            .empty => return null,
+            .array => |*array| {
+                if (array.index >= try self.state.objects.length(array.ref)) return null;
+                const item = try self.arrayElement(array.ref, array.index);
+                array.index += 1;
+                return item orelse @as(Value, .undefined);
+            },
+            .scalars => |*scalars| {
+                const slice = scalars.nextCodepointSlice() orelse return null;
+                return .{ .string = try String.fromCanonical(slice) };
+            },
+            .properties => |*walk| {
+                while (true) {
+                    try self.charge(true);
+                    if (walk.string_index < walk.string_len) {
+                        const key: heap.Key = .{ .index = walk.string_index };
+                        walk.string_index += 1;
+                        if (key.index < walk.seen_string_len) continue;
+                        walk.seen_string_len = walk.string_index;
+                        if (enumerationSeen(walk.seen[0..walk.seen_count], key)) continue;
+                        return try enumerationKey(key);
+                    }
+                    if (walk.index == walk.count) {
+                        if (walk.current) |current| walk.next = try self.nextPrototype(current);
+                        const next = walk.next orelse return null;
+                        walk.current = next;
+                        walk.index = 0;
+                        walk.count = (try self.state.objects.ownKeys(next, false, &walk.pending)).len;
+                        walk.string_index = 0;
+                        walk.string_len = 0;
+                        if (try self.state.objects.boxedPrimitive(next)) |box| {
+                            if (box == .string) {
+                                walk.string_len = @intCast(string_units.length(box.string.slice()) catch return error.InvalidString);
+                                const length_key = try heap.Key.fromAscii("length");
+                                if (!enumerationSeen(walk.seen[0..walk.seen_count], length_key)) {
+                                    if (walk.seen_count == walk.seen.len) return error.WorkLimit;
+                                    walk.seen[walk.seen_count] = length_key;
+                                    walk.seen_count += 1;
+                                }
+                                // Snapshot records real own keys; indices below
+                                // Length are virtual, sorted before all own additions.
+                            }
+                        }
+                        continue;
+                    }
+                    const key = walk.pending[walk.index];
+                    walk.index += 1;
+                    if (key == .index and key.index < walk.seen_string_len) continue;
+                    if (enumerationSeen(walk.seen[0..walk.seen_count], key)) continue;
+                    const desc = try self.ownDescriptor(walk.current.?, key) orelse continue;
+                    if (walk.seen_count == walk.seen.len) return error.WorkLimit;
+                    walk.seen[walk.seen_count] = key;
+                    walk.seen_count += 1;
+                    if (desc.attributes.enumerable) return try enumerationKey(key);
+                }
+            },
+        }
+    }
+
+    fn enumerationSeen(keys: []const heap.Key, target: heap.Key) bool {
+        for (keys) |key| if (key.equal(target)) return true;
+        return false;
+    }
+
+    fn enumerationLoop(self: *Parser, head: EnumerationHeader, offset: usize, active: bool) Error!Value {
+        const lexical = head.binding == .mutable or head.binding == .immutable;
+        const outer = self.scope;
+        const bottom = self.state.len;
+        if (lexical) {
+            self.scope = offset;
+            if (self.validating) self.declarations.parents[self.scope] = @intCast(outer);
+        }
+        defer if (lexical) {
+            self.state.len = bottom;
+            self.scope = outer;
+        };
+        if (head.binding != .assignment) _ = try self.advance();
+        const at_target = self.mark();
+        if (head.pattern) {
+            try self.destructuringPattern(head.binding, .undefined, false, self.validating);
+        } else _ = try self.need(.name);
+        const member_cursor = self.mark();
+        if (head.members != 0) _ = try self.memberReference(.undefined, head.members, false);
+        _ = try self.advance();
+        if (!head.pattern and head.members == 0 and self.tokens.strict and strictFunctionNameForbidden(head.name)) return error.InvalidSyntax;
+        if (!head.pattern and self.validating and head.binding == .script_variable and self.function_scope == 0) {
+            if (self.findBinding(head.name)) |i| {
+                if (!self.state.items[i].script_var) return error.DuplicateBinding;
+            }
+        }
+        if (!head.pattern and self.validating and head.binding != .assignment) {
+            try self.declarations.record(self.scope, self.function_scope, head.name, head.binding == .immutable, !lexical);
+        }
+        if (lexical and active) {
+            try self.declarations.predeclare(self.scope, self.state);
+            for (self.state.items[bottom..self.state.len]) |*item| item.enumeration_lexical = true;
+        }
+        const source = try self.expression(1, active);
+        _ = try self.need(.rparen);
+        if (!active) return self.singleStatement(false);
+        // The head environment existed only while evaluating the RHS. At
+        // each iteration create a fresh cell, even if RHS captured its TDZ.
+        if (lexical) self.state.len = bottom;
+        var owned_text: String = undefined;
+        var cursor = try self.makeEnumeration(&source, head.kind, &owned_text);
+        const body_start = self.mark();
+        var result: Value = .undefined;
+        while (try self.nextEnumeration(&cursor)) |value| {
+            if (lexical) {
+                try self.declarations.predeclare(self.scope, self.state);
+                for (self.state.items[bottom..self.state.len]) |*item| item.enumeration_lexical = true;
+            }
+            if (head.pattern) {
+                self.rewind(at_target);
+                try self.destructuringPattern(head.binding, value, true, false);
+            } else if (head.members != 0) {
+                self.rewind(member_cursor);
+                const base = try self.bindingValue(self.findBinding(head.name));
+                const property = (try self.memberReference(base, head.members, true)).?;
+                try self.propertySet(property, value);
+            } else {
+                const index = self.findBinding(head.name) orelse return error.MissingBinding;
+                if (head.binding == .assignment) {
+                    _ = try self.bindingValue(index);
+                    if (self.state.items[index].immutable) return self.raiseNative(.TypeError);
+                }
+                self.setBinding(index, value);
+            }
+            self.rewind(body_start);
+            result = try self.singleStatement(true);
+            if (lexical) self.state.len = bottom;
+            const flow = self.loop_flow;
+            if (flow == .returning) return result;
+            self.loop_flow = .normal;
+            if (flow == .breaking) return result;
+        }
+        self.rewind(body_start);
+        _ = try self.singleStatement(false);
+        return result;
     }
 
     fn loopStatement(self: *Parser, active: bool) Error!Value {
@@ -1394,6 +1972,8 @@ const Parser = struct {
             },
             .@"for" => {
                 _ = try self.need(.lparen);
+                if (try self.enumerationHead()) |head|
+                    return self.enumerationLoop(head, (@intFromPtr(opening.bytes.ptr) - @intFromPtr(self.tokens.source.ptr)) + 1, active);
                 const outer = self.scope;
                 const binding_count = self.state.len;
                 const lexical = self.tok.kind == .let or self.tok.kind == .@"const";
@@ -1444,6 +2024,177 @@ const Parser = struct {
         return std.mem.eql(u8, name, "eval") or std.mem.eql(u8, name, "arguments");
     }
 
+    fn recordClass(self: *Parser, name: []const u8) Error!void {
+        if (!self.validating) return;
+        if (self.scope == 0 and self.findBinding(name) != null) return error.DuplicateBinding;
+        try self.declarations.record(self.scope, self.function_scope, name, false, false);
+        self.declarations.entries[self.declarations.len - 1].class_lexical = true;
+    }
+
+    fn isClassCallable(ref: CallableRef) bool {
+        return ref.index >= CallableRef.class_base and ref.index < CallableRef.class_base + max_classes;
+    }
+
+    fn classRecord(self: *Parser, ref: CallableRef) Error!*ClassRecord {
+        if (!isClassCallable(ref) or ref.epoch != self.state.callable_epoch) return error.ExpiredCallable;
+        const index = ref.index - CallableRef.class_base;
+        if (index >= self.class_count) return error.ExpiredCallable;
+        return &self.classes[index];
+    }
+
+    fn classDeclaration(self: *Parser, active: bool) Error!Value {
+        _ = try self.need(.class);
+        const name = (try self.need(.name)).bytes;
+        try self.recordClass(name);
+        const outer = if (active) self.findBinding(name).? else 0;
+        const constructor_value = try self.classDefinition(name, active);
+        if (active) self.setBinding(outer, constructor_value);
+        return .undefined;
+    }
+
+    fn classExpression(self: *Parser, active: bool) Error!Value {
+        const name = if (self.tok.kind == .name) (try self.advance()).bytes else "";
+        return self.classDefinition(name, active);
+    }
+
+    fn classDefinition(self: *Parser, name: []const u8, active: bool) Error!Value {
+        try self.enter();
+        defer self.depth -= 1;
+        const outer_strict = self.tokens.strict;
+        self.tokens.strict = true;
+        defer self.tokens.strict = outer_strict;
+        if (strictFunctionNameForbidden(name)) return error.InvalidSyntax;
+        const outer_count = self.state.len;
+        defer self.state.len = outer_count;
+        if (active and name.len != 0) {
+            try self.state.predeclare(name, true);
+            self.state.items[outer_count].enumeration_lexical = true;
+        }
+        const inherited = try self.eat(.extends);
+        const heritage = if (inherited) try self.expression(1, active) else .undefined;
+        var result: Value = .undefined;
+        var record: *ClassRecord = undefined;
+        if (active) {
+            var parent: ?CallableRef = null;
+            const proto_parent: heap.Ref = if (inherited) blk: {
+                if (heritage == .null) return error.UnsupportedSyntax;
+                if (heritage != .callable) return self.raiseNative(.TypeError);
+                if (!isClassCallable(heritage.callable)) return error.UnsupportedSyntax;
+                parent = heritage.callable;
+                break :blk (try self.classRecord(heritage.callable)).prototype;
+            } else try self.prototypeRoot(.ordinary);
+            if (self.class_count == max_classes) return error.CallableLimit;
+            const ref: CallableRef = .{ .index = CallableRef.class_base + self.class_count, .epoch = self.state.callable_epoch };
+            record = &self.classes[self.class_count];
+            self.class_count += 1;
+            const prototype = try self.state.objects.create(.ordinary);
+            try self.state.objects.setPrototype(prototype, .{ .object = proto_parent });
+            const properties = try self.state.objects.create(.ordinary);
+            record.* = .{ .properties = properties, .prototype = prototype, .parent = parent };
+            result = .{ .callable = ref };
+            try self.state.objects.seedIntrinsic(prototype, try heap.Key.fromAscii("constructor"), result);
+            try self.applyOwnDescriptor(properties, try heap.Key.fromAscii("length"), .{
+                .value = .{ .number = 0 },
+                .configurable = true,
+            });
+            try self.applyOwnDescriptor(properties, try heap.Key.fromAscii("name"), .{
+                .value = .{ .string = try String.init(name) },
+                .configurable = true,
+            });
+            try self.applyOwnDescriptor(properties, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = prototype } });
+            if (name.len != 0) self.setBinding(outer_count, result);
+        }
+
+        _ = try self.need(.lbrace);
+        var seen_constructor = false;
+        var length: usize = 0;
+        while (self.tok.kind != .rbrace) {
+            try self.charge(active);
+            if (try self.eat(.semicolon)) continue;
+            var offset = self.tokenOffset();
+            var member = self.tok;
+            if (!identifierName(member)) return error.UnsupportedSyntax;
+            _ = try self.advance();
+            const is_static = std.mem.eql(u8, member.bytes, "static") and self.tok.kind != .lparen;
+            if (is_static) {
+                offset = self.tokenOffset();
+                member = self.tok;
+                if (!identifierName(member)) return error.UnsupportedSyntax;
+                if (std.mem.eql(u8, member.bytes, "prototype")) return error.InvalidSyntax;
+                _ = try self.advance();
+            }
+            if (self.tok.kind != .lparen) return error.UnsupportedSyntax;
+            const is_constructor = !is_static and std.mem.eql(u8, member.bytes, "constructor");
+            if (is_constructor) {
+                if (seen_constructor) return error.InvalidSyntax;
+                if (inherited) return error.UnsupportedSyntax;
+                seen_constructor = true;
+            }
+            const callable = try self.functionSyntax(offset, member.bytes, false, false, false, true, active);
+            if (active) {
+                if (is_constructor) {
+                    record.initializer = callable.callable;
+                    length = (try self.getClosure(callable.callable)).function.formal_length;
+                } else {
+                    try self.applyOwnDescriptor(if (is_static) record.properties else record.prototype, try heap.Key.fromAscii(member.bytes), .{
+                        .value = callable,
+                        .writable = true,
+                        .enumerable = false,
+                        .configurable = true,
+                    });
+                }
+            }
+        }
+        self.tokens.strict = outer_strict;
+        _ = try self.need(.rbrace);
+        if (active) {
+            const key = try heap.Key.fromAscii("length");
+            const existing = (try self.state.objects.get(record.properties, key)).?;
+            if (existing == .number) try self.applyOwnDescriptor(record.properties, key, .{
+                .value = .{ .number = @floatFromInt(length) },
+                .configurable = true,
+            });
+        }
+        return result;
+    }
+
+    fn classStaticMember(self: *Parser, start_class: CallableRef, key: heap.Key, receiver: Value) Error!?Value {
+        var current = start_class;
+        for (0..max_classes) |_| {
+            try self.charge(true);
+            const record = try self.classRecord(current);
+            if (try self.locateProperty(.{ .object = record.properties, .key = key }, true)) |found| {
+                if (!found.accessor) return found.value;
+                if (found.getter == .undefined) return @as(Value, .undefined);
+                return try self.callFunction(found.getter.callable, &.{}, receiver);
+            }
+            current = record.parent orelse return null;
+        }
+        return error.DepthLimit;
+    }
+
+    fn instantiateClass(self: *Parser, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
+        const prototype = (try self.classRecord(new_target)).prototype;
+        var current = target;
+        for (0..max_classes) |_| {
+            try self.charge(true);
+            const record = try self.classRecord(current);
+            if (record.parent) |parent| {
+                current = parent;
+                continue;
+            }
+            const ref = try self.state.objects.create(.ordinary);
+            try self.state.objects.setPrototype(ref, .{ .object = prototype });
+            const instance: Value = .{ .object = ref };
+            if (record.initializer) |init| {
+                const completion = try self.callFunction(init, args, instance);
+                if (completion == .object or completion == .callable) return completion;
+            }
+            return instance;
+        }
+        return error.DepthLimit;
+    }
+
     fn functionDeclaration(self: *Parser) Error!Value {
         if (self.scope != self.function_scope) return error.UnsupportedSyntax; // No block-level declaration profile.
         const offset = self.tokenOffset();
@@ -1456,16 +2207,16 @@ const Parser = struct {
                     return error.UnsupportedSyntax;
             }
         }
-        return self.functionSyntax(offset, name, true, false, false, false);
+        return self.functionSyntax(offset, name, true, false, false, false, false);
     }
 
     fn functionExpression(self: *Parser, token: Token, active: bool) Error!Value {
         const offset = @intFromPtr(token.bytes.ptr) - @intFromPtr(self.tokens.source.ptr);
         const name = if (self.tok.kind == .name) (try self.advance()).bytes else "";
-        return self.functionSyntax(offset, name, false, false, false, active);
+        return self.functionSyntax(offset, name, false, false, false, false, active);
     }
 
-    fn functionSyntax(self: *Parser, offset: usize, name: []const u8, declaration: bool, arrow: bool, bare: bool, active: bool) Error!Value {
+    fn functionSyntax(self: *Parser, offset: usize, name: []const u8, declaration: bool, arrow: bool, bare: bool, method: bool, active: bool) Error!Value {
         if (!self.validating) {
             const func = self.declarations.templateAt(offset) orelse return error.InvalidSyntax;
             self.rewind(func.after);
@@ -1477,35 +2228,49 @@ const Parser = struct {
         // Queries from recursive syntax validation only see initialized entries.
         self.declarations.functions[template_index] = .{ .name = name, .offset = offset, .declaration = declaration, .owner = self.function_scope, .scope = 0, .body = undefined };
         if (!bare) _ = try self.need(.lparen);
-        var func: Declarations.Function = .{ .name = name, .offset = offset, .declaration = declaration, .owner = self.function_scope, .arrow = arrow, .scope = 0, .body = undefined };
-        var has_default = false;
-        var duplicate = false;
+        var func: Declarations.Function = .{ .name = name, .offset = offset, .declaration = declaration, .owner = self.function_scope, .arrow = arrow, .method = method, .scope = 0, .body = undefined };
+        var collector: FormalCollector = .{};
+        const previous_collector = self.formal_collector;
+        self.formal_collector = &collector;
+        defer self.formal_collector = previous_collector;
+        var saw_default = false;
         if (bare) {
             const param = (try self.need(.name)).bytes;
+            try collector.add(param);
             func.params[0] = .{ .name = param };
             func.param_count = 1;
             func.formal_length = 1;
         } else if (self.tok.kind != .rparen) {
             while (true) {
                 if (func.param_count == max_args) return error.ArgumentLimit;
-                const param = (try self.need(.name)).bytes;
-                if (self.tokens.strict and strictFunctionNameForbidden(param)) return error.InvalidSyntax;
-                for (func.params[0..func.param_count]) |prior| {
-                    if (std.mem.eql(u8, param, prior.name)) duplicate = true;
+                var param: Declarations.Parameter = .{ .rest = try self.patternRest() };
+                if (patternStarts(self.tok.kind)) {
+                    param.pattern = self.mark();
+                    try self.destructuringPattern(.parameter, .undefined, false, true);
+                } else {
+                    param.name = (try self.need(.name)).bytes;
+                    if (self.tokens.strict and strictFunctionNameForbidden(param.name)) return error.InvalidSyntax;
+                    try collector.add(param.name);
                 }
-                var initializer: ?Cursor = null;
                 if (try self.eat(.assign)) {
-                    has_default = true;
-                    initializer = self.mark();
+                    if (param.rest) return error.InvalidSyntax;
+                    saw_default = true;
+                    collector.contains_expression = true;
+                    param.initializer = self.mark();
                     _ = try self.expression(1, false);
                 }
-                if (!has_default) func.formal_length += 1;
-                func.params[func.param_count] = .{ .name = param, .initializer = initializer };
+                func.non_simple_parameters = func.non_simple_parameters or param.pattern != null or param.rest or param.initializer != null;
+                if (!saw_default and !param.rest) func.formal_length += 1;
+                func.params[func.param_count] = param;
                 func.param_count += 1;
                 if (!try self.eat(.comma)) break;
+                if (param.rest) return error.InvalidSyntax;
                 if (self.tok.kind == .rparen) break;
             }
         }
+        func.parameter_name_count = collector.count;
+        @memcpy(func.parameter_names[0..collector.count], collector.names[0..collector.count]);
+        func.has_parameter_expressions = collector.contains_expression;
         if (!bare) _ = try self.need(.rparen);
         if (arrow) {
             if (self.tok.newline_before) return error.InvalidSyntax;
@@ -1518,13 +2283,12 @@ const Parser = struct {
         const outer_strict = self.tokens.strict;
         const own_strict = if (func.concise) false else try strictDirective(self.tokens.source[func.scope..]);
         func.strict = outer_strict or own_strict;
-        func.has_default = has_default;
-        if (has_default and own_strict) return error.InvalidSyntax;
-        if (duplicate and (func.strict or has_default or arrow)) return error.InvalidSyntax;
+        if (func.non_simple_parameters and own_strict) return error.InvalidSyntax;
+        if (collector.duplicate and (func.strict or func.non_simple_parameters or arrow or method)) return error.InvalidSyntax;
         if (func.strict) {
-            if (strictFunctionNameForbidden(name)) return error.InvalidSyntax;
-            for (func.params[0..func.param_count]) |param| {
-                if (strictFunctionNameForbidden(param.name)) return error.InvalidSyntax;
+            if (!method and strictFunctionNameForbidden(name)) return error.InvalidSyntax;
+            for (func.parameter_names[0..func.parameter_name_count]) |param| {
+                if (strictFunctionNameForbidden(param)) return error.InvalidSyntax;
             }
         }
         const prior_scope = self.function_scope;
@@ -1549,6 +2313,10 @@ const Parser = struct {
     }
 
     fn callFunction(self: *Parser, ref: CallableRef, args: []const Value, receiver: Value) Error!Value {
+        if (isClassCallable(ref)) {
+            _ = try self.classRecord(ref);
+            return self.raiseNative(.TypeError);
+        }
         if (ref.errorClass()) |class| {
             try self.charge(true);
             return self.makeError(class, args);
@@ -1561,6 +2329,12 @@ const Parser = struct {
             try self.charge(true);
             return self.arrayMember(try self.arrayReceiver(receiver), native, args);
         }
+        if (ref.methodAs(ReflectOperation, CallableRef.reflect_native_base)) |operation| {
+            try self.charge(true);
+            return self.reflectOperation(operation, args);
+        }
+        if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |native|
+            return self.collectionCall(native, receiver, args);
         const captured = try self.getClosure(ref);
         const func = captured.function;
         try self.charge(true);
@@ -1627,47 +2401,62 @@ const Parser = struct {
             };
             self.state.len += 1;
         }
-        if (!func.declaration and func.name.len != 0) {
+        if (!func.declaration and !func.method and func.name.len != 0) {
             try self.state.predeclare(func.name, true);
             self.setBinding(self.state.len - 1, .{ .callable = ref });
         }
         const params_bottom = self.state.len;
         // All parameters exist but are uninitialized while defaults are
         // evaluated left-to-right. Function-body locals do not exist yet.
-        var parameter_bindings: [max_args]usize = undefined;
+        var parameter_bindings: [max_args]usize = @splat(0);
+        for (func.parameter_names[0..func.parameter_name_count]) |name| {
+            try self.state.predeclare(name, false);
+            self.state.items[self.state.len - 1].enumeration_lexical = func.non_simple_parameters;
+        }
+        const params_end = self.state.len;
         for (func.params[0..func.param_count], 0..) |param, i| {
-            if (self.state.findRange(param.name, params_bottom, self.state.len)) |prior| {
-                // Repeated names are allowed only in simple sloppy lists.
-                parameter_bindings[i] = prior;
-            } else {
-                try self.state.predeclare(param.name, false);
-                parameter_bindings[i] = self.state.len - 1;
-            }
+            if (param.pattern == null)
+                parameter_bindings[i] = self.state.findRange(param.name, params_bottom, params_end).?;
         }
         self.arguments_view = if (func.arrow) null else .{ .actual = args, .function = func, .parameters = parameter_bindings };
         for (func.params[0..func.param_count], 0..) |param, i| {
             var value: Value = if (i < args.len) args[i] else .undefined;
-            if (value == .undefined) {
+            if (param.rest) {
+                value = try self.makeArray(args[@min(i, args.len)..], false);
+            } else if (value == .undefined) {
                 if (param.initializer) |initializer| {
                     self.rewind(initializer);
                     value = try self.expression(1, true);
                 }
             }
-            self.setBinding(parameter_bindings[i], value);
+            if (param.pattern) |pattern| {
+                self.rewind(pattern);
+                try self.destructuringPattern(.parameter, value, true, false);
+            } else self.setBinding(parameter_bindings[i], value);
         }
-        try self.declarations.predeclareFunctionVars(self.state, func.scope, params_bottom);
+        // A parameter initializer can close over a parameter but cannot
+        // observe a subsequent body var shadowing that parameter binding.
+        const body_bottom = if (func.has_parameter_expressions) params_end else params_bottom;
+        try self.declarations.predeclareFunctionVars(self.state, func.scope, body_bottom);
+        if (func.has_parameter_expressions) {
+            for (body_bottom..self.state.len) |i| {
+                const item = &self.state.items[i];
+                if (self.state.findRange(item.name[0..item.len], params_bottom, params_end)) |param|
+                    self.setBinding(i, try self.bindingValue(param));
+            }
+        }
         // Bind all bodies first so sibling declarations capture the same cells
         // for forward and mutually recursive references.
         for (self.declarations.functions[0..self.declarations.function_count]) |*nested| {
             if (!nested.declaration or nested.owner != func.scope) continue;
-            if (self.state.findRange(nested.name, params_bottom, self.state.len) == null) {
+            if (self.state.findRange(nested.name, body_bottom, self.state.len) == null) {
                 try self.state.predeclare(nested.name, false);
                 self.setBinding(self.state.len - 1, .undefined);
             }
         }
         for (self.declarations.functions[0..self.declarations.function_count]) |*nested| {
             if (!nested.declaration or nested.owner != func.scope) continue;
-            const slot = self.state.findRange(nested.name, params_bottom, self.state.len).?;
+            const slot = self.state.findRange(nested.name, body_bottom, self.state.len).?;
             const callable = try self.closure(nested, false);
             self.setBinding(slot, .{ .callable = callable });
         }
@@ -1769,7 +2558,7 @@ const Parser = struct {
             else => 0,
         };
     }
-    const AssignTarget = struct { groups: usize, kind: Kind, members: usize };
+    const AssignTarget = struct { groups: usize, kind: Kind, members: usize, base_this: bool = false };
 
     fn assignmentTarget(self: *const Parser) Error!?AssignTarget {
         var lexer = self.tokens;
@@ -1779,7 +2568,8 @@ const Parser = struct {
             if (groups >= max_depth) return error.DepthLimit;
             token = try lexer.next();
         }
-        if (token.kind != .name) return null;
+        if (token.kind != .name and token.kind != .this) return null;
+        const base_this = token.kind == .this;
         token = try lexer.next();
         const members = try scanMembers(&lexer, &token);
         for (0..groups) |_| {
@@ -1788,7 +2578,8 @@ const Parser = struct {
         }
         if (token.kind != .assign and token.kind != .and_assign and token.kind != .or_assign and
             token.kind != .nullish_assign and compoundOperation(token.kind) == null) return null;
-        return .{ .groups = groups, .kind = token.kind, .members = members };
+        if (base_this and members == 0) return null;
+        return .{ .groups = groups, .kind = token.kind, .members = members, .base_this = base_this };
     }
 
     fn scanMembers(lexer: *Lexer, token: *Token) Error!usize {
@@ -1844,17 +2635,20 @@ const Parser = struct {
         defer self.depth -= target.groups;
         if (target.kind != .assign) try self.charge(active);
         for (0..target.groups) |_| _ = try self.need(.lparen);
-        const name = (try self.need(.name)).bytes;
+        const name = (try self.need(if (target.base_this) .this else .name)).bytes;
         if (target.members == 0 and self.tokens.strict and strictFunctionNameForbidden(name)) return error.InvalidSyntax;
-        const binding_idx = if (active) self.findBinding(name) else null;
+        const binding_idx = if (active and !target.base_this) self.findBinding(name) else null;
         var property: ?Property = null;
         if (target.members != 0) {
-            const base = if (active) try self.bindingValue(binding_idx) else .undefined;
+            const base = if (!active) .undefined else if (target.base_this)
+                (try self.materializeThis()) orelse return error.UnsupportedSyntax
+            else
+                try self.bindingValue(binding_idx);
             property = try self.memberReference(base, target.members, active);
         }
         for (0..target.groups) |_| _ = try self.need(.rparen);
         _ = try self.need(target.kind);
-        if (active and binding_idx == null and self.declarations.findFunction(name) != null)
+        if (active and !target.base_this and binding_idx == null and self.declarations.findFunction(name) != null)
             return error.UnsupportedSyntax;
         // Compound/logical forms perform GetValue before evaluating the RHS.
         const left = if (active and target.kind != .assign) blk: {
@@ -1875,8 +2669,11 @@ const Parser = struct {
             try self.propertySet(p, value);
         } else {
             const i = binding_idx orelse return error.MissingBinding;
-            if (!self.bindingCell(i).initialized) return error.MissingBinding;
-            if (self.state.items[i].immutable) return error.ImmutableBinding;
+            _ = try self.bindingValue(i);
+            if (self.state.items[i].immutable) {
+                if (self.bindingCell(i).enumeration_lexical) return self.raiseNative(.TypeError);
+                return error.ImmutableBinding;
+            }
             self.setBinding(i, value);
         }
         return value;
@@ -1915,8 +2712,13 @@ const Parser = struct {
         try self.enter();
         defer self.depth -= 1;
         if (min == 1) {
-            if (try self.arrowHead()) |bare| return self.functionSyntax(self.tokenOffset(), "", false, true, bare, active);
+            if (try self.arrowHead()) |bare| return self.functionSyntax(self.tokenOffset(), "", false, true, bare, false, active);
             if (try self.assignmentTarget()) |target| return self.assignment(target, active);
+            if (patternStarts(self.tok.kind)) {
+                const after = try self.afterPattern();
+                if (after.token.kind == .assign)
+                    return self.destructuringAssignment(after, active);
+            }
         }
         // An unparenthesized unary expression cannot be the immediate
         // left operand of exponentiation. Parentheses start their own parse.
@@ -1977,7 +2779,8 @@ const Parser = struct {
         while (tok.kind == .lparen) : (groups += 1) tok = try tokens.next();
         if (tok.kind != .name or self.findBinding(tok.bytes) != null or numberConstant(tok.bytes) != null) return null;
         const root = tok.bytes;
-        var is_function = self.declarations.findFunction(tok.bytes) != null;
+        if (std.mem.eql(u8, root, "Reflect")) return null;
+        var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null;
         if (std.meta.stringToEnum(heap.ErrorClass, tok.bytes)) |class|
             is_function = is_function or class != .Test262Error or self.hasTest262Errors();
         if (self.function_scope != 0 and std.mem.eql(u8, tok.bytes, "arguments"))
@@ -2040,6 +2843,7 @@ const Parser = struct {
             .reserved => error.UnsupportedSyntax,
             .num => self.valuePostfix(.{ .number = std.fmt.parseFloat(f64, tok.bytes) catch return error.InvalidSyntax }, active),
             .function => self.valuePostfix(try self.functionExpression(tok, active), active),
+            .class => self.valuePostfix(try self.classExpression(active), active),
             .this => if (active) self.valuePostfix((try self.materializeThis()) orelse return error.UnsupportedSyntax, true) else self.valuePostfix(.undefined, false),
             .new => self.valuePostfix(try self.constructor(active), active),
             .lbracket => self.valuePostfix(try self.arrayLiteral(active), active),
@@ -2231,13 +3035,19 @@ const Parser = struct {
         const constructor_kind = boxedConstructor(known.bytes);
         const error_class = std.meta.stringToEnum(heap.ErrorClass, known.bytes);
         const array = std.mem.eql(u8, known.bytes, "Array");
-        if (constructor_kind == null and error_class == null and !array) return error.UnsupportedSyntax;
         if (self.tok.kind == .dot or self.tok.kind == .lbracket or self.tok.kind == .lparen or
             self.tok.kind == .inc or self.tok.kind == .dec or precedence(self.tok.kind) > precedence(.instanceof))
             return error.UnsupportedSyntax;
         if (!active) return .undefined;
-        if (self.findBinding(known.bytes) != null or self.declarations.findFunction(known.bytes) != null)
-            return error.UnsupportedSyntax;
+        if (self.findBinding(known.bytes)) |binding| {
+            const target = try self.bindingValue(binding);
+            if (target != .callable) return self.raiseNative(.TypeError);
+            if (!isClassCallable(target.callable)) return error.UnsupportedSyntax;
+            const prototype = (try self.classRecord(target.callable)).prototype;
+            return self.objectIntrinsic(.isPrototypeOf, .{ .object = prototype }, &.{candidate});
+        }
+        if (self.declarations.findFunction(known.bytes) != null) return error.UnsupportedSyntax;
+        if (constructor_kind == null and error_class == null and !array) return error.UnsupportedSyntax;
         if (error_class) |class| {
             if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
             if (candidate != .object) return .{ .boolean = false };
@@ -2333,8 +3143,10 @@ const Parser = struct {
         if (method == .valueOf) return primitive;
         if (primitive != .number or args.len == 0 or args[0] == .undefined)
             return .{ .string = try toString(primitive) };
-        if (args[0] == .bigint) return self.raiseNative(.TypeError);
-        const raw_radix = try self.convertedNumber(args[0]);
+        const radix_primitive = try self.mathArgumentPrimitive(args[0]);
+        if (radix_primitive == .bigint) return self.raiseNative(.TypeError);
+        if (radix_primitive == .callable) return error.UnsupportedSyntax;
+        const raw_radix = toNumber(radix_primitive);
         const radix = if (std.math.isNan(raw_radix)) 0 else @trunc(raw_radix);
         if (radix < 2 or radix > 36 or !std.math.isFinite(radix)) return self.raiseNative(.RangeError);
         return .{ .string = try finiteNumberRadix(primitive.number, @intFromFloat(radix)) };
@@ -2395,24 +3207,197 @@ const Parser = struct {
     }
 
     fn constructor(self: *Parser, active: bool) Error!Value {
+        if (self.tok.kind == .class or self.tok.kind == .lparen) {
+            const is_class_expression = self.tok.kind == .class;
+            _ = try self.advance();
+            const target = if (is_class_expression) try self.classExpression(active) else try self.expression(1, active);
+            if (!is_class_expression) _ = try self.need(.rparen);
+            var storage: [max_args]Value = undefined;
+            const arguments = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
+            if (!active) return .undefined;
+            if (target != .callable) return self.raiseNative(.TypeError);
+            if (!isClassCallable(target.callable)) return error.UnsupportedSyntax;
+            return self.instantiateClass(target.callable, arguments, target.callable);
+        }
         if (self.tok.kind != .name) return error.UnsupportedSyntax;
         const name = (try self.advance()).bytes;
         const is_array = std.mem.eql(u8, name, "Array");
         const class = std.meta.stringToEnum(heap.ErrorClass, name);
         const box_kind = boxedConstructor(name);
-        if (class == null and box_kind == null and !is_array) return error.UnsupportedSyntax;
+        const collection = std.meta.stringToEnum(CollectionKind, name);
         if (self.tok.kind == .dot or self.tok.kind == .lbracket) return error.UnsupportedSyntax;
-        if (active) {
-            if (self.findBinding(name) != null or self.declarations.findFunction(name) != null)
-                return error.UnsupportedSyntax;
+        const bound: ?Value = if (active) if (self.findBinding(name)) |i| try self.bindingValue(i) else null else null;
+        if (active and bound == null) {
+            if (self.declarations.findFunction(name) != null) return error.UnsupportedSyntax;
             if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
         }
         var storage: [max_args]Value = undefined;
         const args = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
         if (!active) return .undefined;
+        if (bound) |target| {
+            if (target != .callable) return self.raiseNative(.TypeError);
+            if (!isClassCallable(target.callable)) return error.UnsupportedSyntax;
+            return self.instantiateClass(target.callable, args, target.callable);
+        }
+        if (class == null and box_kind == null and !is_array and collection == null) return error.UnsupportedSyntax;
+        if (collection) |kind| return self.makeCollection(kind, args);
         if (is_array) return self.makeArray(args, true);
         if (box_kind) |kind| return self.makeBox(kind, args);
         return self.makeError(class.?, args);
+    }
+
+    fn collectionIntrinsic(op: CollectionOp) Value {
+        return .{ .callable = CallableRef.method(CollectionOp, op, CallableRef.collection_native_base) };
+    }
+
+    fn collectionPrototype(self: *Parser, kind: CollectionKind) Error!heap.Ref {
+        const index = @backingInt(kind);
+        if (self.state.collection_prototypes[index]) |ref| return ref;
+        const parent = try self.prototypeRoot(.ordinary);
+        const ref = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(ref, .{ .object = parent });
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("constructor"), collectionIntrinsic(if (kind == .Map) .Map else .Set));
+        const Method = struct { []const u8, CollectionOp };
+        const methods: []const Method = if (kind == .Map)
+            &.{ .{ "get", .mapGet }, .{ "set", .mapSet }, .{ "has", .mapHas }, .{ "delete", .mapDelete }, .{ "clear", .mapClear }, .{ "forEach", .mapForEach } }
+        else
+            &.{ .{ "add", .setAdd }, .{ "has", .setHas }, .{ "delete", .setDelete }, .{ "clear", .setClear }, .{ "forEach", .setForEach } };
+        for (methods) |method|
+            try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(method[0]), collectionIntrinsic(method[1]));
+        self.state.collection_prototypes[index] = ref;
+        return ref;
+    }
+
+    fn collectionSame(self: *Parser, a: Value, b: Value) Error!bool {
+        if (a == .number and b == .number)
+            return a.number == b.number or (std.math.isNan(a.number) and std.math.isNan(b.number));
+        return (View{ .store = &self.state.bigints }).same(a, b);
+    }
+
+    fn collectionFind(self: *Parser, owner: heap.Ref, key: Value) Error!?usize {
+        for (self.state.collection_entries, 0..) |slot, i| {
+            if (slot) |entry| if (entry.owner.identity(owner)) {
+                try self.charge(true);
+                if (try self.collectionSame(entry.key, key)) return i;
+            };
+        }
+        return null;
+    }
+
+    fn collectionInsert(self: *Parser, owner: heap.Ref, key: Value, value: Value) Error!void {
+        if (try self.collectionFind(owner, key)) |found| {
+            self.state.collection_entries[found].?.value = value;
+            return;
+        }
+        for (&self.state.collection_entries) |*slot| {
+            if (slot.* != null) continue;
+            if (self.state.collection_serial == std.math.maxInt(u64)) return error.ObjectLimit;
+            self.state.collection_serial += 1;
+            slot.* = .{ .owner = owner, .serial = self.state.collection_serial, .key = if (key == .number and key.number == 0) .{ .number = 0 } else key, .value = value };
+            self.state.collections[owner.slot].?.len += 1;
+            return;
+        }
+        return error.ObjectLimit;
+    }
+
+    fn makeCollection(self: *Parser, kind: CollectionKind, args: []const Value) Error!Value {
+        const prototype = try self.collectionPrototype(kind);
+        const instance = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(instance, .{ .object = prototype });
+        self.state.collections[instance.slot] = .{ .brand = kind };
+        const receiver: Value = .{ .object = instance };
+        const input = if (args.len == 0) .undefined else args[0];
+        if (input == .undefined or input == .null) return receiver;
+        const adder = try self.propertyGet(.{ .object = instance, .key = try heap.Key.fromAscii(if (kind == .Map) "set" else "add") });
+        if (adder != .callable) return self.raiseNative(.TypeError);
+        // Built-in Array iteration only; Symbol and custom iterators are outside the profile.
+        if (input == .string) return error.UnsupportedSyntax;
+        if (input != .object) return self.raiseNative(.TypeError);
+        if (try self.state.objects.kind(input.object) != .array) {
+            if (self.state.collections[input.object.slot] != null) return error.UnsupportedSyntax;
+            return self.raiseNative(.TypeError);
+        }
+        var i: u32 = 0;
+        while (i < try self.state.objects.length(input.object)) : (i += 1) {
+            try self.charge(true);
+            const item = (try self.arrayElement(input.object, i)) orelse .undefined;
+            if (kind == .Set) {
+                _ = try self.callFunction(adder.callable, &.{item}, receiver);
+            } else {
+                if (item != .object) return self.raiseNative(.TypeError);
+                const key = try self.propertyGet(.{ .object = item.object, .key = .{ .index = 0 } });
+                const value = try self.propertyGet(.{ .object = item.object, .key = .{ .index = 1 } });
+                _ = try self.callFunction(adder.callable, &.{ key, value }, receiver);
+            }
+        }
+        return receiver;
+    }
+
+    fn collectionCall(self: *Parser, op: CollectionOp, receiver: Value, args: []const Value) Error!Value {
+        try self.charge(true);
+        const brand: CollectionKind = switch (op) {
+            .Map, .Set => return self.raiseNative(.TypeError),
+            .mapGet, .mapSet, .mapHas, .mapDelete, .mapClear, .mapForEach => .Map,
+            else => .Set,
+        };
+        if (receiver != .object) return self.raiseNative(.TypeError);
+        const owner = receiver.object;
+        const state = self.state.collections[owner.slot] orelse return self.raiseNative(.TypeError);
+        if (state.brand != brand) return self.raiseNative(.TypeError);
+        const first = if (args.len > 0) args[0] else .undefined;
+        const second = if (args.len > 1) args[1] else .undefined;
+        switch (op) {
+            .mapSet, .setAdd => {
+                try self.collectionInsert(owner, first, if (brand == .Map) second else .undefined);
+                return receiver;
+            },
+            .mapGet, .mapHas, .setHas, .mapDelete, .setDelete => {
+                const found = try self.collectionFind(owner, first);
+                if (op == .mapGet) return if (found) |i| self.state.collection_entries[i].?.value else .undefined;
+                if ((op == .mapDelete or op == .setDelete) and found != null) {
+                    self.state.collection_entries[found.?] = null;
+                    self.state.collections[owner.slot].?.len -= 1;
+                }
+                return .{ .boolean = found != null };
+            },
+            .mapClear, .setClear => {
+                for (&self.state.collection_entries) |*slot| if (slot.*) |entry| {
+                    if (entry.owner.identity(owner)) slot.* = null;
+                };
+                self.state.collections[owner.slot].?.len = 0;
+                return .undefined;
+            },
+            .mapForEach, .setForEach => {
+                if (first != .callable) return self.raiseNative(.TypeError);
+                var visited: u64 = 0;
+                while (true) {
+                    try self.charge(true);
+                    var next: ?CollectionEntry = null;
+                    for (self.state.collection_entries) |slot| if (slot) |entry| {
+                        if (entry.owner.identity(owner) and entry.serial > visited and
+                            (next == null or entry.serial < next.?.serial)) next = entry;
+                    };
+                    const entry = next orelse break;
+                    visited = entry.serial;
+                    _ = try self.callFunction(first.callable, &.{ if (brand == .Map) entry.value else entry.key, entry.key, receiver }, second);
+                }
+                return .undefined;
+            },
+            else => unreachable,
+        }
+    }
+
+    fn collectionSizeBrand(self: *Parser, p: Property) Error!?CollectionKind {
+        if (p.key != .name or !std.mem.eql(u8, p.key.name.slice(), "size")) return null;
+        var current: ?heap.Ref = p.object;
+        for (0..heap.max_objects + 1) |_| {
+            const ref = current orelse return null;
+            for (self.state.collection_prototypes, 0..) |slot, i| {
+                if (slot) |prototype| if (ref.identity(prototype)) return @fromBackingInt(@intCast(i));
+            }
+            current = try self.nextPrototype(ref);
+        }
+        return error.DepthLimit;
     }
 
     fn hasTest262Errors(self: *const Parser) bool {
@@ -2530,6 +3515,7 @@ const Parser = struct {
         // A resource refusal or generic host failure must propagate as itself.
         const pass = pass: {
             _ = self.callFunction(args[1].callable, &.{}, .undefined) catch |err| switch (err) {
+                error.BigIntTypeError => break :pass expected == .TypeError,
                 error.ScriptThrow => break :pass self.thrown == .object and
                     try self.state.objects.errorClass(self.thrown.object) == expected and
                     try self.state.objects.prototype(self.thrown.object) == .standard,
@@ -2540,12 +3526,65 @@ const Parser = struct {
         return if (verdict(host.ctx, pass)) .undefined else error.HostRejected;
     }
 
+    /// ToPrimitive with number hint for the existing ordinary data-property
+    /// heap. Own callable conversions use the real receiver and can throw.
+    /// Prototype mutation and Symbols remain outside the heap's scope.
+    fn mathArgumentPrimitive(self: *Parser, value: Value) Error!Value {
+        if (value != .object) return value;
+        const ref = value.object;
+        const objects = &self.state.objects;
+        const roots = try self.actualPrototypeRoots(ref);
+        const boxed = try objects.boxedPrimitive(ref);
+        const methods = [_][]const u8{ "valueOf", "toString" };
+        for (methods, 0..) |name, index| {
+            if (try self.locateProperty(.{ .object = ref, .key = try heap.Key.fromAscii(name) }, false)) |located| {
+                const own = located.value;
+                if (own != .callable) continue;
+                const converted = try self.callFunction(own.callable, &.{}, value);
+                if (converted != .object and converted != .callable) return converted;
+                continue;
+            }
+            if (!roots.object) continue;
+            if (index == 0) {
+                if (boxed) |primitive| return primitive;
+                continue;
+            }
+            if (boxed) |primitive| return .{ .string = try toString(primitive) };
+            if (roots.array) return self.arrayMember(ref, .toString, &.{});
+            if (try objects.errorClass(ref) != null) return error.UnsupportedSyntax;
+            return .{ .string = try String.init("[object Object]") };
+        }
+        return self.raiseNative(.TypeError);
+    }
+
+    fn arraySumPrecise(self: *Parser, input: Value) Error!Value {
+        var sum: ExactSum = .{};
+        if (input == .string) {
+            if (input.string.len != 0) return self.raiseNative(.TypeError);
+            return .{ .number = sum.finish() };
+        }
+        if (input != .object) return self.raiseNative(.TypeError);
+        // Plain arrays carry the native value iterator. No Symbol-keyed
+        // override or user-provided iterator is represented by this heap.
+        if (try self.state.objects.kind(input.object) != .array or !(try self.actualPrototypeRoots(input.object)).array)
+            return self.raiseNative(.TypeError);
+        const len = try self.state.objects.length(input.object);
+        for (0..len) |index| {
+            try self.charge(true);
+            const item = (try self.arrayElement(input.object, @intCast(index))) orelse .undefined;
+            if (item != .number) return self.raiseNative(.TypeError);
+            sum.add(item.number);
+        }
+        return .{ .number = sum.finish() };
+    }
+
     fn builtin(self: *Parser, path: []const u8, args: []const Value) Error!?Value {
         if (std.mem.eql(u8, path, "String.fromCharCode")) return try self.constructStringUnits(args, false);
         if (std.mem.eql(u8, path, "String.fromCodePoint")) return try self.constructStringUnits(args, true);
         if (std.mem.eql(u8, path, "assert.throws")) return try self.fixtureAssertThrows(args);
         const first: Value = if (args.len > 0) args[0] else .undefined;
         const second: Value = if (args.len > 1) args[1] else .undefined;
+        if (std.mem.eql(u8, path, "Math.sumPrecise")) return try self.arraySumPrecise(first);
         const compare_fixture = std.mem.eql(u8, path, "compareArray");
         const assert_fixture = std.mem.eql(u8, path, "assert.compareArray");
         const is_same = std.mem.eql(u8, path, "assert.sameValue");
@@ -2601,12 +3640,23 @@ const Parser = struct {
                 if (boxedConstructor(path[0..sep])) |kind| {
                     if (kind != .Object) {
                         if (std.meta.stringToEnum(BoxMethod, method)) |intrinsic|
-                            return try self.primitiveBoxMethod(kind, first, intrinsic, args[1..]);
+                            return try self.primitiveBoxMethod(kind, first, intrinsic, args[@min(1, args.len)..]);
                     } else if (std.mem.eql(u8, method, "valueOf")) {
                         if (first == .undefined or first == .null or args.len == 0) return try self.raiseNative(.TypeError);
                         return try self.makeBox(.Object, args[0..1]);
                     }
                 }
+            }
+        }
+        // The intrinsic Number.prototype has its own [[NumberData]] +0.
+        // Global numeric constants are primitive receivers, not global calls.
+        if (std.mem.lastIndexOfScalar(u8, path, '.')) |last| {
+            if (std.meta.stringToEnum(BoxMethod, path[last + 1 ..])) |method| {
+                const root = path[0..last];
+                if (std.mem.eql(u8, root, "Number.prototype"))
+                    return try self.primitiveBoxMethod(.Number, .{ .number = 0 }, method, args);
+                if (numberConstant(root)) |val|
+                    return try self.primitiveBoxMethod(.Number, val, method, args);
             }
         }
         if (std.mem.eql(u8, path, "Array")) return try self.makeArray(args, true);
@@ -2632,7 +3682,13 @@ const Parser = struct {
             if (std.mem.eql(u8, path, "verifyProperty")) return try self.fixtureVerifyProperty(args, host);
             if (std.meta.stringToEnum(DescriptorCheck, path)) |kind| return try self.fixtureDescriptorCheck(kind, args, host);
         };
+        if (std.mem.eql(u8, path, "Object.getOwnPropertyDescriptors")) return try self.objectDescriptors(first);
         if (std.mem.eql(u8, path, "Object.getOwnPropertyDescriptor")) return try self.getOwnPropertyDescriptor(first, second);
+        if (std.mem.eql(u8, path, "JSON.parse")) return try self.jsonParse(first, second);
+        if (std.mem.eql(u8, path, "JSON.stringify")) return try self.jsonStringify(first, second, if (args.len > 2) args[2] else .undefined);
+        if (std.mem.eql(u8, path, "Object.assign")) return try self.objectAssign(first, args[@min(args.len, 1)..]);
+        if (std.mem.eql(u8, path, "Object.fromEntries")) return try self.objectFromEntries(first);
+        if (std.mem.eql(u8, path, "Object.groupBy")) return try self.objectGroupBy(first, second);
         if (std.mem.eql(u8, path, "Object.values")) return try self.objectValues(first, false);
         if (std.mem.eql(u8, path, "Object.entries")) return try self.objectValues(first, true);
         if (std.mem.eql(u8, path, "Object.create")) {
@@ -2644,6 +3700,10 @@ const Parser = struct {
         }
         if (std.mem.eql(u8, path, "Object.getPrototypeOf")) {
             if (first == .undefined or first == .null) return try self.raiseNative(.TypeError);
+            if (first == .callable and isClassCallable(first.callable)) {
+                const base = (try self.classRecord(first.callable)).parent orelse return error.UnsupportedSyntax;
+                return .{ .callable = base };
+            }
             if (first != .object) return error.UnsupportedSyntax;
             return try self.currentPrototype(first.object);
         }
@@ -2672,7 +3732,22 @@ const Parser = struct {
             else => {},
         };
         if (op_kind) |op| {
-            if (std.mem.startsWith(u8, path, "Math.") or op == .isNaN or op == .isFinite or
+            if (std.mem.startsWith(u8, path, "Math.")) {
+                var coerced: [max_args]Value = undefined;
+                const wanted: usize = switch (op) {
+                    .@"Math.min", .@"Math.max", .@"Math.hypot" => args.len,
+                    .@"Math.pow", .@"Math.imul", .@"Math.atan2" => @min(2, args.len),
+                    else => @min(1, args.len),
+                };
+                for (args[0..wanted], 0..) |input, i| {
+                    const primitive = try self.mathArgumentPrimitive(input);
+                    if (primitive == .bigint) return error.BigIntTypeError;
+                    if (primitive == .callable) return error.UnsupportedSyntax;
+                    coerced[i] = primitive;
+                }
+                return invokeBuiltin(path, coerced[0..wanted]);
+            }
+            if (op == .isNaN or op == .isFinite or
                 op == .parseInt or op == .parseFloat or op == .@"Number.parseInt" or op == .@"Number.parseFloat")
             {
                 var coerced: [max_args]Value = undefined;
@@ -2744,7 +3819,7 @@ const Parser = struct {
             .@"Math.min", .@"Math.max", .@"Math.hypot" => {
                 for (args) |value| if (value == .bigint) return error.BigIntTypeError;
             },
-            .@"Math.pow", .@"Math.imul" => if (first == .bigint or second == .bigint) return error.BigIntTypeError,
+            .@"Math.pow", .@"Math.imul", .@"Math.atan2" => if (first == .bigint or second == .bigint) return error.BigIntTypeError,
             else => if (first == .bigint) return error.BigIntTypeError,
         }
         // Non-variadic builtins ignore extraneous arguments.
@@ -2874,16 +3949,50 @@ const Parser = struct {
         return true;
     }
 
-    fn bindingValue(self: *const Parser, maybe_index: ?usize) Error!Value {
+    fn bindingValue(self: *Parser, maybe_index: ?usize) Error!Value {
         const cell = self.bindingCell(maybe_index orelse return error.MissingBinding);
-        if (!cell.initialized) return error.MissingBinding;
+        if (!cell.initialized) {
+            if (cell.enumeration_lexical) return self.raiseNative(.ReferenceError);
+            return error.MissingBinding;
+        }
         return cell.value;
     }
 
     fn propertyKey(self: *Parser, value: Value) Error!heap.Key {
         if (value == .callable) return error.UnsupportedSyntax;
-        const text = if (value == .object) (try self.boxedCoercion(value, .string)).string else try self.jsString(value);
+        const primitive = if (value == .object) try self.stringPropertyPrimitive(value) else value;
+        const text = try self.jsString(primitive);
         return heap.Key.fromJsString(text.slice());
+    }
+
+    fn stringPropertyPrimitive(self: *Parser, object: Value) Error!Value {
+        const owner = object.object;
+        const boxed = try self.state.objects.boxedPrimitive(owner);
+        const kind = try self.state.objects.kind(owner);
+        for ([_][]const u8{ "toString", "valueOf" }) |method| {
+            const key = try heap.Key.fromAscii(method);
+            const place: Property = .{ .object = owner, .key = key };
+            if (try self.locateProperty(place, false)) |part| {
+                const f = try self.getLocated(part, owner);
+                if (f != .callable) continue;
+                const result = try self.callFunction(f.callable, &.{}, object);
+                if (result != .object and result != .callable) return result;
+                continue;
+            }
+            if (!(try self.actualPrototypeRoots(owner)).object) continue;
+            if (boxed) |primitive| {
+                if ((try self.state.objects.prototype(owner)) != .standard) return error.UnsupportedSyntax;
+                if (std.mem.eql(u8, method, "valueOf")) return primitive;
+                return .{ .string = try toString(primitive) };
+            }
+            // Native Object.prototype.toString applies here only to an
+            // ordinary object without boxed, Array, Error, or other slots.
+            if (kind != .ordinary or try self.state.objects.errorClass(owner) != null)
+                return error.UnsupportedSyntax;
+            if (std.mem.eql(u8, method, "toString"))
+                return .{ .string = try String.init("[object Object]") };
+        }
+        return self.raiseNativeException(.TypeError);
     }
 
     fn nextPropertyKey(self: *Parser, active: bool) Error!heap.Key {
@@ -2994,22 +4103,27 @@ const Parser = struct {
             if (target == .callable) return error.UnsupportedSyntax;
             return target;
         }
-        const current = try self.currentPrototype(target.object);
-        if (Value.equal(current, proto)) return target;
-        if (self.state.object_prototype != null and target.object.identity(self.state.object_prototype.?))
-            return self.raiseNative(.TypeError);
-        if (!try self.state.objects.extensible(target.object)) return self.raiseNative(.TypeError);
+        if (!try self.trySetPrototype(target.object, proto)) return self.raiseNative(.TypeError);
+        return target;
+    }
+
+    fn trySetPrototype(self: *Parser, target: heap.Ref, proto: Value) Error!bool {
+        const current = try self.currentPrototype(target);
+        if (Value.equal(current, proto)) return true;
+        if (self.state.object_prototype != null and target.identity(self.state.object_prototype.?))
+            return false;
+        if (!try self.state.objects.extensible(target)) return false;
         if (proto == .object) {
             var next: ?heap.Ref = proto.object;
             for (0..heap.max_objects + 1) |_| {
                 const candidate = next orelse break;
                 try self.charge(true);
-                if (candidate.identity(target.object)) return self.raiseNative(.TypeError);
+                if (candidate.identity(target)) return false;
                 next = try self.nextPrototype(candidate);
             } else return error.DepthLimit;
         }
-        try self.state.objects.setPrototype(target.object, if (proto == .object) .{ .object = proto.object } else .none);
-        return target;
+        try self.state.objects.setPrototype(target, if (proto == .object) .{ .object = proto.object } else .none);
+        return true;
     }
 
     fn actualPrototypeRoots(self: *Parser, ref: heap.Ref) Error!PrototypeRoots {
@@ -3034,7 +4148,19 @@ const Parser = struct {
         return error.DepthLimit;
     }
 
-    const LocatedProperty = struct { owner: heap.Ref, value: Value };
+    const LocatedProperty = struct {
+        owner: heap.Ref,
+        value: Value,
+        accessor: bool = false,
+        getter: Value = .undefined,
+        setter: Value = .undefined,
+    };
+
+    fn getLocated(self: *Parser, part: LocatedProperty, receiver: heap.Ref) Error!Value {
+        if (!part.accessor) return part.value;
+        if (part.getter == .undefined) return .undefined;
+        return self.callFunction(part.getter.callable, &.{}, .{ .object = receiver });
+    }
 
     fn locateProperty(self: *Parser, property: Property, own: bool) Error!?LocatedProperty {
         var current = property.object;
@@ -3048,7 +4174,8 @@ const Parser = struct {
             }
             if (p.key.isLength() and try self.state.objects.kind(current) == .array)
                 return .{ .owner = current, .value = .{ .number = @floatFromInt(try self.state.objects.length(current)) } };
-            if (try self.state.objects.get(current, p.key)) |present| return .{ .owner = current, .value = present };
+            if (try self.state.objects.descriptor(current, p.key)) |found|
+                return .{ .owner = current, .value = found.value, .accessor = found.accessor, .getter = found.getter orelse .undefined, .setter = found.setter orelse .undefined };
             if (own) return null;
             current = (try self.nextPrototype(current)) orelse return null;
             try self.charge(true);
@@ -3099,7 +4226,12 @@ const Parser = struct {
     }
 
     fn propertyGet(self: *Parser, p: Property) Error!Value {
-        if (try self.locateProperty(p, false)) |present| return present.value;
+        if (try self.locateProperty(p, false)) |present| return self.getLocated(present, p.object);
+        if (try self.collectionSizeBrand(p)) |brand| {
+            const collection = self.state.collections[p.object.slot] orelse return self.raiseNative(.TypeError);
+            if (collection.brand != brand) return self.raiseNative(.TypeError);
+            return .{ .number = @floatFromInt(collection.len) };
+        }
         if (try self.standardMember(p)) |standard| return standard;
         if (p.key == .name) if (try self.state.objects.errorClass(p.object)) |class| {
             if (class != .Test262Error) {
@@ -3113,12 +4245,490 @@ const Parser = struct {
         return .undefined;
     }
 
+    const JsonNode = struct { owner: heap.Ref, key: heap.Key, value: Value, begin: usize, end: usize };
+    const JsonSource = struct {
+        records: [heap.max_properties + 1]JsonNode = undefined,
+        len: usize = 0,
+
+        fn record(self: *JsonSource, owner: heap.Ref, key: heap.Key, value: Value, begin: usize, end: usize) Error!void {
+            for (self.records[0..self.len]) |*entry| {
+                if (entry.owner.identity(owner) and entry.key.equal(key)) {
+                    entry.* = .{ .owner = owner, .key = key, .value = value, .begin = begin, .end = end };
+                    return;
+                }
+            }
+            if (self.len == self.records.len) return error.PropertyLimit;
+            self.records[self.len] = .{ .owner = owner, .key = key, .value = value, .begin = begin, .end = end };
+            self.len += 1;
+        }
+    };
+
+    fn jsonParse(self: *Parser, text: Value, reviver: Value) Error!Value {
+        const value = if (text == .object) try self.stringPropertyPrimitive(text) else text;
+        const string = try self.jsString(value);
+        var cursor: json_lex.Cursor = .{ .raw = string.slice() };
+        var source: JsonSource = .{};
+        const observing = reviver == .callable;
+        cursor.space();
+        const begin = cursor.at;
+        const result = try self.jsonValue(&cursor, 0, if (observing) &source else null);
+        const end = cursor.at;
+        cursor.space();
+        if (cursor.peek() != null) return self.raiseNative(.SyntaxError);
+        if (!observing) return result;
+        const holder = try self.state.objects.create(.ordinary);
+        const key = try heap.Key.fromAscii("");
+        try self.putOwn(holder, key, result);
+        try source.record(holder, key, result, begin, end);
+        return self.jsonRevive(holder, key, reviver.callable, &source, string.slice(), 0);
+    }
+
+    fn jsonRevive(self: *Parser, holder: heap.Ref, key: heap.Key, reviver: CallableRef, source: *const JsonSource, raw: []const u8, depth: usize) Error!Value {
+        if (depth >= max_depth) return error.DepthLimit;
+        try self.charge(true);
+        const value = try self.propertyGet(.{ .object = holder, .key = key });
+        if (value == .object) {
+            const owner = value.object;
+            if (try self.state.objects.kind(owner) == .array) {
+                const length = try self.state.objects.length(owner);
+                for (0..length) |i| try self.jsonApplyRevive(owner, .{ .index = @intCast(i) }, reviver, source, raw, depth + 1);
+            } else {
+                var keys: [heap.max_own_keys]heap.Key = undefined;
+                for (try self.state.objects.ownKeys(owner, true, &keys)) |child|
+                    try self.jsonApplyRevive(owner, child, reviver, source, raw, depth + 1);
+            }
+        }
+        const context = try self.state.objects.create(.ordinary);
+        if (value != .object and value != .callable) {
+            for (source.records[0..source.len]) |node| {
+                if (node.owner.identity(holder) and node.key.equal(key)) {
+                    if (try (View{ .store = &self.state.bigints }).same(node.value, value)) {
+                        try self.putOwn(context, try heap.Key.fromAscii("source"), .{ .string = try String.fromCanonical(raw[node.begin..node.end]) });
+                    }
+                    break;
+                }
+            }
+        }
+        return self.callFunction(reviver, &.{ .{ .string = try keyString(key) }, value, .{ .object = context } }, .{ .object = holder });
+    }
+
+    fn jsonApplyRevive(self: *Parser, owner: heap.Ref, key: heap.Key, reviver: CallableRef, source: *const JsonSource, raw: []const u8, depth: usize) Error!void {
+        const v = try self.jsonRevive(owner, key, reviver, source, raw, depth);
+        if (v == .undefined) {
+            _ = self.state.objects.delete(owner, key) catch |err| switch (err) {
+                error.IncompatibleDescriptor => false,
+                else => return err,
+            };
+        } else {
+            _ = try self.tryOwnDescriptor(owner, key, .{ .value = v, .writable = true, .enumerable = true, .configurable = true });
+        }
+    }
+
+    fn jsonValue(self: *Parser, cursor: *json_lex.Cursor, depth: usize, source: ?*JsonSource) Error!Value {
+        if (depth >= max_depth) return error.DepthLimit;
+        try self.charge(true);
+        cursor.space();
+        const c = cursor.peek() orelse return self.raiseNative(.SyntaxError);
+        switch (c) {
+            'n' => if (cursor.literal("null")) return .null,
+            't' => if (cursor.literal("true")) return .{ .boolean = true },
+            'f' => if (cursor.literal("false")) return .{ .boolean = false },
+            '"' => {
+                const raw = cursor.quoted() orelse return self.raiseNative(.SyntaxError);
+                return .{ .string = try decode(raw, true) };
+            },
+            '-', '0'...'9' => {
+                const raw = cursor.number() orelse return self.raiseNative(.SyntaxError);
+                return .{ .number = std.fmt.parseFloat(f64, raw) catch return self.raiseNative(.SyntaxError) };
+            },
+            '[', '{' => {
+                const array = c == '[';
+                const closer: u8 = if (array) ']' else '}';
+                _ = cursor.take(c);
+                cursor.space();
+                const owner = try self.state.objects.create(if (array) .array else .ordinary);
+                if (cursor.take(closer)) return .{ .object = owner };
+                var index: u32 = 0;
+                while (true) {
+                    cursor.space();
+                    const key: heap.Key = if (array) .{ .index = index } else blk: {
+                        const raw = cursor.quoted() orelse return self.raiseNative(.SyntaxError);
+                        const name = try decode(raw, true);
+                        cursor.space();
+                        if (!cursor.take(':')) return self.raiseNative(.SyntaxError);
+                        break :blk try heap.Key.fromJsString(name.slice());
+                    };
+                    cursor.space();
+                    const value_start = cursor.at;
+                    const value = try self.jsonValue(cursor, depth + 1, source);
+                    if (source) |slices| try slices.record(owner, key, value, value_start, cursor.at);
+                    try self.putOwn(owner, key, value);
+                    index += 1;
+                    cursor.space();
+                    if (cursor.take(closer)) return .{ .object = owner };
+                    if (!cursor.take(',')) return self.raiseNative(.SyntaxError);
+                    try self.charge(true);
+                }
+            },
+            else => {},
+        }
+        return self.raiseNative(.SyntaxError);
+    }
+
+    const JsonWriter = struct {
+        out: String = .{},
+        gap: String = .{},
+        keys: [heap.max_own_keys]heap.Key = undefined,
+        key_count: ?usize = null,
+        replacer: ?CallableRef = null,
+        active: [max_depth]heap.Ref = undefined,
+        depth: usize = 0,
+
+        fn newline(self: *JsonWriter, depth: usize) Error!void {
+            if (self.gap.len == 0) return;
+            try self.out.append("\n");
+            for (0..depth) |_| try self.out.append(self.gap.slice());
+        }
+
+        fn quote(self: *JsonWriter, text: String) Error!void {
+            try self.out.append("\"");
+            var index: usize = 0;
+            const raw = text.slice();
+            while (index < raw.len) {
+                const byte = raw[index];
+                index += 1;
+                switch (byte) {
+                    '\"' => try self.out.append("\\\""),
+                    '\\' => try self.out.append("\\\\"),
+                    0x08 => try self.out.append("\\b"),
+                    0x09 => try self.out.append("\\t"),
+                    0x0a => try self.out.append("\\n"),
+                    0x0c => try self.out.append("\\f"),
+                    0x0d => try self.out.append("\\r"),
+                    0...7, 0x0b, 0x0e...0x1f => try self.quoteCodeUnit(byte),
+                    0xed => {
+                        if (index + 1 < raw.len and raw[index] >= 0xa0 and raw[index] <= 0xbf) {
+                            const cp = (@as(u16, byte & 0x0f) << 12) |
+                                (@as(u16, raw[index] & 0x3f) << 6) | (raw[index + 1] & 0x3f);
+                            try self.quoteCodeUnit(cp);
+                            index += 2;
+                        } else try self.out.append(&.{byte});
+                    },
+                    else => try self.out.append(&.{byte}),
+                }
+            }
+            try self.out.append("\"");
+        }
+
+        fn quoteCodeUnit(self: *JsonWriter, value: u16) Error!void {
+            const digits = "0123456789abcdef";
+            try self.out.append(&.{ '\\', 'u', digits[(value >> 12) & 15], digits[(value >> 8) & 15], digits[(value >> 4) & 15], digits[value & 15] });
+        }
+    };
+
+    fn jsonStringify(self: *Parser, root: Value, replacer: Value, space: Value) Error!Value {
+        var writer: JsonWriter = .{};
+        if (replacer == .callable) writer.replacer = replacer.callable;
+        if (replacer == .object and try self.state.objects.kind(replacer.object) == .array) {
+            writer.key_count = 0;
+            const len = try self.state.objects.length(replacer.object);
+            for (0..len) |i| {
+                try self.charge(true);
+                const item = try self.propertyGet(.{ .object = replacer.object, .key = .{ .index = @intCast(i) } });
+                const include = switch (item) {
+                    .string, .number => true,
+                    .object => if (try self.state.objects.boxedPrimitive(item.object)) |p| p == .string or p == .number else false,
+                    else => false,
+                };
+                if (!include) continue;
+                const key = try self.propertyKey(item);
+                const count = writer.key_count.?;
+                for (writer.keys[0..count]) |k| {
+                    if (k.equal(key)) break;
+                } else {
+                    if (count == writer.keys.len) return error.PropertyLimit;
+                    writer.keys[count] = key;
+                    writer.key_count = count + 1;
+                }
+            }
+        }
+        const gap: Value = if (space == .object) scope: {
+            const p = (try self.state.objects.boxedPrimitive(space.object)) orelse break :scope .undefined;
+            if (p == .string) break :scope try self.stringPropertyPrimitive(space);
+            if (p == .number) break :scope .{ .number = try self.convertedNumber(space) };
+            break :scope .undefined;
+        } else space;
+        if (gap == .number and gap.number > 0) {
+            const count: usize = @intFromFloat(@min(10, @trunc(gap.number)));
+            try writer.gap.append("          "[0..count]);
+        }
+        if (gap == .string) {
+            const len = string_units.length(gap.string.slice()) catch return error.InvalidString;
+            const count = @min(len, 10);
+            for (0..count) |i| {
+                const c = (string_units.charAt(gap.string.slice(), i) catch return error.InvalidString).?;
+                try writer.gap.append(c.slice());
+            }
+        }
+        const empty = try heap.Key.fromAscii("");
+        const holder: Value = if (writer.replacer != null) blk: {
+            const obj = try self.state.objects.create(.ordinary);
+            try self.putOwn(obj, empty, root);
+            break :blk .{ .object = obj };
+        } else .undefined;
+        if (!try self.jsonWriteValue(&writer, root, holder, empty)) return .undefined;
+        return .{ .string = writer.out };
+    }
+
+    fn jsonWriteValue(self: *Parser, writer: *JsonWriter, input: Value, holder: Value, key: heap.Key) Error!bool {
+        try self.charge(true);
+        var value = input;
+        if (value == .object) {
+            const hook = try self.propertyGet(.{ .object = value.object, .key = try heap.Key.fromAscii("toJSON") });
+            if (hook == .callable) value = try self.callFunction(hook.callable, &.{.{ .string = try keyString(key) }}, value);
+        }
+        if (writer.replacer) |replace| value = try self.callFunction(replace, &.{ .{ .string = try keyString(key) }, value }, holder);
+        if (value == .object) {
+            const ref = value.object;
+            if (try self.state.objects.boxedPrimitive(ref)) |p| {
+                const wrapper: Value = .{ .object = ref };
+                const unboxed: Value = switch (p) {
+                    .number => .{ .number = try self.convertedNumber(wrapper) },
+                    .string => .{ .string = try self.jsString(try self.stringPropertyPrimitive(wrapper)) },
+                    else => p,
+                };
+                value = unboxed;
+            }
+        }
+        switch (value) {
+            .undefined, .callable => return false,
+            .bigint => return self.raiseNativeException(.TypeError),
+            .null => try writer.out.append("null"),
+            .boolean => |b| try writer.out.append(if (b) "true" else "false"),
+            .string => |s| try writer.quote(s),
+            .number => |n| if (!std.math.isFinite(n)) {
+                try writer.out.append("null");
+            } else {
+                const rendered = try toString(value);
+                try writer.out.append(rendered.slice());
+            },
+            .object => |r| try self.jsonWriteObject(writer, r),
+        }
+        return true;
+    }
+
+    fn jsonWriteObject(self: *Parser, writer: *JsonWriter, ref: heap.Ref) Error!void {
+        if (writer.depth == writer.active.len) return error.DepthLimit;
+        for (writer.active[0..writer.depth]) |p| if (p.identity(ref)) return self.raiseNativeException(.TypeError);
+        writer.active[writer.depth] = ref;
+        writer.depth += 1;
+        defer writer.depth -= 1;
+        const holder: Value = .{ .object = ref };
+        const array = try self.state.objects.kind(ref) == .array;
+        try writer.out.append(if (array) "[" else "{");
+        var any = false;
+        if (array) {
+            const len = try self.state.objects.length(ref);
+            for (0..len) |i| {
+                if (any) try writer.out.append(",");
+                try writer.newline(writer.depth);
+                const key: heap.Key = .{ .index = @intCast(i) };
+                const got = try self.propertyGet(.{ .object = ref, .key = key });
+                if (!try self.jsonWriteValue(writer, got, holder, key)) try writer.out.append("null");
+                any = true;
+            }
+        } else {
+            var keys: [heap.max_own_keys]heap.Key = undefined;
+            const order = if (writer.key_count) |n| writer.keys[0..n] else try self.state.objects.ownKeys(ref, true, &keys);
+            for (order) |key| {
+                const before = writer.out.len;
+                if (any) try writer.out.append(",");
+                try writer.newline(writer.depth);
+                try writer.quote(try keyString(key));
+                try writer.out.append(if (writer.gap.len == 0) ":" else ": ");
+                const got = try self.propertyGet(.{ .object = ref, .key = key });
+                if (try self.jsonWriteValue(writer, got, holder, key)) {
+                    any = true;
+                } else writer.out.len = before;
+            }
+        }
+        if (any) try writer.newline(writer.depth - 1);
+        try writer.out.append(if (array) "]" else "}");
+    }
+
+    const ReflectOperation = enum {
+        apply,
+        construct,
+        get,
+        set,
+        has,
+        deleteProperty,
+        defineProperty,
+        getOwnPropertyDescriptor,
+        ownKeys,
+        getPrototypeOf,
+        setPrototypeOf,
+        isExtensible,
+        preventExtensions,
+    };
+
+    fn reflectNamespace(self: *Parser) Error!Value {
+        if (self.state.reflect_namespace) |ref| return .{ .object = ref };
+        const obj = try self.state.objects.create(.ordinary);
+        inline for (@typeInfo(ReflectOperation).@"enum".field_names) |name| {
+            const op = @field(ReflectOperation, name);
+            try self.state.objects.seedIntrinsic(obj, try heap.Key.fromAscii(name), .{
+                .callable = CallableRef.method(ReflectOperation, op, CallableRef.reflect_native_base),
+            });
+        }
+        self.state.reflect_namespace = obj;
+        return .{ .object = obj };
+    }
+
+    fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
+        if (isClassCallable(ref)) return (try self.classRecord(ref)).properties;
+        if (ref.epoch != 0) {
+            const fun = (try self.getClosure(ref)).function;
+            if (!fun.method) return null;
+            if (self.method_properties[ref.index]) |object| return object;
+            const object = try self.state.objects.create(.ordinary);
+            try self.applyOwnDescriptor(object, try heap.Key.fromAscii("length"), .{
+                .value = .{ .number = @floatFromInt(fun.formal_length) },
+                .configurable = true,
+            });
+            try self.applyOwnDescriptor(object, try heap.Key.fromAscii("name"), .{
+                .value = .{ .string = try String.init(fun.name) },
+                .configurable = true,
+            });
+            self.method_properties[ref.index] = object;
+            return object;
+        }
+        const id = ref.methodAs(ReflectOperation, CallableRef.reflect_native_base) orelse return null;
+        const n: usize = @backingInt(id);
+        if (self.state.reflect_functions[n]) |obj| return obj;
+        const obj = try self.state.objects.create(.ordinary);
+        const arity: f64 = switch (id) {
+            .apply, .defineProperty, .set => 3,
+            .construct, .deleteProperty, .get, .getOwnPropertyDescriptor, .has, .setPrototypeOf => 2,
+            .ownKeys, .getPrototypeOf, .isExtensible, .preventExtensions => 1,
+        };
+        try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("length"), .{
+            .value = .{ .number = arity },
+            .configurable = true,
+        });
+        try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("name"), .{
+            .value = .{ .string = try String.init(@tagName(id)) },
+            .configurable = true,
+        });
+        self.state.reflect_functions[n] = obj;
+        return obj;
+    }
+
+    fn reflectOperation(self: *Parser, operation: ReflectOperation, args: []const Value) Error!Value {
+        const target = if (args.len > 0) args[0] else .undefined;
+        if (operation == .construct) {
+            const list = if (args.len > 1) args[1] else .undefined;
+            const new_target = if (args.len > 2) args[2] else target;
+            if (target != .callable or new_target != .callable or list != .object) return self.raiseNative(.TypeError);
+            if (!isClassCallable(target.callable) or !isClassCallable(new_target.callable)) return error.UnsupportedSyntax;
+            var storage: [max_args]Value = undefined;
+            return self.instantiateClass(target.callable, try self.applyArguments(list, &storage), new_target.callable);
+        }
+        if (operation == .apply) {
+            if (target != .callable) return self.raiseNative(.TypeError);
+            const receiver = if (args.len > 1) args[1] else .undefined;
+            const list = if (args.len > 2) args[2] else .undefined;
+            if (list != .object) return self.raiseNative(.TypeError);
+            var storage: [max_args]Value = undefined;
+            return self.callFunction(target.callable, try self.applyArguments(list, &storage), receiver);
+        }
+        if (target == .callable) return error.UnsupportedSyntax;
+        if (target != .object) return self.raiseNative(.TypeError);
+        const second = if (args.len > 1) args[1] else .undefined;
+        switch (operation) {
+            .getPrototypeOf => return self.currentPrototype(target.object),
+            .setPrototypeOf => {
+                if (second == .callable) return error.UnsupportedSyntax;
+                if (second != .object and second != .null) return self.raiseNative(.TypeError);
+                return .{ .boolean = try self.trySetPrototype(target.object, second) };
+            },
+            .isExtensible => return .{ .boolean = try self.state.objects.extensible(target.object) },
+            .preventExtensions => {
+                try self.state.objects.preventExtensions(target.object);
+                return .{ .boolean = true };
+            },
+            .ownKeys => return self.objectOwnKeys(target, false),
+            .getOwnPropertyDescriptor => return self.getOwnPropertyDescriptor(target, second),
+            else => {},
+        }
+        const key = try self.propertyKey(second);
+        const p: Property = .{ .object = target.object, .key = key };
+        const third = if (args.len > 2) args[2] else .undefined;
+        return switch (operation) {
+            .has => .{ .boolean = try self.propertyHas(p, false) },
+            .get => blk: {
+                if (args.len < 3) break :blk try self.propertyGet(p);
+                const found = (try self.locateProperty(p, false)) orelse break :blk try self.propertyGet(p);
+                if (!found.accessor) break :blk found.value;
+                if (found.getter == .undefined) break :blk .undefined;
+                break :blk try self.callFunction(found.getter.callable, &.{}, third);
+            },
+            .set => .{ .boolean = try self.reflectSet(p, third, if (args.len > 3) args[3] else target) },
+            .deleteProperty => blk: {
+                if (try self.boxedStringOwn(target.object, key)) break :blk .{ .boolean = false };
+                break :blk .{ .boolean = try self.state.objects.delete(target.object, key) };
+            },
+            .defineProperty => blk: {
+                const owner = try self.ordinaryDescriptorTarget(target);
+                const patch = try self.ownDescriptorPatch(third);
+                break :blk .{ .boolean = try self.tryOwnDescriptor(owner, key, patch) };
+            },
+            else => unreachable,
+        };
+    }
+
+    fn reflectSet(self: *Parser, p: Property, value: Value, receiver: Value) Error!bool {
+        if (try self.locateProperty(p, false)) |found| {
+            if (found.accessor) {
+                if (found.setter == .undefined) return false;
+                _ = try self.callFunction(found.setter.callable, &.{value}, receiver);
+                return true;
+            }
+            if (try self.boxedStringOwn(found.owner, p.key)) return false;
+            if (try self.ownDescriptor(found.owner, p.key)) |desc| {
+                if (!desc.attributes.writable) return false;
+            }
+        } else if (p.key == .name and std.mem.eql(u8, p.key.name.slice(), "__proto__") and
+            (try self.actualPrototypeRoots(p.object)).object) return error.UnsupportedSyntax;
+
+        if (receiver == .callable) return error.UnsupportedSyntax;
+        if (receiver != .object) return false;
+        if (try self.boxedStringOwn(receiver.object, p.key)) return false;
+        if (try self.ownDescriptor(receiver.object, p.key)) |desc| {
+            if (desc.accessor or !desc.attributes.writable) return false;
+            return self.tryOwnDescriptor(receiver.object, p.key, .{ .value = value });
+        }
+        return self.tryOwnDescriptor(receiver.object, p.key, .{
+            .value = value,
+            .writable = true,
+            .enumerable = true,
+            .configurable = true,
+        });
+    }
+
     fn propertyHas(self: *Parser, p: Property, own: bool) Error!bool {
         if (try self.locateProperty(p, own) != null) return true;
+        if (try self.collectionSizeBrand(p)) |brand| {
+            if (!own or p.object.identity(self.state.collection_prototypes[@backingInt(brand)].?)) return true;
+        }
         return !own and (try self.standardMember(p) != null or try self.propertyInherits(p));
     }
 
     fn propertySet(self: *Parser, p: Property, value: Value) Error!void {
+        if (try self.collectionSizeBrand(p) != null and try self.locateProperty(p, false) == null) {
+            if (self.tokens.strict) _ = try self.raiseNative(.TypeError);
+            return;
+        }
         if (try self.boxedStringOwn(p.object, p.key)) {
             if (self.tokens.strict) _ = try self.raiseNative(.TypeError);
             return;
@@ -3135,6 +4745,14 @@ const Parser = struct {
         }
         const existing = try self.locateProperty(p, false);
         if (existing) |found| {
+            if (found.accessor) {
+                if (found.setter == .undefined) {
+                    if (self.tokens.strict) return self.raiseNativeException(.TypeError);
+                    return;
+                }
+                _ = try self.callFunction(found.setter.callable, &.{value}, .{ .object = p.object });
+                return;
+            }
             if (!found.owner.identity(p.object)) {
                 const inherited = try self.ownDescriptor(found.owner, p.key);
                 if ((inherited != null and !inherited.?.attributes.writable) or try self.boxedStringOwn(found.owner, p.key)) {
@@ -3151,7 +4769,7 @@ const Parser = struct {
     }
 
     fn ordinaryDescriptorTarget(self: *Parser, target: Value) Error!heap.Ref {
-        if (target == .callable) return error.UnsupportedSyntax;
+        if (target == .callable) return (try self.reflectFunctionProperties(target.callable)) orelse error.UnsupportedSyntax;
         if (target != .object) return self.raiseNativeException(.TypeError);
         if (try self.state.objects.boxedPrimitive(target.object)) |primitive| {
             if (primitive == .string) return error.UnsupportedSyntax;
@@ -3180,15 +4798,72 @@ const Parser = struct {
     }
 
     fn getOwnPropertyDescriptor(self: *Parser, target: Value, property: Value) Error!Value {
-        // ToObject for supported primitive categories remains a separate lane:
-        // string wrappers have own indices and length descriptors.
-        if (target != .object and target != .undefined and target != .null) return error.UnsupportedSyntax;
+        if (target == .undefined or target == .null) return self.raiseNative(.TypeError);
+        const key = try self.propertyKey(property);
+        if (target == .callable) {
+            const owner = try self.ordinaryDescriptorTarget(target);
+            const own = (try self.ownDescriptor(owner, key)) orelse return .undefined;
+            return self.descriptorObject(own);
+        }
+        if (target == .string) {
+            const d = (try stringOwnDescriptor(target.string, key)) orelse return .undefined;
+            return self.descriptorObject(d);
+        }
+        if (target != .object) return .undefined;
+        if (try self.state.objects.boxedPrimitive(target.object)) |boxed| {
+            if (boxed == .string) {
+                if (try stringOwnDescriptor(boxed.string, key)) |d| return self.descriptorObject(d);
+            }
+        }
+        const desc = try self.ownDescriptor(target.object, key) orelse return .undefined;
+        return self.descriptorObject(desc);
+    }
+
+    fn objectDescriptors(self: *Parser, target: Value) Error!Value {
+        if (target == .undefined or target == .null) return self.raiseNative(.TypeError);
+        const result = try self.state.objects.create(.ordinary);
+        if (target == .string) {
+            const len = string_units.length(target.string.slice()) catch return error.InvalidString;
+            for (0..len) |i| {
+                try self.charge(true);
+                const key: heap.Key = .{ .index = @intCast(i) };
+                try self.putOwn(result, key, try self.descriptorObject((try stringOwnDescriptor(target.string, key)).?));
+            }
+            const key = try heap.Key.fromAscii("length");
+            try self.putOwn(result, key, try self.descriptorObject((try stringOwnDescriptor(target.string, key)).?));
+        }
+        if (target != .object and target != .callable) return .{ .object = result };
         const owner = try self.ordinaryDescriptorTarget(target);
+        var keys: [heap.max_own_keys]heap.Key = undefined;
+        const owned = try self.state.objects.ownKeys(owner, false, &keys);
+        for (owned) |key| {
+            try self.charge(true);
+            const descriptor = (try self.ownDescriptor(owner, key)) orelse continue;
+            try self.putOwn(result, key, try self.descriptorObject(descriptor));
+        }
+        return .{ .object = result };
+    }
+
+    fn stringOwnDescriptor(text: String, key: heap.Key) Error!?heap.Store(Value).Descriptor {
+        if (key.isLength()) return .{
+            .value = .{ .number = @floatFromInt(string_units.length(text.slice()) catch return error.InvalidString) },
+            .attributes = .{},
+        };
+        if (key != .index) return null;
+        const unit = (string_units.charAt(text.slice(), key.index) catch return error.InvalidString) orelse return null;
+        return .{ .value = .{ .string = try String.fromCanonical(unit.slice()) }, .attributes = .{ .enumerable = true } };
+    }
+
+    fn descriptorObject(self: *Parser, desc: heap.Store(Value).Descriptor) Error!Value {
         const objects = &self.state.objects;
-        const desc = try self.ownDescriptor(owner, try self.propertyKey(property)) orelse return .undefined;
         const result = try objects.create(.ordinary);
-        try self.putOwn(result, try heap.Key.fromAscii("value"), desc.value);
-        try self.putOwn(result, try heap.Key.fromAscii("writable"), .{ .boolean = desc.attributes.writable });
+        if (desc.accessor) {
+            try self.putOwn(result, try heap.Key.fromAscii("get"), desc.getter orelse .undefined);
+            try self.putOwn(result, try heap.Key.fromAscii("set"), desc.setter orelse .undefined);
+        } else {
+            try self.putOwn(result, try heap.Key.fromAscii("value"), desc.value);
+            try self.putOwn(result, try heap.Key.fromAscii("writable"), .{ .boolean = desc.attributes.writable });
+        }
         try self.putOwn(result, try heap.Key.fromAscii("enumerable"), .{ .boolean = desc.attributes.enumerable });
         try self.putOwn(result, try heap.Key.fromAscii("configurable"), .{ .boolean = desc.attributes.configurable });
         return .{ .object = result };
@@ -3199,34 +4874,33 @@ const Parser = struct {
     fn ownDescriptorPatch(self: *Parser, attributes: Value) Error!PropertyPatch {
         if (attributes == .callable) return error.UnsupportedSyntax;
         if (attributes != .object) return self.raiseNativeException(.TypeError);
-        const descriptor_ref = attributes.object;
-        const enumerable = try self.descriptorField(descriptor_ref, "enumerable");
-        const configurable = try self.descriptorField(descriptor_ref, "configurable");
-        const value = try self.descriptorField(descriptor_ref, "value");
-        const writable = try self.descriptorField(descriptor_ref, "writable");
-        const getter = try self.descriptorField(descriptor_ref, "get");
-        const setter = try self.descriptorField(descriptor_ref, "set");
-        if (getter != null or setter != null) {
-            if (getter) |candidate| if (candidate != .undefined and candidate != .callable) return self.raiseNativeException(.TypeError);
-            if (setter) |candidate| if (candidate != .undefined and candidate != .callable) return self.raiseNativeException(.TypeError);
-            if (value != null or writable != null) return self.raiseNativeException(.TypeError);
-            return error.UnsupportedSyntax; // Accessor installation/invocation is a separate lane.
-        }
+        const owner = attributes.object;
+        const enumerable = try self.descriptorField(owner, "enumerable");
+        const configurable = try self.descriptorField(owner, "configurable");
+        const value = try self.descriptorField(owner, "value");
+        const writable = try self.descriptorField(owner, "writable");
+        const getter = try self.descriptorField(owner, "get");
+        if (getter) |candidate| if (candidate != .undefined and candidate != .callable) return self.raiseNativeException(.TypeError);
+        const setter = try self.descriptorField(owner, "set");
+        if (setter) |candidate| if (candidate != .undefined and candidate != .callable) return self.raiseNativeException(.TypeError);
+        if ((getter != null or setter != null) and (value != null or writable != null)) return self.raiseNativeException(.TypeError);
         return .{
             .value = value,
             .writable = if (writable) |flag| flag.truthy() else null,
             .enumerable = if (enumerable) |flag| flag.truthy() else null,
             .configurable = if (configurable) |flag| flag.truthy() else null,
+            .getter = getter,
+            .setter = setter,
         };
     }
 
     fn descriptorField(self: *Parser, source: heap.Ref, key: []const u8) Error!?Value {
         const property: Property = .{ .object = source, .key = try heap.Key.fromAscii(key) };
-        if (try self.locateProperty(property, false)) |present| return present.value;
+        if (try self.locateProperty(property, false)) |present| return try self.getLocated(present, property.object);
         return self.standardMember(property);
     }
 
-    fn applyOwnDescriptor(self: *Parser, owner: heap.Ref, key: heap.Key, patch: PropertyPatch) Error!void {
+    fn tryOwnDescriptor(self: *Parser, owner: heap.Ref, key: heap.Key, patch: PropertyPatch) Error!bool {
         const objects = &self.state.objects;
         if (key.isLength() and (try objects.kind(owner)) == .array) {
             const new: ?u32 = if (patch.value) |v| blk: {
@@ -3237,22 +4911,32 @@ const Parser = struct {
                     return self.raiseNativeException(.RangeError);
                 break :blk @intFromFloat(n);
             } else null;
-            if (patch.configurable == true or patch.enumerable == true) return self.raiseNativeException(.TypeError);
+            if (patch.configurable == true or patch.enumerable == true or patch.getter != null or patch.setter != null)
+                return false;
             objects.defineLength(owner, new, patch.writable) catch |err| switch (err) {
-                error.IncompatibleDescriptor => return self.raiseNativeException(.TypeError),
+                error.IncompatibleDescriptor => return false,
                 else => return err,
             };
-            return;
+            return true;
         }
+        // Array mutation loops and inherited accessors are separate lanes.
+        if ((patch.getter != null or patch.setter != null) and (try objects.kind(owner)) == .array) return error.UnsupportedSyntax;
         const old = try objects.descriptor(owner, key);
-        const same = if (old) |d|
-            if (patch.value) |v| try (View{ .store = &self.state.bigints }).same(d.value, v) else false
-        else
-            false;
+        const view = View{ .store = &self.state.bigints };
+        const same: heap.Store(Value).SameOperands = if (old) |d| .{
+            .value = if (patch.value) |v| try view.same(d.value, v) else false,
+            .getter = if (patch.getter) |v| try view.same(d.getter orelse .undefined, v) else false,
+            .setter = if (patch.setter) |v| try view.same(d.setter orelse .undefined, v) else false,
+        } else .{};
         objects.defineOwnData(owner, key, patch, .undefined, same) catch |err| switch (err) {
-            error.IncompatibleDescriptor, error.ObjectNotExtensible => return self.raiseNativeException(.TypeError),
+            error.IncompatibleDescriptor, error.ObjectNotExtensible => return false,
             else => return err,
         };
+        return true;
+    }
+
+    fn applyOwnDescriptor(self: *Parser, owner: heap.Ref, key: heap.Key, patch: PropertyPatch) Error!void {
+        if (!try self.tryOwnDescriptor(owner, key, patch)) return self.raiseNativeException(.TypeError);
     }
 
     fn defineProperty(self: *Parser, target: Value, property: Value, attributes: Value) Error!Value {
@@ -3274,27 +4958,30 @@ const Parser = struct {
             if (boxed == .string) return error.UnsupportedSyntax;
         }
         var keys: [heap.max_own_keys]heap.Key = undefined;
-        const enumerable = try self.state.objects.ownKeys(properties.object, true, &keys);
-        var patches: [heap.max_properties]PropertyPatch = undefined;
+        const source_keys = try self.state.objects.ownKeys(properties.object, false, &keys);
+        var patches: [heap.max_own_keys]?PropertyPatch = @splat(null);
         // Finish conversion of every enumerable descriptor before performing
         // any mutation. A failing application thereafter keeps earlier JS
         // writes when caught, with the ordinary VM transaction boundary intact.
-        for (enumerable, 0..) |key, i| {
+        for (source_keys, 0..) |key, i| {
             try self.charge(true);
-            const val = (try self.state.objects.get(properties.object, key)) orelse unreachable;
+            const own = (try self.ownDescriptor(properties.object, key)) orelse continue;
+            if (!own.attributes.enumerable) continue;
+            const val = try self.propertyGet(.{ .object = properties.object, .key = key });
             patches[i] = try self.ownDescriptorPatch(val);
         }
-        for (enumerable, 0..) |key, i| {
+        for (source_keys, 0..) |key, i| {
+            const patch = patches[i] orelse continue;
             try self.charge(true);
-            try self.applyOwnDescriptor(owner, key, patches[i]);
+            try self.applyOwnDescriptor(owner, key, patch);
         }
         return target;
     }
 
     fn objectOwnKeys(self: *Parser, value: Value, enumerable: bool) Error!Value {
         if (value == .undefined or value == .null) return self.raiseNativeException(.TypeError);
-        if (value != .object) {
-            if (value == .callable or value == .string) return error.UnsupportedSyntax;
+        if (value != .object and value != .callable) {
+            if (value == .string) return error.UnsupportedSyntax;
             return self.makeArray(&.{}, false);
         }
         const source = try self.ordinaryDescriptorTarget(value);
@@ -3324,6 +5011,73 @@ const Parser = struct {
         };
     }
 
+    fn objectAssign(self: *Parser, raw_target: Value, sources: []const Value) Error!Value {
+        if (raw_target == .undefined or raw_target == .null) return self.raiseNative(.TypeError);
+        const target = try self.makeBox(.Object, &.{raw_target});
+        const target_ref = try self.ordinaryDescriptorTarget(target);
+        for (sources) |src| {
+            if (src == .undefined or src == .null or src == .boolean or src == .number or src == .bigint) continue;
+            if (src == .callable) return error.UnsupportedSyntax;
+            const source = if (src == .object) src.object else (try self.makeBox(.String, &.{src})).object;
+            if (try self.state.objects.boxedPrimitive(source)) |boxed| if (boxed == .string) {
+                const length = string_units.length(boxed.string.slice()) catch return error.InvalidString;
+                for (0..length) |i| {
+                    try self.charge(true);
+                    const key: heap.Key = .{ .index = @intCast(i) };
+                    const v = try self.propertyGet(.{ .object = source, .key = key });
+                    if (!try self.reflectSet(.{ .object = target_ref, .key = key }, v, target)) return self.raiseNative(.TypeError);
+                }
+            };
+            var list: [heap.max_own_keys]heap.Key = undefined;
+            // Own keys are snapshotted; later descriptors and values are visible after getters.
+            for (try self.state.objects.ownKeys(source, false, &list)) |key| {
+                try self.charge(true);
+                const desc = (try self.ownDescriptor(source, key)) orelse continue;
+                if (!desc.attributes.enumerable) continue;
+                const v = try self.propertyGet(.{ .object = source, .key = key });
+                if (!try self.reflectSet(.{ .object = target_ref, .key = key }, v, target)) return self.raiseNative(.TypeError);
+            }
+        }
+        return target;
+    }
+
+    fn objectFromEntries(self: *Parser, input: Value) Error!Value {
+        var text: String = undefined;
+        var iter = try self.makeEnumeration(&input, .values, &text);
+        const target = try self.state.objects.create(.ordinary);
+        while (try self.nextEnumeration(&iter)) |entry| {
+            if (entry != .object) return self.raiseNative(.TypeError);
+            const raw_key = try self.propertyGet(.{ .object = entry.object, .key = .{ .index = 0 } });
+            const item = try self.propertyGet(.{ .object = entry.object, .key = .{ .index = 1 } });
+            const key = try self.propertyKey(raw_key);
+            // CreateDataProperty, not a mutation through an inherited setter.
+            try self.state.objects.put(target, key, item);
+        }
+        return .{ .object = target };
+    }
+
+    fn objectGroupBy(self: *Parser, items: Value, callback: Value) Error!Value {
+        if (items == .undefined or items == .null or callback != .callable) return self.raiseNative(.TypeError);
+        var text: String = undefined;
+        var iter = try self.makeEnumeration(&items, .values, &text);
+        const target = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(target, .none);
+        var index: usize = 0;
+        while (try self.nextEnumeration(&iter)) |item| : (index += 1) {
+            const raw_key = try self.callFunction(callback.callable, &.{ item, .{ .number = @floatFromInt(index) } }, .undefined);
+            const key = try self.propertyKey(raw_key);
+            const group = if (try self.state.objects.get(target, key)) |existing| existing.object else blk: {
+                const created = try self.state.objects.create(.array);
+                try self.state.objects.put(target, key, .{ .object = created });
+                break :blk created;
+            };
+            const len = try self.state.objects.length(group);
+            if (len == std.math.maxInt(u32)) return error.InvalidArrayLength;
+            try self.state.objects.put(group, .{ .index = len }, item);
+        }
+        return .{ .object = target };
+    }
+
     fn objectValuesPush(self: *Parser, output: heap.Ref, key: heap.Key, value: Value, index: u32, entries: bool) Error!void {
         try self.charge(true);
         const element = if (entries) try self.makeArray(&.{ .{ .string = try keyString(key) }, value }, false) else value;
@@ -3350,9 +5104,9 @@ const Parser = struct {
         var scratch: [heap.max_properties + 1]heap.Key = undefined;
         for (try self.state.objects.ownKeys(source, true, &scratch)) |key| {
             const property: Property = .{ .object = source, .key = key };
-            if (!try self.propertyHas(property, true)) continue;
-            const own = (try self.locateProperty(property, true)).?;
-            try self.objectValuesPush(output, key, own.value, index, entries);
+            const desc = (try self.ownDescriptor(source, key)) orelse continue;
+            if (!desc.attributes.enumerable) continue;
+            try self.objectValuesPush(output, key, try self.propertyGet(property), index, entries);
             index += 1;
         }
         return .{ .object = output };
@@ -3396,6 +5150,7 @@ const Parser = struct {
         if (!verdict(host.ctx, args[2] != .null)) return error.HostRejected;
         if (!verdict(host.ctx, args[2] == .object)) return error.HostRejected;
         const original = before orelse unreachable;
+        if (original.accessor) return error.UnsupportedSyntax;
         const expected = try self.ordinaryDescriptorTarget(args[2]);
         var slots: [heap.max_own_keys]heap.Key = undefined;
         const expected_keys = try objects.ownKeys(expected, false, &slots);
@@ -3523,6 +5278,7 @@ const Parser = struct {
             return .undefined;
         }
         const descriptor = try self.ownDescriptor(owner, key);
+        if (descriptor != null and descriptor.?.accessor) return error.UnsupportedSyntax;
         const objects = &self.state.objects;
         switch (kind) {
             .verifyEqualTo => unreachable,
@@ -3588,9 +5344,21 @@ const Parser = struct {
                 length += 1; // Elision grows length but creates no property.
                 continue;
             }
+            const expanding = try self.patternRest();
             const value = try self.expression(1, active);
-            if (active) try self.putOwn(ref, .{ .index = length }, value);
-            length += 1;
+            if (expanding) {
+                if (active) {
+                    var storage: String = undefined;
+                    var sequence = try self.makeEnumeration(&value, .values, &storage);
+                    while (try self.nextEnumeration(&sequence)) |item| {
+                        try self.putOwn(ref, .{ .index = length }, item);
+                        length += 1;
+                    }
+                }
+            } else {
+                if (active) try self.putOwn(ref, .{ .index = length }, value);
+                length += 1;
+            }
             if (!try self.eat(.comma)) break;
         }
         _ = try self.need(.rbracket);
@@ -3624,6 +5392,11 @@ const Parser = struct {
                 if (!computed and key == .name and std.mem.eql(u8, key.name.slice(), "__proto__"))
                     return error.UnsupportedSyntax;
                 break :blk try self.expression(1, active);
+            } else if (!computed and identifierName(token) and self.tok.kind == .lparen) blk: {
+                // HomeObject/super, accessors, generators and computed names
+                // are not emulated by this ordinary, data method profile.
+                const offset = @intFromPtr(token.bytes.ptr) - @intFromPtr(self.tokens.source.ptr);
+                break :blk try self.functionSyntax(offset, token.bytes, false, false, false, true, active);
             } else if (!computed and token.kind == .name and (self.tok.kind == .comma or self.tok.kind == .rbrace))
                 if (active) try self.bindingValue(self.findBinding(token.bytes)) else .undefined
             else
@@ -3758,7 +5531,7 @@ const Parser = struct {
 
     fn arrayElement(self: *Parser, receiver: heap.Ref, index: u32) Error!?Value {
         const property: Property = .{ .object = receiver, .key = .{ .index = index } };
-        if (try self.locateProperty(property, false)) |present| return present.value;
+        if (try self.locateProperty(property, false)) |present| return try self.getLocated(present, property.object);
         return null;
     }
 
@@ -4215,6 +5988,17 @@ const Parser = struct {
             }
             try self.charge(active);
             const key = try self.nextPropertyKey(active);
+            if (active and receiver == .callable and isClassCallable(receiver.callable)) {
+                if (try self.classStaticMember(receiver.callable, key, receiver)) |member| {
+                    if (try self.eat(.lparen)) {
+                        var call_args: [max_args]Value = undefined;
+                        const args = try self.callArgs(&call_args, true);
+                        if (member != .callable) return self.raiseNative(.TypeError);
+                        receiver = try self.callFunction(member.callable, args, receiver);
+                    } else receiver = member;
+                    continue;
+                }
+            }
             if (self.tok.kind == .lparen) {
                 if (active and key == .name) primitive: {
                     const unboxed = if (receiver == .object)
@@ -4274,7 +6058,7 @@ const Parser = struct {
                 if (active and receiver == .object) {
                     const ref = receiver.object;
                     const located = try self.locateProperty(.{ .object = ref, .key = key }, false);
-                    const member: ?Value = if (located) |present| present.value else try self.standardMember(.{ .object = ref, .key = key });
+                    const member: ?Value = if (located) |present| try self.getLocated(present, ref) else try self.standardMember(.{ .object = ref, .key = key });
                     if (member) |value| {
                         if (value != .callable) return error.UnsupportedSyntax;
                         _ = try self.advance();
@@ -4308,6 +6092,19 @@ const Parser = struct {
                     const ref = receiver.object;
                     receiver = try self.propertyGet(.{ .object = ref, .key = key });
                 } else if (receiver == .callable and key == .name) {
+                    if (try self.reflectFunctionProperties(receiver.callable)) |own| {
+                        // The real Function.prototype chain is not represented
+                        // by this own-property storage; use only real own hits.
+                        const location: Property = .{ .object = own, .key = key };
+                        if (try self.locateProperty(location, true)) |part| {
+                            receiver = if (!part.accessor) part.value else if (part.getter == .undefined) .undefined else try self.callFunction(part.getter.callable, &.{}, receiver);
+                        } else if (key.isLength() or std.mem.eql(u8, key.name.slice(), "name")) {
+                            // Function.prototype has configurable empty name
+                            // and zero length while only these names are admitted.
+                            receiver = if (key.isLength()) .{ .number = 0 } else .{ .string = .{} };
+                        } else return error.UnsupportedSyntax;
+                        continue;
+                    }
                     if (receiver.callable.errorClass()) |class| {
                         if (key.isLength()) {
                             receiver = .{ .number = 1 };
@@ -4334,6 +6131,31 @@ const Parser = struct {
                         } else return error.UnsupportedSyntax;
                         continue;
                     }
+                    if (receiver.callable.methodAs(CollectionOp, CallableRef.collection_native_base)) |native| {
+                        const name = switch (native) {
+                            .Map => "Map",
+                            .Set => "Set",
+                            .mapGet => "get",
+                            .mapSet => "set",
+                            .setAdd => "add",
+                            .mapHas, .setHas => "has",
+                            .mapDelete, .setDelete => "delete",
+                            .mapClear, .setClear => "clear",
+                            .mapForEach, .setForEach => "forEach",
+                        };
+                        if (key.isLength()) {
+                            receiver = .{ .number = switch (native) {
+                                .Map, .Set, .mapClear, .setClear => 0,
+                                .mapSet => 2,
+                                else => 1,
+                            } };
+                        } else if (std.mem.eql(u8, key.name.slice(), "name")) {
+                            receiver = .{ .string = try String.init(name) };
+                        } else if (std.mem.eql(u8, key.name.slice(), "prototype") and (native == .Map or native == .Set)) {
+                            receiver = .{ .object = try self.collectionPrototype(if (native == .Map) .Map else .Set) };
+                        } else return error.UnsupportedSyntax;
+                        continue;
+                    }
                     const func = (try self.getClosure(receiver.callable)).function;
                     if (key.isLength()) {
                         receiver = .{ .number = @floatFromInt(func.formal_length) };
@@ -4356,10 +6178,24 @@ const Parser = struct {
         var count: usize = 0;
         if (self.tok.kind != .rparen) {
             while (true) {
-                if (count == args.len) return error.ArgumentLimit;
-                args[count] = try self.expression(1, active);
-                count += 1;
-                if (!try self.eat(.comma)) break;
+                const expanding = try self.patternRest();
+                if (!expanding and count == args.len) return error.ArgumentLimit;
+                const argument = try self.expression(1, active);
+                if (expanding) {
+                    if (active) {
+                        var storage: String = undefined;
+                        var sequence = try self.makeEnumeration(&argument, .values, &storage);
+                        while (try self.nextEnumeration(&sequence)) |item| {
+                            if (count == args.len) return error.ArgumentLimit;
+                            args[count] = item;
+                            count += 1;
+                        }
+                    }
+                } else {
+                    args[count] = argument;
+                    count += 1;
+                }
+                if (!try self.eat(.comma) or self.tok.kind == .rparen) break;
             }
         }
         _ = try self.need(.rparen);
@@ -4693,7 +6529,7 @@ const Parser = struct {
         const index = key.index;
         if (index >= view.actual.len) return self.valuePostfix(.undefined, true);
         const func = view.function;
-        if (!func.strict and !func.has_default and index < func.param_count) {
+        if (!func.strict and !func.non_simple_parameters and index < func.param_count) {
             const name = func.params[index].name;
             const duplicate_later = for (func.params[index + 1 .. func.param_count]) |param| {
                 if (std.mem.eql(u8, name, param.name)) break true;
@@ -4756,6 +6592,30 @@ const Parser = struct {
             if (std.mem.eql(u8, member, "length")) return .{ .number = 1 };
             return null;
         }
+        if (std.mem.eql(u8, path, "Math.sumPrecise.length")) return .{ .number = 1 };
+        if (std.mem.eql(u8, path, "Math.sumPrecise.name")) return .{ .string = try String.init("sumPrecise") };
+        if (std.mem.lastIndexOfScalar(u8, path, '.')) |last| {
+            const intrinsic = path[0..last];
+            const member = path[last + 1 ..];
+            if (std.meta.stringToEnum(Builtin, intrinsic)) |op| {
+                if (std.mem.startsWith(u8, intrinsic, "Math.") or std.mem.startsWith(u8, intrinsic, "Number.") or
+                    op == .Number or op == .parseFloat or op == .parseInt or op == .isNaN or op == .isFinite)
+                {
+                    if (std.mem.eql(u8, member, "name")) {
+                        const leaf_start = if (std.mem.indexOfScalar(u8, intrinsic, '.')) |first| first + 1 else 0;
+                        return .{ .string = try String.init(intrinsic[leaf_start..]) };
+                    }
+                    if (std.mem.eql(u8, member, "length")) return .{ .number = switch (op) {
+                        .@"Math.pow", .@"Math.imul", .@"Math.atan2", .@"Math.max", .@"Math.min", .parseInt, .@"Number.parseInt" => 2,
+                        else => 1,
+                    } };
+                }
+            }
+        }
+        if (std.mem.eql(u8, path, "Number.prototype.toString.length")) return .{ .number = 1 };
+        if (std.mem.eql(u8, path, "Number.prototype.valueOf.length")) return .{ .number = 0 };
+        if (std.mem.eql(u8, path, "Number.prototype.toString.name")) return .{ .string = try String.init("toString") };
+        if (std.mem.eql(u8, path, "Number.prototype.valueOf.name")) return .{ .string = try String.init("valueOf") };
         const prefix_name = "Array.prototype.";
         if (!std.mem.startsWith(u8, path, prefix_name)) return null;
         const tail = path[prefix_name.len..];
@@ -4780,6 +6640,10 @@ const Parser = struct {
                 const ref = try self.closure(func, true);
                 return self.valuePostfix(.{ .callable = ref }, true);
             }
+            if (std.mem.eql(u8, initial, "Reflect"))
+                return self.valuePostfix(try self.reflectNamespace(), true);
+            if (std.meta.stringToEnum(CollectionKind, initial)) |kind|
+                return self.valuePostfix(collectionIntrinsic(if (kind == .Map) .Map else .Set), true);
             const ctor: ?ObjectIntrinsic = if (std.mem.eql(u8, initial, "Object")) .Object else if (std.mem.eql(u8, initial, "Array")) .Array else null;
             if (ctor) |native| {
                 var look = self.tokens;
@@ -5139,6 +7003,10 @@ fn numberConstant(name: []const u8) ?Value {
         .{ "Number.NEGATIVE_INFINITY", -std.math.inf(f64) }, .{ "Number.EPSILON", std.math.floatEps(f64) },
         .{ "Number.MAX_VALUE", std.math.floatMax(f64) },     .{ "Number.MIN_VALUE", std.math.floatTrueMin(f64) },
         .{ "Number.MAX_SAFE_INTEGER", 9007199254740991 },    .{ "Number.MIN_SAFE_INTEGER", -9007199254740991 },
+        .{ "Math.E", std.math.e },                           .{ "Math.PI", std.math.pi },
+        .{ "Math.LN2", std.math.ln2 },                       .{ "Math.LN10", std.math.ln10 },
+        .{ "Math.LOG2E", std.math.log2e },                   .{ "Math.LOG10E", std.math.log10e },
+        .{ "Math.SQRT2", std.math.sqrt2 },                   .{ "Math.SQRT1_2", std.math.sqrt1_2 },
     }) |entry| if (std.mem.eql(u8, name, entry[0])) return .{ .number = entry[1] };
     return null;
 }
@@ -5192,6 +7060,19 @@ const Builtin = enum {
     @"Math.log1p",
     @"Math.log2",
     @"Math.log10",
+    @"Math.acos",
+    @"Math.acosh",
+    @"Math.asin",
+    @"Math.asinh",
+    @"Math.atan",
+    @"Math.atanh",
+    @"Math.atan2",
+    @"Math.cos",
+    @"Math.cosh",
+    @"Math.sin",
+    @"Math.sinh",
+    @"Math.tan",
+    @"Math.tanh",
 };
 
 /// Scale before squaring so finite large or subnormal operands do not cause
@@ -5282,6 +7163,19 @@ fn invokeBuiltin(path: []const u8, args: []const Value) Error!?Value {
         .@"Math.log1p" => std.math.log1p(n),
         .@"Math.log2" => @log2(n),
         .@"Math.log10" => @log10(n),
+        .@"Math.acos" => std.math.acos(n),
+        .@"Math.acosh" => std.math.acosh(n),
+        .@"Math.asin" => std.math.asin(n),
+        .@"Math.asinh" => std.math.asinh(n),
+        .@"Math.atan" => std.math.atan(n),
+        .@"Math.atanh" => std.math.atanh(n),
+        .@"Math.atan2" => std.math.atan2(n, toNumber(second)),
+        .@"Math.cos" => @cos(n),
+        .@"Math.cosh" => std.math.cosh(n),
+        .@"Math.sin" => @sin(n),
+        .@"Math.sinh" => std.math.sinh(n),
+        .@"Math.tan" => std.math.tan(n),
+        .@"Math.tanh" => std.math.tanh(n),
         else => unreachable,
     } };
 }
@@ -5880,8 +7774,8 @@ test "defaults are sequential with TDZ and body locals begin after the parameter
     var state: State = .{};
     const result = try state.run("let outer=8; function f(a=outer,b=a+2,){var outer=99;return b;} f();", null);
     try std.testing.expectEqual(10, result.number);
-    try std.testing.expectError(error.MissingBinding, state.run("function later(a=b,b=3){return a;} later();", null));
-    try std.testing.expectError(error.MissingBinding, state.run("function self(a=a){return a;} self();", null));
+    try std.testing.expectError(error.ScriptThrow, state.run("function later(a=b,b=3){return a;} later();", null));
+    try std.testing.expectError(error.ScriptThrow, state.run("function self(a=a){return a;} self();", null));
     try std.testing.expectError(error.DuplicateBinding, state.run("function conflicted(a){let a;} conflicted(1);", null));
 }
 
@@ -6494,7 +8388,7 @@ test "descriptor transition boundaries use ECMAScript SameValue without mutation
 test "descriptor scope refuses accessors and array exotics with transactional rollback" {
     var vm: State = .{};
     _ = try vm.run("let ordinary={x:1};let a=[1];", null);
-    try std.testing.expectError(error.UnsupportedSyntax, vm.run("ordinary.x=2;Object.defineProperty(ordinary,'x',{get:undefined});", null));
+    try std.testing.expectError(error.ScriptThrow, vm.run("ordinary.x=2;Object.defineProperty(ordinary,'x',{get:4});", null));
     try std.testing.expectError(error.ScriptThrow, vm.run("Object.defineProperty(a,'length',{configurable:true});", null));
     try std.testing.expect((try vm.run("ordinary.x===1 && a.length===1;", null)).boolean);
 }
@@ -6646,4 +8540,507 @@ test "Number decimal formatting coerces live own methods before nonfinite select
         \\new Number(1.25).toFixed(fallback)==="1.3" && (123.456).toPrecision([2])==="1.2e+2";
     , null);
     try std.testing.expect(v == .boolean and v.boolean);
+}
+
+test "own accessor descriptors preserve callable identity, receiver, and a setter-free strict TypeError" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "const o={base:3};function get(){return this.base;}function set(input){this.base=input+1;}" ++
+            "Object.defineProperty(o,'x',{get:get,set:set,enumerable:true});const d=Object.getOwnPropertyDescriptor(o,'x');" ++
+            "o.x=7;let denied=false;try{Object.defineProperty(o,'x',{get:function(){return 0;}});}catch(e){denied=e.name==='TypeError';}" ++
+            "Object.defineProperty(o,'x',{get:get});Object.defineProperty(o,'readonly',{get:get});" ++
+            "function strictWrite(t){'use strict';t.readonly=1;}let caught=false;try{strictWrite(o);}catch(e){caught=e.name==='TypeError';}" ++
+            "o.base===8&&o.x===8&&d.get===get&&d.set===set&&!d.hasOwnProperty('value')&&d.enumerable&&denied&&caught;",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "configurable accessor to data conversions and descriptor getter observation use normal execution" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "const o={};const descriptors={};let count=0;function descriptor(){count+=1;return {value:6,configurable:true};}" ++
+            "Object.defineProperty(descriptors,'key',{get:descriptor,enumerable:true});Object.defineProperties(o,descriptors);" ++
+            "Object.defineProperty(o,'key',{get:function(){return 9;}});const accessor=o.key===9;" ++
+            "Object.defineProperty(o,'key',{value:7});const d=Object.getOwnPropertyDescriptor(o,'key');" ++
+            "count===1&&accessor&&o.key===7&&d.value===7&&!d.writable&&!d.hasOwnProperty('get');",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "inherited accessor preserves receiver and own check is side-effect free" {
+    var state: State = .{};
+    const result = try state.run(
+        "let reads=0; const p={}; Object.defineProperty(p,'v',{get:function(){reads++;return this.data;},set:function(x){this.data=x;}}); " ++
+            "const o=Object.create(p); o.v=18; const own=Object.hasOwn(o,'v'); const yes=('v' in o); " ++
+            "reads===0 && !own && yes && o.v===18 && reads===1 && Object.getOwnPropertyDescriptor(p,'v').get!==undefined;",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+}
+
+test "Reflect ordinary get and set use the real target and explicit receiver" {
+    try expectBool(
+        "const p={base:1};const r={base:5};" ++
+            "Object.defineProperty(p,'v',{get:function(){return this.base;},set:function(v){this.base=v;}});" ++
+            "Reflect.get(p,'v')===1 && Reflect.get(p,'v',r)===5 && Reflect.set(p,'v',9,r) && r.base===9 && p.base===1;",
+        true,
+    );
+}
+
+test "Reflect ordinary internal refusals are false without swallowing abrupt conversion" {
+    try expectBool(
+        "const o={};Object.defineProperty(o,'x',{value:1});Reflect.preventExtensions(o);" ++
+            "let abrupt=false;try{Reflect.defineProperty(o,'x',1);}catch(e){abrupt=e.name==='TypeError';}" ++
+            "abrupt && !Reflect.set(o,'x',3) && !Reflect.defineProperty(o,'x',{value:2}) && !Reflect.deleteProperty(o,'x')" ++
+            " && !Reflect.set(o,'new',7) && !Reflect.isExtensible(o) && Reflect.get(o,'x')===1;",
+        true,
+    );
+}
+
+fn expectBool(source: []const u8, expected: bool) !void {
+    var vm: State = .{};
+    const result = try vm.run(source, null);
+    try std.testing.expect(result == .boolean and result.boolean == expected);
+}
+
+test "Reflect namespace properties are real mutable ordinary own properties" {
+    try expectBool(
+        "const copy=Reflect;const g=Reflect.get;const d=Object.getOwnPropertyDescriptor(Reflect,'get');" ++
+            "const name=g({one:1},'one');Object.defineProperty(Reflect,'get',{value:function(){return 7;}});" ++
+            "copy===Reflect && typeof Reflect==='object' && d.value===g && !d.enumerable && d.writable && d.configurable " ++
+            "&& name===1 && Reflect.get({},'none')===7;",
+        true,
+    );
+}
+
+test "property key coercion invokes ordinary methods at the correct time" {
+    try expectBool(
+        "let seen=0;const key={toString:function(){seen+=1;return 'a';},valueOf:function(){seen+=10;return 'b';}};" ++
+            "const o={a:3};const v=Reflect.get(o,key);let caught=false;" ++
+            "try{Reflect.get(o,{toString:function(){throw new TypeError();}});}catch(e){caught=e.name==='TypeError';}" ++
+            "caught && seen===1 && v===3;",
+        true,
+    );
+}
+
+test "Reflect methods expose genuine independently mutable own descriptors" {
+    try expectBool(
+        "const g=Reflect.get;const l=Object.getOwnPropertyDescriptor(g,'length');" ++
+            "Object.defineProperty(g,'name',{value:'get-new'}); " ++
+            "l.value===2&&!l.enumerable&&!l.writable&&l.configurable&&Reflect.get.name==='get-new' " ++
+            "&& Reflect.has.name==='has'&&Reflect.get({x:1},'x')===1;",
+        true,
+    );
+}
+
+test "Map and Set SameValueZero distinguish string and object identity and normalize signed zero" {
+    var vm: State = .{};
+    const v = try vm.run(
+        \\let k = {};
+        \\let m = new Map([[NaN, 1], [-0, 2], [k, 3], ["0", 4]]);
+        \\let s = new Set([NaN, NaN, -0, 0, k]);
+        \\m.size === 4 && m.get(0/0) === 1 && m.get(0) === 2 && m.get(k) === 3 &&
+        \\m.get({}) === undefined && m.get("0") === 4 && s.size === 3 && s.has(NaN) &&
+        \\s.has(-0) && s.has(k) && !s.has({});
+    , null);
+    try std.testing.expect(v == .boolean and v.boolean);
+}
+
+test "Map forEach uses live order, preserves updated slots, and revisits re-added keys" {
+    var vm: State = .{};
+    const v = try vm.run(
+        \\let m = new Map([[1, "a"], [2, "b"], [3, "c"]]);
+        \\let out = "";
+        \\let moved = false;
+        \\m.forEach(function(v,k,s) {
+        \\    out += v;
+        \\    if (k === 1 && !moved) {
+        \\        moved = true; s.delete(2); s.set(3,"C"); s.delete(1); s.set(1,"A");
+        \\    }
+        \\});
+        \\out === "aCA" && m.size === 2;
+    , null);
+    try std.testing.expect(v == .boolean and v.boolean);
+}
+
+test "collection state rolls back and live BigInt key and value rebase between evaluations" {
+    var vm: State = .{};
+    _ = try vm.run("let m = new Map(); m.set(100000000000000001n, 200000000000000002n);", null);
+    try std.testing.expectError(error.ScriptThrow, vm.run("m.clear(); throw new TypeError();", null));
+    const v = try vm.run("m.get(100000000000000001n) === 200000000000000002n && m.size === 1;", null);
+    try std.testing.expect(v == .boolean and v.boolean);
+}
+
+test "native collection methods require the correct internal brand" {
+    var vm: State = .{};
+    const v = try vm.run(
+        \\let m = new Map();
+        \\let s = new Set();
+        \\let failures = 0;
+        \\try { Map.prototype.get.call(s, 0); } catch(e) { if (e instanceof TypeError) failures += 1; }
+        \\try { Set.prototype.clear.call({}); } catch(e) { if (e instanceof TypeError) failures += 1; }
+        \\try { Map(); } catch(e) { if (e instanceof TypeError) failures += 1; }
+        \\m.set("a", 1) === m && s.add("a") === s && failures === 3;
+    , null);
+    try std.testing.expect(v == .boolean and v.boolean);
+}
+
+test "for-of rechecks live array length, reads sparse holes, and preserves loop completion" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\var a = [1,,3];
+        \\var trace = "";
+        \\for (const item of a) {
+        \\    if (item === 1) a.push(4);
+        \\    if (item === undefined) { trace += "_"; continue; }
+        \\    trace += item;
+        \\}
+        \\trace === "1_34";
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "for-of iterates strings by code point and keeps lone UTF-16 units" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\var out = [];
+        \\for (let item of "a\uD83D\uDE00\uD800b") out.push(item);
+        \\out.length === 4 && out[1].length === 2 && out[2].charCodeAt(0) === 55296;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "for-in combines ordered own and prototype properties without revealing a shadowed name" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\var proto = {x:1, inherited:2};
+        \\var o = Object.create(proto);
+        \\o["2"] = 1;
+        \\o["1"] = 1;
+        \\Object.defineProperty(o,"x",{value:3, enumerable:false});
+        \\o.last = 4;
+        \\var trace = "";
+        \\for (var key in o) {
+        \\    trace += key + ",";
+        \\    if (key === "1") delete o[2];
+        \\}
+        \\trace === "1,last,inherited," && key === "inherited";
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "for bindings create fresh per-iteration lexical closures and replay live member references" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\var closures = [];
+        \\for (let item of [2, 4, 6]) closures.push(function() { return item; });
+        \\var out = [];
+        \\var at = 0;
+        \\for (out[at++] of [7,8]) {}
+        \\closures[0]() === 2 && closures[1]() === 4 && closures[2]() === 6 &&
+        \\at === 2 && out[0] === 7 && out[1] === 8;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "for-of rejects noniterables and preserves break and return boundaries" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\function first(a) { for (const n of a) { return n; } return 9; }
+        \\var got = 0;
+        \\try { for (const n of {}) { got = 9; } } catch (e) { if (e instanceof TypeError) got = 1; }
+        \\for (const n of [2,3]) { got += n; break; }
+        \\for (var k in null) { got = 9; }
+        \\first([5,6]) === 5 && first([]) === 9 && got === 3 && k === undefined;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "for lexical RHS resolves the new uninitialized binding, not a same-named outer binding" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\let x = 5;
+        \\let failures = 0;
+        \\try { for (let x of [x]) {} } catch (e) { if (e instanceof ReferenceError) failures++; }
+        \\try { for (const x in function(){ return x; }()) {} } catch (e) { if (e instanceof ReferenceError) failures++; }
+        \\try { for (const x of [1]) { x = 4; } } catch (e) { if (e instanceof TypeError) failures++; }
+        \\x === 5 && failures === 3;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "destructuring declaration consumes real iterator order with nesting defaults holes and rest" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\var a = [1,,undefined,[7],8,9];
+        \\let [head, , d = head + 4, [inner], ...tail] = a;
+        \\const [x, y] = "\uD83D\uDE00b";
+        \\head === 1 && d === 5 && inner === 7 && tail.length === 2 && tail[1] === 9 && x.length === 2 && y === "b";
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "destructuring object defaults remain ordered with computed exclusions and own enumerable rest" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\var proto = { inherited: 6 };
+        \\var source = Object.create(proto);
+        \\Object.defineProperty(source,"hidden",{value:7,enumerable:false});
+        \\source.left = 2;
+        \\source.copy = 3;
+        \\let key = "left";
+        \\const { [key]: x, inherited, absent = x + inherited, ...rest } = source;
+        \\x === 2 && inherited === 6 && absent === 8 && rest.copy === 3 && !("hidden" in rest) && !("left" in rest) && !("inherited" in rest);
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "destructuring assignment commits real values preserves original RHS and guards TDZ" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\let a = 0, c = 0;
+        \\let input = [5, { name: 7 }];
+        \\let returned = ([a, { name: c }] = input);
+        \\let raised = false;
+        \\try { let [x = x] = []; } catch(e) { raised = e instanceof ReferenceError; }
+        \\a === 5 && c === 7 && returned === input && raised;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "destructuring array rest is dense and copies undefined after the built-in iterator ends" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\var [n = 8, ...rest] = [undefined,,3];
+        \\var [a, b = 2, c = 3] = [];
+        \\n === 8 && rest.length === 2 && (0 in rest) && rest[0] === undefined && a === undefined && b + c === 5;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "destructuring loop declarations bind new nested values and capture fresh iteration cells" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\let funcs = [];
+        \\for (let [x, { y = x + 1 }] of [[1,{}],[3,{}]]) {
+        \\    funcs.push(function() { return x + y; });
+        \\}
+        \\let value = 0;
+        \\for ([value] of [[9]]) {}
+        \\let tk = "";
+        \\for (const [first] in {abc: 1, def: 2}) tk += first;
+        \\funcs[0]() === 3 && funcs[1]() === 7 && value === 9 && tk === "ad";
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "destructuring loop RHS head names remain in temporal dead zone" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\let x = 2;
+        \\let threw = false;
+        \\try { for (const {x} of [{x:x}]) {} } catch (e) { threw = e instanceof ReferenceError; }
+        \\x === 2 && threw;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "patterned formals run actual nested defaults and rest in declaration, expression, and arrow" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\function f([a, {b = a + 1}, ...tail], {n = b} = {}, ...others) {
+        \\  return a + b + n + tail[0] + others[0];
+        \\}
+        \\let expr = function(...[a,b]) { return a + b; };
+        \\let arrow = ({a}, [b = a]) => a + b;
+        \\f([3,{},6], undefined, 7) === 24 && f.length === 1 &&
+        \\expr(5,7) === 12 && expr.length === 0 && arrow({a:4}, []) === 8 && arrow.length === 2;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "all nonsimple formals use unmapped arguments and later bindings are native TDZ" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\function f(a, [b], ...tail) { a = 8; b = 9; return arguments[0] === 1 && arguments[1][0] === 2 && tail[0] === 3; }
+        \\function fail([a = b] = [], b = 3) {}
+        \\var raised = false;
+        \\try { fail(); } catch (e) { raised = e instanceof ReferenceError; }
+        \\raised && f(1,[2],3);
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "default initializer captures parameter cell, body var has independent shadow" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\function separate([x = 1] = [], get = function() { return x; }) {
+        \\  var x = x + 4;
+        \\  return x === 5 && get() === 1;
+        \\}
+        \\function shared([x]) { var x; return x; }
+        \\separate() && shared([6]) === 6;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "nonsimple formals reject duplicate names, rest initializer, trailing commas and own strict directives" {
+    var state: State = .{};
+    try std.testing.expectError(error.InvalidSyntax, state.run("function f([a],{a}) {}", null));
+    try std.testing.expectError(error.InvalidSyntax, state.run("function f(...a = []) {}", null));
+    try std.testing.expectError(error.InvalidSyntax, state.run("function f(...a,) {}", null));
+    try std.testing.expectError(error.InvalidSyntax, state.run("function f([a]) {'use strict';}", null));
+    try std.testing.expectError(error.DuplicateBinding, state.run("function f({a}) {let a;}", null));
+}
+
+test "ordinary object methods accept patterned formals and do not bind their property name locally" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\let m = 7;
+        \\let obj = {n: 5, m([a], {b=a}={}, ...tail) {
+        \\  return this.n + a + b + tail[0] + m;
+        \\}};
+        \\obj.m([2],undefined,3) === 19 && obj.m.length === 1 && obj.m.name === "m";
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "spread uses live Array and String iteration and call evaluation order" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\var trace = "";
+        \\function step(label, value) { trace += label; return value; }
+        \\function verify(a, b, c, d, e, f) { return a === 0 && b === 1 && c === undefined && d === 3 && e.length === 2 && f === "z"; }
+        \\const ok = verify(step("a",0), ...step("b",[1,,3]), ...step("c","\uD83D\uDE00"), step("d","z"),);
+        \\const arr = [,...[], ...[1,,3], ... "", ... "xy",,];
+        \\ok && trace === "abcd" && arr.length === 7 && !(0 in arr) && arr[1] === 1 &&
+        \\(2 in arr) && arr[2] === undefined && arr[5] === "y" && !(6 in arr);
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "noniterable spread throws and bounded spread refuses atomically" {
+    var vm: State = .{};
+    _ = try vm.run("var saved = 2;", null);
+    try std.testing.expectError(error.ArgumentLimit, vm.run("saved=3; Math.min(...[0,1,2,3,4,5,6,7,8]);", null));
+    const res = try vm.run("var caught = false; try { [...null]; } catch(e) { caught = e instanceof TypeError; } saved===2 && caught;", null);
+    try std.testing.expect(res == .boolean and res.boolean);
+}
+
+test "ordinary classes use actual prototype methods, receiver, length and property flags" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\class Point {
+        \\  constructor({x}, y=x) { this.x=x; this.y=y; }
+        \\  sum() { return this.x+this.y; }
+        \\  receiver() { return this; }
+        \\}
+        \\const p = new Point({x:4});
+        \\const f = p.receiver;
+        \\const d = Object.getOwnPropertyDescriptor(Point.prototype, "sum");
+        \\const cp = Object.getOwnPropertyDescriptor(Point,"prototype");
+        \\p.sum()===8 && p instanceof Point && Point.name==="Point" && Point.length===1 &&
+        \\Object.getPrototypeOf(p)===Point.prototype && p.constructor===Point &&
+        \\f.call(undefined)===undefined && f.call(3)===3 && d.enumerable===false &&
+        \\d.configurable===true && d.writable===true && cp.writable===false && cp.configurable===false;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "derived default constructor forwards real args and uses derived prototype and inheritance" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\class Base { constructor(n) {this.n=n;} inherited() {return this.n+1;} }
+        \\class Child extends Base { local() {return this.inherited()+1;} }
+        \\const child = new Child(5);
+        \\const via = Reflect.construct(Base,[8],Child);
+        \\child.local()===7 && child instanceof Child && child instanceof Base &&
+        \\Object.getPrototypeOf(Child.prototype)===Base.prototype && Object.getPrototypeOf(Child)===Base &&
+        \\via instanceof Child && via.local()===10 && Child.length===0;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "class binding TDZ, internal name, no bare call, constructor return and class expressions" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\let count = 0;
+        \\try { Ahead; } catch (e) { if (e instanceof ReferenceError) count++; }
+        \\class Ahead {}
+        \\try { Ahead(); } catch (e) { if (e instanceof TypeError) count++; }
+        \\let C = class Local { self(){return Local;} };
+        \\let saved = C;
+        \\let instance = new C;
+        \\C = Ahead;
+        \\class Replaces { constructor(){return {ok: 7};} }
+        \\let p = new (class { n(){return 3;} })();
+        \\count===2 && instance.self()===saved && (new Replaces).ok===7 && p.n()===3;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "Object.assign observes own enumerability mutations and inherited setters in source order" {
+    var state: State = .{};
+    const v = try state.run(
+        "let hits=0; let p={}; Object.defineProperty(p,'a',{set(v){this.b=v;hits++;}});" ++
+            "const t=Object.create(p);const s={};Object.defineProperty(s,'a',{get(){Object.defineProperty(s,'z',{enumerable:true});return 8;},enumerable:true});" ++
+            "Object.defineProperty(s,'z',{value:5,configurable:true}); const r=Object.assign(t,s,'q');" ++
+            "r===t && t.b===8 && t.z===5 && hits===1 && t[0]==='q' && !Object.hasOwn(t,'a');",
+        null,
+    );
+    try std.testing.expect(v.boolean);
+}
+
+test "Object.fromEntries creates data properties and Object.groupBy uses live default Array iteration" {
+    var state: State = .{};
+    const v = try state.run(
+        "const a=Object.fromEntries([['__proto__',8],['x',1],['x',2]]);" ++
+            "const input=[1,2,3];const groups=Object.groupBy(input,(v,i)=>{if(i===0)input.push(4);return v%2;});" ++
+            "a.__proto__===8 && Object.getPrototypeOf(a)===Object.prototype && a.x===2 && " ++
+            "Object.getPrototypeOf(groups)===null && groups[1].join(',')==='1,3' && groups[0].join(',')==='2,4';",
+        null,
+    );
+    try std.testing.expect(v.boolean);
+}
+
+test "JSON reviver uses holder, post-order traversal and original primitive source text" {
+    var state: State = .{};
+    const v = try state.run(
+        \\let order='';
+        \\const value=JSON.parse('{"a":1e2,"b":[-0,true]}',function(k,v,ctx){
+        \\  order+=k+':';
+        \\  if(k==='a')return ctx.source + ':' + this.a;
+        \\  if(k==='0')return ctx.source;
+        \\  if(k==='1')return undefined;
+        \\  return v;
+        \\});
+        \\value.a==='1e2:100' && value.b[0]==='-0' && !(1 in value.b) && order==='a:0:1:b::';
+    , null);
+    try std.testing.expect(v.boolean);
+}
+
+test "JSON boxed primitive conversions cannot overwrite the receiver tag in place" {
+    var state: State = .{};
+    const v = try state.run(
+        \\JSON.stringify(new String('hello'))==='"hello"' && JSON.stringify(new Number(3))==='3' &&
+        \\JSON.stringify(new Boolean(false))==='false';
+    , null);
+    try std.testing.expect(v.boolean);
+}
+
+test "static methods own descriptors, receive subclasses, and shadow class metadata" {
+    var vm: State = .{};
+    const result = try vm.run(
+        \\class Base { static f({a}, [b=a]) { return a+b; } static receiver(){return this;} }
+        \\class Derived extends Base { static name(){return 6;} static length(){return 7;} static(){return 9;} }
+        \\let fn=Object.getOwnPropertyDescriptor(Base.f,"length");
+        \\let m=Object.getOwnPropertyDescriptor(Base,"f");
+        \\let keys=Object.getOwnPropertyNames(Base);
+        \\Derived.f({a:3},[])===6 && Derived.receiver()===Derived && Derived.name()===6 &&
+        \\Derived.length()===7 && (new Derived()).static()===9 && fn.value===2 && fn.writable===false &&
+        \\m.enumerable===false && m.writable===true && keys.join()==="length,name,prototype,f,receiver";
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
 }

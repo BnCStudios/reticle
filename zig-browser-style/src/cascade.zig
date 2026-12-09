@@ -1,7 +1,17 @@
 const std = @import("std");
 const vars = @import("variables.zig");
 pub const SpecifiedAnswer = @import("cssom_values.zig").Answer;
-pub const specifiedValue = @import("cssom_values.zig").specified;
+const cssom_values = @import("cssom_values.zig");
+pub const ColorCSSOM = @import("color_cssom.zig");
+
+pub fn specifiedValue(property: []const u8, raw: []const u8) cssom_values.Answer {
+    if (!ColorCSSOM.isProperty(property)) return cssom_values.specified(property, raw);
+    return switch (ColorCSSOM.specified(raw)) {
+        .invalid => .invalid,
+        .unsupported => .unsupported,
+        .valid => |serialized| .{ .valid = .{ .bytes = serialized.bytes, .len = serialized.len } },
+    };
+}
 const font = @import("font_length.zig");
 pub const initial_font_px = font.initial_px;
 pub const FontViewport = font.Viewport;

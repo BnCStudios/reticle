@@ -19,6 +19,18 @@ pub fn build(b: *std.Build) void {
     }) });
     cssom_probe.root_module.addImport("cascade", module);
     b.step("cssom-probe", "Build the bounded specified-value CSSOM probe").dependOn(&b.addInstallArtifact(cssom_probe, .{}).step);
+    const comp_mod = b.createModule(.{ .root_source_file = b.path("src/cssom_computed.zig"), .target = target, .optimize = optimize });
+    const comp_tests = b.addRunArtifact(b.addTest(.{ .root_module = comp_mod }));
+    b.step("test-cssom-computed", "Verify bounded computed style semantics").dependOn(&comp_tests.step);
+    const comp_probe = b.addExecutable(.{ .name = "zig-cssom-computed-probe", .root_module = b.createModule(.{ .root_source_file = b.path("src/cssom_computed_probe.zig"), .target = target, .optimize = optimize }) });
+    b.step("cssom-computed-probe", "Build bounded computed style probe").dependOn(&b.addInstallArtifact(comp_probe, .{}).step);
+    const color_mod = b.createModule(.{ .root_source_file = b.path("src/color_cssom.zig"), .target = target, .optimize = optimize });
+    const color_tests = b.addRunArtifact(b.addTest(.{ .root_module = color_mod }));
+    b.step("test-cssom-color", "Check specified and computed color semantics").dependOn(&color_tests.step);
+    const color_probe = b.addExecutable(.{ .name = "zig-cssom-color-probe", .root_module = b.createModule(.{ .root_source_file = b.path("src/color_cssom_cli.zig"), .target = target, .optimize = optimize }) });
+    b.step("cssom-color-probe", "Build bounded CSS Color probe").dependOn(&b.addInstallArtifact(color_probe, .{}).step);
+    tests.dependOn(&comp_tests.step);
+    tests.dependOn(&color_tests.step);
     const line_height = b.createModule(.{
         .root_source_file = b.path("src/line_height.zig"),
         .target = target,

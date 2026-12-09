@@ -1,0 +1,701 @@
+//! Computed style for the bounded fresh-target declaration profile. Layout
+//! properties and contextual units without corresponding metrics are refused.
+const std = @import("std");
+const values = @import("cssom_values.zig");
+const Tokens = @import("visual_values.zig").Tokens;
+const Color = @import("color_cssom.zig");
+const Scheme = @import("color_scheme.zig");
+const S = values.Serial;
+const Fault = values.Fault;
+const one = values.one;
+const number = @import("font_length.zig").number;
+
+pub const Declaration = struct { selector: []const u8, property: []const u8, value: []const u8, @"inline": bool = false };
+pub const Context = struct {
+    viewport_width: u32 = 1280,
+    viewport_height: u32 = 720,
+    target_tag: []const u8 = "div",
+    target_parent: []const u8 = "body",
+    target_ancestry: []const []const u8 = &.{},
+    setup: []const Declaration = &.{},
+    preferred_color_scheme: Scheme.Scheme = .light,
+};
+pub const Status = enum { valid, invalid, unsupported };
+pub const Result = struct {
+    status: Status,
+    supported: bool = false,
+    computed_property_exposed: bool = false,
+    computed: S = .{},
+    computed_roundtrip: S = .{},
+};
+
+const Mode = enum { identity, justification, text_justify, wrap, length, gap, indent, font_size, font_weight, factor, opacity, integer, color_scheme, decor_line, underline_position, font_style, list_style_type, time_list };
+const Property = struct { name: []const u8, initial: []const u8, inherited: bool = false, mode: Mode = .identity };
+const properties = [_]Property{
+    .{ .name = "isolation", .initial = "auto" },
+    .{ .name = "visibility", .initial = "visible", .inherited = true },
+    .{ .name = "animation-fill-mode", .initial = "none" },
+    .{ .name = "animation-play-state", .initial = "running" },
+    .{ .name = "column-gap", .initial = "normal", .mode = .length },
+    .{ .name = "row-gap", .initial = "normal", .mode = .length },
+    .{ .name = "gap", .initial = "normal", .mode = .gap },
+    .{ .name = "justify-content", .initial = "normal", .mode = .justification },
+    .{ .name = "flex-basis", .initial = "auto", .mode = .length },
+    .{ .name = "flex-direction", .initial = "row" },
+    .{ .name = "flex-flow", .initial = "row nowrap" },
+    .{ .name = "flex-wrap", .initial = "nowrap", .mode = .wrap },
+    .{ .name = "flex-grow", .initial = "0", .mode = .factor },
+    .{ .name = "flex-shrink", .initial = "1", .mode = .factor },
+    .{ .name = "font-style", .initial = "normal", .inherited = true, .mode = .font_style },
+    .{ .name = "font-size", .initial = "16px", .inherited = true, .mode = .font_size },
+    .{ .name = "font-weight", .initial = "400", .inherited = true, .mode = .font_weight },
+    .{ .name = "font-kerning", .initial = "auto", .inherited = true },
+    .{ .name = "font-optical-sizing", .initial = "auto", .inherited = true },
+    .{ .name = "font-variant-caps", .initial = "normal", .inherited = true },
+    .{ .name = "font-variant-east-asian", .initial = "normal", .inherited = true },
+    .{ .name = "font-variant-ligatures", .initial = "normal", .inherited = true },
+    .{ .name = "font-variant-numeric", .initial = "normal", .inherited = true },
+    .{ .name = "font-variant-position", .initial = "normal", .inherited = true },
+    .{ .name = "forced-color-adjust", .initial = "auto", .inherited = true },
+    .{ .name = "color-scheme", .initial = "normal", .inherited = true, .mode = .color_scheme },
+    .{ .name = "list-style-type", .initial = "disc", .inherited = true, .mode = .list_style_type },
+    .{ .name = "list-style-position", .initial = "outside", .inherited = true },
+    .{ .name = "position", .initial = "static" },
+    .{ .name = "z-index", .initial = "auto", .mode = .integer },
+    .{ .name = "order", .initial = "0", .mode = .integer },
+    .{ .name = "box-sizing", .initial = "content-box" },
+    .{ .name = "border-collapse", .initial = "separate", .inherited = true },
+    .{ .name = "caption-side", .initial = "top", .inherited = true },
+    .{ .name = "empty-cells", .initial = "show", .inherited = true },
+    .{ .name = "table-layout", .initial = "auto" },
+    .{ .name = "text-decoration-line", .initial = "none", .mode = .decor_line },
+    .{ .name = "text-decoration-skip-ink", .initial = "auto", .inherited = true },
+    .{ .name = "text-decoration-style", .initial = "solid" },
+    .{ .name = "text-decoration-thickness", .initial = "auto", .mode = .length },
+    .{ .name = "text-underline-offset", .initial = "auto", .inherited = true, .mode = .length },
+    .{ .name = "text-underline-position", .initial = "auto", .inherited = true, .mode = .underline_position },
+    .{ .name = "hyphens", .initial = "manual", .inherited = true },
+    .{ .name = "line-break", .initial = "auto", .inherited = true },
+    .{ .name = "overflow-wrap", .initial = "normal", .inherited = true },
+    .{ .name = "text-indent", .initial = "0px", .inherited = true, .mode = .indent },
+    .{ .name = "text-justify", .initial = "auto", .inherited = true, .mode = .text_justify },
+    .{ .name = "text-wrap", .initial = "wrap", .inherited = true },
+    .{ .name = "text-wrap-mode", .initial = "wrap", .inherited = true },
+    .{ .name = "text-wrap-style", .initial = "auto", .inherited = true },
+    .{ .name = "white-space-collapse", .initial = "collapse", .inherited = true },
+    .{ .name = "white-space", .initial = "normal", .inherited = true },
+    .{ .name = "word-break", .initial = "normal", .inherited = true },
+    .{ .name = "backface-visibility", .initial = "visible" },
+    .{ .name = "user-select", .initial = "auto" },
+    .{ .name = "direction", .initial = "ltr", .inherited = true },
+    .{ .name = "writing-mode", .initial = "horizontal-tb", .inherited = true },
+    .{ .name = "scroll-behavior", .initial = "auto" },
+    .{ .name = "opacity", .initial = "1", .mode = .opacity },
+    .{ .name = "background-blend-mode", .initial = "normal" },
+    .{ .name = "mix-blend-mode", .initial = "normal" },
+    .{ .name = "animation-delay", .initial = "0s", .mode = .time_list },
+    .{ .name = "animation-duration", .initial = "auto", .mode = .time_list },
+    .{ .name = "animation-direction", .initial = "normal" },
+    .{ .name = "animation-composition", .initial = "replace" },
+    .{ .name = "animation-iteration-count", .initial = "1" },
+    .{ .name = "transition-duration", .initial = "0s", .mode = .time_list },
+    .{ .name = "transition-delay", .initial = "0s", .mode = .time_list },
+    .{ .name = "transition-behavior", .initial = "normal" },
+    .{ .name = "scroll-snap-type", .initial = "none" },
+    .{ .name = "scroll-snap-stop", .initial = "normal" },
+    .{ .name = "scroll-snap-align", .initial = "none" },
+    .{ .name = "box-decoration-break", .initial = "slice" },
+    .{ .name = "clear", .initial = "none" },
+    .{ .name = "field-sizing", .initial = "fixed" },
+    .{ .name = "float", .initial = "none" },
+    .{ .name = "font-variant-emoji", .initial = "normal", .inherited = true },
+    .{ .name = "letter-spacing", .initial = "normal", .inherited = true, .mode = .length },
+    .{ .name = "outline-style", .initial = "none" },
+    .{ .name = "overflow-anchor", .initial = "auto" },
+    .{ .name = "reading-flow", .initial = "normal" },
+    .{ .name = "text-orientation", .initial = "mixed", .inherited = true },
+    .{ .name = "word-spacing", .initial = "normal", .inherited = true, .mode = .length },
+    .{ .name = "clip-rule", .initial = "nonzero", .inherited = true },
+    .{ .name = "column-fill", .initial = "balance" },
+    .{ .name = "column-rule-style", .initial = "none" },
+    .{ .name = "column-span", .initial = "none" },
+    .{ .name = "image-orientation", .initial = "from-image", .inherited = true },
+    .{ .name = "image-rendering", .initial = "auto", .inherited = true },
+    .{ .name = "interpolate-size", .initial = "numeric-only", .inherited = true },
+    .{ .name = "mask-type", .initial = "luminance" },
+    .{ .name = "overlay", .initial = "none" },
+    .{ .name = "scroll-marker-group", .initial = "none" },
+    .{ .name = "text-box-trim", .initial = "none", .inherited = true },
+    .{ .name = "unicode-bidi", .initial = "normal" },
+};
+fn same(a: []const u8, b: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(a, b);
+}
+fn word(raw: []const u8, list: []const u8) ?[]const u8 {
+    var it = std.mem.tokenizeScalar(u8, list, ' ');
+    while (it.next()) |w| if (same(w, raw)) return w;
+    return null;
+}
+fn property(name: []const u8) ?Property {
+    for (properties) |p| if (same(p.name, name)) return p;
+    return null;
+}
+fn input(raw: []const u8) []const u8 {
+    return std.mem.trim(u8, raw, " \r\t\n\x0c");
+}
+
+const Pieces = struct {
+    tokens: [16][]const u8 = undefined,
+    size: usize = 0,
+    fn slice(p: *const Pieces) []const []const u8 {
+        return p.tokens[0..p.size];
+    }
+};
+fn pieces(raw: []const u8) Fault!Pieces {
+    var tokenizer: Tokens = .{ .raw = raw };
+    var out: Pieces = .{};
+    while (tokenizer.next() catch return error.Unsupported) |piece| {
+        if (out.size == out.tokens.len) return error.Unsupported;
+        out.tokens[out.size] = piece;
+        out.size += 1;
+    }
+    if (out.size == 0) return error.Invalid;
+    return out;
+}
+fn lookupWide(raw: []const u8) ?[]const u8 {
+    return word(raw, "initial inherit unset revert revert-layer");
+}
+fn wide(raw: []const u8, p: Property, parent: S) Fault!?S {
+    const w = lookupWide(raw) orelse return null;
+    if (same(w, "inherit") or (p.inherited and !same(w, "initial"))) return parent;
+    return try one(p.initial);
+}
+fn appendPart(out: *S, part: []const u8) Fault!void {
+    if (out.len != 0) try out.add(" ");
+    try out.add(part);
+}
+const Additional = struct { name: []const u8, lexicon: []const u8 };
+const additional_keywords = [_]Additional{
+    .{ .name = "caption-side", .lexicon = "top bottom" },
+    .{ .name = "text-decoration-style", .lexicon = "solid double dotted dashed wavy" },
+    .{ .name = "text-decoration-skip-ink", .lexicon = "auto none all" },
+    .{ .name = "white-space", .lexicon = "normal pre nowrap pre-wrap pre-line break-spaces" },
+    .{ .name = "clip-rule", .lexicon = "nonzero evenodd" },
+    .{ .name = "column-fill", .lexicon = "auto balance balance-all" },
+    .{ .name = "column-rule-style", .lexicon = "none hidden dotted dashed solid double groove ridge inset outset" },
+    .{ .name = "column-span", .lexicon = "none all" },
+    .{ .name = "image-orientation", .lexicon = "none from-image" },
+    .{ .name = "image-rendering", .lexicon = "auto smooth high-quality crisp-edges pixelated" },
+    .{ .name = "interpolate-size", .lexicon = "numeric-only allow-keywords" },
+    .{ .name = "mask-type", .lexicon = "luminance alpha" },
+    .{ .name = "overlay", .lexicon = "none auto" },
+    .{ .name = "scroll-marker-group", .lexicon = "none before after" },
+    .{ .name = "text-box-trim", .lexicon = "none trim-start trim-end trim-both" },
+    .{ .name = "unicode-bidi", .lexicon = "normal embed isolate bidi-override isolate-override plaintext" },
+};
+fn canonical(p: Property, raw: []const u8) Fault!S {
+    for (additional_keywords) |entry| if (same(entry.name, p.name)) {
+        if (word(raw, entry.lexicon)) |key| return one(key);
+        // This lane does not classify newer grammar or context-dependent aliases.
+        return error.Unsupported;
+    };
+    return switch (values.specified(p.name, raw)) {
+        .valid => |s| s,
+        .invalid => error.Invalid,
+        .unsupported => error.Unsupported,
+    };
+}
+fn alignment(p: Property, raw: []const u8) Fault!S {
+    const first = try pieces(raw);
+    const t = first.slice();
+    if (t.len > 2) return error.Invalid;
+    const last = t[t.len - 1];
+    const alias: ?[]const u8 = if (word(last, "flex-start flow-start") != null) "flow-start" else if (word(last, "flex-end flow-end") != null) "flow-end" else null;
+    if (alias) |a| {
+        var out: S = .{};
+        if (t.len == 2) try out.add(word(t[0], "safe unsafe") orelse return error.Invalid);
+        try appendPart(&out, a);
+        return out;
+    }
+    return canonical(p, raw);
+}
+fn wrap(raw: []const u8) Fault!S {
+    const list = try pieces(raw);
+    const t = list.slice();
+    if (t.len == 1) return one(word(t[0], "nowrap wrap wrap-reverse balance") orelse return error.Invalid);
+    if (t.len != 2) return error.Invalid;
+    const dir = if (same(t[0], "balance")) t[1] else if (same(t[1], "balance")) t[0] else return error.Invalid;
+    return one(if (same(dir, "wrap")) "balance" else if (same(dir, "wrap-reverse")) "wrap-reverse balance" else return error.Invalid);
+}
+fn decor(raw: []const u8, mode: Mode) Fault!S {
+    const list = try pieces(raw);
+    const t = list.slice();
+    if (t.len == 1) if (word(t[0], if (mode == .decor_line) "none spelling-error grammar-error" else "auto")) |keyword| return one(keyword);
+    const order: []const []const u8 = if (mode == .decor_line) &.{ "underline", "overline", "line-through", "blink" } else &.{ "under", "from-font", "left", "right" };
+    var mask: u8 = 0;
+    for (t) |token| {
+        for (order, 0..) |key, i| {
+            if (same(token, key)) {
+                const bit: u8 = @as(u8, 1) << @intCast(i);
+                if (mask & bit != 0) return error.Invalid;
+                mask |= bit;
+                break;
+            }
+        } else return error.Invalid;
+    }
+    if (mode == .underline_position and (mask & 3 == 3 or mask & 12 == 12)) return error.Invalid;
+    var out: S = .{};
+    for (order, 0..) |key, i| if (mask & (@as(u8, 1) << @intCast(i)) != 0) {
+        try appendPart(&out, key);
+    };
+    return out;
+}
+fn scheme(raw: []const u8) Fault!S {
+    const s = Scheme.parse(raw) catch |err| return if (err == error.InvalidSyntax) error.Invalid else error.Unsupported;
+    if (s.normal) return one("normal");
+    var serialized: S = .{};
+    for (s.list()) |item| try appendPart(&serialized, switch (item) {
+        .known => |k| @tagName(k),
+        .custom => |name| name,
+    });
+    if (s.only) try appendPart(&serialized, "only");
+    return serialized;
+}
+
+fn contains(raw: []const u8, token: []const u8) bool {
+    if (raw.len < token.len) return false;
+    for (0..raw.len - token.len + 1) |i| if (same(raw[i..][0..token.len], token)) return true;
+    return false;
+}
+
+fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
+    if (raw.len > values.max_input or std.mem.indexOfScalar(u8, raw, '\\') != null or contains(raw, "var(") or contains(raw, "env(")) return error.Unsupported;
+    return switch (p.mode) {
+        .time_list => computedTime(p, raw),
+        .identity => canonical(p, raw),
+        .justification => alignment(p, raw),
+        .wrap => wrap(raw),
+        .font_style => fontStyle(raw, ctx),
+        .list_style_type => listStyleType(raw),
+        .text_justify => if (same(raw, "distribute")) one("inter-character") else canonical(p, raw),
+        .color_scheme => scheme(raw),
+        .decor_line, .underline_position => decor(raw, p.mode),
+        .length => blk: {
+            const keywords = if (same(p.name, "flex-basis")) "auto content fit-content min-content max-content" else if (same(p.name, "text-decoration-thickness")) "auto from-font" else if (same(p.name, "text-underline-offset")) "auto" else "normal";
+            if (word(raw, keywords)) |w| break :blk one(w);
+            break :blk values.resolveLength(raw, ctx, !same(p.name, "text-underline-offset") and !same(p.name, "letter-spacing") and !same(p.name, "word-spacing") and !same(p.name, "text-decoration-thickness"), null);
+        },
+        .font_size => fontSize(raw, ctx),
+        .gap, .indent => blk: {
+            const syntax = try canonical(p, raw);
+            const list = try pieces(syntax.slice());
+            var out: S = .{};
+            var previous: S = .{};
+            for (list.slice(), 0..) |part, i| {
+                const next = if (word(part, "normal hanging each-line")) |w| try one(w) else try values.resolveLength(part, ctx, p.mode == .gap, null);
+                if (p.mode == .gap and i == 1 and same(previous.slice(), next.slice())) break;
+                try appendPart(&out, next.slice());
+                previous = next;
+            }
+            break :blk out;
+        },
+        .font_weight, .factor, .integer, .opacity => blk: {
+            if (p.mode == .integer and same(raw, "auto") and same(p.name, "z-index")) break :blk one("auto");
+            const n = if (p.mode == .opacity) try values.alphaNumeric(raw, 0) else if (p.mode == .font_weight and same(raw, "normal")) 400 else if (p.mode == .font_weight and same(raw, "bold")) 700 else try values.numeric(raw, ctx);
+            if (p.mode == .font_weight and !math(raw) and (same(raw, "bolder") or same(raw, "lighter"))) return error.Unsupported;
+            if (p.mode == .factor and n < 0 and !math(raw)) return error.Invalid;
+            if (p.mode == .font_weight and (n < 1 or n > 1000) and !math(raw)) return error.Invalid;
+            if (p.mode == .integer and !math(raw) and (std.mem.indexOfAny(u8, raw, ".eE") != null or @trunc(n) != n)) return error.Invalid;
+            var out: S = .{};
+            try out.num(switch (p.mode) {
+                .opacity => std.math.clamp(n, 0, 1),
+                .font_weight => std.math.clamp(n, 1, 1000),
+                .factor => @max(0, n),
+                .integer => std.math.clamp(@floor(n + 0.5), -2147483648, 2147483647),
+                else => unreachable,
+            });
+            break :blk out;
+        },
+    };
+}
+fn math(raw: []const u8) bool {
+    return raw.len > 5 and same(raw[0..5], "calc(");
+}
+
+fn computedTime(p: Property, raw: []const u8) Fault!S {
+    const parsed = try canonical(p, raw);
+    var input_times = std.mem.splitSequence(u8, parsed.slice(), ", ");
+    var out: S = .{};
+    while (input_times.next()) |part| {
+        if (out.len != 0) try out.add(", ");
+        if (same(part, "auto")) {
+            try out.add("auto");
+            continue;
+        }
+        const ms = std.mem.endsWith(u8, part, "ms");
+        if (part.len < 2 or !std.mem.endsWith(u8, part, "s")) return error.Unsupported;
+        const magnitude = number(part[0 .. part.len - (if (ms) @as(usize, 2) else 1)]) orelse return error.Unsupported;
+        try out.num(if (ms) magnitude / 1000 else magnitude);
+        try out.add("s");
+    }
+    return out;
+}
+
+fn fontSize(raw: []const u8, ctx: values.LengthContext) Fault!S {
+    const keywords = [_]struct { key: []const u8, size: u8 }{ .{ .key = "xx-small", .size = 9 }, .{ .key = "x-small", .size = 10 }, .{ .key = "small", .size = 13 }, .{ .key = "medium", .size = 16 }, .{ .key = "large", .size = 18 }, .{ .key = "x-large", .size = 24 }, .{ .key = "xx-large", .size = 32 }, .{ .key = "xxx-large", .size = 48 } };
+    for (keywords) |k| if (same(raw, k.key)) {
+        var out: S = .{};
+        try out.num(@floatFromInt(k.size));
+        try out.add("px");
+        return out;
+    };
+    if (word(raw, "smaller larger math") != null) return error.Unsupported;
+    return values.resolveLength(raw, ctx, true, ctx.em);
+}
+
+const Path = struct {
+    names: [10][]const u8 = undefined,
+    count: usize,
+    fn nodeFor(path: Path, selector: []const u8) ?usize {
+        if (same(selector, "html") or same(selector, ":root")) return 0;
+        if (same(selector, "body")) return 1;
+        if (selector.len < 2 or selector[0] != '#') return null;
+        for (path.names[2..path.count], 2..) |name, i| if (std.mem.eql(u8, selector[1..], name)) return i;
+        return null;
+    }
+};
+fn matchRank(selector: []const u8, inline_style: bool) u8 {
+    if (inline_style) return 3;
+    if (selector[0] == '#' or selector[0] == ':') return 2;
+    return 1;
+}
+fn makePath(ctx: Context) Fault!Path {
+    if (ctx.viewport_width == 0 or ctx.viewport_height == 0 or ctx.viewport_width > 16384 or ctx.viewport_height > 16384) return error.Unsupported;
+    if (ctx.setup.len > 32 or ctx.target_ancestry.len > 7 or word(ctx.target_tag, "div span") == null) return error.Unsupported;
+    var path: Path = .{ .count = ctx.target_ancestry.len + 3 };
+    path.names[0] = "html";
+    path.names[1] = "body";
+    for (ctx.target_ancestry, 2..) |name, i| {
+        if (name.len == 0 or name.len > 48 or word(name, "html body target") != null) return error.Unsupported;
+        for (name) |c| if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-') return error.Unsupported;
+        for (path.names[2..i]) |previous| if (std.mem.eql(u8, previous, name)) return error.Unsupported;
+        path.names[i] = name;
+    }
+    if (!std.mem.eql(u8, ctx.target_parent, path.names[path.count - 2])) return error.Unsupported;
+    path.names[path.count - 1] = "target";
+    return path;
+}
+fn winning(ctx: Context, path: Path, node: usize, name: []const u8, direct: ?[]const u8) ?[]const u8 {
+    if (direct != null and node + 1 == path.count) return direct;
+    var rank: u8 = 0;
+    var won: ?[]const u8 = null;
+    for (ctx.setup) |d| {
+        if (!same(d.property, name) or path.nodeFor(d.selector) != node) continue;
+        const this_rank = matchRank(d.selector, d.@"inline");
+        if (this_rank >= rank) {
+            rank = this_rank;
+            won = d.value;
+        }
+    }
+    return won;
+}
+fn cascadeValue(p: Property, raw: ?[]const u8, parent: S, ctx: values.LengthContext) Fault!S {
+    const declaration = input(raw orelse return if (p.inherited) parent else one(p.initial));
+    if (try wide(declaration, p, parent)) |result| return result;
+    return ordinary(p, declaration, ctx);
+}
+fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
+    const path = try makePath(ctx);
+    for (ctx.setup) |d| {
+        if (path.nodeFor(d.selector) == null or d.value.len > values.max_input) return error.Unsupported;
+        if (!same(d.property, prop.name) and !same(d.property, "font-size") and !same(d.property, "color") and !same(d.property, "color-scheme")) return error.Unsupported;
+    }
+    const font = property("font-size").?;
+    var parent_style = try one(prop.initial);
+    var parent_font = try one(font.initial);
+    var root_font: f64 = 16;
+    for (0..path.count) |node| {
+        const px = parent_font.slice();
+        const em = number(px[0 .. px.len - 2]) orelse return error.Unsupported;
+        var lengths: values.LengthContext = .{ .em = em, .rem = root_font, .viewport_width = @floatFromInt(ctx.viewport_width), .viewport_height = @floatFromInt(ctx.viewport_height) };
+        const font_raw = winning(ctx, path, node, "font-size", if (prop.mode == .font_size) raw else null);
+        const node_font = cascadeValue(font, font_raw, parent_font, lengths) catch |err| return if (prop.mode == .font_size and node + 1 == path.count) err else error.Unsupported;
+        const size = node_font.slice();
+        lengths.em = number(size[0 .. size.len - 2]) orelse return error.Unsupported;
+        if (node == 0) {
+            root_font = lengths.em;
+            lengths.rem = root_font;
+        }
+        const chosen = winning(ctx, path, node, prop.name, raw);
+        parent_style = if (prop.mode == .font_size) node_font else cascadeValue(prop, chosen, parent_style, lengths) catch |err| return if (node + 1 == path.count) err else error.Unsupported;
+        parent_font = node_font;
+    }
+    return parent_style;
+}
+
+fn colorInitial(name: []const u8) ?[]const u8 {
+    if (same(name, "color")) return "CanvasText";
+    if (same(name, "background-color")) return "transparent";
+    if (word(name, "flood-color stop-color") != null) return "black";
+    if (same(name, "lighting-color")) return "white";
+    if (Color.isProperty(name) and !same(name, "outline-color")) return "currentcolor";
+    return null;
+}
+fn concreteColor(raw: []const u8, current: ?[]const u8, font: f64, scheme_used: Scheme.Scheme) Fault!S {
+    return switch (Color.computed(raw, .{ .current = current, .font_px = font, .scheme = scheme_used })) {
+        .valid => |v| one(v.slice()),
+        .invalid => error.Invalid,
+        .unsupported => error.Unsupported,
+    };
+}
+fn colorCore(name: []const u8, initial: []const u8, raw: []const u8, ctx: Context) Fault!S {
+    const path = try makePath(ctx);
+    for (ctx.setup) |d| {
+        if (path.nodeFor(d.selector) == null or d.value.len > values.max_input) return error.Unsupported;
+        if (!same(d.property, name) and !same(d.property, "font-size") and !same(d.property, "color") and !same(d.property, "color-scheme")) return error.Unsupported;
+    }
+    const font = property("font-size").?;
+    const scheme_prop = property("color-scheme").?;
+    const primary = same(name, "color");
+    const inheriting = primary or same(name, "text-emphasis-color") or same(name, "-webkit-text-stroke-color") or same(name, "-webkit-text-fill-color");
+    var parent_font = try one(font.initial);
+    var parent_color = try concreteColor("CanvasText", null, 16, .light);
+    var parent_property = parent_color;
+    var parent_scheme = try one(scheme_prop.initial);
+    var root_font: f64 = 16;
+    for (0..path.count) |node| {
+        const is_target = node + 1 == path.count;
+        const fp = parent_font.slice();
+        var lengths: values.LengthContext = .{ .em = number(fp[0 .. fp.len - 2]) orelse return error.Unsupported, .rem = root_font, .viewport_width = @floatFromInt(ctx.viewport_width), .viewport_height = @floatFromInt(ctx.viewport_height) };
+        const node_font = cascadeValue(font, winning(ctx, path, node, "font-size", null), parent_font, lengths) catch return error.Unsupported;
+        const fp_out = node_font.slice();
+        lengths.em = number(fp_out[0 .. fp_out.len - 2]) orelse return error.Unsupported;
+        if (node == 0) root_font = lengths.em;
+        const node_scheme = cascadeValue(scheme_prop, winning(ctx, path, node, "color-scheme", null), parent_scheme, lengths) catch return error.Unsupported;
+        const scheme_value = Scheme.parse(node_scheme.slice()) catch return error.Unsupported;
+        const used_scheme = Scheme.choose(&scheme_value, .{ .preferred = ctx.preferred_color_scheme }).scheme;
+        const current_init = try concreteColor("CanvasText", null, lengths.em, used_scheme);
+        const color_raw = winning(ctx, path, node, "color", if (primary) raw else null);
+        const inherited_color = if (node == 0) current_init else parent_color;
+        const node_color = if (color_raw) |decl| c: {
+            const decl_value = input(decl);
+            if (lookupWide(decl_value)) |keyword| break :c if (same(keyword, "initial")) current_init else inherited_color;
+            break :c concreteColor(decl_value, inherited_color.slice(), lengths.em, used_scheme) catch |err| return if (is_target and primary) err else error.Unsupported;
+        } else inherited_color;
+        const own_color_raw = winning(ctx, path, node, name, raw);
+        const node_property = if (primary) node_color else if (own_color_raw) |decl| c: {
+            const decl_value = input(decl);
+            if (lookupWide(decl_value)) |keyword| {
+                if (node != 0 and (same(keyword, "inherit") or (inheriting and !same(keyword, "initial")))) break :c parent_property;
+                break :c try concreteColor(initial, node_color.slice(), lengths.em, used_scheme);
+            }
+            break :c concreteColor(decl_value, node_color.slice(), lengths.em, used_scheme) catch |err| return if (is_target) err else error.Unsupported;
+        } else if (inheriting and node != 0) parent_property else try concreteColor(initial, node_color.slice(), lengths.em, used_scheme);
+        parent_color = node_color;
+        parent_property = node_property;
+        parent_scheme = node_scheme;
+        parent_font = node_font;
+    }
+    return parent_property;
+}
+fn computedColor(name: []const u8, initial: []const u8, raw: []const u8, ctx: Context) Result {
+    const validated = Color.specified(raw);
+    if (validated != .valid) return .{ .status = if (validated == .invalid) .invalid else .unsupported, .computed_property_exposed = true };
+    const primary = colorCore(name, initial, raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .supported = true, .computed_property_exposed = true };
+    const roundtrip = colorCore(name, initial, primary.slice(), ctx) catch return .{ .status = .unsupported, .supported = true, .computed_property_exposed = true, .computed = primary };
+    return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = primary, .computed_roundtrip = roundtrip };
+}
+pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
+    if (colorInitial(name)) |initial| return computedColor(name, initial, raw, ctx);
+    const p = property(name) orelse return .{ .status = .unsupported };
+    const primary = computedCore(p, raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
+    const roundtrip = computedCore(p, primary.slice(), ctx) catch return .{ .status = .unsupported, .supported = true, .computed_property_exposed = true, .computed = primary };
+    return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = primary, .computed_roundtrip = roundtrip };
+}
+
+fn check(p: []const u8, raw: []const u8, ctx: Context, wanted: []const u8) !void {
+    const r = computed(p, raw, ctx);
+    try std.testing.expectEqual(Status.valid, r.status);
+    try std.testing.expect(r.supported and r.computed_property_exposed);
+    try std.testing.expectEqualStrings(wanted, r.computed.slice());
+    try std.testing.expectEqualStrings(wanted, r.computed_roundtrip.slice());
+}
+test "font inheritance and contextual percentage math retain layout dependency" {
+    const c: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
+        .{ .selector = ":root", .property = "font-size", .value = "20px" },
+        .{ .selector = "#container", .property = "font-size", .value = "2rem" },
+        .{ .selector = "#target", .property = "font-size", .value = "50%" },
+    } };
+    try check("row-gap", "calc(10px + 0.5em)", c, "20px");
+    try check("font-size", "1.5em", c, "60px");
+    try check("font-size", "inherit", c, "40px");
+    try check("column-gap", "calc(10px - 1em)", c, "0px");
+    try check("text-indent", "each-line hanging calc(10px - 1em)", c, "-10px hanging each-line");
+    try check("flex-basis", "calc(0% + 1em)", c, "calc(0% + 20px)");
+    try check("text-decoration-thickness", "calc(200% - 0px)", c, "200%");
+    try std.testing.expectEqual(Status.unsupported, computed("width", "20px", c).status);
+}
+test "computed wide keywords inherit only as required and serialize actual computed aliases" {
+    const c: Context = .{ .setup = &.{.{ .selector = "body", .property = "visibility", .value = "collapse" }} };
+    try check("visibility", "unset", c, "collapse");
+    try check("visibility", "initial", c, "visible");
+    try check("justify-content", "safe flex-start", .{}, "safe flow-start");
+    try check("text-justify", "distribute", .{}, "inter-character");
+    try check("color-scheme", "only light dark", .{}, "light dark only");
+    try check("opacity", "calc(100% + 100%)", .{}, "1");
+    try check("z-index", "calc(3 - 2)", .{}, "1");
+}
+
+fn angle(raw: []const u8) Fault!f64 {
+    var i = raw.len;
+    while (i > 0 and std.ascii.isAlphabetic(raw[i - 1])) i -= 1;
+    const n = number(raw[0..i]) orelse return error.Unsupported;
+    if (i == raw.len and n == 0) return 0;
+    const suffix = word(raw[i..], "deg rad grad turn") orelse return error.Unsupported;
+    return n * @as(f64, if (same(suffix, "deg")) 1 else if (same(suffix, "rad")) 180.0 / std.math.pi else if (same(suffix, "grad")) 0.9 else 360);
+}
+fn obliqueAngle(raw: []const u8, ctx: values.LengthContext) Fault!f64 {
+    if (!math(raw)) return angle(raw);
+    if (raw[raw.len - 1] != ')') return error.Unsupported;
+    const inside = input(raw[5 .. raw.len - 1]);
+    if (inside.len > 6 and same(inside[0..5], "sign(")) {
+        var depth: usize = 1;
+        var i: usize = 5;
+        while (i < inside.len) : (i += 1) {
+            if (inside[i] == '(') depth += 1;
+            if (inside[i] == ')') depth -= 1;
+            if (depth == 0) break;
+        }
+        if (i == inside.len) return error.Unsupported;
+        const rest = input(inside[i + 1 ..]);
+        if (rest.len == 0 or rest[0] != '*') return error.Unsupported;
+        return (try values.signedContextFactor(inside[5..i], ctx)) * try angle(input(rest[1..]));
+    }
+    return angle(inside);
+}
+fn fontStyle(raw: []const u8, ctx: values.LengthContext) Fault!S {
+    const p = try pieces(raw);
+    const tokens = p.slice();
+    if (tokens.len == 1) return one(word(tokens[0], "normal italic oblique") orelse return error.Unsupported);
+    if (tokens.len != 2 or !same(tokens[0], "oblique")) return error.Unsupported;
+    const n = try obliqueAngle(tokens[1], ctx);
+    if (!math(tokens[1]) and (n < -90 or n > 90)) return error.Invalid;
+    const resolved = std.math.clamp(n, -90, 90);
+    if (resolved == 14) return one("oblique");
+    var out = try one("oblique ");
+    try out.num(resolved);
+    try out.add("deg");
+    return out;
+}
+
+const MarkerToken = union(enum) { text: []const u8, ident: []const u8 };
+const Marker = struct {
+    raw: []const u8,
+    pos: usize = 0,
+    fn next(m: *Marker) Fault!?MarkerToken {
+        while (m.pos < m.raw.len and std.ascii.isWhitespace(m.raw[m.pos])) m.pos += 1;
+        if (m.pos == m.raw.len) return null;
+        const start = m.pos;
+        const leading = m.raw[m.pos];
+        m.pos += 1;
+        if (leading == '"' or leading == '\'') {
+            while (m.pos < m.raw.len and m.raw[m.pos] != leading) : (m.pos += 1) {
+                const c = m.raw[m.pos];
+                if (c == '\n' or c == '\r' or c == '\x0c' or c == 0) return error.Invalid;
+            }
+            if (m.pos == m.raw.len) return error.Invalid;
+            defer m.pos += 1;
+            return .{ .text = m.raw[start + 1 .. m.pos] };
+        }
+        if (!std.ascii.isAlphabetic(leading) and leading != '_' and leading != '-' and leading < 128) return error.Unsupported;
+        while (m.pos < m.raw.len and !std.ascii.isWhitespace(m.raw[m.pos])) : (m.pos += 1) {
+            const c = m.raw[m.pos];
+            if (!(std.ascii.isAlphanumeric(c) or c == '_' or c == '-' or c >= 128)) return error.Unsupported;
+        }
+        const id = m.raw[start..m.pos];
+        if (id.len == 1 and leading == '-') return error.Invalid;
+        if (id.len >= 2 and leading == '-' and std.ascii.isDigit(id[1])) return error.Invalid;
+        return .{ .ident = id };
+    }
+};
+fn markerString(out: *S, raw: []const u8) Fault!void {
+    try out.add("\"");
+    for (raw, 0..) |c, i| {
+        if (c == '"') {
+            // Quotes need CSS escaping; the next profile will share the full
+            // tokenizer escape path and roundtrip that serialized spelling.
+            _ = i;
+            return error.Unsupported;
+        }
+    }
+    try out.add(raw);
+    try out.add("\"");
+}
+fn listStyleType(raw: []const u8) Fault!S {
+    const symbolic = raw.len > 8 and same(raw[0..8], "symbols(");
+    var m: Marker = .{ .raw = if (symbolic and raw[raw.len - 1] == ')') raw[8 .. raw.len - 1] else raw };
+    const first = (try m.next()) orelse return error.Invalid;
+    var out: S = .{};
+    if (!symbolic) {
+        if ((try m.next()) != null) return error.Invalid;
+        switch (first) {
+            .ident => |id| {
+                if (same(id, "none")) return one("none");
+                if (word(id, "default initial inherit unset revert revert-layer") != null) return error.Invalid;
+                return one(id);
+            },
+            .text => |t| {
+                try markerString(&out, t);
+                return out;
+            },
+        }
+    }
+    try out.add("symbols(");
+    var count: usize = 0;
+    var min_symbols: usize = 1;
+    var continuation = false;
+    switch (first) {
+        .text => |t| {
+            try markerString(&out, t);
+            count = 1;
+        },
+        .ident => |id| {
+            const syntax = word(id, "cyclic numeric alphabetic symbolic fixed") orelse return error.Unsupported;
+            if (!same(syntax, "symbolic")) {
+                try out.add(syntax);
+                continuation = true;
+            }
+            if (same(syntax, "numeric") or same(syntax, "alphabetic")) min_symbols = 2;
+        },
+    }
+    while (try m.next()) |token| {
+        if (count == 16) return error.Unsupported;
+        if (continuation or count > 0) try out.add(" ");
+        switch (token) {
+            .text => |t| try markerString(&out, t),
+            .ident => return error.Unsupported,
+        }
+        count += 1;
+    }
+    if (count < min_symbols) return error.Invalid;
+    try out.add(")");
+    return out;
+}
+
+test "font angle sign and anonymous list counter styles use independent typed algorithms" {
+    try check("font-style", "oblique calc(sign(1rem - 1px) * 10deg)", .{}, "oblique 10deg");
+    try check("font-style", "oblique .125turn", .{}, "oblique 45deg");
+    try check("list-style-type", "symbols(alphabetic 'zero' 'one')", .{}, "symbols(alphabetic \"zero\" \"one\")");
+    try check("list-style-type", "MyCounter", .{}, "MyCounter");
+}
+
+test "computed currentcolor resolves inherited for color and own color for paints" {
+    const c: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
+        .{ .selector = "#container", .property = "color", .value = "red" },
+        .{ .selector = "#target", .property = "color", .value = "lime" },
+    } };
+    try check("color", "currentcolor", c, "rgb(255, 0, 0)");
+    try check("background-color", "currentcolor", c, "rgb(0, 255, 0)");
+    try check("column-rule-color", "currentcolor", c, "rgb(0, 255, 0)");
+    try check("transition-duration", "500ms", .{}, "0.5s");
+}

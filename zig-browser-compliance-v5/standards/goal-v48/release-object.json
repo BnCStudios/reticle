@@ -1,0 +1,2732 @@
+{
+  "test262_revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "license_sha256": "4dd9244dfe8197c75348c4b24ab53d29d3b1cfad143ac76b5a3d8942aa354ce0",
+  "helper_sha256": "e2c648048dd2e51b393f1a65391d7348e148ac3646b38f34ae169790f513692e",
+  "native_sha256": "2348b6de5e17b5ec7050b33a4f29e8e972f929ab124c538e2243fa61c4d91f20",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "roster": [
+    {
+      "path": "test/built-ins/Object/assign/ObjectOverride-sameproperty.js",
+      "exact_sha256": "cc612cb3d06896f74bb02cb845bd927423f3bed62a61b79cf31848bd13a7d78b",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/OnlyOneArgument.js",
+      "exact_sha256": "06f7c110c7c44c08bcdaeec18c48261d6cb8268982f1556dfcaf662f86d83e75",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Override-notstringtarget.js",
+      "exact_sha256": "78575b575c0896a8e8243f045771ca4f5e2c5ff1549e63c63a9c312146bd36de",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Override.js",
+      "exact_sha256": "a57fe3fede52b7efe5dfb69dc65e0caf52dfbe8fea26698476c0ae1cc0f0b444",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Source-Null-Undefined.js",
+      "exact_sha256": "feecd6eaf1d83966b259635f1cf4336b0875ce7d6ebd04f5b793255bc773be67",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Source-Number-Boolen-Symbol.js",
+      "exact_sha256": "e88c43d9aa44856e61297dcead4fc4648b3e5bf268d020f8411c6cd6c43032ae",
+      "exclusion": "unimplemented feature: Symbol"
+    },
+    {
+      "path": "test/built-ins/Object/assign/Source-String.js",
+      "exact_sha256": "903b6ddf6b5253631f2a264ae39ea43b0a62c223e805b37e6fee4148cd7a8e7e",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Boolean.js",
+      "exact_sha256": "57dd1a04d503cd878d416a373f39da385d6e3068d2ccd6f5cca88e7a35f9aa24",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Null.js",
+      "exact_sha256": "6a33ea0007e24b375d5581e5863bdae62a641d8b3206c0dcff8b25604458b2c6",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Number.js",
+      "exact_sha256": "d08951604bf4a7275fd4379879350c632ff9aa95d82053ea3273a2e145e0edfd",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Object.js",
+      "exact_sha256": "a43fdd3daeaa13c8206787de1eb338430f69877b44f727481d126f91bea411df",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-String.js",
+      "exact_sha256": "5f4f97e15ea9141e4f26e2c77f802811f008c7bd2710c4bd1bc590bce0444ea1",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Symbol.js",
+      "exact_sha256": "23e2914daeb531e511f2cd83b0db710211bcbcd787287c85f76b72e126ed9a83",
+      "exclusion": "unimplemented feature: Symbol"
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Undefined.js",
+      "exact_sha256": "dd08fcd82ec85762597ac03341d3f09fb1856c5a24ce2ff9c87e750c4e60f7dd",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/assign-descriptor.js",
+      "exact_sha256": "5030fbd7831d6ae32400d300443d8f12b9730569a232f85aa90e990ba229a7dd",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/assign-length.js",
+      "exact_sha256": "a2969b2af317f28fabfcf4cbff24f16a5e33cff3f21fd20abe9d8af434bf6a21",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/assignment-to-readonly-property-of-target-must-throw-a-typeerror-exception.js",
+      "exact_sha256": "e45258b15ae22b4f6186fc3adf1d001d875642c8a12da1fc0aacc727375814c0",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/invoked-as-ctor.js",
+      "exact_sha256": "fe6dcbd204e16af30261b81a235707f0d8506aa06773a50de996fba8d0b8d2a1",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/name.js",
+      "exact_sha256": "dfe02bd8782524207a4dcc55d71668240cbbec9100dbc986d94bdb9330123388",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/not-a-constructor.js",
+      "exact_sha256": "22c201619310af68866d13183b7a3cdb82735919f1ae77dc968c582f052ce453",
+      "exclusion": "unsupported official includes"
+    },
+    {
+      "path": "test/built-ins/Object/assign/source-get-attr-error.js",
+      "exact_sha256": "a55fa3f1d237298fde116ce34cf39c174dc5560244c3968cc5de92e3822e1874",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/source-non-enum.js",
+      "exact_sha256": "0fdbdfd6160c9dcf6e06095d5700f273ddf37454085ef1fab2877db526d7533c",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/source-own-prop-desc-missing.js",
+      "exact_sha256": "cd68399eb0ad1c64c09a2697c9919284387ca1349337a997944e3adf9a59e959",
+      "exclusion": "unimplemented feature: Proxy"
+    },
+    {
+      "path": "test/built-ins/Object/assign/source-own-prop-error.js",
+      "exact_sha256": "f1cae3bfd05d1e5e7527e33e8b7660169cfca56db6cab1769538ce1c00bd8940",
+      "exclusion": "unimplemented feature: Proxy"
+    },
+    {
+      "path": "test/built-ins/Object/assign/source-own-prop-keys-error.js",
+      "exact_sha256": "ba839002ad4404bf9e0a6bce651ff5b3292bad0c12ac093400eaa0e890553aa2",
+      "exclusion": "unimplemented feature: Proxy"
+    },
+    {
+      "path": "test/built-ins/Object/assign/strings-and-symbol-order-proxy.js",
+      "exact_sha256": "948be108dce5100e1ab0fdf5f19ebe6b98f4d5e95efc8358db2bc90265e3363a",
+      "exclusion": "unsupported official includes"
+    },
+    {
+      "path": "test/built-ins/Object/assign/strings-and-symbol-order.js",
+      "exact_sha256": "18698392fca37c12c81dd197aa494b3730e008f83dc4b6db5ee4ad29b4148466",
+      "exclusion": "unsupported official includes"
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-Array.js",
+      "exact_sha256": "21bce1d9fa0de8b42ae3a3ccbcab3f627716050306b89682d44a284693b30941",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-frozen-accessor-property-set-succeeds.js",
+      "exact_sha256": "7f03a555ee7de9df34189f31b49f0b21cae97f5905da03131f3fa36f2df95289",
+      "exclusion": "unimplemented feature: Symbol"
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-frozen-data-property-set-throws.js",
+      "exact_sha256": "76bf201651dc96286b98f97fb6b0edc386009a8898b0ae528197fdf545df2f43",
+      "exclusion": "unimplemented feature: Symbol"
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-non-extensible-existing-accessor-property.js",
+      "exact_sha256": "ed3449f2e3f06eb874bc5b0c541321849275893b301ab1361043119490997517",
+      "exclusion": "unimplemented feature: Symbol"
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-non-extensible-existing-data-property.js",
+      "exact_sha256": "152ba4f78f33137168e59c32c7db7af27fa6dd8a8a0611e73f4ae57247f9ace0",
+      "exclusion": "unimplemented feature: Symbol"
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-non-extensible-property-creation-throws.js",
+      "exact_sha256": "72d0c3ba4d028ffd5a0faceaea6d02727c73e2fe56565deaeb1315f2076db2fc",
+      "exclusion": "unimplemented feature: Symbol"
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-sealed-existing-accessor-property.js",
+      "exact_sha256": "97884db0ba70af79d5bcb676194bfd31e7444089664f0cc1643dfc2f0ccfe22e",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-sealed-existing-data-property.js",
+      "exact_sha256": "6f478a28efabb8d54719daf0d7874f5ac89d3720d5e1e74765b255d6cb941c96",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-sealed-property-creation-throws.js",
+      "exact_sha256": "1a061068d9997bb91eb3a97d359b4df4068077d3c94a3f67b67f05aa0c29abee",
+      "exclusion": "unimplemented feature: Symbol"
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-set-not-writable.js",
+      "exact_sha256": "ed4e24bfd23a797ff0d023837c70d0fbabbbbb60d93cac18a602166e3f763fd6",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-set-user-error.js",
+      "exact_sha256": "1306b4a458ce70aab01c941ad29b00910b321dff38bbd8225efe863e078ce390",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/empty-iterable.js",
+      "exact_sha256": "65fb5e6b5ef756ea00890e847676059e20324a79794ac1d230ae218dba796f54",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/evaluation-order.js",
+      "exact_sha256": "01157a202d1137bb92b38d0cd800364eb83a8b931375569301b8b3782a576389",
+      "exclusion": "unsupported official includes"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/iterator-closed-for-null-entry.js",
+      "exact_sha256": "671050c5e4ed2787476af54b39d8a78da819db9bfff29131d83624fe4c68946e",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/iterator-closed-for-string-entry.js",
+      "exact_sha256": "585e620ec4c9f0984c7cd9e14fd5f40c8d458b2d101d65cd25259832f159c854",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/iterator-closed-for-throwing-entry-key-accessor.js",
+      "exact_sha256": "fd801db60b84f76bbc7eebd9e93c3ce0dc670835b3e662d11e29bae3da92f3aa",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/iterator-closed-for-throwing-entry-key-tostring.js",
+      "exact_sha256": "a026c266c4706fbbc3adfa6733fe6bce348d2b9722469f0640a3fa83c9065b0c",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/iterator-closed-for-throwing-entry-value-accessor.js",
+      "exact_sha256": "d8b595773f2a70ff8454db5dc9978eadeae046a139fa195304a5fcd6513e1467",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/iterator-not-closed-for-next-returning-non-object.js",
+      "exact_sha256": "04feb6b092058b27e0ea60ccb9c9482fe3a6bc4c98cdf98aef085f524746f632",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/iterator-not-closed-for-throwing-done-accessor.js",
+      "exact_sha256": "40c302bc7b49410adb708cc9f583cd86e227187c44fe45b3c3ee6e1f8353aa07",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/iterator-not-closed-for-throwing-next.js",
+      "exact_sha256": "483f9301bea6bf8bc063b0afecfd37ef942d66c1fe383347d0532409c2836f2f",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/iterator-not-closed-for-uncallable-next.js",
+      "exact_sha256": "fb272f1ed8645be604e17ad306212da2705b44ca11b34de4cc2e872f5814a58a",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/key-order.js",
+      "exact_sha256": "7d67a40e3cd3c5d47914cbf3b4c89c321c7c5dcacafcc26d8c5709dbfec62627",
+      "exclusion": "unsupported official includes"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/length.js",
+      "exact_sha256": "d2dc8adfe5d1f3207a006b901c5669e98b0633c78a7199a8a72f6d026b578c89",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/name.js",
+      "exact_sha256": "9a70668ac2301cab95860b98337fb43c5a1493ce4235da1d9805cd6019fb66b6",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/not-a-constructor.js",
+      "exact_sha256": "67029ea8908bdfca21f590f5e10d97064f079c8a2747f2e0a5a98028cd51f517",
+      "exclusion": "unsupported official includes"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/prototype.js",
+      "exact_sha256": "e816206e143fe89eeae816c4cbc78a98487c5733943ed0b56f42daa7d413f23e",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/requires-argument.js",
+      "exact_sha256": "79997fe6a932b58c9a301db7d5927fbd4987255423bb400a253f5ba5de9f6adf",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/simple-properties.js",
+      "exact_sha256": "d735d438409472dd94e4105906a8512344bea7fe5070f8d88b6ab6f8829bcf6d",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/string-entry-object-succeeds.js",
+      "exact_sha256": "f946956c3ae1000d9cb07331430c3f027f5bfbd90bc6962870964ec52b2b7fe4",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/string-entry-primitive-throws.js",
+      "exact_sha256": "fa4f76b6aee0cfcc242782b9038a303a40bba42b6aa63a9d59d2e38f624ced0a",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/string-entry-string-object-succeeds.js",
+      "exact_sha256": "533f97c21eb3ad26f1f4fb3afed8339db1054654a5680023bb6738ea08069be5",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/supports-symbols.js",
+      "exact_sha256": "8b79ed0c27d401a24115fb03fd6e2ad023433740ec69804309d6a41dec5d6dde",
+      "exclusion": "unimplemented feature: Symbol"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/to-property-key.js",
+      "exact_sha256": "e0115fddfc0402a9e62a227efd6dae97d6e99d1da75c8920644b3d120671a598",
+      "exclusion": "unimplemented feature: Symbol.toPrimitive"
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/uses-define-semantics.js",
+      "exact_sha256": "94cd0d1b38114e8937fe217de686234d6dd3898ce4dcb1f73a1a6d2931cd3943",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/uses-keys-not-iterator.js",
+      "exact_sha256": "6cddc9c7c116694cb40bf51d1633e0dfe05dc5d1fda236e42d174a28116dea6e",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/callback-arg.js",
+      "exact_sha256": "acaee060154023004643f720e3dd7ba2f8955effb198246a2dd9ad96e7ed6727",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/callback-throws.js",
+      "exact_sha256": "616e5007a3f3188a2833c237c17153b21075740280ae810d73c3f9dee314cf08",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/emptyList.js",
+      "exact_sha256": "75e2c64c1ab3afcd81abb7393469266d99962e284c1cf90076fee6fd6b4d4e42",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/evenOdd.js",
+      "exact_sha256": "33938325c2c45007a350fc050127e72e8afa49732e6f90bcfdd251e0b11f87b8",
+      "exclusion": "unsupported official includes"
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/groupLength.js",
+      "exact_sha256": "5ac65da9f39998fd3ae7c3153d4b357bd13486090c5bda523da145f24a0b5970",
+      "exclusion": "unsupported official includes"
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/invalid-callback.js",
+      "exact_sha256": "92ce96fdc832741878863f02bdfe83f11f2c4695b873d1652aa0f88b796b88a3",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/invalid-iterable.js",
+      "exact_sha256": "2e70781ebec4666d58253ad0c7ccc94e5d14632ae1b617572c13e95492aae5f6",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/invalid-property-key.js",
+      "exact_sha256": "bea9402bfb66c9f02b1eb3b964dc5843aff9a7938a4221d2eac1805ea029ca93",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/iterator-next-throws.js",
+      "exact_sha256": "2ff2aced4a4d6b9e3ac016fd08c27d5797d09a59d1baf7009b671c8ac060ad91",
+      "exclusion": "unimplemented feature: Symbol.iterator"
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/length.js",
+      "exact_sha256": "3e812913fdf20c1f963c223c4d00c264de84209aa755d4b53e0cac632010ec72",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/name.js",
+      "exact_sha256": "f2050a2ab438190e5f379649299abcf08ca87d7a5ad52826b9577c373ab13366",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/null-prototype.js",
+      "exact_sha256": "11802ee456f8a84c844aaf3d91b07dd4c66f2fd0e58b4d3d9d91aabaf4f738f0",
+      "modes": [
+        "sloppy",
+        "strict"
+      ]
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/string.js",
+      "exact_sha256": "9e2a5776684552d1ffc88ce35415a3eefda4cce7ed93871c40678380bca4e796",
+      "exclusion": "unsupported official includes"
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/toPropertyKey.js",
+      "exact_sha256": "da615c5c8414ce97b11a5d2a12fea0e46d994603012a929980f5d65dab9d82e9",
+      "exclusion": "unsupported official includes"
+    }
+  ],
+  "runs": [
+    {
+      "path": "test/built-ins/Object/assign/ObjectOverride-sameproperty.js",
+      "mode": "sloppy",
+      "exact_sha256": "cc612cb3d06896f74bb02cb845bd927423f3bed62a61b79cf31848bd13a7d78b",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/ObjectOverride-sameproperty.js",
+      "mode": "strict",
+      "exact_sha256": "cc612cb3d06896f74bb02cb845bd927423f3bed62a61b79cf31848bd13a7d78b",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/OnlyOneArgument.js",
+      "mode": "sloppy",
+      "exact_sha256": "06f7c110c7c44c08bcdaeec18c48261d6cb8268982f1556dfcaf662f86d83e75",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/OnlyOneArgument.js",
+      "mode": "strict",
+      "exact_sha256": "06f7c110c7c44c08bcdaeec18c48261d6cb8268982f1556dfcaf662f86d83e75",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Override-notstringtarget.js",
+      "mode": "sloppy",
+      "exact_sha256": "78575b575c0896a8e8243f045771ca4f5e2c5ff1549e63c63a9c312146bd36de",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 5,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Override-notstringtarget.js",
+      "mode": "strict",
+      "exact_sha256": "78575b575c0896a8e8243f045771ca4f5e2c5ff1549e63c63a9c312146bd36de",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 5,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 5,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Override.js",
+      "mode": "sloppy",
+      "exact_sha256": "a57fe3fede52b7efe5dfb69dc65e0caf52dfbe8fea26698476c0ae1cc0f0b444",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Override.js",
+      "mode": "strict",
+      "exact_sha256": "a57fe3fede52b7efe5dfb69dc65e0caf52dfbe8fea26698476c0ae1cc0f0b444",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 8,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Source-Null-Undefined.js",
+      "mode": "sloppy",
+      "exact_sha256": "feecd6eaf1d83966b259635f1cf4336b0875ce7d6ebd04f5b793255bc773be67",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Source-Null-Undefined.js",
+      "mode": "strict",
+      "exact_sha256": "feecd6eaf1d83966b259635f1cf4336b0875ce7d6ebd04f5b793255bc773be67",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Source-String.js",
+      "mode": "sloppy",
+      "exact_sha256": "903b6ddf6b5253631f2a264ae39ea43b0a62c223e805b37e6fee4148cd7a8e7e",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Source-String.js",
+      "mode": "strict",
+      "exact_sha256": "903b6ddf6b5253631f2a264ae39ea43b0a62c223e805b37e6fee4148cd7a8e7e",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Boolean.js",
+      "mode": "sloppy",
+      "exact_sha256": "57dd1a04d503cd878d416a373f39da385d6e3068d2ccd6f5cca88e7a35f9aa24",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Boolean.js",
+      "mode": "strict",
+      "exact_sha256": "57dd1a04d503cd878d416a373f39da385d6e3068d2ccd6f5cca88e7a35f9aa24",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Null.js",
+      "mode": "sloppy",
+      "exact_sha256": "6a33ea0007e24b375d5581e5863bdae62a641d8b3206c0dcff8b25604458b2c6",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Null.js",
+      "mode": "strict",
+      "exact_sha256": "6a33ea0007e24b375d5581e5863bdae62a641d8b3206c0dcff8b25604458b2c6",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Number.js",
+      "mode": "sloppy",
+      "exact_sha256": "d08951604bf4a7275fd4379879350c632ff9aa95d82053ea3273a2e145e0edfd",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Number.js",
+      "mode": "strict",
+      "exact_sha256": "d08951604bf4a7275fd4379879350c632ff9aa95d82053ea3273a2e145e0edfd",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Object.js",
+      "mode": "sloppy",
+      "exact_sha256": "a43fdd3daeaa13c8206787de1eb338430f69877b44f727481d126f91bea411df",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Object.js",
+      "mode": "strict",
+      "exact_sha256": "a43fdd3daeaa13c8206787de1eb338430f69877b44f727481d126f91bea411df",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-String.js",
+      "mode": "sloppy",
+      "exact_sha256": "5f4f97e15ea9141e4f26e2c77f802811f008c7bd2710c4bd1bc590bce0444ea1",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-String.js",
+      "mode": "strict",
+      "exact_sha256": "5f4f97e15ea9141e4f26e2c77f802811f008c7bd2710c4bd1bc590bce0444ea1",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Undefined.js",
+      "mode": "sloppy",
+      "exact_sha256": "dd08fcd82ec85762597ac03341d3f09fb1856c5a24ce2ff9c87e750c4e60f7dd",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/Target-Undefined.js",
+      "mode": "strict",
+      "exact_sha256": "dd08fcd82ec85762597ac03341d3f09fb1856c5a24ce2ff9c87e750c4e60f7dd",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/assign-descriptor.js",
+      "mode": "sloppy",
+      "exact_sha256": "5030fbd7831d6ae32400d300443d8f12b9730569a232f85aa90e990ba229a7dd",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/assign-descriptor.js",
+      "mode": "strict",
+      "exact_sha256": "5030fbd7831d6ae32400d300443d8f12b9730569a232f85aa90e990ba229a7dd",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/assign-length.js",
+      "mode": "sloppy",
+      "exact_sha256": "a2969b2af317f28fabfcf4cbff24f16a5e33cff3f21fd20abe9d8af434bf6a21",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/assign-length.js",
+      "mode": "strict",
+      "exact_sha256": "a2969b2af317f28fabfcf4cbff24f16a5e33cff3f21fd20abe9d8af434bf6a21",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/assignment-to-readonly-property-of-target-must-throw-a-typeerror-exception.js",
+      "mode": "sloppy",
+      "exact_sha256": "e45258b15ae22b4f6186fc3adf1d001d875642c8a12da1fc0aacc727375814c0",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/assignment-to-readonly-property-of-target-must-throw-a-typeerror-exception.js",
+      "mode": "strict",
+      "exact_sha256": "e45258b15ae22b4f6186fc3adf1d001d875642c8a12da1fc0aacc727375814c0",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/invoked-as-ctor.js",
+      "mode": "sloppy",
+      "exact_sha256": "fe6dcbd204e16af30261b81a235707f0d8506aa06773a50de996fba8d0b8d2a1",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/invoked-as-ctor.js",
+      "mode": "strict",
+      "exact_sha256": "fe6dcbd204e16af30261b81a235707f0d8506aa06773a50de996fba8d0b8d2a1",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/name.js",
+      "mode": "sloppy",
+      "exact_sha256": "dfe02bd8782524207a4dcc55d71668240cbbec9100dbc986d94bdb9330123388",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/name.js",
+      "mode": "strict",
+      "exact_sha256": "dfe02bd8782524207a4dcc55d71668240cbbec9100dbc986d94bdb9330123388",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/source-get-attr-error.js",
+      "mode": "sloppy",
+      "exact_sha256": "a55fa3f1d237298fde116ce34cf39c174dc5560244c3968cc5de92e3822e1874",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/source-get-attr-error.js",
+      "mode": "strict",
+      "exact_sha256": "a55fa3f1d237298fde116ce34cf39c174dc5560244c3968cc5de92e3822e1874",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/source-non-enum.js",
+      "mode": "sloppy",
+      "exact_sha256": "0fdbdfd6160c9dcf6e06095d5700f273ddf37454085ef1fab2877db526d7533c",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/source-non-enum.js",
+      "mode": "strict",
+      "exact_sha256": "0fdbdfd6160c9dcf6e06095d5700f273ddf37454085ef1fab2877db526d7533c",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-Array.js",
+      "mode": "sloppy",
+      "exact_sha256": "21bce1d9fa0de8b42ae3a3ccbcab3f627716050306b89682d44a284693b30941",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": "TypeError"
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 13,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-Array.js",
+      "mode": "strict",
+      "exact_sha256": "21bce1d9fa0de8b42ae3a3ccbcab3f627716050306b89682d44a284693b30941",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": "TypeError"
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 13,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-sealed-existing-accessor-property.js",
+      "mode": "sloppy",
+      "exact_sha256": "97884db0ba70af79d5bcb676194bfd31e7444089664f0cc1643dfc2f0ccfe22e",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-sealed-existing-accessor-property.js",
+      "mode": "strict",
+      "exact_sha256": "97884db0ba70af79d5bcb676194bfd31e7444089664f0cc1643dfc2f0ccfe22e",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-sealed-existing-data-property.js",
+      "mode": "sloppy",
+      "exact_sha256": "6f478a28efabb8d54719daf0d7874f5ac89d3720d5e1e74765b255d6cb941c96",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "HostRejected",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-is-sealed-existing-data-property.js",
+      "mode": "strict",
+      "exact_sha256": "6f478a28efabb8d54719daf0d7874f5ac89d3720d5e1e74765b255d6cb941c96",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "HostRejected",
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-set-not-writable.js",
+      "mode": "sloppy",
+      "exact_sha256": "ed4e24bfd23a797ff0d023837c70d0fbabbbbb60d93cac18a602166e3f763fd6",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-set-not-writable.js",
+      "mode": "strict",
+      "exact_sha256": "ed4e24bfd23a797ff0d023837c70d0fbabbbbb60d93cac18a602166e3f763fd6",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-set-user-error.js",
+      "mode": "sloppy",
+      "exact_sha256": "1306b4a458ce70aab01c941ad29b00910b321dff38bbd8225efe863e078ce390",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/assign/target-set-user-error.js",
+      "mode": "strict",
+      "exact_sha256": "1306b4a458ce70aab01c941ad29b00910b321dff38bbd8225efe863e078ce390",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/empty-iterable.js",
+      "mode": "sloppy",
+      "exact_sha256": "65fb5e6b5ef756ea00890e847676059e20324a79794ac1d230ae218dba796f54",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/empty-iterable.js",
+      "mode": "strict",
+      "exact_sha256": "65fb5e6b5ef756ea00890e847676059e20324a79794ac1d230ae218dba796f54",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/length.js",
+      "mode": "sloppy",
+      "exact_sha256": "d2dc8adfe5d1f3207a006b901c5669e98b0633c78a7199a8a72f6d026b578c89",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/length.js",
+      "mode": "strict",
+      "exact_sha256": "d2dc8adfe5d1f3207a006b901c5669e98b0633c78a7199a8a72f6d026b578c89",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/name.js",
+      "mode": "sloppy",
+      "exact_sha256": "9a70668ac2301cab95860b98337fb43c5a1493ce4235da1d9805cd6019fb66b6",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/name.js",
+      "mode": "strict",
+      "exact_sha256": "9a70668ac2301cab95860b98337fb43c5a1493ce4235da1d9805cd6019fb66b6",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/prototype.js",
+      "mode": "sloppy",
+      "exact_sha256": "e816206e143fe89eeae816c4cbc78a98487c5733943ed0b56f42daa7d413f23e",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/prototype.js",
+      "mode": "strict",
+      "exact_sha256": "e816206e143fe89eeae816c4cbc78a98487c5733943ed0b56f42daa7d413f23e",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/requires-argument.js",
+      "mode": "sloppy",
+      "exact_sha256": "79997fe6a932b58c9a301db7d5927fbd4987255423bb400a253f5ba5de9f6adf",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/requires-argument.js",
+      "mode": "strict",
+      "exact_sha256": "79997fe6a932b58c9a301db7d5927fbd4987255423bb400a253f5ba5de9f6adf",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/simple-properties.js",
+      "mode": "sloppy",
+      "exact_sha256": "d735d438409472dd94e4105906a8512344bea7fe5070f8d88b6ab6f8829bcf6d",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/simple-properties.js",
+      "mode": "strict",
+      "exact_sha256": "d735d438409472dd94e4105906a8512344bea7fe5070f8d88b6ab6f8829bcf6d",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 7,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 7,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/string-entry-object-succeeds.js",
+      "mode": "sloppy",
+      "exact_sha256": "f946956c3ae1000d9cb07331430c3f027f5bfbd90bc6962870964ec52b2b7fe4",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/string-entry-object-succeeds.js",
+      "mode": "strict",
+      "exact_sha256": "f946956c3ae1000d9cb07331430c3f027f5bfbd90bc6962870964ec52b2b7fe4",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/string-entry-primitive-throws.js",
+      "mode": "sloppy",
+      "exact_sha256": "fa4f76b6aee0cfcc242782b9038a303a40bba42b6aa63a9d59d2e38f624ced0a",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/string-entry-primitive-throws.js",
+      "mode": "strict",
+      "exact_sha256": "fa4f76b6aee0cfcc242782b9038a303a40bba42b6aa63a9d59d2e38f624ced0a",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/string-entry-string-object-succeeds.js",
+      "mode": "sloppy",
+      "exact_sha256": "533f97c21eb3ad26f1f4fb3afed8339db1054654a5680023bb6738ea08069be5",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/string-entry-string-object-succeeds.js",
+      "mode": "strict",
+      "exact_sha256": "533f97c21eb3ad26f1f4fb3afed8339db1054654a5680023bb6738ea08069be5",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/uses-define-semantics.js",
+      "mode": "sloppy",
+      "exact_sha256": "94cd0d1b38114e8937fe217de686234d6dd3898ce4dcb1f73a1a6d2931cd3943",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/fromEntries/uses-define-semantics.js",
+      "mode": "strict",
+      "exact_sha256": "94cd0d1b38114e8937fe217de686234d6dd3898ce4dcb1f73a1a6d2931cd3943",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/callback-arg.js",
+      "mode": "sloppy",
+      "exact_sha256": "acaee060154023004643f720e3dd7ba2f8955effb198246a2dd9ad96e7ed6727",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 11,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/callback-arg.js",
+      "mode": "strict",
+      "exact_sha256": "acaee060154023004643f720e3dd7ba2f8955effb198246a2dd9ad96e7ed6727",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 11,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/callback-throws.js",
+      "mode": "sloppy",
+      "exact_sha256": "616e5007a3f3188a2833c237c17153b21075740280ae810d73c3f9dee314cf08",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/callback-throws.js",
+      "mode": "strict",
+      "exact_sha256": "616e5007a3f3188a2833c237c17153b21075740280ae810d73c3f9dee314cf08",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/emptyList.js",
+      "mode": "sloppy",
+      "exact_sha256": "75e2c64c1ab3afcd81abb7393469266d99962e284c1cf90076fee6fd6b4d4e42",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/emptyList.js",
+      "mode": "strict",
+      "exact_sha256": "75e2c64c1ab3afcd81abb7393469266d99962e284c1cf90076fee6fd6b4d4e42",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/invalid-callback.js",
+      "mode": "sloppy",
+      "exact_sha256": "92ce96fdc832741878863f02bdfe83f11f2c4695b873d1652aa0f88b796b88a3",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/invalid-callback.js",
+      "mode": "strict",
+      "exact_sha256": "92ce96fdc832741878863f02bdfe83f11f2c4695b873d1652aa0f88b796b88a3",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 3,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/invalid-iterable.js",
+      "mode": "sloppy",
+      "exact_sha256": "2e70781ebec4666d58253ad0c7ccc94e5d14632ae1b617572c13e95492aae5f6",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/invalid-iterable.js",
+      "mode": "strict",
+      "exact_sha256": "2e70781ebec4666d58253ad0c7ccc94e5d14632ae1b617572c13e95492aae5f6",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/invalid-property-key.js",
+      "mode": "sloppy",
+      "exact_sha256": "bea9402bfb66c9f02b1eb3b964dc5843aff9a7938a4221d2eac1805ea029ca93",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/invalid-property-key.js",
+      "mode": "strict",
+      "exact_sha256": "bea9402bfb66c9f02b1eb3b964dc5843aff9a7938a4221d2eac1805ea029ca93",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 1,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/length.js",
+      "mode": "sloppy",
+      "exact_sha256": "3e812913fdf20c1f963c223c4d00c264de84209aa755d4b53e0cac632010ec72",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/length.js",
+      "mode": "strict",
+      "exact_sha256": "3e812913fdf20c1f963c223c4d00c264de84209aa755d4b53e0cac632010ec72",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/name.js",
+      "mode": "sloppy",
+      "exact_sha256": "f2050a2ab438190e5f379649299abcf08ca87d7a5ad52826b9577c373ab13366",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/name.js",
+      "mode": "strict",
+      "exact_sha256": "f2050a2ab438190e5f379649299abcf08ca87d7a5ad52826b9577c373ab13366",
+      "property_helper": true,
+      "chromium": {
+        "assertions": 8,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "match": false,
+      "prior": {
+        "error_name": "UnsupportedSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/null-prototype.js",
+      "mode": "sloppy",
+      "exact_sha256": "11802ee456f8a84c844aaf3d91b07dd4c66f2fd0e58b4d3d9d91aabaf4f738f0",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    },
+    {
+      "path": "test/built-ins/Object/groupBy/null-prototype.js",
+      "mode": "strict",
+      "exact_sha256": "11802ee456f8a84c844aaf3d91b07dd4c66f2fd0e58b4d3d9d91aabaf4f738f0",
+      "property_helper": false,
+      "chromium": {
+        "assertions": 2,
+        "assertion_failed": false,
+        "error": null
+      },
+      "native": {
+        "error_name": null,
+        "assertions": 2,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "match": true,
+      "prior": {
+        "error_name": "HostRejected",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "prior_match": false
+    }
+  ],
+  "whole_files_matched": [
+    "test/built-ins/Object/assign/ObjectOverride-sameproperty.js",
+    "test/built-ins/Object/assign/Override-notstringtarget.js",
+    "test/built-ins/Object/assign/Override.js",
+    "test/built-ins/Object/assign/Source-Null-Undefined.js",
+    "test/built-ins/Object/assign/Source-String.js",
+    "test/built-ins/Object/assign/Target-Boolean.js",
+    "test/built-ins/Object/assign/Target-Null.js",
+    "test/built-ins/Object/assign/Target-Number.js",
+    "test/built-ins/Object/assign/Target-Object.js",
+    "test/built-ins/Object/assign/Target-Undefined.js",
+    "test/built-ins/Object/assign/source-non-enum.js",
+    "test/built-ins/Object/assign/target-set-not-writable.js",
+    "test/built-ins/Object/assign/target-set-user-error.js",
+    "test/built-ins/Object/fromEntries/empty-iterable.js",
+    "test/built-ins/Object/fromEntries/prototype.js",
+    "test/built-ins/Object/fromEntries/simple-properties.js",
+    "test/built-ins/Object/fromEntries/string-entry-object-succeeds.js",
+    "test/built-ins/Object/fromEntries/string-entry-string-object-succeeds.js",
+    "test/built-ins/Object/fromEntries/uses-define-semantics.js",
+    "test/built-ins/Object/groupBy/callback-arg.js",
+    "test/built-ins/Object/groupBy/callback-throws.js",
+    "test/built-ins/Object/groupBy/emptyList.js",
+    "test/built-ins/Object/groupBy/invalid-callback.js",
+    "test/built-ins/Object/groupBy/invalid-property-key.js",
+    "test/built-ins/Object/groupBy/null-prototype.js"
+  ],
+  "prior_sha256": "0119586b3d557b7426b6120e134e5af78a74eeed95a477caca8b54611c699761",
+  "prior_whole_files_matched": [],
+  "gained_whole_files": [
+    "test/built-ins/Object/assign/ObjectOverride-sameproperty.js",
+    "test/built-ins/Object/assign/Override-notstringtarget.js",
+    "test/built-ins/Object/assign/Override.js",
+    "test/built-ins/Object/assign/Source-Null-Undefined.js",
+    "test/built-ins/Object/assign/Source-String.js",
+    "test/built-ins/Object/assign/Target-Boolean.js",
+    "test/built-ins/Object/assign/Target-Null.js",
+    "test/built-ins/Object/assign/Target-Number.js",
+    "test/built-ins/Object/assign/Target-Object.js",
+    "test/built-ins/Object/assign/Target-Undefined.js",
+    "test/built-ins/Object/assign/source-non-enum.js",
+    "test/built-ins/Object/assign/target-set-not-writable.js",
+    "test/built-ins/Object/assign/target-set-user-error.js",
+    "test/built-ins/Object/fromEntries/empty-iterable.js",
+    "test/built-ins/Object/fromEntries/prototype.js",
+    "test/built-ins/Object/fromEntries/simple-properties.js",
+    "test/built-ins/Object/fromEntries/string-entry-object-succeeds.js",
+    "test/built-ins/Object/fromEntries/string-entry-string-object-succeeds.js",
+    "test/built-ins/Object/fromEntries/uses-define-semantics.js",
+    "test/built-ins/Object/groupBy/callback-arg.js",
+    "test/built-ins/Object/groupBy/callback-throws.js",
+    "test/built-ins/Object/groupBy/emptyList.js",
+    "test/built-ins/Object/groupBy/invalid-callback.js",
+    "test/built-ins/Object/groupBy/invalid-property-key.js",
+    "test/built-ins/Object/groupBy/null-prototype.js"
+  ],
+  "lost_whole_files": []
+}
