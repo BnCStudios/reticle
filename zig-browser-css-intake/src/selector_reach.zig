@@ -2,6 +2,7 @@
 //! True means that every comma branch requires an anchor absent from the
 //! complete document index. False means unknown or potentially reachable.
 const std = @import("std");
+const datetime_hosts = @import("datetime_hosts.zig");
 
 pub const Kind = enum { tag, class, id };
 
@@ -21,6 +22,7 @@ pub const Index = struct {
     initial_pointer_outside: bool = false,
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
     initial_focus_absent: bool = false,
+    stock_chromium_datetime_hosts_absent: bool = false,
     /// Optional immutable HTML first-frame evidence, never a partial DOM.
     /// Return true for names whose global absence cannot be established.
     containsAttributeName: ?*const fn (*const anyopaque, []const u8) bool = null,
@@ -156,6 +158,12 @@ pub fn definitelyAbsentWithoutFocus(selector: []const u8, index: Index) bool {
 pub fn definitelyAbsentWithoutAttributeName(selector: []const u8, index: Index) bool {
     var disabled = index;
     disabled.containsAttributeName = null;
+    return definitelyAbsent(selector, disabled);
+}
+
+pub fn definitelyAbsentWithoutDatetimeHosts(selector: []const u8, index: Index) bool {
+    var disabled = index;
+    disabled.stock_chromium_datetime_hosts_absent = false;
     return definitelyAbsent(selector, disabled);
 }
 
@@ -409,6 +417,7 @@ const Parser = struct {
                     self.pos += 1;
                     const double_colon = self.peek() == ':';
                     if (double_colon) self.pos += 1;
+                    const name_start = self.pos;
                     const name = self.ident() orelse return null;
                     if (std.ascii.eqlIgnoreCase(name, "before") or std.ascii.eqlIgnoreCase(name, "after")) {
                         // The originating element of these two known terminal
@@ -424,6 +433,15 @@ const Parser = struct {
                         };
                     }
                     if (double_colon) {
+                        if (name_start == start + 2 and self.index.stock_chromium_datetime_hosts_absent and
+                            datetime_hosts.knownDatetimePart(name))
+                        {
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => true,
+                                else => null,
+                            };
+                        }
                         // Chromium's calendar part is attached to the element
                         // that owns the control; it cannot match independently.
                         // No other vendor or selector-bearing pseudo borrows it.
@@ -698,4 +716,22 @@ test "authored textarea fieldset and legend anchors require their own source ope
         }
         try std.testing.expect(TypeAnchors.fromStaticHtml("<!doctype html>\x00").couldContain(tag));
     }
+}
+
+test "only closed terminal stock Chromium datetime parts borrow a host absence proof" {
+    var index = test_data.index;
+    index.stock_chromium_datetime_hosts_absent = true;
+    for ([_][]const u8{
+        "::-webkit-datetime-edit-day-field",      "::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-text",
+        "::-WEBKIT-DATETIME-EDIT-FIELDS-WRAPPER", "::-webkit-datetime-edit-day-field,.not-in-doc",
+    }) |value| {
+        try std.testing.expect(definitelyAbsent(value, index));
+        try std.testing.expect(!definitelyAbsentWithoutDatetimeHosts(value, index));
+    }
+    for ([_][]const u8{
+        "::-webkit-datetime-edit-week-field",      "::-webkit-datetime-edit-day-field,p",
+        "::-webkit-datetime-edit-day-field:hover", "::-webkit-datetime-edit-day-field()",
+        "::-webkit-datetime-edit-day-field p",     "p::-webkit-datetime-edit-day-field",
+        "::-webkit-datetime-edit-\\64 ay-field",   ":not(::-webkit-datetime-edit-day-field)",
+    }) |value| try std.testing.expect(!definitelyAbsent(value, index));
 }

@@ -1,34 +1,32 @@
-# Checkpoint 76: String.raw, HTML column groups, and form-rule reach
+# Checkpoint 77: receiver brands, broader HTML verification, and date-input hosts
 
-[Same ten URLs and exact browser replays](visuals/checkpoint-76/README.md).
+[Same ten URLs and exact replay receipts](visuals/checkpoint-77/README.md).
 
 | Pinned suite | Verified | Change |
 | --- | ---: | ---: |
 | CSS WPT original variants | 2,467 / 40,514 (6.09%) | +0 |
-| JavaScript Test262 standalone files | 7,103 / 53,832 (13.19%) | +19 |
-| WPT inert HTML tree records | 1,858 / 1,973 (94.17%) | +48 |
+| JavaScript Test262 standalone files | 7,113 / 53,832 (13.21%) | +10 |
+| WPT inert HTML tree records | 1,933 / 1,973 (97.97%) | +75 |
 
-Ordinary native `String.raw()` now handles raw array-like access,
-conversion order and the needed UTF-16 cases. Exactly 19 unchanged
-original files passed in all required strict/sloppy modes. All 7,084
-historical JS files and 14,030 required modes retained. Eleven family
-originals remain withheld, including tagged-template or Symbol gaps.
-This is not a browser Web API score.
+Native `Object.prototype.toString` now reports the supported real receiver
+brands via its intrinsic behavior. Ten unchanged standalone originals pass
+in both required modes, and all 7,103 historical files retained. The other
+31 family files were not credited. This does not implement all override or
+exotic/Symbol metadata cases and is not a Web API score.
 
-The inert HTML parser retains leading whitespace in a column group
-and reprocesses the following text outside it as required. Forty-eight
-additional originals verified: one causal fix and 47 newly measured
-already-conforming cases. All 1,810 historical tree IDs retained; one
-ordinary executable-script case excluded.
+The same HTML parser was independently measured on safe resource-free
+legacy HTML, literal qualified names and doctypes, closed text contexts
+and recovery cases. It added 75 previously unverified passes without an
+HTML parser change. The 40 remaining records are uncredited: 17 Chromium
+versus upstream reference splits, 14 scripting-on inputs, and nine
+outside the bounded offline parser profile. This is not full HTML parity.
 
-Certified immutable HTML can prove no textarea, fieldset, or legend
-subject exists before excluding the corresponding rules from the static
-frame. Live controls, uncertain syntax, and unresolved geometry remain
-refused. No site or authored control is added to the CSS WPT count.
+The closed immutable proof for unsupported date-input pseudo selectors
+advances the held URL only with no eligible host. Live/ambiguous cases
+still refuse. CSS intake ReleaseSafe 175/175; all 2,467 original CSS
+variants reverified. Renderer SHA-256
+`52547bff2584fa497ccd67f5e235bb0b875e6b35aa592393ee183b351df912da`.
 
-Native ReleaseSafe CSS intake 172/172. Renderer SHA-256
-`22de76fb185859f814861cd2fdd54824b37adbcb6cfb7ae14b72469f310a246a`.
-
-[CSS ledger](zig-browser-compliance-v5/standards/goal-css76/release-css-progress.json) ·
-[JS ledger](zig-browser-compliance-v5/standards/goal-js76/release-js-progress.json) ·
-[HTML ledger](zig-browser-compliance-v5/standards/goal-html76/release-html-v76.json).
+[CSS ledger](zig-browser-compliance-v5/standards/goal-css77/release-css-progress.json) ·
+[JS ledger](zig-browser-compliance-v5/standards/goal-js77/release-js-progress.json) ·
+[HTML ledger](zig-browser-compliance-v5/standards/goal-html77/release-html-v77.json).

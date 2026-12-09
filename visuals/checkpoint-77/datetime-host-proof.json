@@ -1,0 +1,369 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "candidate_sha256": "52547bff2584fa497ccd67f5e235bb0b875e6b35aa592393ee183b351df912da",
+  "baseline_sha256": "22de76fb185859f814861cd2fdd54824b37adbcb6cfb7ae14b72469f310a246a",
+  "dashboard": {
+    "baseline": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 66, byte 9060: UnsupportedSelector\nCSS admission progress: 34 rules admitted (1 exact compact), 30 proven absent; 85 of 117 projected custom declarations retained\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "requests": [
+        [
+          "/docs/5.3/examples/dashboard/",
+          200
+        ],
+        [
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          200
+        ],
+        [
+          "/docs/5.3/examples/dashboard/dashboard.css",
+          200
+        ]
+      ],
+      "profile_args": [
+        "--certify-static",
+        "--fixed-first-frame",
+        "--standards-body-flow"
+      ],
+      "source_rule": {
+        "source": "::-webkit-datetime-edit-day-field,::-webkit-datetime-edit-fields-wrapper,::-webkit-datetime-edit-hour-field,::-webkit-datetime-edit-minute-field,::-webkit-datetime-edit-month-field,::-webkit-datetime-edit-text,::-webkit-datetime-edit-year-field{padding:0}",
+        "raw_offset": 9436,
+        "normalized_rule": 66,
+        "normalized_offset": 9060
+      }
+    },
+    "candidate": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 67, byte 9315: UnsupportedSelector\nCSS admission progress: 34 rules admitted (1 exact compact), 31 proven absent; 85 of 117 projected custom declarations retained\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout_bytes": 0,
+      "requests": [
+        [
+          "/docs/5.3/examples/dashboard/",
+          200
+        ],
+        [
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          200
+        ],
+        [
+          "/docs/5.3/examples/dashboard/dashboard.css",
+          200
+        ]
+      ],
+      "profile_args": [
+        "--certify-static",
+        "--fixed-first-frame",
+        "--standards-body-flow"
+      ],
+      "source_rule": {
+        "source": "::-webkit-inner-spin-button{height:auto}",
+        "raw_offset": 9691,
+        "normalized_rule": 67,
+        "normalized_offset": 9315
+      }
+    },
+    "resources": {
+      "https://getbootstrap.com/docs/5.3/examples/dashboard/": {
+        "source": "exact SHA-verified v17 archived document",
+        "sha256": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+        "bytes": 21872
+      },
+      "https://getbootstrap.com/docs/5.3/dist/css/bootstrap.min.css": {
+        "source": "held v24 capture",
+        "sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+        "bytes": 232360,
+        "matches_html_sri": true
+      },
+      "https://getbootstrap.com/docs/5.3/examples/dashboard/dashboard.css": {
+        "source": "held v24 capture",
+        "sha256": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d",
+        "bytes": 639,
+        "matches_html_sri": null
+      }
+    }
+  },
+  "cases": {
+    "absent": {
+      "sha256": "38eab7ab75c438b040b99aff2f13c5743f58385c28d10bebc444bf552976cbb2",
+      "chromium": {
+        "inputTypes": [],
+        "rules": 3
+      },
+      "new_exit": 0,
+      "new_stderr": "",
+      "new_stdout": 1262,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1,
+      "exact_rgb_sha256": "a6d0ee6f6326f726bea2092de8e48bf1d9a656613710e034fcf8e52dc244048e"
+    },
+    "text": {
+      "sha256": "d3734a69c2ae1dadc5fa63c18d1fb2576875b32728e9c585c3b2e632728d8958",
+      "chromium": {
+        "inputTypes": [
+          "text"
+        ],
+        "rules": 3
+      },
+      "new_exit": 0,
+      "new_stderr": "",
+      "new_stdout": 1262,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1,
+      "exact_rgb_sha256": "a6d0ee6f6326f726bea2092de8e48bf1d9a656613710e034fcf8e52dc244048e"
+    },
+    "search": {
+      "sha256": "981cf9328252d90a94a8c184d9e50b4fcf2b811282f0249e6eb10cdd7d64d446",
+      "chromium": {
+        "inputTypes": [
+          "search"
+        ],
+        "rules": 3
+      },
+      "new_exit": 0,
+      "new_stderr": "",
+      "new_stdout": 1262,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1,
+      "exact_rgb_sha256": "a6d0ee6f6326f726bea2092de8e48bf1d9a656613710e034fcf8e52dc244048e"
+    },
+    "default": {
+      "sha256": "f08109f99152abc6363f01dae54fb8bc543f8b94a923c1daa17aa484356207cd",
+      "chromium": {
+        "inputTypes": [
+          "text"
+        ],
+        "rules": 3
+      },
+      "new_exit": 0,
+      "new_stderr": "",
+      "new_stdout": 1262,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1,
+      "exact_rgb_sha256": "a6d0ee6f6326f726bea2092de8e48bf1d9a656613710e034fcf8e52dc244048e"
+    },
+    "number": {
+      "sha256": "b6dba1d06238c8f1c481469aef2b5156c50d5a12c72a5c9fb9d138162afd1ba1",
+      "chromium": {
+        "inputTypes": [
+          "number"
+        ],
+        "rules": 3
+      },
+      "new_exit": 0,
+      "new_stderr": "",
+      "new_stdout": 1262,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1,
+      "exact_rgb_sha256": "a6d0ee6f6326f726bea2092de8e48bf1d9a656613710e034fcf8e52dc244048e"
+    },
+    "script_inert": {
+      "sha256": "7a8c7d56b248677e048d1ce9d82152c3844c953bf30da35ae8d77edb7f0eac26",
+      "chromium": {
+        "inputTypes": [],
+        "rules": 3
+      },
+      "new_exit": 0,
+      "new_stderr": "",
+      "new_stdout": 1262,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1,
+      "exact_rgb_sha256": "a6d0ee6f6326f726bea2092de8e48bf1d9a656613710e034fcf8e52dc244048e"
+    },
+    "date": {
+      "sha256": "8b4ae4b433ee4276c0ff8b5a6c5f56fdfb07c59f28ed6e961f213244292651a8",
+      "chromium": {
+        "inputTypes": [
+          "date"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "time": {
+      "sha256": "d23635e9a56a59d1e5f964532728781b7639da08040350437ca40b0cb9945abd",
+      "chromium": {
+        "inputTypes": [
+          "time"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "datetime_local": {
+      "sha256": "ffb428f2f3e54e0ffd3cac58e79d01d41293adb6bd1e69bd18a17c409e075f87",
+      "chromium": {
+        "inputTypes": [
+          "datetime-local"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "month": {
+      "sha256": "2c3851c8f7e62442fe9a9782a387ce98f2cf4884931f6bf63b6a941e0eb56eb2",
+      "chromium": {
+        "inputTypes": [
+          "month"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "week": {
+      "sha256": "3232761e1dc69e324136b97e2bbfa72f0eb819024d17c33a06aa04a2d72cf648",
+      "chromium": {
+        "inputTypes": [
+          "week"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "encoded_date": {
+      "sha256": "9e5514ce7e18baf0d8645a348b9c7e1ed87ad8d8372ef03e5d29a7eb2f91f56a",
+      "chromium": {
+        "inputTypes": [
+          "date"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "duplicate": {
+      "sha256": "1a7a013a87a8b6a219823227b4c604477160dce0a4c1f835731eaafa80cf79a1",
+      "chromium": {
+        "inputTypes": [
+          "text"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "unknown": {
+      "sha256": "416b4af8032d6939034e43317864528d9daccb8626058ec16539917a3a82a361",
+      "chromium": {
+        "inputTypes": [
+          "text"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "autofocus": {
+      "sha256": "bbd3300ef15529fc696e201b799f9a7f31255fe3b79c36794c2b98240c1b0056",
+      "chromium": {
+        "inputTypes": [
+          "text"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "malformed_adjacent": {
+      "sha256": "0e4a9f0f4c2a3e858172d79fd8320ad7133ed1cefbe4027f17e02085dab13f0d",
+      "chromium": {
+        "inputTypes": [
+          "date"
+        ],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission did not certify the frame: UnsupportedAttributeSyntax\nzig-styled-browser: UnsupportedAttributeSyntax\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "opaque_candidate": {
+      "sha256": "b5b90dd622cad364794cded3fbcc4f7ea4e91714ea73279009a25ac86a5c3db3",
+      "chromium": {
+        "inputTypes": [],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "mixed_selector": {
+      "sha256": "60bc0bd41d0939b7d1015e64f41890d607f1afa47b025b3368f84e7effe7fb84",
+      "chromium": {
+        "inputTypes": [],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    },
+    "unknown_selector": {
+      "sha256": "e81afac316492eb7da3c813c7fc69f490fc1e6725a2efdd7e6ef911ddf8cbb02",
+      "chromium": {
+        "inputTypes": [],
+        "rules": 3
+      },
+      "new_exit": 1,
+      "new_stderr": "CSS admission refused: normalized rule 3, byte 82: UnsupportedSelector\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "new_stdout": 0,
+      "old_exit": 1,
+      "no_host_exit": 1,
+      "portable_exit": 1
+    }
+  }
+}

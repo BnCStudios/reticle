@@ -1,4 +1,5 @@
 const std = @import("std");
+const datetime_hosts = @import("datetime_hosts.zig");
 const dom = @import("dom");
 const cascade = @import("cascade");
 const layout = @import("layout");
@@ -2801,6 +2802,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .containsExactAttribute = Presence.containsExactAttribute,
             .initial_pointer_outside = prefs.initial_pointer_outside,
             .initial_focus_absent = initialFocusAbsent(prefs, source),
+            .stock_chromium_datetime_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
+                datetime_hosts.definitelyNoDatetimeHosts(source),
             // Explicit fresh, script-disabled, top-level fixed frame only.
             // Do not infer immutable HTML membership for XML/recovered or
             // mutable documents. The byte bound caps each proof lookup.
@@ -6440,4 +6444,35 @@ test "static form type absence cannot erase resize on a real subject or replace 
         try std.testing.expectEqual(@as(usize, 0), receipt.rules_requiring_type_absence);
         try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
     }
+}
+
+test "stock fixed datetime field absence never waives a live host, portable mode or rollback" {
+    const base = "<!doctype html><style>p{color:red}" ++
+        "::-webkit-datetime-edit-day-field,::-webkit-datetime-edit-text{padding:0}</style>";
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+    };
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, base ++ "<p>Prior</p>", body_fixture_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_requiring_datetime_host_absence);
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    for ([_][]const u8{
+        base ++ "<input type=date>",           base ++ "<input type=week>",           base ++ "<input TYPE='d&#97;te'>",
+        base ++ "<input type=text type=date>", base ++ "<input type=text autofocus>",
+    }) |live| {
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, live, body_fixture_options, prefs, null, &receipt, &frame));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_requiring_datetime_host_absence);
+        try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    }
+    var portable = prefs;
+    portable.reference_runtime = .unspecified;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base ++ "<p>Other</p>", body_fixture_options, portable, null, &receipt, &frame));
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
 }

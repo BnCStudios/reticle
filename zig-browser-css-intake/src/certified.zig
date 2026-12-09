@@ -18,6 +18,7 @@ pub const Receipt = struct {
     rules_discarded_invalid_selector: usize = 0,
     rules_proven_absent: usize = 0,
     rules_requiring_type_absence: usize = 0,
+    rules_requiring_datetime_host_absence: usize = 0,
     rules_requiring_attribute_name_absence: usize = 0,
     rules_requiring_initial_pointer_absence: usize = 0,
     selector_branches_pruned_for_initial_pointer: usize = 0,
@@ -67,7 +68,9 @@ pub const Layers = struct {
     }
 };
 
-pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile) ![]const u8 {
+pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile) ![]const u8 {
+    var index = proof_index;
+    if (selector_profile != .chromium_158_linux_headless_stock) index.stock_chromium_datetime_hosts_absent = false;
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     receipt.source_sha256 = std.fmt.bytesToHex(digest, .lower);
@@ -147,6 +150,7 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
             if (!reach.definitelyAbsentWithoutPointer(selector, index)) receipt.rules_requiring_initial_pointer_absence += 1;
             if (!reach.definitelyAbsentWithoutFocus(selector, index)) receipt.rules_requiring_initial_focus_absence += 1;
             if (!reach.definitelyAbsentWithoutAttributeName(selector, index)) receipt.rules_requiring_attribute_name_absence += 1;
+            if (!reach.definitelyAbsentWithoutDatetimeHosts(selector, index)) receipt.rules_requiring_datetime_host_absence += 1;
             if (receipt.absent_count < receipt.absent.len) {
                 receipt.absent[receipt.absent_count] = trace;
                 receipt.absent_count += 1;

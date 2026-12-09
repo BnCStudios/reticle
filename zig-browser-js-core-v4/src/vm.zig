@@ -3163,8 +3163,7 @@ const Parser = struct {
             .Object => switch (first) {
                 .undefined, .null => return .{ .object = try self.state.objects.create(.ordinary) },
                 .object, .callable => return first,
-                .number, .string, .boolean => first,
-                .bigint => return error.UnsupportedSyntax,
+                .number, .string, .boolean, .bigint => first,
             },
         };
         return .{ .object = try self.state.objects.createBox(primitive) };
@@ -3771,7 +3770,8 @@ const Parser = struct {
         const order = if (hint == .string) [_][]const u8{ "toString", "valueOf" } else [_][]const u8{ "valueOf", "toString" };
         for (order) |name| {
             const p: Property = .{ .object = ref, .key = try heap.Key.fromAscii(name) };
-            if (try self.locateProperty(p, false)) |prop| {
+            if (try self.locateProperty(p, false)) |prop| native: {
+                if (try self.hasVirtualPrimitiveString(ref, prop)) break :native;
                 const method = if (!prop.accessor) prop.value else if (prop.getter == .undefined) .undefined else try self.callFunction(prop.getter.callable, &.{}, value);
                 if (method != .callable) continue;
                 const converted = try self.callFunction(method.callable, &.{}, value);
@@ -3867,7 +3867,8 @@ const Parser = struct {
         const boxed = try objects.boxedPrimitive(ref);
         const methods = [_][]const u8{ "valueOf", "toString" };
         for (methods, 0..) |name, index| {
-            if (try self.locateProperty(.{ .object = ref, .key = try heap.Key.fromAscii(name) }, false)) |located| {
+            if (try self.locateProperty(.{ .object = ref, .key = try heap.Key.fromAscii(name) }, false)) |located| native: {
+                if (try self.hasVirtualPrimitiveString(ref, located)) break :native;
                 const own = located.value;
                 if (own != .callable) continue;
                 const converted = try self.callFunction(own.callable, &.{}, value);
@@ -4342,7 +4343,8 @@ const Parser = struct {
         for ([_][]const u8{ "toString", "valueOf" }) |method| {
             const key = try heap.Key.fromAscii(method);
             const place: Property = .{ .object = owner, .key = key };
-            if (try self.locateProperty(place, false)) |part| {
+            if (try self.locateProperty(place, false)) |part| native: {
+                if (try self.hasVirtualPrimitiveString(owner, part)) break :native;
                 const f = try self.getLocated(part, owner);
                 if (f != .callable) continue;
                 const result = try self.callFunction(f.callable, &.{}, object);
@@ -4378,7 +4380,64 @@ const Parser = struct {
         return self.propertyKey(key);
     }
 
-    const ObjectIntrinsic = enum { Object, Array, hasOwnProperty, propertyIsEnumerable, isPrototypeOf };
+    const ObjectIntrinsic = enum { Object, Array, hasOwnProperty, propertyIsEnumerable, isPrototypeOf, toString };
+
+    fn objectTag(self: *Parser, receiver: Value) Error![]const u8 {
+        return switch (receiver) {
+            .undefined => "Undefined",
+            .null => "Null",
+            .number => "Number",
+            .boolean => "Boolean",
+            .string => "String",
+            .bigint => "BigInt",
+            .callable => "Function",
+            .object => tag: {
+                const ref = receiver.object;
+                if (self.state.collections[ref.slot] != null or try self.hasCollectionTagPrototype(ref))
+                    return error.UnsupportedSyntax;
+                if (try self.state.objects.kind(ref) == .array) break :tag "Array";
+                if (try self.state.objects.errorClass(ref) != null) break :tag "Error";
+                if (try self.state.objects.boxedPrimitive(ref)) |primitive| {
+                    if (primitive != .bigint) break :tag try self.objectTag(primitive);
+                    // BigInt's tag is inherited, unlike boxed Number/String.
+                    // Mutation of its unmodeled prototype stays out of scope.
+                    if (try self.state.objects.prototype(ref) != .standard) return error.UnsupportedSyntax;
+                    break :tag "BigInt";
+                }
+                break :tag "Object";
+            },
+        };
+    }
+
+    // Ordinary receivers can also inherit a collection's @@toStringTag;
+    // the missing symbol model is not evidence that such a tag is absent.
+    fn hasCollectionTagPrototype(self: *Parser, ref: heap.Ref) Error!bool {
+        if (self.state.collection_prototypes[0] == null and self.state.collection_prototypes[1] == null) return false;
+        var current = ref;
+        for (0..heap.max_objects + 1) |_| {
+            for (self.state.collection_prototypes) |maybe| if (maybe) |prototype| {
+                if (current.identity(prototype)) return true;
+            };
+            current = (try self.nextPrototype(current)) orelse return false;
+            try self.charge(true);
+        }
+        return error.DepthLimit;
+    }
+
+    fn objectBaseString(self: *Parser, receiver: Value) Error!Value {
+        var result = try String.init("[object ");
+        try result.append(try self.objectTag(receiver));
+        try result.append("]");
+        return .{ .string = result };
+    }
+
+    fn hasVirtualPrimitiveString(self: *Parser, receiver: heap.Ref, present: LocatedProperty) Error!bool {
+        if (present.accessor or present.value != .callable or
+            present.value.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) != .toString) return false;
+        const root = self.state.object_prototype orelse return false;
+        return present.owner.identity(root) and (try self.state.objects.boxedPrimitive(receiver) != null or
+            try self.state.objects.errorClass(receiver) != null);
+    }
     const PrototypeRoots = struct { object: bool = false, array: bool = false };
 
     fn objectIntrinsic(self: *Parser, op: ObjectIntrinsic, receiver: Value, args: []const Value) Error!Value {
@@ -4386,6 +4445,7 @@ const Parser = struct {
         return switch (op) {
             .Object => self.makeBox(.Object, args),
             .Array => self.makeArray(args, true),
+            .toString => self.objectBaseString(receiver),
             .hasOwnProperty, .propertyIsEnumerable => blk: {
                 const ref = try self.arrayReceiver(receiver);
                 const key = try self.propertyKey(first);
@@ -4436,6 +4496,7 @@ const Parser = struct {
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("hasOwnProperty"), intrinsicObject(.hasOwnProperty));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("propertyIsEnumerable"), intrinsicObject(.propertyIsEnumerable));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("isPrototypeOf"), intrinsicObject(.isPrototypeOf));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("toString"), intrinsicObject(.toString));
         self.state.object_prototype = ref;
         return ref;
     }
@@ -4565,6 +4626,7 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "hasOwnProperty")) return intrinsicObject(.hasOwnProperty);
             if (std.mem.eql(u8, name, "propertyIsEnumerable")) return intrinsicObject(.propertyIsEnumerable);
             if (std.mem.eql(u8, name, "isPrototypeOf")) return intrinsicObject(.isPrototypeOf);
+            if (std.mem.eql(u8, name, "toString")) return intrinsicObject(.toString);
             if (std.mem.eql(u8, name, "constructor")) return intrinsicObject(.Object);
         }
         return null;
@@ -6512,7 +6574,7 @@ const Parser = struct {
                     }
                     if (receiver.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |native| {
                         if (key.isLength()) {
-                            receiver = .{ .number = 1 };
+                            receiver = .{ .number = if (native == .toString) 0 else 1 };
                         } else if (std.mem.eql(u8, key.name.slice(), "name")) {
                             receiver = .{ .string = try String.init(@tagName(native)) };
                         } else if (std.mem.eql(u8, key.name.slice(), "prototype") and (native == .Object or native == .Array)) {
@@ -9534,4 +9596,18 @@ test "String.raw reads raw length once, accesses each value in order and skips e
         \\trace==='RL0S1' && String.raw({raw:'🐝'})==='🐝';
     , null);
     try std.testing.expect(result.boolean);
+}
+
+test "Object.prototype.toString uses receiver brands independent of constructor names" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const tag=Object.prototype.toString;
+        \\const arr=[];Object.setPrototypeOf(arr,null);
+        \\tag.call(arr)==='[object Array]' && tag.call(null)==='[object Null]' &&
+        \\tag.call(Object(1n))==='[object BigInt]' && tag.call(new TypeError('x'))==='[object Error]' &&
+        \\tag.call(function(){})==='[object Function]' && ({constructor:Array}).toString()==='[object Object]' &&
+        \\encodeURI(new Error('x'))==='Error:%20x';
+    , null);
+    try std.testing.expect(result.boolean);
+    try std.testing.expectError(error.UnsupportedSyntax, state.run("Object.prototype.toString.call(Object.create(Map.prototype));", null));
 }

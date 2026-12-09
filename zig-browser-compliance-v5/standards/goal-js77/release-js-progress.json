@@ -1,0 +1,39 @@
+{
+  "added": 10,
+  "added_modes": 20,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "losses": [],
+  "native_test_harness_sha256": "9de2b58b8f9e5eefe98efac0e9a5b6386dfeea929c293e1ca31229d531d58bfa",
+  "new_paths": [
+    "test/built-ins/Object/prototype/toString/Object.prototype.toString.call-array.js",
+    "test/built-ins/Object/prototype/toString/Object.prototype.toString.call-bigint.js",
+    "test/built-ins/Object/prototype/toString/Object.prototype.toString.call-boolean.js",
+    "test/built-ins/Object/prototype/toString/Object.prototype.toString.call-error.js",
+    "test/built-ins/Object/prototype/toString/Object.prototype.toString.call-null.js",
+    "test/built-ins/Object/prototype/toString/Object.prototype.toString.call-number.js",
+    "test/built-ins/Object/prototype/toString/Object.prototype.toString.call-object.js",
+    "test/built-ins/Object/prototype/toString/Object.prototype.toString.call-string.js",
+    "test/built-ins/Object/prototype/toString/Object.prototype.toString.call-undefined.js",
+    "test/built-ins/Object/prototype/toString/direct-invocation.js"
+  ],
+  "pct": 13.213330361123495,
+  "population": 53832,
+  "previous": 7103,
+  "prior_ledger_sha256": "db83033083c1e0ec6ef2ae837cbef1a2003af7807af594fc1ef87f1a1f0fcca0",
+  "retained": 7103,
+  "retained_modes": 14068,
+  "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "sealed_from": {
+    "object-tag-pinned-replay.json": "e77c83cc9f94a74ee8cd25fff097e91afc6562b029c883e7d42f22641922f33c",
+    "prior-v48-added.json": "7001b1bda04b6e26314a9ff294e256462c5b695d5ede945e9eab36a7bc9ea327",
+    "prior-v62-cohorts.json.gz": "ae740168075e493669960633e15d4f83a767aaa3333432433cb5699dc63d5177",
+    "retain-5018.json": "551e282390f68eec3d720df8f13ec833f0f817b875690438d0c42085030bce60",
+    "retain-v63-additions.json.gz": "dc9f6f72e10ed2576556091b048e82cc2beb4e1f956ec5e143620e6ffa3e695e",
+    "retained-v76-on-v77.json.gz": "6635cfa5e8514b894b1693e97802cae53cfb8b33d4bab0f6f59595d73d2b8a60",
+    "string-raw-pinned-replay.json": "fce3b4235461c780445008ee6be4dec87b24bb94b4cb45f3a791abca56050394"
+  },
+  "verified": 7113,
+  "exact_paths": "release-js-v77-retention.json.gz",
+  "source_sha256": "641ad7b2a69e88cb021ce9b2516ac059c013f1577b9f0ea8070ed9dd19cfcbad",
+  "scope": "Complete required-mode pinned standalone Test262 files, not Web APIs or browser-wide parity."
+}
