@@ -1,6 +1,6 @@
-# Checkpoint 68: compact cascade layer marks and unforced media
+# Checkpoint 69: pointer-media parity and native table paint
 
-[Same ten URLs and reprovisioned replays](visuals/checkpoint-68/README.md).
+[Same ten URLs and paired table control images](visuals/checkpoint-69/README.md).
 
 | Pinned suite | Verified |
 | --- | ---: |
@@ -8,17 +8,19 @@
 | JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) |
 | WPT inert HTML tree records | 1,810 / 1,973 (91.74%) |
 
-The certified layer normalizer now keeps up to 16,384 marks in the original
-64 KiB. Every original normalized rule offset and ranking is retained;
-overflow rejects transactionally, and the bound on rules actually examined
-by the proof stays 4,096. Named-layer and compiled cascade bounds are unchanged.
+The pinned desktop profile distinguishes a capable fine pointer with hover
+from no current hovered element. It evaluates pointer/hover conditions and
+their any-device variants without assuming that touch emulation or interactive
+hover behavior has been added.
 
-The static environment exposes the real unforced palette. It evaluates
-`forced-colors` without claiming active forced-color paint or complete
-`matchMedia` behavior. 22 authored paired paint checks informed this change;
-partial original WPT evidence is not counted.
+A certified, bounded single-table path performs actual native text layout,
+unequal auto-track allocation, and collapsed bottom-edge paint. It requires
+an attested tight font and line-height enclosure and refuses captions, spans,
+competing edges, unsupported content, and unproved paint geometry. Four
+authored positive controls are exact pixel matches and all six unsupported
+controls refuse without output. No authored case was added to the WPT score.
 
-No CSS variants gained or lost. 154 ReleaseSafe intake tests passed.
-Renderer SHA-256 `003b29814974f0034b0ad2c4806aa016b88d6c824573250e2f5a5e121e58763c`.
+All 2,467 previous CSS variants replayed. Native ReleaseSafe intake 159/159.
+Renderer SHA-256 `ab4501659de9f43865d5c87162aedbfd16e01db94d0b4852ade83ba9396a3cd1`.
 
-[CSS ledger](zig-browser-compliance-v5/standards/goal-css68/release-css-progress.json)
+[CSS ledger](zig-browser-compliance-v5/standards/goal-css69/release-css-progress.json)

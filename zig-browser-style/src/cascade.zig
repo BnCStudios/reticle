@@ -159,10 +159,12 @@ pub const MarginLength = union(enum) {
 
 pub const AspectRatio = @import("aspect_ratio.zig").Value;
 
-pub const VerticalAlign = union(enum) { baseline, middle, px: i32 };
+pub const VerticalAlign = union(enum) { baseline, middle, top, px: i32 };
+pub const BorderCollapse = enum { separate, collapse };
 
 pub const Style = struct {
     vertical_align: ?VerticalAlign = null,
+    border_collapse: ?BorderCollapse = null,
     float: ?Float = null,
     clear: ?Clear = null,
     position: ?Position = null,
@@ -1880,7 +1882,13 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime std.mem.eql(u8, field, "border_collapse")) {
+        if (std.ascii.eqlIgnoreCase(value, "collapse")) return .collapse;
+        if (std.ascii.eqlIgnoreCase(value, "separate") or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return .separate;
+        return error.UnsupportedValue;
+    }
     if (comptime std.mem.eql(u8, field, "vertical_align")) {
+        if (std.ascii.eqlIgnoreCase(value, "top")) return .top;
         if (std.ascii.eqlIgnoreCase(value, "baseline") or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return .baseline;
         if (std.ascii.eqlIgnoreCase(value, "middle")) return .middle;
         // Zero at any CSS length/percentage unit has no baseline displacement.

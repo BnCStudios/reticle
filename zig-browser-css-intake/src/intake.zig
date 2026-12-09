@@ -2778,6 +2778,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     defer allocator.destroy(next);
     next.* = .{};
     if (receipt) |trace| next.certification = trace.*;
+    if (receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
+        try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, next))
+    {
+        out.* = next.*;
+        return;
+    }
     var plans: [layout.max_blocks]Plan = undefined;
     const states = try allocator.alloc(State, doc.nodes.len);
     defer allocator.free(states);
@@ -2887,6 +2893,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
+                if (style.border_collapse != null and !node_attrs.hidden and style.display != .none) return error.UnsupportedTableStyle;
                 // Visible scripting-disabled noscript is not inert. Admit its
                 // actual author-specified block only in ordinary body flow.
                 // A default inline containing block children requires inline
@@ -3556,6 +3563,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             const order = try variable_storage.allocator().alloc(layout.InlineMetricRun, 1);
             const raise_64: i32 = switch (run.computed.style.vertical_align orelse .baseline) {
                 .baseline => 0,
+                .top => return error.UnsupportedVerticalAlign,
                 .px => |v| v * layout.subpixels_per_px,
                 .middle => middle: {
                     const x: i32 = @intCast(metrics.?.face.x_height_64 orelse return error.UnsupportedVerticalAlign);
@@ -5741,4 +5749,360 @@ test "packed layer marks do not expand proof or publish a partial frame" {
     try std.testing.expectError(error.CertificationLimit, buildWithCertificate(a, html, test_options, .no_preference, loader, &receipt, &frame));
     try std.testing.expectEqual(author_layers.max_proof_rules, receipt.rules_examined);
     try std.testing.expectEqualDeep(before, frame.result);
+}
+
+const table_shape = @import("static_table_shape.zig");
+const auto_table = layout.AutoTable;
+const table_unit = layout.subpixels_per_px;
+const TableScope = struct {
+    indexes: []const NodeInfo,
+
+    fn permit(ctx: *const anyopaque, node: u16, role: table_shape.Role) bool {
+        const self: *const TableScope = @ptrCast(@alignCast(ctx));
+        const entry = self.indexes[node];
+        if (entry.attrs.hidden) return false;
+        const element = entry.element orelse return false;
+        for (element.attributes) |attr| {
+            if (isAny(attr.name, &.{ "id", "class", "style", "lang" })) continue;
+            if (dom.eq(attr.name, "dir") and dom.eq(attr.value, "ltr")) continue;
+            if (role == .header_cell and dom.eq(attr.name, "scope") and dom.eq(attr.value, "col")) continue;
+            return false;
+        }
+        return true;
+    }
+};
+const TableText = struct {
+    block: layout.Block,
+    paint: ?cascade.Color,
+    color: ?cascade.Color,
+    span: Span,
+    edge: BorderEdge,
+    box: layout.Box = undefined,
+};
+
+fn checkTableTypography(in: *cascade.Style) !void {
+    if ((in.white_space orelse .normal) != .normal or (in.overflow_wrap orelse .normal) != .normal or
+        (in.text_transform orelse .none) != .none or (in.text_decoration_line orelse .none) != .none)
+        return error.UnsupportedTableStyle;
+    in.white_space = null;
+    in.overflow_wrap = null;
+    in.text_transform = null;
+    in.text_decoration_line = null;
+    in.font_size = null;
+    in.font_family = null;
+    in.font_weight = null;
+    in.line_height = null;
+    in.color = null;
+    in.text_align = null;
+    if (in.background_clip != null and in.background_clip != .border_box) return error.UnsupportedTableStyle;
+    in.background_clip = null;
+}
+
+fn tableOpaque(color: ?cascade.Color) !?cascade.Color {
+    const rgb = color orelse return null;
+    return switch (rgb.a) {
+        0 => null,
+        255 => rgb,
+        else => error.UnsupportedTableStyle,
+    };
+}
+
+fn tableMargin(value: ?cascade.MarginLength) !u32 {
+    if (value) |m| if (m == .px and m.px >= 0 and m.px <= layout.max_viewport_axis) return @intCast(m.px);
+    if (value == null) return 8;
+    return error.UnsupportedTableStyle;
+}
+
+fn tablePadding(value: ?cascade.PaddingLength) !u32 {
+    if (value) |p| return if (p == .px and p.px <= layout.max_viewport_axis) p.px else error.UnsupportedTableStyle;
+    return 0;
+}
+
+fn tableBox(raw: auto_table.Rect, x: u32, y: u32, id: u32, first: usize, count: usize, opt: layout.Options) !layout.Box {
+    if (raw.x % table_unit != 0 or raw.width % table_unit != 0) return error.UnsupportedTablePaintPrecision;
+    const v: layout.VerticalGeometry = .{ .y_64 = raw.y + y * table_unit, .height_64 = raw.height };
+    const rect = v.toRect(x + raw.x / table_unit, raw.width / table_unit);
+    const clipped = layout.clipVertical(rect, v.optional(), opt.height, opt.scroll_y);
+    return .{
+        .id = id,
+        .rect = rect,
+        .visible = if (clipped) |c| c.rect else null,
+        .first_line = first,
+        .line_count = count,
+        .actionable = false,
+        .precise = v.optional(),
+        .visible_precise = if (clipped) |c| c.precise else null,
+    };
+}
+
+fn tableBackground(next: *Frame, raw: auto_table.Rect, left: u32, top: u32, source: u32, paint: ?cascade.Color, opt: layout.Options) !void {
+    if (paint == null) return;
+    const i = next.result.boxes_written;
+    if (i == next.boxes.len) return error.InputLimit;
+    next.boxes[i] = .{
+        .geometry = try tableBox(raw, left, top, 0x8000_0000 + @as(u32, @intCast(i)), 0, 0, opt),
+        .source_node = source,
+        .background_color = paint,
+        .color = null,
+        .control = false,
+        .disabled = false,
+    };
+    next.spans[i] = .{};
+    next.result.boxes_written += 1;
+}
+
+fn tableCompute(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, index: usize, parent: cascade.Computed) !cascade.Computed {
+    var gen: GeneratedBoxes = .{};
+    const result = try compute(sheet, doc, indexes, index, parent, arena, alloc, shell, &gen);
+    if (gen.active() or gen.first_letter != null) return error.UnsupportedTableStyle;
+    return result;
+}
+
+/// Narrow standalone normal-flow table. Verify actual styles and structure;
+/// all scratch boxes remain private until native text and paint succeed.
+fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, opt: layout.Options, provider: TextMetricsProvider, ahem: bool, decoded: bool, next: *Frame) !bool {
+    var root: ?u16 = null;
+    var body: ?u16 = null;
+    var table: ?u16 = null;
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind != .element) continue;
+        if (dom.eq(node.value, "html")) {
+            if (root != null or node.parent != null) return false;
+            root = @intCast(i);
+        } else if (dom.eq(node.value, "body")) {
+            if (body != null or root == null or node.parent != root) return false;
+            body = @intCast(i);
+        } else if (dom.eq(node.value, "table")) {
+            if (table != null) return false;
+            table = @intCast(i);
+        }
+    }
+    const ti = table orelse return false;
+    if (root == null or body == null or doc.nodes[ti].parent != body) return false;
+    for (doc.nodes, 0..) |node, i| {
+        if (i == ti or isDescendant(doc, i, ti)) continue;
+        if (node.kind == .text) {
+            if (dom.trim(node.value).len != 0 and
+                (if (node.parent) |p| !isAny(doc.nodes[p].value, &.{ "style", "title" }) else true)) return false;
+        } else if (!isAny(node.value, &.{ "html", "head", "body", "style", "link", "meta", "title" })) return false;
+    }
+    if (indexes[ti].attrs.hidden or indexes[body.?].attrs.hidden or indexes[root.?].attrs.hidden) return false;
+    const root_cs = try tableCompute(alloc, doc, indexes, sheet, shell, arena, root.?, .{});
+    const body_cs = try tableCompute(alloc, doc, indexes, sheet, shell, arena, body.?, root_cs);
+    const table_cs = try tableCompute(alloc, doc, indexes, sheet, shell, arena, ti, body_cs);
+    if (root_cs.style.display == .none or body_cs.style.display == .none or table_cs.style.display == .none or
+        table_cs.style.border_collapse == null) return false;
+    const scopes: TableScope = .{ .indexes = indexes };
+    if (!TableScope.permit(&scopes, root.?, .table) or !TableScope.permit(&scopes, body.?, .table)) return error.UnsupportedTableStyle;
+    const shape = try table_shape.lower(doc, ti, .{ .ctx = &scopes, .admit = TableScope.permit });
+    if (shape.caption != null or shape.cell_count + 2 * shape.row_count + 1 > layout.max_blocks) return error.UnsupportedTableShape;
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind != .element or !isAny(node.value, &.{ "head", "style", "link", "meta", "title" })) continue;
+        const meta = try tableCompute(alloc, doc, indexes, sheet, shell, arena, i, root_cs);
+        if (meta.style.display != null and meta.style.display != .none) return error.UnsupportedTableStyle;
+    }
+    var root_style = root_cs.style;
+    var body_style = body_cs.style;
+    try checkTableTypography(&root_style);
+    try checkTableTypography(&body_style);
+    const root_bg = try tableOpaque(root_style.background_color);
+    const body_bg = try tableOpaque(body_style.background_color);
+    root_style.background_color = null;
+    body_style.background_color = null;
+    const left = try tableMargin(body_style.margin_left);
+    const right = try tableMargin(body_style.margin_right);
+    const top = try tableMargin(body_style.margin_top);
+    const bottom = try tableMargin(body_style.margin_bottom);
+    body_style.margin_left = null;
+    body_style.margin_right = null;
+    body_style.margin_top = null;
+    body_style.margin_bottom = null;
+    if (!std.meta.eql(root_style, cascade.Style{}) or !std.meta.eql(body_style, cascade.Style{}) or left + right >= opt.width or
+        (root_bg != null and body_bg != null)) return error.UnsupportedTableStyle;
+    next.canvas_color = root_bg orelse body_bg orelse cascade.Color{ .r = 255, .g = 255, .b = 255 };
+    next.fallback_text_color = .{ .r = 0, .g = 0, .b = 0 };
+
+    const computed = try arena.alloc(cascade.Computed, doc.nodes.len);
+    const cells = try arena.alloc(TableText, shape.cell_count);
+    const intrinsic = try arena.alloc(auto_table.Intrinsic, shape.cell_count);
+    const row_paint = try arena.alloc(?cascade.Color, shape.row_count);
+    var table_width: auto_table.Width = .{ .auto = (opt.width - left - right) * table_unit };
+    var table_bg: ?cascade.Color = null;
+    var c: usize = 0;
+    var r: usize = 0;
+    for (doc.nodes[ti..], ti..) |node, i| {
+        if (i != ti and !isDescendant(doc, i, ti)) break;
+        if (node.kind != .element) continue;
+        const cs = if (i == ti) table_cs else try tableCompute(alloc, doc, indexes, sheet, shell, arena, i, computed[node.parent.?]);
+        computed[i] = cs;
+        var unmodeled = cs.style;
+        try checkTableTypography(&unmodeled);
+        if (i == ti) {
+            if (unmodeled.border_collapse != .collapse) return error.UnsupportedTableStyle;
+            unmodeled.border_collapse = null;
+            if (unmodeled.width) |w| {
+                if (w != .px or w.px > layout.max_viewport_axis) return error.UnsupportedTableStyle;
+                table_width = .{ .definite = w.px * table_unit };
+            }
+            unmodeled.width = null;
+            table_bg = try tableOpaque(unmodeled.background_color);
+            unmodeled.background_color = null;
+        } else if (r < shape.row_count and shape.rows[r].node == i) {
+            row_paint[r] = try tableOpaque(unmodeled.background_color);
+            unmodeled.background_color = null;
+            r += 1;
+        } else if (c < shape.cell_count and shape.cells[c].node == i) {
+            if ((unmodeled.vertical_align orelse .baseline) != .top) return error.UnsupportedTableStyle;
+            if (shape.cells[c].kind == .header and (!cs.font_weight_authored or cs.style.text_align == null)) return error.UnsupportedTableStyle;
+            unmodeled.vertical_align = null;
+            unmodeled.background_color = null;
+            const pad: layout.Insets = .{
+                .top = try tablePadding(unmodeled.padding_top),
+                .bottom = try tablePadding(unmodeled.padding_bottom),
+                .left = try tablePadding(unmodeled.padding_left),
+                .right = try tablePadding(unmodeled.padding_right),
+            };
+            unmodeled.padding_left = null;
+            unmodeled.padding_right = null;
+            unmodeled.padding_top = null;
+            unmodeled.padding_bottom = null;
+            var border: BorderEdge = .{};
+            if (unmodeled.borders) |b| {
+                for ([_]cascade.BorderSide{ .top, .left, .right }) |side|
+                    if (b.get(side).width != 0 or b.get(side).style == .hidden) return error.UnsupportedTableStyle;
+                const winner = b.get(.bottom);
+                if ((winner.width != 0 and winner.style != .solid) or winner.style == .hidden) return error.UnsupportedTableStyle;
+                border = resolveBorderEdges(b, cs.style.color orelse next.fallback_text_color.?).bottom;
+                if (border.width != 0 and (try tableOpaque(border.color)) == null) return error.UnsupportedTableStyle;
+            }
+            unmodeled.borders = null;
+            var span: Span = .{ .start = next.used };
+            for (doc.nodes[i + 1 ..]) |child| {
+                if (child.parent != @as(u16, @intCast(i))) break;
+                if (child.kind != .text) return error.UnsupportedTableShape;
+                try normalize(next.labels[next.used..], &span, child.value, .normal, decoded);
+            }
+            next.used += span.len;
+            const label = next.labels[span.start..][0..span.len];
+            for (label) |ch| if (ch < ' ' or ch > '~') return error.UnsupportedTableStyle;
+            const metrics = if (label.len == 0) null else m: {
+                const result = try arena.create(layout.TextMetrics);
+                result.* = try resolveTrustedMetrics(provider, cs, label, false, ahem);
+                // This table painter does not model ink crossing neighboring
+                // cell backgrounds or collapsed borders.
+                if (!result.face.tight_cell_ink or (result.line_height_64 orelse result.line_height * table_unit) < result.face.ascent_64 + result.face.descent_64)
+                    return error.UnsupportedTableStyle;
+                break :m result;
+            };
+            const block: layout.Block = .{ .id = @intCast(i + 1), .text = label, .font = metrics, .padding = pad };
+            const measure: layout.InlineIntrinsic = if (metrics == null) .{ .min_64 = 0, .max_64 = 0 } else try layout.intrinsicInlineSize(block);
+            const inline_padding = (pad.left + pad.right) * table_unit;
+            intrinsic[c] = .{ .min = measure.min_64 + inline_padding, .max = measure.max_64 + inline_padding };
+            cells[c] = .{ .block = block, .edge = border, .span = span, .paint = try tableOpaque(cs.style.background_color), .color = cs.style.color };
+            c += 1;
+        }
+        if (!std.meta.eql(unmodeled, cascade.Style{})) return error.UnsupportedTableStyle;
+    }
+    const tracks = try auto_table.resolveTracks(.{ .table_width = table_width, .columns = shape.columns, .cells = intrinsic });
+    return try emitStandaloneTable(next, &shape, tracks, cells, row_paint, table_bg, left, right, top, bottom, opt);
+}
+
+fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: auto_table.Tracks, cells: []TableText, row_paint: []const ?cascade.Color, table_bg: ?cascade.Color, left: u32, right: u32, top: u32, bottom: u32, opt: layout.Options) !bool {
+    if (tracks.width() == 0 or tracks.width() > (opt.width - left - right) * table_unit) return error.UnsupportedTablePaintPrecision;
+    var rows: [auto_table.max_rows]auto_table.Row = undefined;
+    for (0..shape.row_count) |r| {
+        const start = r * shape.columns;
+        const edge = cells[start].edge;
+        var tallest: u32 = 0;
+        for (cells[start..][0..shape.columns], 0..) |*cell, col| {
+            if (!std.meta.eql(edge, cell.edge)) return error.UnsupportedTableStyle;
+            const w = tracks.trackWidth(col).?;
+            if (w == 0 or w % table_unit != 0) return error.UnsupportedTablePaintPrecision;
+            const sub: layout.Options = .{ .width = w / table_unit, .height = opt.height, .outer = 0, .padding = 0, .gap = 0 };
+            const first = next.result.lines_written;
+            var boxes: [1]layout.Box = undefined;
+            const measured = try layout.layout(&.{cell.block}, sub, &boxes, next.lines[first..]);
+            next.result.lines_written += measured.lines_written;
+            cell.box = boxes[0];
+            cell.box.first_line = first;
+            tallest = @max(tallest, measured.document_height_64 orelse measured.document_height * table_unit);
+        }
+        rows[r] = .{ .inner_height = tallest, .bottom_border = edge.width * table_unit };
+    }
+    const g = try auto_table.resolveBlock(tracks, rows[0..shape.row_count], null);
+    const total = (top + bottom) * table_unit + g.wrapper.height;
+    if (total > layout.max_document_height * table_unit) return error.UnsupportedTablePaintPrecision;
+    next.result.document_height_64 = if (total % table_unit != 0) total else null;
+    next.result.document_height = layout.ceilPx(total);
+    const body: layout.VerticalGeometry = .{ .y_64 = top * table_unit, .height_64 = g.wrapper.height };
+    next.body_geometry = body.toRect(left, opt.width - left - right);
+    next.body_geometry_precision = body.optional();
+    try tableBackground(next, g.wrapper, left, top, @as(u32, shape.table_node) + 1, table_bg, opt);
+    for (0..shape.row_count) |r| try tableBackground(next, .{
+        .x = 0,
+        .y = g.row_edges[r],
+        .width = tracks.width(),
+        .height = g.row_edges[r + 1] - g.row_edges[r],
+    }, left, top, @as(u32, shape.rows[r].node) + 1, row_paint[r], opt);
+
+    for (cells, 0..) |cell, i| {
+        const r = i / shape.columns;
+        const rect = g.cell(r, i % shape.columns).?;
+        const k = next.result.boxes_written;
+        const dy = top * table_unit + rect.y + if (r != 0) rows[r - 1].bottom_border / 2 else @as(u32, 0);
+        const dx = left * table_unit + rect.x;
+        for (next.lines[cell.box.first_line..][0..cell.box.line_count]) |*line| {
+            const font = &line.font.?;
+            font.top_64 += dy;
+            font.baseline_64 += dy;
+            font.x_64 += dx;
+            const v: layout.VerticalGeometry = .{ .y_64 = font.top_64, .height_64 = font.line_height_64 };
+            line.rect = v.toRect(font.x_64 / table_unit, layout.ceilPx(font.x_64 % table_unit + font.advance_64));
+            var pen = font.x_64;
+            for (line.byte_start..line.byte_end) |j| {
+                const glyph = cell.block.clusterAt(j) orelse return error.UnsupportedText;
+                if (glyph.byte_len != 1) return error.UnsupportedText;
+                next.glyph_origins_64[cell.span.start + j] = pen;
+                pen += glyph.advance_64;
+            }
+        }
+        next.spans[k] = cell.span;
+        next.boxes[k] = .{
+            .geometry = try tableBox(rect, left, top, cell.block.id, cell.box.first_line, cell.box.line_count, opt),
+            .source_node = cell.block.id,
+            .background_color = cell.paint,
+            .color = cell.color,
+            .control = false,
+            .disabled = false,
+            .used_padding = cell.block.padding.?,
+        };
+        next.result.boxes_written += 1;
+    }
+    for (0..shape.row_count) |r| if (g.bottomEdge(r)) |rect|
+        try tableBackground(next, rect, left, top, 0, cells[r * shape.columns].edge.color, opt);
+    return true;
+}
+
+fn testTightTableFace(ctx: *const anyopaque, request: FontRequest) ?FaceMetrics {
+    var face = fixtureMetricsProvider(ctx, request) orelse return null;
+    face.tight_cell_ink = true;
+    return face;
+}
+
+test "standalone table commits native text and retains prior frame after unsupported spans" {
+    const css = "<!doctype html><html><head><style>body{margin:0}table{border-collapse:collapse;font:700 12px/14px 'Owned Fixture'}" ++
+        "td{vertical-align:top;padding:2px;border-bottom:2px solid blue}</style></head><body>";
+    const row = "</td><td>ii</td></tr></tbody></table></body></html>";
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture, .text_metrics = .{ .ctx = &test_face_context, .resolve = testTightTableFace } };
+    var trace: Certification = .{};
+    var frame: Frame = .{};
+    try buildWithPreferences(a, css ++ "<table><tbody><tr><td>Wii" ++ row, body_fixture_options, prefs, null, &trace, &frame);
+    const old = frame.result;
+    const first = frame.boxes[0];
+    try std.testing.expect(old.lines_written == 2);
+    try std.testing.expectEqualStrings("Wii", frame.label(first.geometry.id).?);
+    try std.testing.expectError(error.UnsupportedTableShape, buildWithPreferences(a, css ++ "<table><tbody><tr><td colspan=2>Wii" ++ row, body_fixture_options, prefs, null, &trace, &frame));
+    try std.testing.expectEqualDeep(old, frame.result);
+    try std.testing.expectEqualDeep(first, frame.boxes[0]);
+    try std.testing.expectEqualStrings("Wii", frame.label(first.geometry.id).?);
 }

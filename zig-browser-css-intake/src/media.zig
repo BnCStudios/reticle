@@ -160,10 +160,58 @@ fn range(raw: []const u8, width: u32, height: u32) Error!bool {
 const ForcedColors = enum { none, active };
 const snapshot_forced_colors: ForcedColors = .none;
 
+// Main render path is the pinned desktop capture profile. A pointer being
+// outside the viewport only affects matching :hover selectors, never input
+// capability media queries. The separate touch profile here models the
+// measured standalone Chromium emulation, not arbitrary mixed hardware.
+const InteractionProfile = enum { desktop_mouse, emulated_touch };
+const PointerCapability = enum { none, coarse, fine };
+const HoverCapability = enum { none, hover };
+
+const InteractionFeature = enum {
+    hover,
+    any_hover,
+    pointer,
+    any_pointer,
+
+    fn parse(raw: []const u8) ?InteractionFeature {
+        if (eq(raw, "hover")) return .hover;
+        if (eq(raw, "any-hover")) return .any_hover;
+        if (eq(raw, "pointer")) return .pointer;
+        if (eq(raw, "any-pointer")) return .any_pointer;
+        return null;
+    }
+
+    fn matches(self: InteractionFeature, interaction: InteractionProfile, value: ?[]const u8) QueryError!bool {
+        // Each proved profile has one input mechanism. Do not infer the
+        // union of capabilities for unmodeled mixed hardware.
+        switch (self) {
+            .hover, .any_hover => {
+                const actual: HoverCapability = if (interaction == .desktop_mouse) .hover else .none;
+                const token = value orelse return actual != .none;
+                if (eq(token, "none")) return actual == .none;
+                if (eq(token, "hover")) return actual == .hover;
+            },
+            .pointer, .any_pointer => {
+                const actual: PointerCapability = if (interaction == .desktop_mouse) .fine else .coarse;
+                const token = value orelse return actual != .none;
+                if (eq(token, "none")) return actual == .none;
+                if (eq(token, "coarse")) return actual == .coarse;
+                if (eq(token, "fine")) return actual == .fine;
+            },
+        }
+        const token = value orelse unreachable;
+        if (std.mem.indexOf(u8, token, "/*") != null or std.mem.indexOfScalar(u8, token, '\\') != null)
+            return error.UnsupportedMedia;
+        return error.IndeterminateMediaFeature;
+    }
+};
+
 fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
     const width, const height = .{ env.width, env.height };
     const motion, const scheme = .{ env.motion, env.scheme };
     const colon = std.mem.indexOfScalar(u8, body, ':') orelse {
+        if (InteractionFeature.parse(trim(body))) |input| return input.matches(env.interaction, null);
         if (eq(trim(body), "forced-colors")) return env.forced_colors != .none;
         if (eq(trim(body), "prefers-reduced-motion")) return motion == .reduce;
         // Both currently defined schemes are nonzero in boolean context.
@@ -173,6 +221,7 @@ fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
     };
     const key = trim(body[0..colon]);
     const value = trim(body[colon + 1 ..]);
+    if (InteractionFeature.parse(key)) |input| return input.matches(env.interaction, value);
     if (eq(key, "forced-colors")) {
         if (eq(value, "none")) return env.forced_colors == .none;
         if (eq(value, "active")) return env.forced_colors == .active;
@@ -224,6 +273,7 @@ const QueryEnvironment = struct {
     motion: MotionPreference,
     scheme: ColorPreference,
     forced_colors: ForcedColors = snapshot_forced_colors,
+    interaction: InteractionProfile = .desktop_mouse,
 };
 
 fn conditionTerm(rest: *[]const u8, env: QueryEnvironment, depth: usize) QueryError!FeatureState {
@@ -1013,4 +1063,43 @@ test "fixed author palette resolves forced-colors but does not negate unknown va
     active.forced_colors = .active;
     try std.testing.expect(try queryList("(forced-colors) and (forced-colors: active)", active, true));
     try std.testing.expect(!try queryList("(forced-colors: none)", active, true));
+}
+
+test "pointer capability media is independent of DOM hover and preserves complete negation" {
+    const screen: QueryEnvironment = .{ .width = 800, .height = 600, .motion = .no_preference, .scheme = .light };
+    var touch = screen;
+    touch.interaction = .emulated_touch;
+    const rows = [_]struct { []const u8, bool, bool }{
+        .{ "(hover)", true, false },
+        .{ "(hover: hover)", true, false },
+        .{ "(hover: none)", false, true },
+        .{ "(any-hover)", true, false },
+        .{ "(any-hover: hover)", true, false },
+        .{ "(any-hover: none)", false, true },
+        .{ "(pointer)", true, true },
+        .{ "(pointer: fine)", true, false },
+        .{ "(pointer: coarse)", false, true },
+        .{ "(pointer: none)", false, false },
+        .{ "(any-pointer)", true, true },
+        .{ "(any-pointer: fine)", true, false },
+        .{ "(any-pointer: coarse)", false, true },
+        .{ "(any-pointer: none)", false, false },
+        .{ "not all and (hover:hover)", false, true },
+        .{ "not (hover:hover)", false, true },
+        .{ "not all and (hover:bogus)", false, false },
+        .{ "not (hover:bogus)", false, false },
+        .{ "not all and (hover:hover) and (width:800px)", false, true },
+        .{ "not all and (hover:hover) and (width:799px)", true, true },
+    };
+    for (rows) |row| {
+        try std.testing.expectEqual(row[1], try queryList(row[0], screen, true));
+        try std.testing.expectEqual(row[2], try queryList(row[0], touch, true));
+    }
+}
+
+test "desktop projection omits Tailwind's negated hover media branch without editing selector state" {
+    const css = "button{color:red}@media not all and (hover:hover){button{color:green}}" ++ "@media (hover:hover){button:hover{color:blue}}";
+    var out: [160]u8 = undefined;
+    const n = try flatten(css, 800, 600, &out);
+    try std.testing.expectEqualStrings("button{color:red}button:hover{color:blue}", out[0..n]);
 }
