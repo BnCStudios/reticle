@@ -91,6 +91,9 @@ pub const StyledBox = struct {
     border_color: ?cascade.Color = null,
     border_width: u32 = 0,
     border_edges: ?BorderEdges = null,
+    radii: cascade.PaintRadius.Specified = @splat(.{}),
+    background_clip: cascade.BackgroundClip = .border_box,
+    used_padding: layout.Insets = .{},
     opacity: f64 = 1,
     underline: bool = false,
     paint_order: i64 = 0,
@@ -606,6 +609,7 @@ fn addPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, state: 
 
 fn addGeneratedPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, after: bool, style: cascade.Style) !void {
     if (count.* == plans.len) return error.InputLimit;
+    if (style.hasCornerPaint()) return error.UnsupportedCornerPaintScope;
     const width = style.width orelse return error.UnsupportedGeneratedBox;
     if (width != .px or width.px == 0 or (style.height orelse 0) == 0 or style.background_color == null or style.display != .block)
         return error.UnsupportedGeneratedBox;
@@ -779,7 +783,7 @@ fn hasTranslation(style: cascade.Style) bool {
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or style.height != null or
+    return style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or style.height != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasPhysicalBorder(style) or
@@ -1351,6 +1355,7 @@ const BodyFlow = struct {
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
         if (hasTranslation(style)) return error.UnsupportedTranslationScope;
+        if (style.hasCornerPaint()) return error.UnsupportedCornerPaintScope;
         if ((style.position orelse .static) != .static) return error.UnsupportedPositionContainingBlock;
         if ((style.display != null and style.display != .block) or
             style.min_width != null or style.max_width != null or hasPhysicalBorder(style) or
@@ -1495,10 +1500,22 @@ const BodyFlow = struct {
                 }
                 const l = try positioned.used(placement.left, containing.width);
                 const r = try positioned.used(placement.right, containing.width);
-                const t = try positioned.used(placement.top, containing.height);
+                var t = try positioned.used(placement.top, containing.height);
                 const b = try positioned.used(placement.bottom, containing.height);
-                if ((l == null and r == null) or (t == null and b == null)) return error.UnsupportedPositionStaticInset;
                 const margin = block.margin;
+                if (l == null and r == null) return error.UnsupportedPositionStaticInset;
+                if (t == null and b == null) {
+                    // The unsupported general case needs a real in-flow
+                    // predecessor cursor. An empty, explicit-height positioned
+                    // block has no prior line or in-flow nested block admitted
+                    // by intake. Its static block-start is its content edge.
+                    const parent = placement.parent orelse return error.UnsupportedPositionStaticInset;
+                    const owner = blocks[parent];
+                    if (owner.text.len != 0 or owner.content_height == null or owner.flex_row != null or
+                        owner.flex_item or margin.top != 0 or margin.bottom != 0)
+                        return error.UnsupportedPositionStaticInset;
+                    t = if (owner.padding) |padding| padding.top else opt.padding;
+                }
                 var spec = block;
                 spec.margin = .{};
                 if (spec.relative_width == null and spec.content_width == null) {
@@ -1879,6 +1896,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const opacity = style.opacity orelse 1;
                     const is_flex = style.display == .flex;
                     const position = style.position orelse .static;
+                    if (style.hasCornerPaint() and (!standards_body or state.owner != null or button or horizontal_rule or
+                        is_flex or generated.active() or generated_scope_count != 0 or
+                        !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p" })))
+                        return error.UnsupportedCornerPaintScope;
                     if (hasTranslation(style)) {
                         if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
                             state.owner != null or generated.active() or generated_scope_count != 0 or opacity != 1 or
@@ -2247,6 +2268,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .border_color = plan.style.border_color,
             .border_width = plan.style.border_width orelse 0,
             .border_edges = plan.border_edges,
+            .radii = plan.style.paintRadii(),
+            .background_clip = plan.style.background_clip orelse .border_box,
+            .used_padding = block.padding orelse .{ .top = options.padding, .right = options.padding, .bottom = options.padding, .left = options.padding },
             .opacity = plan.style.opacity orelse 1,
             .underline = plan.style.text_decoration_line == .underline,
             .paint_order = if (hasTranslation(plan.style) and placements[i].position == .static) 1 else placements[i].paintOrder(),

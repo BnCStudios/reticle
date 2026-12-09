@@ -78,13 +78,38 @@ const Coefficient = enum { px, em, rem, percent, vw, vh };
 const Linear = [std.enums.values(Coefficient).len]f64;
 const Term = union(enum) { number: f64, length: Linear };
 
+pub const LengthPercentage = struct {
+    px: f64,
+    percent: f64,
+};
+
 pub const Expression = struct {
     coefficients: Linear,
     /// Only a math expression clamps a negative result at computed-value
     /// time. Negative literal sizes cannot take a cascade slot.
     clamp_negative: bool = false,
 
+    /// Preserve the containing-block term while resolving environment units.
+    /// Unlike font-size, an inset is signed and its percentage basis is not
+    /// the element's font size.
+    pub fn forPosition(self: Expression, basis: Basis) ExpressionError!LengthPercentage {
+        const coefficient = @backingInt(Coefficient.percent);
+        var scalar = self;
+        scalar.coefficients[coefficient] = 0;
+        const px = try scalar.evaluateUnclamped(basis);
+        const percent = self.coefficients[coefficient];
+        if (!std.math.isFinite(px) or @abs(px) > max_px or @abs(percent) > max_px) return error.ExpressionLimit;
+        return .{ .px = px, .percent = percent };
+    }
+
     pub fn evaluate(self: Expression, basis: Basis) ExpressionError!f64 {
+        const raw = try self.evaluateUnclamped(basis);
+        const value = if (self.clamp_negative) @max(0.0, raw) else raw;
+        if (value < 0 or value > max_px) return error.ExpressionLimit;
+        return value;
+    }
+
+    fn evaluateUnclamped(self: Expression, basis: Basis) ExpressionError!f64 {
         if (!std.math.isFinite(basis.parent_font_px) or !std.math.isFinite(basis.root_font_px) or
             basis.parent_font_px < 0 or basis.root_font_px < 0)
             return error.ExpressionLimit;
@@ -98,8 +123,6 @@ pub const Expression = struct {
             value += c[@backingInt(Coefficient.vh)] * (@as(f64, @floatFromInt(viewport.height)) / 100);
         }
         if (!std.math.isFinite(value)) return error.ExpressionLimit;
-        if (self.clamp_negative) value = @max(0.0, value);
-        if (value < 0 or value > max_px) return error.ExpressionLimit;
         return value;
     }
 };
@@ -296,6 +319,14 @@ fn multiply(left: Term, right: Term, divide: bool) ExpressionError!Term {
 }
 
 pub fn parseFontSize(source: []const u8) ExpressionError!Expression {
+    return parseLinearLength(source, false);
+}
+
+pub fn parsePosition(source: []const u8) ExpressionError!Expression {
+    return parseLinearLength(source, true);
+}
+
+fn parseLinearLength(source: []const u8, signed_length: bool) ExpressionError!Expression {
     if (source.len > max_expression_bytes) return error.ExpressionLimit;
     var p: Parser = .{ .bytes = source };
     _ = try p.trivia();
@@ -309,9 +340,9 @@ pub fn parseFontSize(source: []const u8) ExpressionError!Expression {
     }
     for (token.length) |coef| {
         if (!std.math.isFinite(coef)) return error.ExpressionLimit;
-        if (!is_math and coef < 0) return error.InvalidSyntax;
+        if (!signed_length and !is_math and coef < 0) return error.InvalidSyntax;
     }
-    return .{ .coefficients = token.length, .clamp_negative = is_math };
+    return .{ .coefficients = token.length, .clamp_negative = is_math and !signed_length };
 }
 
 test "typed font calc adds length-percentage terms, preserves multiplication precedence and resolves real bases" {
@@ -351,4 +382,12 @@ test "typed font calc rejects mixed numbers, forged token whitespace and missing
     try std.testing.expectError(error.ExpressionLimit, parseFontSize(deep));
     const overlong: [max_expression_bytes + 1]u8 = @splat('1');
     try std.testing.expectError(error.ExpressionLimit, parseFontSize(&overlong));
+}
+
+test "signed position calc does not resolve the layout percentage against font size" {
+    const expression = try parsePosition("calc(25% + .5em - 2rem + 1vh)");
+    const v = try expression.forPosition(.{ .parent_font_px = 20, .root_font_px = 16, .viewport = .{ .width = 320, .height = 180 } });
+    try std.testing.expectApproxEqAbs(@as(f64, -20.2), v.px, 1e-9);
+    try std.testing.expectEqual(@as(f64, 25), v.percent);
+    try std.testing.expectError(error.NoViewportBasis, expression.forPosition(.{ .parent_font_px = 20, .root_font_px = 16 }));
 }

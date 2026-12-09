@@ -1,4 +1,5 @@
 const std = @import("std");
+const cascade = @import("cascade");
 const recovered = @import("recovered_page.zig");
 const intake = @import("intake");
 const layout = @import("layout");
@@ -129,24 +130,30 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         }
         const control = item.control;
         decorated = decorated or box.visible_precise != null;
-        if (item.background_color) |rgb| {
-            try instances.pushVerticalRect(rect, box.visible_precise, colorOf(rgb), box.id);
-        } else if (control) {
-            try instances.pushVerticalRect(rect, box.visible_precise, if (item.disabled) muted else primary, box.id);
-        }
-        if (item.border_edges) |edges| {
-            const before = events.items.len;
-            try paintIndependentEdges(&events, allocator, instances.count, box.rect, box.precise, options.scroll_y, .{
-                paintEdge(edges.top), paintEdge(edges.right), paintEdge(edges.bottom), paintEdge(edges.left),
-            });
-            decorated = decorated or events.items.len != before;
-        } else if (item.border_width != 0) {
-            const border = if (item.border_color) |rgb| colorOf(rgb) else if (item.color) |rgb| colorOf(rgb) else ink;
-            if (box.precise != null) {
-                decorated = true;
-                const edge = PaintEdge{ .width = item.border_width, .color = border };
-                try paintIndependentEdges(&events, allocator, instances.count, box.rect, box.precise, options.scroll_y, @splat(edge));
-            } else try paintBorder(&instances, box.rect, item.border_width, options, border, box.id);
+        if (!cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box)) {
+            if (control or box.actionable) return error.UnsupportedCornerPaintScope;
+            const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y);
+            decorated = decorated or painted_corners;
+        } else {
+            if (item.background_color) |rgb| {
+                try instances.pushVerticalRect(rect, box.visible_precise, colorOf(rgb), box.id);
+            } else if (control) {
+                try instances.pushVerticalRect(rect, box.visible_precise, if (item.disabled) muted else primary, box.id);
+            }
+            if (item.border_edges) |edges| {
+                const before = events.items.len;
+                try paintIndependentEdges(&events, allocator, instances.count, box.rect, box.precise, options.scroll_y, .{
+                    paintEdge(edges.top), paintEdge(edges.right), paintEdge(edges.bottom), paintEdge(edges.left),
+                });
+                decorated = decorated or events.items.len != before;
+            } else if (item.border_width != 0) {
+                const border = if (item.border_color) |rgb| colorOf(rgb) else if (item.color) |rgb| colorOf(rgb) else ink;
+                if (box.precise != null) {
+                    decorated = true;
+                    const edge = PaintEdge{ .width = item.border_width, .color = border };
+                    try paintIndependentEdges(&events, allocator, instances.count, box.rect, box.precise, options.scroll_y, @splat(edge));
+                } else try paintBorder(&instances, box.rect, item.border_width, options, border, box.id);
+            }
         }
         for (page.lines[box.first_line..][0..box.line_count]) |line| {
             const top = @as(i64, line.rect.y) - @as(i64, options.scroll_y);
@@ -271,6 +278,7 @@ const Underline = struct { x_64: u32, y: i64, width_64: u32, thickness: u32, col
 const PaintMaterial = union(enum) {
     glyph: OutlinePlacement,
     border: BorderPolygon,
+    rounded: RoundedPaint,
     underline: Underline,
     open_group: f64,
     close_group,
@@ -321,6 +329,123 @@ fn addUnderline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator
         .thickness = thickness,
         .color = color,
     } });
+}
+
+const RoundedContour = struct {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    radii: cascade.PaintRadius.Used,
+    fn inner(c: RoundedContour, inset: layout.Insets) RoundedContour {
+        const n: [4]f64 = .{ @floatFromInt(inset.top), @floatFromInt(inset.right), @floatFromInt(inset.bottom), @floatFromInt(inset.left) };
+        const w = @max(0, c.w - n[1] - n[3]);
+        const h = @max(0, c.h - n[0] - n[2]);
+        var radii: cascade.PaintRadius.Used = undefined;
+        for (c.radii, &radii, [4]usize{ 3, 1, 1, 3 }, [4]usize{ 0, 0, 2, 2 }) |outer, *r, row, col| {
+            const rx = @max(0, outer.x - n[row]);
+            const ry = @max(0, outer.y - n[col]);
+            r.* = if (rx == 0 or ry == 0) .{} else .{ .x = rx, .y = ry };
+        }
+        return .{ .x = c.x + n[3], .y = c.y + n[0], .w = w, .h = h, .radii = cascade.PaintRadius.scaleCorners(radii, w, h) };
+    }
+    fn nonempty(c: RoundedContour) bool {
+        return c.w > 0 and c.h > 0;
+    }
+};
+const RoundedPaint = struct { outer: RoundedContour, inner: ?RoundedContour = null, color: [4]f32 };
+
+fn addRounded(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, contour: RoundedContour, hole: ?RoundedContour, color: [4]f32) !void {
+    if (!contour.nonempty()) return;
+    try addEvent(events, allocator, index, .{ .rounded = .{ .outer = contour, .inner = if (hole) |p| if (p.nonempty()) p else null else null, .color = color } });
+}
+fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, item: intake.StyledBox, scroll: u32) !bool {
+    const box = item.geometry;
+    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+    const width: f64 = @floatFromInt(box.rect.width);
+    const height = @as(f64, @floatFromInt(v.height_64)) / 64;
+    const contour: RoundedContour = .{
+        .x = @floatFromInt(box.rect.x),
+        .y = @as(f64, @floatFromInt(v.y_64)) / 64 - @as(f64, @floatFromInt(scroll)),
+        .w = width,
+        .h = height,
+        .radii = try cascade.PaintRadius.resolve(item.radii, width, height),
+    };
+    if (!contour.nonempty()) return false;
+    const flat = cascade.PaintRadius.squareAll(item.radii);
+    const edges: [4]PaintEdge = if (item.border_edges) |e| .{ paintEdge(e.top), paintEdge(e.right), paintEdge(e.bottom), paintEdge(e.left) } else @splat(.{
+        .width = item.border_width,
+        .color = if (item.border_color) |rgb| colorOf(rgb) else if (item.color) |rgb| colorOf(rgb) else ink,
+    });
+    const bounds: layout.Insets = .{ .top = edges[0].width, .right = edges[1].width, .bottom = edges[2].width, .left = edges[3].width };
+    const report_padding = contour.inner(bounds);
+    const report_content = report_padding.inner(item.used_padding);
+    const before = events.items.len;
+    const bg = item.background_color;
+    if (flat) {
+        if (bg) |rgb| {
+            const clip = if (item.background_clip == .content_box) report_content else report_padding;
+            try addRounded(events, allocator, index, clip, null, colorOf(rgb));
+        }
+        try paintIndependentEdges(events, allocator, index, box.rect, box.precise, scroll, edges);
+        return events.items.len != before;
+    }
+
+    var visible_border: ?PaintEdge = null;
+    var invisible_border = false;
+    for (edges) |e| {
+        if (e.width == 0) continue;
+        if (e.color[3] == 0) {
+            invisible_border = true;
+            continue;
+        }
+        if (visible_border) |old| {
+            if (!std.meta.eql(old.color, e.color)) return error.UnsupportedRoundedBorderSideColors;
+        } else visible_border = e;
+    }
+    if (visible_border != null and invisible_border) return error.UnsupportedRoundedBorderTransparency;
+    const fill_contour = switch (item.background_clip) {
+        .border_box => contour,
+        .padding_box => report_padding,
+        .content_box => report_content,
+    };
+    if (visible_border) |edge| {
+        if (bg != null and item.background_clip != .content_box) {
+            // Opaque ring plus opaque interior share one contour. Paint
+            // under the adjacent inner boundary to avoid a false AA seam.
+            try addRounded(events, allocator, index, contour, null, edge.color);
+            try addRounded(events, allocator, index, report_padding, null, colorOf(bg.?));
+        } else {
+            try addRounded(events, allocator, index, contour, report_padding, edge.color);
+            if (bg) |rgb| try addRounded(events, allocator, index, fill_contour, null, colorOf(rgb));
+        }
+    } else if (bg) |rgb| try addRounded(events, allocator, index, fill_contour, null, colorOf(rgb));
+    return events.items.len != before;
+}
+
+fn writeArc(w: *std.Io.Writer, r: cascade.PaintRadius.Corner, x: f64, y: f64) !void {
+    if (r.x == 0 or r.y == 0) {
+        try w.print(" L{d:.6},{d:.6}", .{ x, y });
+    } else {
+        try w.print(" A{d:.6},{d:.6} 0 0 1 {d:.6},{d:.6}", .{ r.x, r.y, x, y });
+    }
+}
+fn writeRoundedContour(w: *std.Io.Writer, c: RoundedContour) !void {
+    const right = c.x + c.w;
+    const bottom = c.y + c.h;
+    const tl = c.radii[0];
+    const tr = c.radii[1];
+    const br = c.radii[2];
+    const bl = c.radii[3];
+    try w.print("M{d:.6},{d:.6} H{d:.6}", .{ c.x + tl.x, c.y, right - tr.x });
+    try writeArc(w, tr, right, c.y + tr.y);
+    try w.print(" V{d:.6}", .{bottom - br.y});
+    try writeArc(w, br, right - br.x, bottom);
+    try w.print(" H{d:.6}", .{c.x + bl.x});
+    try writeArc(w, bl, c.x, bottom - bl.y);
+    try w.print(" V{d:.6}", .{c.y + tl.y});
+    try writeArc(w, tl, c.x + tl.x, c.y);
+    try w.writeAll(" Z ");
 }
 
 fn paintEdge(edge: anytype) PaintEdge {
@@ -528,6 +653,12 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.print("\" y=\"{d}\" width=\"", .{u.y});
                     try writePoint64(w, u.width_64);
                     try w.print("\" height=\"{d}\" fill=\"#{s}\"/>\n", .{ u.thickness, colorHex(u.color) });
+                },
+                .rounded => |paint| {
+                    try w.print("<path data-kind=\"rounded-box\" fill=\"#{s}\" fill-rule=\"evenodd\" d=\"", .{colorHex(paint.color)});
+                    try writeRoundedContour(w, paint.outer);
+                    if (paint.inner) |inner| try writeRoundedContour(w, inner);
+                    try w.writeAll("\"/>\n");
                 },
                 .border => |b| {
                     try w.print("<polygon data-kind=\"border-side\" fill=\"#{s}\" points=\"", .{colorHex(b.color)});

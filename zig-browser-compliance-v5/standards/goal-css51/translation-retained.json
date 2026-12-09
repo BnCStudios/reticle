@@ -1,0 +1,664 @@
+{
+  "baseline_sha256": "388052487966d5102a09879431ef8c91202f8a36c8b0e6fcce04a1555aa8a39b",
+  "candidate_sha256": "0116a738494554ad70b69083696dad7907dff857e4f72e882fd1d2c2487cc143",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "denominator": 40514,
+  "gained": [
+    "/css/css-transforms/transform-translate-001.html",
+    "/css/css-transforms/transform-translate-003.html",
+    "/css/css-transforms/transform-translate-004.html",
+    "/css/css-transforms/transform-translate-005.html",
+    "/css/css-transforms/transform-translatex-001.html",
+    "/css/css-transforms/transform-translatex-003.html",
+    "/css/css-transforms/transform-translatex-004.html",
+    "/css/css-transforms/transform-translatex-005.html",
+    "/css/css-transforms/transform-translatey-001.html",
+    "/css/css-transforms/transform-translatey-003.html",
+    "/css/css-transforms/transform-translatey-004.html",
+    "/css/css-transforms/transform-translatey-005.html",
+    "/css/css-transforms/translate-optional-second-001.html"
+  ],
+  "lost": [],
+  "original_roster_sha256": "46753f0c92ffbe58c0420f59cb117b947eb6016cf68b966364a7457b49616737",
+  "profile": [
+    "--certify-static",
+    "--standards-body-flow"
+  ],
+  "results": [
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62",
+        "status": "pass",
+        "test_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translate-ref.html",
+      "reference_blob": "1a781a06145aa3f6c192976b36dbb47672666ae7",
+      "test": "css/css-transforms/transform-translate-001.html",
+      "test_blob": "70e0388a409e42d9a744d0a0aff6564660d48e80",
+      "url": "/css/css-transforms/transform-translate-001.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a5f5764e74fc2c59360fb562b4aaa5191cedc4c5167af9d4718f4b80cefa186d",
+        "status": "pass",
+        "test_rgb_sha256": "a5f5764e74fc2c59360fb562b4aaa5191cedc4c5167af9d4718f4b80cefa186d"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62",
+        "status": "pass",
+        "test_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-transforms/transform-translate-ref.html",
+      "reference_blob": "1a781a06145aa3f6c192976b36dbb47672666ae7",
+      "test": "css/css-transforms/transform-translate-002.html",
+      "test_blob": "fc6b48c573c58259940f001a883a992259541332",
+      "url": "/css/css-transforms/transform-translate-002.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62",
+        "status": "pass",
+        "test_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translate-ref.html",
+      "reference_blob": "1a781a06145aa3f6c192976b36dbb47672666ae7",
+      "test": "css/css-transforms/transform-translate-003.html",
+      "test_blob": "9da63a63c03a04bb8f6ce8867cb049d55c73cd99",
+      "url": "/css/css-transforms/transform-translate-003.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a5f5764e74fc2c59360fb562b4aaa5191cedc4c5167af9d4718f4b80cefa186d",
+        "status": "pass",
+        "test_rgb_sha256": "a5f5764e74fc2c59360fb562b4aaa5191cedc4c5167af9d4718f4b80cefa186d"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62",
+        "status": "pass",
+        "test_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translate-ref.html",
+      "reference_blob": "1a781a06145aa3f6c192976b36dbb47672666ae7",
+      "test": "css/css-transforms/transform-translate-004.html",
+      "test_blob": "87e4bb0f3f02ac8d05e3e8bac08f7c5f958ca2fa",
+      "url": "/css/css-transforms/transform-translate-004.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a5f5764e74fc2c59360fb562b4aaa5191cedc4c5167af9d4718f4b80cefa186d",
+        "status": "pass",
+        "test_rgb_sha256": "a5f5764e74fc2c59360fb562b4aaa5191cedc4c5167af9d4718f4b80cefa186d"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62",
+        "status": "pass",
+        "test_rgb_sha256": "4d3f6bd70422b13ee8f87febd1a6faf001eca703b4d814ee1a2f50d5a875ae62"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translate-ref.html",
+      "reference_blob": "1a781a06145aa3f6c192976b36dbb47672666ae7",
+      "test": "css/css-transforms/transform-translate-005.html",
+      "test_blob": "06f550e92341fb49d11f4ce657bea995e1b28086",
+      "url": "/css/css-transforms/transform-translate-005.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a5f5764e74fc2c59360fb562b4aaa5191cedc4c5167af9d4718f4b80cefa186d",
+        "status": "pass",
+        "test_rgb_sha256": "a5f5764e74fc2c59360fb562b4aaa5191cedc4c5167af9d4718f4b80cefa186d"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8",
+        "status": "pass",
+        "test_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translatex-ref.html",
+      "reference_blob": "326b39f7fab74ebfdc78b86f98b9152e5cace4c0",
+      "test": "css/css-transforms/transform-translatex-001.html",
+      "test_blob": "fb00811d4c5ed57ebf3b14c3f99ffde0a93d9998",
+      "url": "/css/css-transforms/transform-translatex-001.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "10cf6bb53debc490f071d28dd5ba1cb3918c25f4d2cf0680fa3f77106b2a7107",
+        "status": "pass",
+        "test_rgb_sha256": "10cf6bb53debc490f071d28dd5ba1cb3918c25f4d2cf0680fa3f77106b2a7107"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8",
+        "status": "pass",
+        "test_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-transforms/transform-translatex-ref.html",
+      "reference_blob": "326b39f7fab74ebfdc78b86f98b9152e5cace4c0",
+      "test": "css/css-transforms/transform-translatex-002.html",
+      "test_blob": "9e00765a82ae0949f9c6dbe9f91e30e533f543bc",
+      "url": "/css/css-transforms/transform-translatex-002.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8",
+        "status": "pass",
+        "test_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translatex-ref.html",
+      "reference_blob": "326b39f7fab74ebfdc78b86f98b9152e5cace4c0",
+      "test": "css/css-transforms/transform-translatex-003.html",
+      "test_blob": "c07d9ceca06a8d3a2267013337eea6a689d4ef2f",
+      "url": "/css/css-transforms/transform-translatex-003.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "10cf6bb53debc490f071d28dd5ba1cb3918c25f4d2cf0680fa3f77106b2a7107",
+        "status": "pass",
+        "test_rgb_sha256": "10cf6bb53debc490f071d28dd5ba1cb3918c25f4d2cf0680fa3f77106b2a7107"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8",
+        "status": "pass",
+        "test_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translatex-ref.html",
+      "reference_blob": "326b39f7fab74ebfdc78b86f98b9152e5cace4c0",
+      "test": "css/css-transforms/transform-translatex-004.html",
+      "test_blob": "83cd41c5a38e8e8feb612ed9fe5c70a6c1549f2b",
+      "url": "/css/css-transforms/transform-translatex-004.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "10cf6bb53debc490f071d28dd5ba1cb3918c25f4d2cf0680fa3f77106b2a7107",
+        "status": "pass",
+        "test_rgb_sha256": "10cf6bb53debc490f071d28dd5ba1cb3918c25f4d2cf0680fa3f77106b2a7107"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8",
+        "status": "pass",
+        "test_rgb_sha256": "fc926bf49e8c4ac4fce4bc7d0f9f198b83df96cf60be767f25811cf35f4efef8"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translatex-ref.html",
+      "reference_blob": "326b39f7fab74ebfdc78b86f98b9152e5cace4c0",
+      "test": "css/css-transforms/transform-translatex-005.html",
+      "test_blob": "ec1f29c26abb297abfe540a86dd3d3d3fb3ad0a0",
+      "url": "/css/css-transforms/transform-translatex-005.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "10cf6bb53debc490f071d28dd5ba1cb3918c25f4d2cf0680fa3f77106b2a7107",
+        "status": "pass",
+        "test_rgb_sha256": "10cf6bb53debc490f071d28dd5ba1cb3918c25f4d2cf0680fa3f77106b2a7107"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0",
+        "status": "pass",
+        "test_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translatey-ref.html",
+      "reference_blob": "9971995a2fddeb0aa4daad1aa8664e19453aa8c2",
+      "test": "css/css-transforms/transform-translatey-001.html",
+      "test_blob": "90d2460444373cdfb5f147bf5445b3cf39d1269c",
+      "url": "/css/css-transforms/transform-translatey-001.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "44a0536e3a7af6b21186d44a7e8dca4e9dcf5030978ea1834340894aa41ef3bb",
+        "status": "pass",
+        "test_rgb_sha256": "44a0536e3a7af6b21186d44a7e8dca4e9dcf5030978ea1834340894aa41ef3bb"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0",
+        "status": "pass",
+        "test_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-transforms/transform-translatey-ref.html",
+      "reference_blob": "9971995a2fddeb0aa4daad1aa8664e19453aa8c2",
+      "test": "css/css-transforms/transform-translatey-002.html",
+      "test_blob": "5e77cb123738174813a5449f3b16f3940e527560",
+      "url": "/css/css-transforms/transform-translatey-002.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0",
+        "status": "pass",
+        "test_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translatey-ref.html",
+      "reference_blob": "9971995a2fddeb0aa4daad1aa8664e19453aa8c2",
+      "test": "css/css-transforms/transform-translatey-003.html",
+      "test_blob": "bf76959a0fd513b7a4e8b08fb2bb05932f332c96",
+      "url": "/css/css-transforms/transform-translatey-003.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "44a0536e3a7af6b21186d44a7e8dca4e9dcf5030978ea1834340894aa41ef3bb",
+        "status": "pass",
+        "test_rgb_sha256": "44a0536e3a7af6b21186d44a7e8dca4e9dcf5030978ea1834340894aa41ef3bb"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0",
+        "status": "pass",
+        "test_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translatey-ref.html",
+      "reference_blob": "9971995a2fddeb0aa4daad1aa8664e19453aa8c2",
+      "test": "css/css-transforms/transform-translatey-004.html",
+      "test_blob": "3f9f3e8c6623195ca1ca825f54775354560c43ce",
+      "url": "/css/css-transforms/transform-translatey-004.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "44a0536e3a7af6b21186d44a7e8dca4e9dcf5030978ea1834340894aa41ef3bb",
+        "status": "pass",
+        "test_rgb_sha256": "44a0536e3a7af6b21186d44a7e8dca4e9dcf5030978ea1834340894aa41ef3bb"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0",
+        "status": "pass",
+        "test_rgb_sha256": "c6a571c96a021e1fb587aae54ad17c0841fccddcbb236fee06cb1593a17479b0"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/transform-translatey-ref.html",
+      "reference_blob": "9971995a2fddeb0aa4daad1aa8664e19453aa8c2",
+      "test": "css/css-transforms/transform-translatey-005.html",
+      "test_blob": "44437dc12009287a3826aab41b854aa0c2460b7b",
+      "url": "/css/css-transforms/transform-translatey-005.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "44a0536e3a7af6b21186d44a7e8dca4e9dcf5030978ea1834340894aa41ef3bb",
+        "status": "pass",
+        "test_rgb_sha256": "44a0536e3a7af6b21186d44a7e8dca4e9dcf5030978ea1834340894aa41ef3bb"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "84e719dc6e21d27de279abc334c7079fe40f67156e095220083180db7e850847",
+        "status": "pass",
+        "test_rgb_sha256": "84e719dc6e21d27de279abc334c7079fe40f67156e095220083180db7e850847"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-transforms/reference/translate-optional-second-ref.html",
+      "reference_blob": "11742fef0c7f645b510080ac4c41941a9b8f0295",
+      "test": "css/css-transforms/translate-optional-second-001.html",
+      "test_blob": "83bda6f2382a676f2b2247016b21db247e07f72d",
+      "url": "/css/css-transforms/translate-optional-second-001.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "b9d9bbc55599f1a5a65701bf303ceaa3892c343b193927301b00ed5fc9d77575",
+        "status": "pass",
+        "test_rgb_sha256": "b9d9bbc55599f1a5a65701bf303ceaa3892c343b193927301b00ed5fc9d77575"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "7928ac6d0e293587ccc197b605af31c1bdbfeae90370d4f32cd3c8d617adf2a4",
+        "status": "pass",
+        "test_rgb_sha256": "7928ac6d0e293587ccc197b605af31c1bdbfeae90370d4f32cd3c8d617adf2a4"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-transforms/reference/ttwf-reftest-transform-translatex-001.html",
+      "reference_blob": "68ab44af7879dbe1e7416a69d7f37a61aac02d60",
+      "test": "css/css-transforms/ttwf-transform-translatex-001.html",
+      "test_blob": "bef05c05fd9dc61807c2da6bba9952b9dca05cb8",
+      "url": "/css/css-transforms/ttwf-transform-translatex-001.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedPositionContainingBlock",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e8ca855d75414f9bc2825d4bf01f5550cbb7152251192d64f6d156d9a24910de",
+        "status": "pass",
+        "test_rgb_sha256": "e8ca855d75414f9bc2825d4bf01f5550cbb7152251192d64f6d156d9a24910de"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-transforms/reference/ttwf-reftest-transform-translatey-001.html",
+      "reference_blob": "12214ad615518b226e8473dc8aec37d258d74b1b",
+      "test": "css/css-transforms/ttwf-transform-translatey-001.html",
+      "test_blob": "c8caa6bd7c17de28dcd3f50c6357adc574084225",
+      "url": "/css/css-transforms/ttwf-transform-translatey-001.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedPositionContainingBlock",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    }
+  ],
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "verified_ids": [
+    "/css/css-transforms/transform-translate-001.html",
+    "/css/css-transforms/transform-translate-003.html",
+    "/css/css-transforms/transform-translate-004.html",
+    "/css/css-transforms/transform-translate-005.html",
+    "/css/css-transforms/transform-translatex-001.html",
+    "/css/css-transforms/transform-translatex-003.html",
+    "/css/css-transforms/transform-translatex-004.html",
+    "/css/css-transforms/transform-translatex-005.html",
+    "/css/css-transforms/transform-translatey-001.html",
+    "/css/css-transforms/transform-translatey-003.html",
+    "/css/css-transforms/transform-translatey-004.html",
+    "/css/css-transforms/transform-translatey-005.html",
+    "/css/css-transforms/translate-optional-second-001.html"
+  ]
+}

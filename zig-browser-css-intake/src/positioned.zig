@@ -42,6 +42,14 @@ pub fn used(value: ?cascade.Offset, dimension: ?u32) !?i64 {
             if (@mod(product, 100) != 0) return error.UnsupportedFractionalPosition;
             break :blk @divExact(product, 100);
         },
+        .length_percentage => |length| blk: {
+            if (length.percent != 0 and dimension == null) break :blk null;
+            const n = length.px + length.percent * @as(f64, @floatFromInt(dimension orelse 0)) / 100;
+            const px = @round(n);
+            if (!std.math.isFinite(n) or @abs(n) > 32768 or @abs(px - n) > 1e-8)
+                return error.UnsupportedFractionalPosition;
+            break :blk @intFromFloat(px);
+        },
     };
 }
 

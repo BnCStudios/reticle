@@ -88,13 +88,21 @@ pub const LineHeight = @import("line_height.zig");
 pub const ColorScheme = @import("color_scheme.zig");
 pub const SystemColor = @import("system_color.zig").SystemColor;
 
+pub const PaintRadius = @import("paint_radius.zig");
+pub const BackgroundClip = enum { border_box, padding_box, content_box };
+
 pub const Translate = @import("translate_values.zig");
 pub const Position = enum { static, relative, absolute };
-pub const Offset = union(enum) { auto, px: i32, percent: i32 };
+pub const Offset = union(enum) { auto, px: i32, percent: i32, length_percentage: font.LengthPercentage };
 pub const Stack = union(enum) { auto, level: i32 };
 
 pub const Style = struct {
     position: ?Position = null,
+    border_top_left_radius: ?PaintRadius.Pair = null,
+    border_top_right_radius: ?PaintRadius.Pair = null,
+    border_bottom_right_radius: ?PaintRadius.Pair = null,
+    border_bottom_left_radius: ?PaintRadius.Pair = null,
+    background_clip: ?BackgroundClip = null,
     transform: ?Translate.Value = null,
     translate: ?Translate.Value = null,
     top: ?Offset = null,
@@ -147,6 +155,15 @@ pub const Style = struct {
     margin_bottom: ?i32 = null,
     margin_left: ?i32 = null,
     box_sizing: ?BoxSizing = null,
+
+    pub fn paintRadii(style: Style) PaintRadius.Specified {
+        return .{ style.border_top_left_radius orelse .{}, style.border_top_right_radius orelse .{}, style.border_bottom_right_radius orelse .{}, style.border_bottom_left_radius orelse .{} };
+    }
+
+    pub fn hasCornerPaint(style: Style) bool {
+        return !PaintRadius.squareAll(style.paintRadii()) or
+            (style.background_color != null and style.background_clip != null and style.background_clip != .border_box);
+    }
 };
 
 pub const Attribute = struct { name: []const u8, value: []const u8 = "" };
@@ -340,7 +357,7 @@ const style_fields = blk: {
 };
 const field_count = style_fields.len;
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, flex_shorthand: []const u8 };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, offset_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8 };
 
 pub const Computed = struct {
     font_px: f64 = font.initial_px,
@@ -594,11 +611,14 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
         }
+        inline for (corner_fields) |field| if (@field(out, field)) |pair| {
+            @field(out, field) = try pair.computed(font_px, root_font_px);
+        };
         if (out.transform) |t| out.transform = try t.withFont(font_px, root_font_px);
         if (out.translate) |t| out.translate = try t.withFont(font_px, root_font_px);
         if (local) {
@@ -1040,10 +1060,10 @@ fn signedPixels(value: []const u8) ParseError!i32 {
 }
 
 fn spacing(value: []const u8) ParseError![4][]const u8 {
-    var tokens = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+    var tokens: @import("visual_values.zig").Tokens = .{ .raw = value };
     var sizes: [4][]const u8 = undefined;
     var count: usize = 0;
-    while (tokens.next()) |token| {
+    while (try tokens.next()) |token| {
         if (count == sizes.len) return error.UnsupportedValue;
         sizes[count] = token;
         count += 1;
@@ -1134,10 +1154,19 @@ pub fn supportsDeclaration(raw: []const u8) bool {
     return true;
 }
 
+const corner_fields = .{ "border_top_left_radius", "border_top_right_radius", "border_bottom_right_radius", "border_bottom_left_radius" };
+fn cornerIndex(comptime field: []const u8) ?usize {
+    inline for (corner_fields, 0..) |n, i| if (std.mem.eql(u8, field, n)) return i;
+    return null;
+}
+fn isScopedPaint(comptime field: []const u8) bool {
+    return cornerIndex(field) != null or std.mem.eql(u8, field, "background_clip");
+}
 fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
     if (comptime std.mem.eql(u8, field, "white_space")) return .normal;
     if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
+    if (comptime isOffset(field)) return .auto;
     if (comptime std.mem.eql(u8, field, "font_size")) return font.initial_px;
     if (comptime std.mem.eql(u8, field, "flex_direction")) return .row;
     if (comptime std.mem.eql(u8, field, "flex_wrap")) return .nowrap;
@@ -1146,6 +1175,8 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "flex_grow") or std.mem.eql(u8, field, "order")) return 0;
     if (comptime std.mem.eql(u8, field, "flex_shrink")) return 1;
     if (comptime isGap(field)) return 0;
+    if (comptime cornerIndex(field) != null) return .{};
+    if (comptime std.mem.eql(u8, field, "background_clip")) return .border_box;
     if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
     return null;
 }
@@ -1154,6 +1185,8 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     return switch (T) {
         Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) try Translate.list(value) else try Translate.individual(value),
+        PaintRadius.Pair => try PaintRadius.corner(value),
+        BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
         Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute } }),
         Offset => if (std.ascii.eqlIgnoreCase(value, "auto"))
             .auto
@@ -1639,7 +1672,28 @@ fn evaluateFontSize(value: font.Expression, bases: FontBases) ParseError!f64 {
     };
 }
 
+fn isOffset(comptime field: []const u8) bool {
+    return @typeInfo(@FieldType(Style, field)).optional.child == Offset;
+}
+
+fn positionValue(raw: []const u8, bases: FontBases) ParseError!Offset {
+    const expression = font.parsePosition(raw) catch return error.UnsupportedValue;
+    const result = expression.forPosition(.{
+        .parent_font_px = bases.em,
+        .root_font_px = bases.rem,
+        .viewport = bases.viewport,
+    }) catch |err| return switch (err) {
+        error.NoViewportBasis => error.MissingFontViewport,
+        else => error.ComputedLengthLimit,
+    };
+    return .{ .length_percentage = result };
+}
+
 fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
+    if (deferred == .offset_expression) {
+        if (comptime !isOffset(field)) unreachable;
+        return try positionValue(deferred.offset_expression, bases);
+    }
     if (deferred == .font_size_expression) {
         if (comptime !std.mem.eql(u8, field, "font_size")) unreachable;
         const expression = font.parseFontSize(deferred.font_size_expression) catch return error.UnsupportedValue;
@@ -1661,12 +1715,12 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
-        .variable, .flex_flow, .gap_shorthand, .flex_shorthand => |raw| raw,
+        .variable, .flex_flow, .gap_shorthand, .flex_shorthand, .radius_shorthand => |raw| raw,
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
         if (color_inherits) |flag| flag.* = true;
-        if (comptime isScopedFlex(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
+        if (comptime isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
     };
     if (std.ascii.eqlIgnoreCase(value, "inherit")) {
@@ -1680,8 +1734,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     }
     if (std.ascii.eqlIgnoreCase(value, "unset")) {
         if (color_inherits) |flag| flag.* = true;
-        if (comptime isScopedFlex(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
+        if (comptime isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
+    }
+    if (deferred == .radius_shorthand) {
+        const ci = comptime cornerIndex(field);
+        if (comptime ci == null) unreachable;
+        return (PaintRadius.shorthand(value) catch return error.UncertifiedComputedValue)[ci.?];
     }
     if (deferred == .flex_shorthand) {
         const result = Flex.sizing(value) catch return error.UncertifiedComputedValue;
@@ -1703,7 +1762,10 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         const length = gapLength(token) catch return error.UncertifiedComputedValue;
         return try computedLength(field, length, bases);
     }
-    if (comptime isScopedFlex(field)) {
+    if (comptime isOffset(field)) {
+        return parseLonghand(field, value) catch (try positionValue(value, bases));
+    }
+    if (comptime isScopedFlex(field) or isScopedPaint(field)) {
         return parseLonghand(field, value) catch return error.UncertifiedComputedValue;
     }
     if (comptime std.mem.eql(u8, field, "font_size")) {
@@ -1762,7 +1824,17 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime std.mem.eql(u8, field, "text_decoration_line"))
         return putDecoration(declarations, value, false, deferred, important);
     if (deferred) return declarations.putDeferred(field, index, .{ .variable = value }, important);
-    if (comptime isScopedFlex(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
+    if (comptime isOffset(field)) {
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, .auto, important);
+        if (!std.ascii.eqlIgnoreCase(value, "inherit") and !std.ascii.eqlIgnoreCase(value, "auto")) {
+            if (parseLonghand(field, value)) |offset| return declarations.put(field, index, offset, important) else |_| {
+                _ = font.parsePosition(value) catch return error.UnsupportedValue;
+                return declarations.putDeferred(field, index, .{ .offset_expression = value }, important);
+            }
+        }
+    }
+    if (comptime isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, initialLonghand(field), important);
     }
@@ -1993,6 +2065,19 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
             declarations.borders.all_inherit = true;
             continue;
         }
+        if (std.ascii.eqlIgnoreCase(name, "border-radius")) {
+            const css_wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+            const recipe = if (deferred or css_wide) null else try PaintRadius.shorthand(value);
+            inline for (corner_fields, 0..) |field, ci| {
+                const index = comptime fieldIndex(field);
+                if (deferred) {
+                    declarations.putDeferred(field, index, .{ .radius_shorthand = value }, important);
+                } else if (recipe) |r| {
+                    declarations.put(field, index, r[ci], important);
+                } else try putLonghand(&declarations, field, index, value, false, important);
+            }
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "flex")) {
             inline for (.{ "flex_grow", "flex_shrink", "flex_basis" }) |field| {
                 const index = comptime fieldIndex(field);
@@ -2048,6 +2133,9 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "background")) {
+            const clip_index = comptime fieldIndex("background_clip");
+            if (inherits) declarations.putInherit("background_clip", clip_index, important) else declarations.put("background_clip", clip_index, BackgroundClip.border_box, important);
+
             // The only represented background longhand is the color. Accept
             // the color-only shorthand, not a best-effort part of other layers.
             const index = comptime fieldIndex("background_color");

@@ -1,0 +1,359 @@
+{
+  "baseline_sha256": "0e93bd6cd728be5531f88615967a83d8731110587166261db92d9789cd09ff82",
+  "candidate_sha256": "0116a738494554ad70b69083696dad7907dff857e4f72e882fd1d2c2487cc143",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "denominator": 40514,
+  "gained": [
+    "/css/css-values/calc-offsets-absolute-left-1.html",
+    "/css/css-values/calc-offsets-absolute-right-1.html",
+    "/css/css-values/calc-offsets-relative-left-1.html",
+    "/css/css-values/calc-offsets-relative-right-1.html"
+  ],
+  "lost": [],
+  "original_roster_sha256": "46753f0c92ffbe58c0420f59cb117b947eb6016cf68b966364a7457b49616737",
+  "profile": [
+    "--certify-static",
+    "--standards-body-flow"
+  ],
+  "results": [
+    {
+      "baseline": {
+        "details": {
+          "reference": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f92a2a2dd1d1592f9d9237cab64c78dd67ea25d0ae897eab3ec062109362ada6",
+        "status": "pass",
+        "test_rgb_sha256": "f92a2a2dd1d1592f9d9237cab64c78dd67ea25d0ae897eab3ec062109362ada6"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-values/calc-offsets-absolute-top-1-ref.html",
+      "reference_blob": "48062185da9515d13186b040ac161c90c81a9219",
+      "test": "css/css-values/calc-offsets-absolute-bottom-1.html",
+      "test_blob": "8cdb6b20ea1239fa8e77a49171b3a788635453eb",
+      "url": "/css/css-values/calc-offsets-absolute-bottom-1.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a",
+        "status": "pass",
+        "test_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-values/calc-offsets-relative-left-1-ref.html",
+      "reference_blob": "b9a2a4b914d2327c5f028226c814030ccbabd77c",
+      "test": "css/css-values/calc-offsets-absolute-left-1.html",
+      "test_blob": "84cc9e4d595ee14967f4dec08f71ebc645b20482",
+      "url": "/css/css-values/calc-offsets-absolute-left-1.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a",
+        "status": "pass",
+        "test_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a",
+        "status": "pass",
+        "test_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-values/calc-offsets-relative-left-1-ref.html",
+      "reference_blob": "b9a2a4b914d2327c5f028226c814030ccbabd77c",
+      "test": "css/css-values/calc-offsets-absolute-right-1.html",
+      "test_blob": "200ef014c09cebc8c33f9345fcc57506e1b7e87c",
+      "url": "/css/css-values/calc-offsets-absolute-right-1.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a",
+        "status": "pass",
+        "test_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "reference": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f92a2a2dd1d1592f9d9237cab64c78dd67ea25d0ae897eab3ec062109362ada6",
+        "status": "pass",
+        "test_rgb_sha256": "f92a2a2dd1d1592f9d9237cab64c78dd67ea25d0ae897eab3ec062109362ada6"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-values/calc-offsets-absolute-top-1-ref.html",
+      "reference_blob": "48062185da9515d13186b040ac161c90c81a9219",
+      "test": "css/css-values/calc-offsets-absolute-top-1.html",
+      "test_blob": "70a6cd8c70f54603e71ae71c0b9ab66bac550295",
+      "url": "/css/css-values/calc-offsets-absolute-top-1.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "reference": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "6f962da75a5f92c171e22102575a7b4cadf2bef883a54f3b374b3a9acfbe9368",
+        "status": "pass",
+        "test_rgb_sha256": "6f962da75a5f92c171e22102575a7b4cadf2bef883a54f3b374b3a9acfbe9368"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-values/calc-offsets-relative-top-1-ref.html",
+      "reference_blob": "d46152317d91df5d153d41be44d50a771d781752",
+      "test": "css/css-values/calc-offsets-relative-bottom-1.html",
+      "test_blob": "afa74a46bd205744fd711c3890c74c965f5ac440",
+      "url": "/css/css-values/calc-offsets-relative-bottom-1.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a",
+        "status": "pass",
+        "test_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-values/calc-offsets-relative-left-1-ref.html",
+      "reference_blob": "b9a2a4b914d2327c5f028226c814030ccbabd77c",
+      "test": "css/css-values/calc-offsets-relative-left-1.html",
+      "test_blob": "99fcdd983e752b88bf956ca552158b90a6e5d8db",
+      "url": "/css/css-values/calc-offsets-relative-left-1.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a",
+        "status": "pass",
+        "test_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a",
+        "status": "pass",
+        "test_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-values/calc-offsets-relative-left-1-ref.html",
+      "reference_blob": "b9a2a4b914d2327c5f028226c814030ccbabd77c",
+      "test": "css/css-values/calc-offsets-relative-right-1.html",
+      "test_blob": "1f28cf182e0aafed1d1f009d90c0c7643ebed535",
+      "url": "/css/css-values/calc-offsets-relative-right-1.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a",
+        "status": "pass",
+        "test_rgb_sha256": "e0594fd1d2d037f59a0cfbe9d1c66e7f576aa08eedded233d73392762eeec32a"
+      }
+    },
+    {
+      "baseline": {
+        "details": {
+          "reference": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      },
+      "baseline_paired": "unscored",
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "6f962da75a5f92c171e22102575a7b4cadf2bef883a54f3b374b3a9acfbe9368",
+        "status": "pass",
+        "test_rgb_sha256": "6f962da75a5f92c171e22102575a7b4cadf2bef883a54f3b374b3a9acfbe9368"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-values/calc-offsets-relative-top-1-ref.html",
+      "reference_blob": "d46152317d91df5d153d41be44d50a771d781752",
+      "test": "css/css-values/calc-offsets-relative-top-1.html",
+      "test_blob": "938616b8a59d05bdbb04dfa18ab1772ff1e3d5da",
+      "url": "/css/css-values/calc-offsets-relative-top-1.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UncertifiedStylesheet",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    }
+  ],
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "verified_ids": [
+    "/css/css-values/calc-offsets-absolute-left-1.html",
+    "/css/css-values/calc-offsets-absolute-right-1.html",
+    "/css/css-values/calc-offsets-relative-left-1.html",
+    "/css/css-values/calc-offsets-relative-right-1.html"
+  ]
+}
