@@ -25,6 +25,7 @@ pub const AspectRatio = struct { wide: u32, tall: u32, content_basis: bool = fal
 pub const BlockKind = enum { text, control, link };
 pub const BoxSizing = enum { content_box, border_box };
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap };
+pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const Insets = struct {
     top: u32 = 0,
     right: u32 = 0,
@@ -81,6 +82,7 @@ pub const MarginStrut = struct {
 };
 
 pub const Width = union(enum) { px: u32, percent: u32 };
+pub const FlexOverflow = enum { visible, clip, scrollable };
 pub const IntrinsicWidth = enum { min_content, max_content, fit_content };
 
 pub const InlineIntrinsic = struct {
@@ -113,6 +115,8 @@ pub const FaceMetrics = struct {
     ascent_64: u32,
     descent_64: u32,
     normal_line_height: u32,
+    /// Provider-attested ink confinement to each advance/ascent/descent cell.
+    tight_cell_ink: bool = false,
     /// Zero marks an unavailable glyph, not a usable zero advance.
     advances_64: [ascii_printable_count]u32,
     unicode: [max_unicode_glyphs]UnicodeGlyph = undefined,
@@ -216,6 +220,9 @@ pub const Block = struct {
     percent_margin: Margins = .{},
     box_sizing: BoxSizing = .content_box,
     white_space: WhiteSpace = .normal,
+    overflow_wrap: OverflowWrap = .normal,
+    // True only for internal segment markers inserted by HTML forced breaks.
+    forced_break: bool = false,
     font: ?*const TextMetrics = null,
     /// Optional exact ASCII advance by normalized byte index. Zero delegates
     /// to the block strut face. Slices are borrowed for this layout only.
@@ -227,6 +234,7 @@ pub const Block = struct {
     flex_row: ?FlexRow = null,
     flex_item: bool = false,
     flex_sizing: ?FlexSizing = null,
+    flex_overflow: FlexOverflow = .visible,
     pub fn clusterAt(block: Block, cursor: usize) ?Cluster {
         return overrideCluster(block.font orelse return null, block.text, block.inline_advances_64, cursor);
     }
@@ -436,18 +444,20 @@ const Prepared = struct {
     x: u32 = 0,
     y_64: u32 = 0,
     height_64: u32,
+    line_count: usize = 0,
+    flex_inline: ?InlineIntrinsic = null,
     used_margin: Margins = .{},
     used_after: MarginStrut = .{},
     parent: ?usize = null,
 };
 
-fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared) LayoutError!void {
+fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
-    const extended = for (blocks[start..end]) |block| {
-        if (block.flex_sizing != null or (block.content_width == null and block.relative_width == null)) break true;
+    const extended = for (blocks[start..end], prepared[start..end]) |block, item| {
+        if (item.flex_inline != null or block.flex_sizing != null or (block.content_width == null and block.relative_width == null)) break true;
     } else row.direction != .row or row.wrap_reverse or row.align_content != null or row.alignment == .baseline;
-    if (extended) return finishAdvancedFlex(container, end, blocks, prepared);
+    if (extended) return finishAdvancedFlex(container, end, blocks, prepared, opt);
     var items: [max_blocks]flex_rows.Item = undefined;
     var slots: [max_blocks]flex_rows.Slot = undefined;
     for (blocks[start..end], prepared[start..end], items[0 .. end - start]) |block, item, *input| {
@@ -527,7 +537,30 @@ fn fixedFlexMaxContent(container: Block, following: []const Block, opt: Options)
     return @intCast(width);
 }
 
-fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared) LayoutError!void {
+const FlexCrossMeasurement = struct {
+    blocks: []const Block,
+    items: []Prepared,
+    opt: Options,
+
+    fn used(context: @This(), index: usize, main_64: u32, previous: u32) LayoutError!u32 {
+        const item = &context.items[index];
+        if (item.flex_inline == null) return previous;
+        const block = context.blocks[index];
+        const inset = item.model.content_inset.horizontal();
+        if (main_64 % subpixels_per_px != 0 or main_64 / subpixels_per_px <= inset)
+            return error.UnsupportedFractionalFlexGap;
+        item.model.content_width = main_64 / subpixels_per_px - inset;
+        var spans = spansFor(block, item.model, context.opt);
+        var count: usize = 0;
+        while (try spans.next()) |_| count += 1;
+        item.line_count = count;
+        const content_64 = @as(u32, @intCast(count)) * lineHeight64(block, context.opt);
+        item.height_64 = try item.model.boxHeight64(content_64);
+        return item.height_64;
+    }
+};
+
+fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
     const container_model = prepared[container].model;
@@ -543,23 +576,29 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         const specified = if (vertical) item.model.content_height else try normalWidth(block, container_model.content_width, inset);
         const natural_height = item.height_64 - item.model.content_inset.vertical() * subpixels_per_px;
         const auto_main = if (block.text.len == 0) @as(u32, 0) else if (vertical) (natural_height + subpixels_per_px - 1) / subpixels_per_px else item.model.content_width;
-        const inner = switch (sizing.basis) {
-            .auto => specified orelse auto_main,
-            .content => auto_main,
-            .px => |value| if (block.box_sizing == .border_box) value -| inset else value,
+        const auto_main_64 = if (item.flex_inline) |inline_sizes| inline_sizes.max_64 else auto_main * subpixels_per_px;
+        const inner_64 = switch (sizing.basis) {
+            .auto => if (specified) |px| px * subpixels_per_px else auto_main_64,
+            .content => auto_main_64,
+            .px => |value| (if (block.box_sizing == .border_box) value -| inset else value) * subpixels_per_px,
             .percent => |ratio| if (main_size) |size| basis: {
                 const value = try percentageWidth(ratio, size);
-                break :basis if (block.box_sizing == .border_box) value -| inset else value;
-            } else auto_main,
+                break :basis (if (block.box_sizing == .border_box) value -| inset else value) * subpixels_per_px;
+            } else auto_main_64,
         };
-        const min = if (!vertical and block.min_width != null)
-            try widthBound(block.min_width.?, block.box_sizing, container_model.content_width, inset)
+        const max_64 = if (!vertical and block.max_width != null)
+            (try widthBound(block.max_width.?, block.box_sizing, container_model.content_width, inset)) * subpixels_per_px
         else
-            @as(u32, 0);
-        const max = if (!vertical and block.max_width != null)
-            @max(min, try widthBound(block.max_width.?, block.box_sizing, container_model.content_width, inset))
-        else
-            max_viewport_axis;
+            max_viewport_axis * subpixels_per_px;
+        const min_64 = if (!vertical and block.min_width != null)
+            (try widthBound(block.min_width.?, block.box_sizing, container_model.content_width, inset)) * subpixels_per_px
+        else if (item.flex_inline != null and block.flex_overflow != .scrollable) minimum: {
+            const inline_sizes = item.flex_inline.?;
+            // CSS Flexbox §4.5: for this non-replaced/no-aspect-ratio
+            // profile, min-content is capped by definite preferred/max width.
+            const suggested = if (specified) |px| @min(inline_sizes.min_64, px * subpixels_per_px) else inline_sizes.min_64;
+            break :minimum @min(suggested, max_64);
+        } else @as(u32, 0);
         const automatic_cross = if (vertical) block.content_width == null and block.relative_width == null else block.content_height == null;
         const natural_cross = if (vertical) (if (automatic_cross and block.text.len == 0) item.model.content_inset.horizontal() else item.model.content_inset.horizontal() + item.model.content_width) * subpixels_per_px else item.height_64;
         const first_baseline: ?u32 = if ((sizing.alignment_override orelse row.alignment) == .baseline) baseline: {
@@ -569,7 +608,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             if (block.text.len == 0) break :baseline natural_cross;
             const font = block.font orelse return error.InvalidFlex;
             const at = font.baseline(item.model.content_inset.top * subpixels_per_px);
-            if (at < 0 or at > natural_cross) return error.InvalidFlex;
+            if (at < 0 or (item.flex_inline == null and at > natural_cross)) return error.InvalidFlex;
             break :baseline @intCast(at);
         } else null;
         const m = block.margin;
@@ -578,10 +617,10 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         const cross_before: u32 = @intCast(if (vertical) m.left else m.top);
         const cross_after: u32 = @intCast(if (vertical) m.right else m.bottom);
         input.* = .{
-            .base = (inner + inset) * subpixels_per_px,
-            .inner_base = inner * subpixels_per_px,
-            .min_main = (min + inset) * subpixels_per_px,
-            .max_main = (max + inset) * subpixels_per_px,
+            .base = inner_64 + inset * subpixels_per_px,
+            .inner_base = inner_64,
+            .min_main = min_64 + inset * subpixels_per_px,
+            .max_main = @max(min_64, max_64) + inset * subpixels_per_px,
             .cross = natural_cross,
             .cross_auto = automatic_cross,
             .first_baseline = first_baseline,
@@ -603,7 +642,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         .space_around => .space_around,
         .space_evenly => .space_evenly,
     };
-    const planned = try advanced_flex.place(inputs[0 .. end - start], .{
+    const planned = try advanced_flex.placeMeasured(inputs[0 .. end - start], .{
         .main = if (main_size) |size| size * subpixels_per_px else null,
         .cross = if (cross_size) |size| size * subpixels_per_px else null,
         .main_gap = (if (vertical) row.row_gap else row.column_gap) * subpixels_per_px,
@@ -614,7 +653,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         .justify = justify,
         .align_content = if (row.align_content) |value| @fromBackingInt(@intCast(@backingInt(value))) else .stretch,
         .align_items = row.alignment,
-    }, positions[0 .. end - start]);
+    }, positions[0 .. end - start], FlexCrossMeasurement{ .blocks = blocks[start..end], .items = prepared[start..end], .opt = opt }, FlexCrossMeasurement.used);
     prepared[container].height_64 = (if (vertical) planned.main else planned.cross) + container_model.content_inset.vertical() * subpixels_per_px;
     for (blocks[start..end], prepared[start..end], positions[0 .. end - start]) |block, *item, slot| {
         const x_64 = if (vertical) slot.cross else slot.main;
@@ -635,6 +674,81 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     }
 }
 
+fn gridHasAutoMinimum(tracks: []const grid.Track) bool {
+    for (tracks) |track| if (track == .flex and track.flex.minimum_is_auto) return true;
+    return false;
+}
+
+/// For a bounded, non-replaced grid item in a single auto-minimum track,
+/// contribute its smallest applicable outer size, not its max-content
+/// width or the available space in the grid container. A multi-track item
+/// crossing a flexible track has a zero automatic minimum (§6.6); reject
+/// nonzero explicit/inset contributions until spanning distribution exists.
+fn gridAutoMinimumContribution(child: Block, comptime inline_axis: bool, span: usize) LayoutError!u32 {
+    const padding = child.padding orelse Insets{};
+    const border = child.border_edges orelse Insets.uniform(child.border_width);
+    if (!padding.bounded() or !border.bounded()) return error.InvalidMetrics;
+    const inset = if (inline_axis) padding.horizontal() + border.horizontal() else padding.vertical() + border.vertical();
+    const preferred = if (inline_axis) child.content_width else child.content_height;
+    const min_px = if (inline_axis) (if (child.min_width) |bound| switch (bound) {
+        .px => |px| px,
+        .percent => return error.UnsupportedGridScope,
+    } else null) else null;
+
+    if (span != 1) {
+        if (preferred != null or (min_px orelse 0) != 0 or inset != 0)
+            return error.UnsupportedGridScope;
+        return 0;
+    }
+
+    const used_min = if (min_px) |px| try widthBound(.{ .px = px }, child.box_sizing, 0, inset) else null;
+    const inner_preferred = try innerSize(preferred, child.box_sizing, inset);
+    const inner_64 = if (inner_preferred) |size|
+        @max(used_min orelse 0, size) * subpixels_per_px
+    else if (used_min) |size|
+        size * subpixels_per_px
+    else if (inline_axis) blk: {
+        // Cyclic % widths behave as auto for the contribution, but cannot
+        // be used here until the post-grid minimum clamp is implemented.
+        if (child.relative_width != null or child.kind == .control) return error.UnsupportedGridScope;
+        break :blk (try intrinsicInlineSize(child)).min_64;
+    } else if (child.text.len == 0)
+        0
+    else
+        // The block contribution depends on the already-sized inline axis
+        // and its wrapped line count. This branch does not guess a height.
+        return error.UnsupportedGridScope;
+    return std.math.add(u32, inner_64, inset * subpixels_per_px) catch error.InputLimit;
+}
+
+fn resolveGridAutoMinimum(
+    tracks: []const grid.Track,
+    cells: []const grid.Cell,
+    items: []const grid.Item,
+    children: []const Block,
+    scratch: *[grid.max_tracks]grid.Track,
+    comptime inline_axis: bool,
+) LayoutError![]const grid.Track {
+    if (!gridHasAutoMinimum(tracks)) return tracks;
+    for (tracks) |track| if (track == .flex and track.flex.minimum_is_auto and
+        (track.flex.minimum != .px_64 or track.flex.minimum.px_64 != 0)) return error.UnsupportedGridScope;
+    @memcpy(scratch[0..tracks.len], tracks);
+    for (cells, items, children) |cell, item, child| {
+        const start = if (inline_axis) cell.column else cell.row;
+        const span = if (inline_axis) item.column_span else item.row_span;
+        const indices = tracks[start .. start + span];
+        if (!gridHasAutoMinimum(indices)) continue;
+        const contribution = try gridAutoMinimumContribution(child, inline_axis, span);
+        if (span != 1) continue;
+        const track = &scratch[start].flex;
+        track.minimum = .{ .px_64 = @max(track.minimum.px_64, contribution) };
+    }
+    for (scratch[0..tracks.len]) |*track| {
+        if (track.* == .flex) track.flex.minimum_is_auto = false;
+    }
+    return scratch[0..tracks.len];
+}
+
 fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block, areas: []grid.Placed) LayoutError!u32 {
     var items: [max_blocks]grid.Item = undefined;
     for (children, 0..) |child, i| {
@@ -642,13 +756,24 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
         if (child.margin.left != 0 or child.margin.right != 0 or child.margin.top != 0 or child.margin.bottom != 0 or
             child.auto_margin.left or child.auto_margin.right or child.grid_template != null or child.flex_row != null or
             child.relative_height != null or child.min_height != null or child.max_height != null or
-            child.min_width != null or child.max_width != null or child.flow_parent != null)
+            (child.min_width != null and child.min_width.? != .px) or child.max_width != null or child.flow_parent != null)
             return error.UnsupportedGridScope;
     }
+    const selected = items[0..children.len];
+    var computed_columns: [grid.max_tracks]grid.Track = undefined;
+    var computed_rows: [grid.max_tracks]grid.Track = undefined;
+    var columns = template.columns;
+    var rows = template.rows;
+    if (gridHasAutoMinimum(columns) or gridHasAutoMinimum(rows)) {
+        const positions = try grid.locate(rows.len, columns.len, selected);
+        const cells = positions[0..children.len];
+        columns = try resolveGridAutoMinimum(columns, cells, selected, children, &computed_columns, true);
+        rows = try resolveGridAutoMinimum(rows, cells, selected, children, &computed_rows, false);
+    }
     const extent = try grid.place(.{
-        .columns = .{ .tracks = template.columns, .available = model.content_width * subpixels_per_px, .gap = .{ .px_64 = template.column_gap * subpixels_per_px } },
-        .rows = .{ .tracks = template.rows, .available = if (model.content_height) |height| height * subpixels_per_px else null, .gap = .{ .px_64 = template.row_gap * subpixels_per_px } },
-    }, items[0..children.len], areas);
+        .columns = .{ .tracks = columns, .available = model.content_width * subpixels_per_px, .gap = .{ .px_64 = template.column_gap * subpixels_per_px } },
+        .rows = .{ .tracks = rows, .available = if (model.content_height) |height| height * subpixels_per_px else null, .gap = .{ .px_64 = template.row_gap * subpixels_per_px } },
+    }, selected, areas);
     if (extent.width > model.content_width * subpixels_per_px or
         extent.height > (model.content_height orelse max_document_height) * subpixels_per_px)
         return error.UnsupportedGridScope;
@@ -675,7 +800,6 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         opt.width < 2 * (opt.outer + opt.padding) + opt.cell_width) return error.InvalidMetrics;
     if (blocks.len > max_blocks) return error.InputLimit;
     var bytes: usize = 0;
-    var line_count: usize = 0;
     if (opt.margin_collapse != null and (opt.gap != 0 or opt.outer != 0)) return error.InvalidMetrics;
     var container: ?usize = null;
     var grid_areas: [max_blocks]grid.Placed = undefined;
@@ -683,7 +807,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         var grid_area: ?grid.Rect = null;
         var block = specified;
         if (!block.flex_item) {
-            if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, i, blocks, prepared);
+            if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, i, blocks, prepared, opt);
             container = null;
         }
         if (block.id == 0 or (block.kind != .control and block.disabled)) return error.InvalidNode;
@@ -732,7 +856,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             var glyphs: usize = 0;
             while (cursor < block.text.len) {
                 if (block.text[cursor] == '\n') {
-                    if (block.white_space != .pre and block.white_space != .pre_wrap) return error.UnsupportedText;
+                    if (!block.forced_break and block.white_space != .pre and block.white_space != .pre_wrap) return error.UnsupportedText;
                     cursor += 1;
                     continue;
                 }
@@ -743,6 +867,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             }
             if (glyphs != font.face.unicode_count) return error.UnsupportedText;
         } else {
+            if (block.text.len != 0 and block.white_space == .normal and block.overflow_wrap != .normal)
+                return error.UnsupportedTextWrapping;
             for (block.text) |byte| {
                 if (byte != '\n' and (byte < ' ' or byte > '~')) return error.UnsupportedText;
             }
@@ -778,14 +904,37 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         const model = try modelFor(local, block);
         if (grid_area) |area| if (model.content_width + model.content_inset.horizontal() > area.width / subpixels_per_px)
             return error.UnsupportedGridScope;
+        const flex_inline: ?InlineIntrinsic = flex_metrics: {
+            if (!block.flex_item or block.text.len == 0) break :flex_metrics null;
+            const row = blocks[container orelse return error.InvalidFlex].flex_row orelse break :flex_metrics null;
+            if (row.direction != .row and row.direction != .row_reverse) break :flex_metrics null;
+            break :flex_metrics intrinsicInlineSize(block) catch |err| switch (err) {
+                error.UnsupportedIntrinsicInlineSize => null,
+                else => return err,
+            };
+        };
+        if (block.flex_overflow != .visible) {
+            const row = if (block.flex_item) blocks[container orelse return error.InvalidFlex].flex_row else null;
+            if (row == null or (row.?.direction != .row and row.?.direction != .row_reverse))
+                return error.UnsupportedFlexOverflow;
+            if (block.text.len != 0) {
+                // We do not draw local scrollbars or clip free glyph ink.
+                // Admit only certified confined glyph cells and verify that
+                // final reflow fits the box, including vertically.
+                const font = block.font orelse return error.UnsupportedFlexOverflow;
+                if (flex_inline == null or !font.face.tight_cell_ink or font.advanceY() < font.face.ascent_64 + font.face.descent_64)
+                    return error.UnsupportedFlexOverflow;
+            }
+        }
         var spans = spansFor(block, model, local);
         const max_columns = model.content_width / opt.cell_width;
         var count: usize = 0;
-        while (try spans.next()) |span| {
+        // A flex item's tentative block width isn't its used width. The
+        // flex solver reflows supported text after main sizing has finished.
+        if (flex_inline == null) while (try spans.next()) |span| {
             if (block.font == null and span.end - span.start > max_columns) return error.InvalidMetrics;
             count += 1;
-        }
-        line_count += count;
+        };
         const line_height_64 = lineHeight64(block, opt);
         if (!model.ratio_auto_min) if (model.content_height) |n| {
             if (@as(u64, n) * subpixels_per_px < @as(u64, count) * line_height_64) return error.InvalidMetrics;
@@ -800,6 +949,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         prepared[i] = .{
             .model = model,
             .height_64 = box_height_64,
+            .line_count = count,
+            .flex_inline = flex_inline,
             .used_margin = block.margin,
             .used_after = (MarginStrut{}).include(block.margin.bottom),
         };
@@ -811,7 +962,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             prepared[i].y_64 = prepared[parent].model.content_inset.top * subpixels_per_px + area.y;
         }
     }
-    if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, blocks.len, blocks, prepared);
+    if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, blocks.len, blocks, prepared, opt);
     try measureNestedFlow(blocks, opt, prepared);
     var flow = try MarginFlow.init(blocks, opt, prepared);
     var flow_count: usize = 0;
@@ -829,7 +980,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     }
     var result = try flow.finish(flow_count);
     result.boxes_written = blocks.len;
-    result.lines_written = line_count;
+    for (prepared[0..blocks.len]) |item| result.lines_written += item.line_count;
     return result;
 }
 
@@ -1175,7 +1326,9 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
         .font = font,
         .width_64 = model.content_width * subpixels_per_px,
         .white_space = block.white_space,
-        .simple_wrap = simpleWrap(block.text),
+        .overflow_wrap = block.overflow_wrap,
+        .simple_wrap = simpleWrap(block.text, block.forced_break),
+        .forced_break = block.forced_break,
         .inline_advances_64 = block.inline_advances_64,
     } };
     return .{ .legacy = .{
@@ -1201,7 +1354,12 @@ const SpanCursor = union(enum) {
     }
 };
 
-fn simpleWrap(text: []const u8) bool {
+fn simpleWrap(text: []const u8, forced_break: bool) bool {
+    if (forced_break) {
+        var segments = std.mem.splitScalar(u8, text, '\n');
+        while (segments.next()) |segment| if (segment.len != 0 and !simpleWrap(segment, false)) return false;
+        return true;
+    }
     if (text.len == 0 or text[0] == ' ' or text[text.len - 1] == ' ') return false;
     var previous_space = false;
     for (text) |byte| {
@@ -1224,7 +1382,7 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
     const font = block.font orelse return error.UnsupportedIntrinsicInlineSize;
     if (!font.valid() or block.text.len > max_text_bytes) return error.UnsupportedIntrinsicInlineSize;
     if (block.white_space == .pre_wrap) return error.UnsupportedIntrinsicInlineSize;
-    if (block.white_space == .normal and !simpleWrap(block.text))
+    if (block.white_space == .normal and !simpleWrap(block.text, block.forced_break))
         return error.UnsupportedIntrinsicInlineSize;
     var cursor: usize = 0;
     var line: u32 = 0;
@@ -1232,8 +1390,10 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
     var result: InlineIntrinsic = .{ .min_64 = 0, .max_64 = 0 };
     while (cursor < block.text.len) {
         const c = block.text[cursor];
-        if (block.white_space == .pre and c == '\n') {
+        if ((block.white_space == .pre or block.forced_break) and c == '\n') {
             result.max_64 = @max(result.max_64, line);
+            result.min_64 = @max(result.min_64, word);
+            word = 0;
             line = 0;
             cursor += 1;
             continue;
@@ -1244,7 +1404,11 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
             if (c == ' ') {
                 result.min_64 = @max(result.min_64, word);
                 word = 0;
+            } else if (block.overflow_wrap == .anywhere) {
+                result.min_64 = @max(result.min_64, cluster.advance_64);
             } else {
+                // break-word uses the same emergency layout as anywhere,
+                // but unlike anywhere those breaks are not intrinsic.
                 word = std.math.add(u32, word, cluster.advance_64) catch return error.InputLimit;
             }
         }
@@ -1260,7 +1424,9 @@ const TrustedSpans = struct {
     font: *const TextMetrics,
     width_64: u32,
     white_space: WhiteSpace,
+    overflow_wrap: OverflowWrap,
     simple_wrap: bool,
+    forced_break: bool,
     inline_advances_64: []const u32,
     offset: usize = 0,
 
@@ -1273,7 +1439,7 @@ const TrustedSpans = struct {
         var last_break: ?Span = null;
         while (end < self.text.len) {
             const ch = self.text[end];
-            if (preserve and ch == '\n') {
+            if ((preserve or self.forced_break) and ch == '\n') {
                 if (self.white_space == .pre_wrap and end > start and self.text[end - 1] == ' ')
                     return error.UnsupportedTextWrapping; // Hanging preserved spaces not represented.
                 self.offset = end + 1;
@@ -1287,13 +1453,18 @@ const TrustedSpans = struct {
             }
             if (cluster.advance_64 > self.width_64 - width) {
                 if (self.white_space != .normal) return error.UnsupportedTextWrapping;
-                // The initial line-break profile proves plain ASCII words
-                // separated by collapsed single spaces. No emergency split,
-                // hyphenation, punctuation breaking or Unicode shaping.
+                // Prefer ordinary soft opportunities. Emergency splitting
+                // is only proven for the existing simple collapsed-word profile.
                 if (!self.simple_wrap) return error.UnsupportedTextWrapping;
-                const span = last_break orelse return error.UnsupportedTextWrapping;
-                self.offset = span.end + 1;
-                return span;
+                if (last_break) |span| {
+                    self.offset = span.end + 1;
+                    return span;
+                }
+                // Do not split a glyph or emit a non-advancing line when
+                // even its first glyph would protrude from the content box.
+                if (self.overflow_wrap == .normal or end == start) return error.UnsupportedTextWrapping;
+                self.offset = end;
+                return .{ .start = start, .end = end, .advance_64 = width };
             }
             width += cluster.advance_64;
             end += cluster.byte_len;
@@ -1880,4 +2051,127 @@ test "fit-content clamps available content without dropping border-box padding" 
     block.intrinsic_width = .max_content;
     try std.testing.expectEqual(@as(usize, 1), (try layout(&.{block}, opt, &boxes, &lines)).lines_written);
     try std.testing.expectEqual(@as(u32, 55), boxes[0].rect.width);
+}
+
+test "overflow wrap emergency breaks preserve ordinary breaks and differ at min-content" {
+    const font = fixtureProportionalFont();
+    const options: Options = .{ .width = 60, .height = 100, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [1]Box = undefined;
+    var lines: [6]Line = undefined;
+    var block: Block = .{ .id = 1, .text = "Wi WWW", .font = &font, .content_width = 18 };
+    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{block}, options, &boxes, &lines));
+    for ([_]OverflowWrap{ .anywhere, .break_word }) |wrap| {
+        block.overflow_wrap = wrap;
+        const intrinsic = try intrinsicInlineSize(block);
+        try std.testing.expectEqual(@as(u32, if (wrap == .anywhere) 9 * 64 else 27 * 64), intrinsic.min_64);
+        try std.testing.expectEqual(@as(u32, 41 * 64 + 32), intrinsic.max_64);
+        const result = try layout(&.{block}, options, &boxes, &lines);
+        try std.testing.expectEqual(@as(usize, 3), result.lines_written);
+        try std.testing.expectEqualStrings("Wi", block.text[lines[0].byte_start..lines[0].byte_end]);
+        try std.testing.expectEqualStrings("WW", block.text[lines[1].byte_start..lines[1].byte_end]);
+        try std.testing.expectEqualStrings("W", block.text[lines[2].byte_start..lines[2].byte_end]);
+    }
+    block.content_width = 42;
+    block.white_space = .nowrap;
+    block.overflow_wrap = .anywhere;
+    try std.testing.expectEqual(@as(u32, 41 * 64 + 32), (try intrinsicInlineSize(block)).min_64);
+    try std.testing.expectEqual(@as(usize, 1), (try layout(&.{block}, options, &boxes, &lines)).lines_written);
+    const box_before = boxes[0];
+    const line_before = lines[0];
+    block.white_space = .normal;
+    block.content_width = 8;
+    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{block}, options, &boxes, &lines));
+    try std.testing.expectEqualDeep(box_before, boxes[0]);
+    try std.testing.expectEqualDeep(line_before, lines[0]);
+}
+
+test "forced break markers split trusted normalized text but are never painted" {
+    const font = fixtureProportionalFont();
+    const options: Options = .{ .width = 60, .height = 100, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [1]Box = undefined;
+    var lines: [6]Line = undefined;
+    var block: Block = .{ .id = 1, .text = "Wi\n\nWWW\n", .font = &font, .content_width = 42 };
+    try std.testing.expectError(error.UnsupportedText, layout(&.{block}, options, &boxes, &lines));
+    block.forced_break = true;
+    const result = try layout(&.{block}, options, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 3), result.lines_written);
+    try std.testing.expectEqual(@as(u32, 48), result.document_height);
+    try std.testing.expectEqualStrings("Wi", block.text[lines[0].byte_start..lines[0].byte_end]);
+    try std.testing.expectEqualStrings("", block.text[lines[1].byte_start..lines[1].byte_end]);
+    try std.testing.expectEqualStrings("WWW", block.text[lines[2].byte_start..lines[2].byte_end]);
+    try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 27 * 64, .max_64 = 27 * 64 }, try intrinsicInlineSize(block));
+}
+
+test "Grid computes singleton fractional auto minima before sharing remaining space" {
+    const columns = [_]grid.Track{
+        .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale, .minimum_is_auto = true } },
+        .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale, .minimum_is_auto = true } },
+    };
+    const rows = [_]grid.Track{.{ .fixed = .{ .px_64 = 24 * subpixels_per_px } }};
+    const font = fixtureProportionalFont();
+    var inputs = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 160, .grid_template = .{ .columns = &columns, .rows = &rows } },
+        .{ .id = 2, .text = "WWWWWWWWWWWW", .font = &font, .padding = .{ .left = 3, .right = 1 }, .flex_item = true, .grid_item = .{} },
+        .{ .id = 3, .text = "", .kind = .control, .content_width = 48, .content_height = 20, .flex_item = true, .grid_item = .{} },
+    };
+    var boxes: [3]Box = undefined;
+    var lines: [4]Line = undefined;
+    const opt: Options = .{ .width = 400, .height = 120, .padding = 0, .outer = 0, .gap = 0 };
+    const result = try layout(&inputs, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 2), result.lines_written);
+    try std.testing.expectEqual(@as(u32, 108 * subpixels_per_px), lines[0].font.?.advance_64);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 112, .height = 24 }, boxes[1].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 112, .y = 0, .width = 48, .height = 20 }, boxes[2].rect);
+    try std.testing.expectEqual(@as(?u32, 3), hitAction(&boxes, 112, 0));
+
+    // The same text spanning two flexible tracks has no automatic
+    // minimum, independently of the measured singleton contribution.
+    inputs[1].padding = null;
+    inputs[1].grid_item = .{ .column_span = 2 };
+    try std.testing.expectEqual(@as(u32, 0), try gridAutoMinimumContribution(inputs[1], true, 2));
+    inputs[1].content_width = 150;
+    try std.testing.expectError(error.UnsupportedGridScope, gridAutoMinimumContribution(inputs[1], true, 2));
+
+    // Explicit minimum width contributes independently of text sizing.
+    inputs[1].text = "";
+    inputs[1].content_width = null;
+    inputs[1].font = null;
+    inputs[1].grid_item = .{};
+    inputs[1].min_width = .{ .px = 100 };
+    _ = try layout(&inputs, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 100), boxes[2].rect.x);
+}
+
+test "flex auto minimum freezes at measured word width and reflows before cross sizing" {
+    var font = fixtureProportionalFont();
+    font.face.advances_64 = @splat(10 * subpixels_per_px);
+    font.face.tight_cell_ink = true;
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 100, .flex_row = .{} },
+        .{ .id = 2, .text = "AAAAAAAA BBBB", .font = &font, .flex_item = true, .flex_sizing = .{ .basis = .{ .px = 90 } } },
+        .{ .id = 3, .text = "", .flex_item = true, .flex_sizing = .{ .basis = .{ .px = 90 } } },
+        .{ .id = 4, .text = "", .content_width = 10, .content_height = 5 },
+    };
+    const opt: Options = .{ .width = 160, .height = 120, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [4]Box = undefined;
+    var lines: [3]Line = undefined;
+    const result = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 2), result.lines_written);
+    try std.testing.expectEqual(@as(u32, 80), boxes[1].rect.width);
+    try std.testing.expectEqual(@as(u32, 20), boxes[2].rect.width);
+    try std.testing.expectEqual(@as(u32, 80), boxes[2].rect.x);
+    try std.testing.expectEqual(@as(u32, 32), boxes[3].rect.y);
+    try std.testing.expectEqual(@as(usize, 8), lines[0].byte_end);
+    try std.testing.expectEqual(@as(usize, 9), lines[1].byte_start);
+    blocks[1].flex_overflow = .clip;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 80), boxes[1].rect.width);
+    const prior_boxes = boxes;
+    const prior_lines = lines[0..2].*;
+    blocks[1].flex_overflow = .scrollable;
+    // Scrollable computed overflow permits the item to shrink to 50px,
+    // but this fixture would then need real horizontal clipping.
+    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(prior_boxes, boxes);
+    try std.testing.expectEqualDeep(prior_lines, lines[0..2].*);
 }

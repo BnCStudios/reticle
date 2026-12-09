@@ -139,6 +139,16 @@ fn offset(alignment_override: ContentAlign, free: u32, n: usize, i: usize) f64 {
 }
 
 pub fn place(items: []const Item, settings: Settings, output: []Slot) Error!Result {
+    return placeMeasured(items, settings, output, {}, existingCross);
+}
+
+fn existingCross(_: void, _: usize, _: u32, measured: u32) Error!u32 {
+    return measured;
+}
+
+/// The caller can reflow inline content at its resolved main size before
+/// collecting line cross sizes and applying stretch/baseline alignment.
+pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, context: anytype, comptime measureCross: anytype) !Result {
     if (items.len > max or output.len < items.len) return error.FlexLimit;
     if (items.len == 0) return .{ .main = settings.main orelse 0, .cross = settings.cross orelse 0 };
     var ordered: [max]usize = undefined;
@@ -155,6 +165,7 @@ pub fn place(items: []const Item, settings: Settings, output: []Slot) Error!Resu
     if (auto_main > 33554432) return error.FlexLimit;
     const main = settings.main orelse @as(u32, @intCast(auto_main));
     var measured: [max]u32 = undefined;
+    var measured_cross: [max]u32 = undefined;
     var lines: [max]Line = undefined;
     var used_lines: usize = 0;
     var cross_natural: u64 = 0;
@@ -170,17 +181,22 @@ pub fn place(items: []const Item, settings: Settings, output: []Slot) Error!Resu
             const next = hypothesized + hypothetical(item) + item.main_before + item.main_after + (if (hi == lo) @as(u32, 0) else settings.main_gap);
             if (settings.wrap and hi != lo and next > main) break;
             hypothesized = next;
-            line_cross = @max(line_cross, @as(u64, item.cross) + item.cross_before + item.cross_after);
+        }
+        const occupied = try lineSizes(items, ordered[lo..hi], main, settings.main_gap, &measured);
+        for (ordered[lo..hi]) |index| {
+            const item = items[index];
+            const cross_i = try measureCross(context, index, measured[index], item.cross);
+            measured_cross[index] = cross_i;
+            line_cross = @max(line_cross, @as(u64, cross_i) + item.cross_before + item.cross_after);
             if ((item.alignment_override orelse settings.align_items) == .baseline) {
                 const baseline = item.first_baseline orelse return error.InvalidFlex;
-                if (baseline > item.cross or settings.cross_reverse) return error.InvalidFlex;
+                if (baseline > cross_i or settings.cross_reverse) return error.InvalidFlex;
                 baseline_start = @max(baseline_start, @as(u64, item.cross_before) + baseline);
-                baseline_end = @max(baseline_end, @as(u64, item.cross - baseline) + item.cross_after);
+                baseline_end = @max(baseline_end, @as(u64, cross_i - baseline) + item.cross_after);
             }
         }
         line_cross = @max(line_cross, baseline_start + baseline_end);
         if (line_cross > 33554432) return error.FlexLimit;
-        const occupied = try lineSizes(items, ordered[lo..hi], main, settings.main_gap, &measured);
         lines[used_lines] = .{ .lo = lo, .hi = hi, .main = occupied, .cross = @intCast(line_cross), .baseline = @intCast(baseline_start) };
         cross_natural += line_cross + (if (used_lines == 0) @as(u32, 0) else settings.cross_gap);
         used_lines += 1;
@@ -205,7 +221,7 @@ pub fn place(items: []const Item, settings: Settings, output: []Slot) Error!Resu
             const main_offset = cursor + offset(settings.justify, free, line.hi - line.lo, i) + @as(f64, @floatFromInt(item.main_before));
             const available_cross = cross_line - @as(f64, @floatFromInt(item.cross_before + item.cross_after));
             const alignment_override = item.alignment_override orelse settings.align_items;
-            const size_cross = if (item.cross_auto and alignment_override == .stretch) available_cross else @as(f64, @floatFromInt(item.cross));
+            const size_cross = if (item.cross_auto and alignment_override == .stretch) available_cross else @as(f64, @floatFromInt(measured_cross[index]));
             const free_item = available_cross - size_cross;
             const cross_offset = origin + extra + @as(f64, @floatFromInt(item.cross_before)) + switch (alignment_override) {
                 .start, .stretch => @as(f64, 0),

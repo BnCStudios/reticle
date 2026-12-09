@@ -65,7 +65,7 @@ def cases(git, source):
     return files, rows
 
 
-def chromium_fragments(chrome, eligible):
+def chromium_fragments(chrome, eligible, *, include_template_contents=False):
     data = json.dumps([[r["id"],NS["" if r["namespace"]=="html" else r["namespace"]],r["local_name"],r["raw"]]
                        for r in eligible], ensure_ascii=True).replace("<","\\u003c")
     html = '''<!doctype html><meta charset=utf-8>
@@ -93,6 +93,8 @@ const results=cases.map(([id,ns,name,source])=>{
 });
 document.getElementById("result").textContent=JSON.stringify(results);
 </script>'''
+    if include_template_contents:
+        html = html.replace("walk(node,i);", "walk(node instanceof HTMLTemplateElement ? node.content : node,i);")
     with TemporaryDirectory(prefix="wpt-html-fragment-") as temp:
         root=Path(temp)
         page=root/"fixture.html"
@@ -106,8 +108,9 @@ document.getElementById("result").textContent=JSON.stringify(results);
     return {r["id"]:normalize(r["rows"]) for r in result}
 
 
-def native_fragment(zig, r):
-    p = subprocess.run([str(zig),"snapshot-fragment",r["namespace"],r["local_name"]],
+def native_fragment(zig, r, *, include_template_contents=False):
+    command = "snapshot-fragment-template-contents" if include_template_contents else "snapshot-fragment"
+    p = subprocess.run([str(zig),command,r["namespace"],r["local_name"]],
                        input=r["raw"].encode("utf-8"),capture_output=True,timeout=5,check=True)
     out = json.loads(p.stdout)
     if out.get("schema") != 2:

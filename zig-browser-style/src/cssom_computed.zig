@@ -31,9 +31,20 @@ pub const Result = struct {
     computed_roundtrip: S = .{},
 };
 
-const Mode = enum { identity, justification, text_justify, wrap, length, gap, indent, font_size, font_weight, factor, opacity, integer, color_scheme, decor_line, underline_position, font_style, list_style_type, time_list, extra };
+const Mode = enum { identity, justification, text_justify, wrap, length, gap, indent, font_size, font_weight, factor, opacity, integer, color_scheme, decor_line, underline_position, font_style, list_style_type, time_list, clip_rect, scroll_spacing, extra };
 const Property = struct { name: []const u8, initial: []const u8, inherited: bool = false, mode: Mode = .identity };
 const properties = [_]Property{
+    .{ .name = "clip", .initial = "auto", .mode = .clip_rect },
+    .{ .name = "scroll-margin", .initial = "0px", .mode = .scroll_spacing },
+    .{ .name = "scroll-margin-top", .initial = "0px", .mode = .scroll_spacing },
+    .{ .name = "scroll-margin-right", .initial = "0px", .mode = .scroll_spacing },
+    .{ .name = "scroll-margin-bottom", .initial = "0px", .mode = .scroll_spacing },
+    .{ .name = "scroll-margin-left", .initial = "0px", .mode = .scroll_spacing },
+    .{ .name = "scroll-padding", .initial = "auto", .mode = .scroll_spacing },
+    .{ .name = "scroll-padding-top", .initial = "auto", .mode = .scroll_spacing },
+    .{ .name = "scroll-padding-right", .initial = "auto", .mode = .scroll_spacing },
+    .{ .name = "scroll-padding-bottom", .initial = "auto", .mode = .scroll_spacing },
+    .{ .name = "scroll-padding-left", .initial = "auto", .mode = .scroll_spacing },
     .{ .name = "isolation", .initial = "auto" },
     .{ .name = "visibility", .initial = "visible", .inherited = true },
     .{ .name = "animation-fill-mode", .initial = "none" },
@@ -280,6 +291,8 @@ fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
     if (raw.len > values.max_input or (p.mode != .extra and std.mem.indexOfScalar(u8, raw, '\\') != null) or contains(raw, "var(") or contains(raw, "env(")) return error.Unsupported;
     return switch (p.mode) {
         .time_list => computedTime(p, raw),
+        .clip_rect => values.computeClipRect(raw, ctx),
+        .scroll_spacing => values.computedScrollSpacing(p.name, raw, ctx),
         .extra => Extra.compute(p.name, raw, ctx, null),
         .identity => canonical(p, raw),
         .justification => alignment(p, raw),
@@ -797,4 +810,12 @@ test "computed aliases and shorthand preserve contextual units and collapse init
     try check("contain", "size paint layout style", c, "strict");
     try check("shape-image-threshold", "175%", c, "1");
     try check("shape-margin", "50%", c, "50%");
+}
+
+test "computed physical scroll lengths and clipping share contextual font dimensions" {
+    const ctx: Context = .{ .setup = &.{.{ .selector = "#target", .property = "font-size", .value = "40px" }} };
+    try check("clip", "rect(10px, 20px, calc(-1em + 10px), 1em)", ctx, "rect(10px, 20px, -30px, 40px)");
+    try check("scroll-margin", "1em -2em 1em -2em", ctx, "40px -80px");
+    try check("scroll-padding", "auto 2em 10% 2em", ctx, "auto 80px 10%");
+    try std.testing.expectEqual(Status.invalid, computed("scroll-margin-left", "5%", ctx).status);
 }

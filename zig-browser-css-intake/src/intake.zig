@@ -110,6 +110,7 @@ const Span = struct {
     start: usize = 0,
     len: usize = 0,
     pending: bool = false,
+    forced_break: bool = false,
     pending_weight: f64 = 400,
 };
 
@@ -594,7 +595,7 @@ const State = struct {
     button: bool = false,
     /// Only immediate children become flex items.
     flex_parent: bool = false,
-    grid_parent: bool = false,
+    grid_parent: ?usize = null,
     within_flex_item: bool = false,
     positioned_parent: ?usize = null,
 };
@@ -617,7 +618,9 @@ const Plan = struct {
     positioned_parent: ?usize = null,
 };
 
-fn addPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, state: State, button: bool, style: cascade.Style) !usize {
+fn addPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, state: State, button: bool, authored_style: cascade.Style) !usize {
+    var style = authored_style;
+    style.overflow_wrap = state.computed.style.overflow_wrap;
     if (count.* == plans.len) return error.InputLimit;
     const slot = count.*;
     plans[slot] = .{
@@ -710,7 +713,7 @@ fn gridTracks(allocator: std.mem.Allocator, list: ?cascade.Grid.List) ![]const l
             .percent => .{ .percent = input.minimum },
         };
         track.* = if (input.flex) |factor|
-            .{ .flex = .{ .minimum = length, .factor = factor } }
+            .{ .flex = .{ .minimum = length, .factor = factor, .minimum_is_auto = input.minimum_is_auto } }
         else
             .{ .fixed = length };
     }
@@ -737,9 +740,16 @@ fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style) !layout.G
 }
 
 const GridAxisPlacement = struct { start: ?usize = null, span: usize = 1 };
-fn mapGridAxis(authored_start: ?cascade.Grid.Line, authored_end: ?cascade.Grid.Line) !GridAxisPlacement {
-    const start = authored_start orelse .auto;
-    const end = authored_end orelse .auto;
+fn resolveGridLine(authored: ?cascade.Grid.Line, tracks: usize) !cascade.Grid.Line {
+    const value = authored orelse .auto;
+    if (value != .from_end) return value;
+    if (value.from_end > tracks + 1) return error.UnsupportedGridScope;
+    return .{ .line = @intCast(tracks + 2 - value.from_end) };
+}
+
+fn mapGridAxis(authored_start: ?cascade.Grid.Line, authored_end: ?cascade.Grid.Line, tracks: usize) !GridAxisPlacement {
+    const start = try resolveGridLine(authored_start, tracks);
+    const end = try resolveGridLine(authored_end, tracks);
     if (start == .line) {
         const first: usize = start.line;
         if (end == .line) {
@@ -756,12 +766,12 @@ fn mapGridAxis(authored_start: ?cascade.Grid.Line, authored_end: ?cascade.Grid.L
     return .{ .span = if (start == .span) start.span else if (end == .span) end.span else 1 };
 }
 
-fn mapGridItem(style: cascade.Style) !layout.grid.Item {
+fn mapGridItem(style: cascade.Style, template: layout.GridTemplate) !layout.grid.Item {
     if ((style.order orelse 0) != 0 or (style.align_self != null and style.align_self != .auto and
         style.align_self != .normal and style.align_self != .stretch))
         return error.UnsupportedGridScope;
-    const column = try mapGridAxis(style.grid_column_start, style.grid_column_end);
-    const row = try mapGridAxis(style.grid_row_start, style.grid_row_end);
+    const column = try mapGridAxis(style.grid_column_start, style.grid_column_end, template.columns.len);
+    const row = try mapGridAxis(style.grid_row_start, style.grid_row_end, template.rows.len);
     return .{ .column_start = column.start, .column_span = column.span, .row_start = row.start, .row_span = row.span };
 }
 
@@ -1892,12 +1902,12 @@ fn compatibleTextRun(owner: cascade.Computed, descendant: cascade.Computed) !voi
         return error.UnsupportedMixedFontRun;
 }
 
-fn resolveTrustedMetrics(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8, white_space: layout.WhiteSpace, allow_ahem: bool) !layout.TextMetrics {
+fn resolveTrustedMetrics(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8, allow_breaks: bool, allow_ahem: bool) !layout.TextMetrics {
     if (text.len == 0) return error.UnsupportedTrustedTypographyScope;
     var has_latin = false;
     var contains_break = false;
     for (text) |byte| {
-        if (byte == '\n' and (white_space == .pre or white_space == .pre_wrap)) {
+        if (byte == '\n' and allow_breaks) {
             contains_break = true;
             continue;
         }
@@ -2150,9 +2160,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         var state: State = if (node.parent) |p| states[p] else fragment_state;
         const flex_item = state.flex_parent; // Immediate item in a prepared layout group.
-        const grid_item = state.grid_parent;
+        const grid_parent = state.grid_parent;
+        const grid_item = grid_parent != null;
         state.flex_parent = false;
-        state.grid_parent = false;
+        state.grid_parent = null;
         if (standards_body and node.kind == .element and dom.eq(node.value, "body")) {
             if (body_seen or (node.parent != null and !dom.eq(doc.nodes[node.parent.?].value, "html")))
                 return error.UnsupportedBodyGeometryDocument;
@@ -2214,6 +2225,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const opacity = style.opacity orelse 1;
                     const is_grid = style.display == .grid;
                     const is_flex = style.display == .flex or is_grid;
+                    const overflow_x = style.overflow_x orelse .visible;
+                    const overflow_y = style.overflow_y orelse .visible;
+                    if ((overflow_x != .visible or overflow_y != .visible) and
+                        (!flex_item or grid_item or overflow_x == .scroll or overflow_y == .scroll or style.hasCornerPaint()))
+                        return error.UnsupportedFlexOverflow;
                     if (is_grid and (opacity != 1 or generated_scope_count != 0 or shapeUnsupportedInGrid(style)))
                         return error.UnsupportedGridScope;
                     if (grid_item and shapeUnsupportedInGrid(style)) return error.UnsupportedGridScope;
@@ -2330,7 +2346,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const owner = try addPlan(&plans, &count, i, state, false, style);
                         if (is_grid) {
                             plans[owner].grid_template = try mapGridTemplate(variable_storage.allocator(), style);
-                            state.grid_parent = true;
+                            state.grid_parent = owner;
                         } else {
                             plans[owner].flex_row = try mapFlexRow(style);
                         }
@@ -2412,7 +2428,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         state.owner = try addPlan(&plans, &count, i, state, button, style);
                         plans[state.owner.?].flow_parent = nested_parent;
                         plans[state.owner.?].flex_item = flex_item;
-                        if (grid_item) plans[state.owner.?].grid_item = try mapGridItem(style);
+                        if (grid_parent) |parent| {
+                            const template = plans[parent].grid_template orelse return error.UnsupportedGridScope;
+                            plans[state.owner.?].grid_item = try mapGridItem(style, template);
+                        }
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].positioned_parent = position_parent;
                         if (position == .relative) state.positioned_parent = state.owner;
@@ -2438,7 +2457,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             if (style.font_family != null) return error.UnsupportedFontFamilyMetrics;
                             if ((style.font_weight orelse 400) != 400) return error.UnsupportedFontWeightMetrics;
                         }
-                        if (style.display == .block or state.ws != parent_ws) return error.UnsupportedNestedStyle;
+                        if (style.display == .block or state.ws != parent_ws or
+                            (state.computed.style.overflow_wrap orelse .normal) != (plans[owner_index].style.overflow_wrap orelse .normal))
+                            return error.UnsupportedNestedStyle;
                     }
                 }
             }
@@ -2503,9 +2524,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         // a descendant that overrides line-height.
         const owner_computed = states[plans[owner].id - 1].computed;
         if (line_break) {
-            if (trusted) return error.UnsupportedTrustedLineBreak;
-            try requireTextMetrics(owner_computed, options);
-            try requireTextMetrics(state.computed, options);
+            if (trusted) {
+                // An unstyled inline break contributes the owning strut, not
+                // a new glyph run. A changed strut is still outside scope.
+                compatibleTextRun(owner_computed, state.computed) catch return error.UnsupportedTrustedLineBreak;
+                if (weightFor(owner_computed) != weightFor(state.computed) or
+                    plans[owner].block or plans[owner].flex_item or plans[owner].navigation_href != null)
+                    return error.UnsupportedTrustedLineBreak;
+                spans[owner].forced_break = true;
+            } else {
+                try requireTextMetrics(owner_computed, options);
+                try requireTextMetrics(state.computed, options);
+            }
             spans[owner].pending = false;
             try emitByte(next.labels[next.used..], &spans[owner], '\n');
         } else {
@@ -2582,11 +2612,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (plan.flex_item and text.len != 0 and !trusted) return error.UnsupportedFlexItemMetrics;
         if ((plan.style.opacity orelse 1) != 1 and !trusted and text.len != 0)
             return error.UnsupportedOpacityGroup;
+        const allow_breaks = span.forced_break or plan.white_space == .pre or plan.white_space == .pre_wrap;
         const metrics = if (prefs.text_metrics) |provider| metrics: {
             if (text.len == 0) break :metrics null;
             if (plan.block) return error.UnsupportedTrustedControlTypography;
             const stored = try variable_storage.allocator().create(layout.TextMetrics);
-            stored.* = try resolveTrustedMetrics(provider, states[plan.id - 1].computed, text, plan.white_space, loaded_ahem);
+            stored.* = try resolveTrustedMetrics(provider, states[plan.id - 1].computed, text, allow_breaks, loaded_ahem);
             break :metrics stored;
         } else null;
         const weights = if (inline_weights) |entries| entries[span.start..][0..span.len] else &.{};
@@ -2615,7 +2646,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (weight != 0) {
                     var computed = states[plan.id - 1].computed;
                     computed.style.font_weight = weight;
-                    const alternate = try resolveTrustedMetrics(prefs.text_metrics.?, computed, text[run_start..run_end], plan.white_space, loaded_ahem);
+                    const alternate = try resolveTrustedMetrics(prefs.text_metrics.?, computed, text[run_start..run_end], allow_breaks, loaded_ahem);
                     if (owner.face.ascent_64 != alternate.face.ascent_64 or
                         owner.face.descent_64 != alternate.face.descent_64 or
                         owner.line_height_64 != alternate.line_height_64)
@@ -2645,6 +2676,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .grid_template = plan.grid_template,
             .grid_item = plan.grid_item,
             .flex_item = plan.flex_item,
+            .flex_overflow = if ((plan.style.overflow_x orelse cascade.Overflow.visible).scrollable())
+                .scrollable
+            else if ((plan.style.overflow_x orelse .visible) != .visible or (plan.style.overflow_y orelse .visible) != .visible)
+                .clip
+            else
+                .visible,
             .flex_sizing = if (plan.flex_item and plan.grid_item == null) try mapFlexItem(plan.style) else null,
             .disabled = plan.disabled,
             .content_width = if (plan.style.width) |w| switch (w) {
@@ -2681,6 +2718,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .border_width = plan.style.border_width orelse 0,
             .border_edges = if (plan.border_edges) |edges| edges.widths() else null,
             .white_space = plan.white_space,
+            .forced_break = span.forced_break,
+            .overflow_wrap = switch (plan.style.overflow_wrap orelse .normal) {
+                .normal => .normal,
+                .anywhere => .anywhere,
+                .break_word => .break_word,
+            },
         };
     }
     var placements: [layout.max_blocks]positioned.Placement = undefined;
@@ -3390,7 +3433,7 @@ test "trusted typography requires an owned style and rejects unsupported text at
     const prior = frame.lines[0];
     try std.testing.expectError(error.UnsupportedFontFamilyMetrics, buildWithPreferences(a, style ++ "<p>Wi?</p>", body_fixture_options, prefs, null, null, &frame));
     try std.testing.expectError(error.UnsupportedMixedFontRun, buildWithPreferences(a, style ++ "<p><span>Wi</span></p>", body_fixture_options, prefs, null, null, &frame));
-    try std.testing.expectError(error.UnsupportedTrustedLineBreak, buildWithPreferences(a, style ++ "<p>Wi<br>Wi</p>", body_fixture_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedTrustedLineBreak, buildWithPreferences(a, style ++ "<p>Wi<br style='font-size:10px'>Wi</p>", body_fixture_options, prefs, null, null, &frame));
     try std.testing.expectError(error.UnsupportedTextDirection, buildWithPreferences(a, style ++ "<p dir=rtl>Wi</p>", body_fixture_options, prefs, null, null, &frame));
     try std.testing.expectError(error.UnsupportedTrustedTypographyElement, buildWithPreferences(a, style ++ "<p><b>Wi</b></p>", body_fixture_options, prefs, null, null, &frame));
     try std.testing.expectError(error.UnsupportedText, buildWithPreferences(a, style ++ "<p>é</p>", body_fixture_options, prefs, null, null, &frame));

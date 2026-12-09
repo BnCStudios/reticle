@@ -1,0 +1,45 @@
+1/44 layout.test.ordered vertical flow produces stable document and interaction geometry...OK
+2/44 layout.test.exact-column wrap and empty lines reflow on resize without changing node identity...OK
+3/44 layout.test.scroll clips boxes into viewport coordinates and disabled keeps geometry...OK
+4/44 layout.test.capacity and invalid later input leave all caller buffers untouched...OK
+5/44 layout.test.bounds and empty document are explicit...OK
+6/44 layout.test.per-side padding moves text while the actionable border box includes the padding...OK
+7/44 layout.test.margins shrink automatic width, advance flow, and never create hit targets...OK
+8/44 layout.test.the same authored dimensions produce different content and border boxes...OK
+9/44 layout.test.pre-wrap word breaks preserve source offsets, indentation, and blank lines...OK
+10/44 layout.test.pre and nowrap keep lines unwrapped or reject actual overrun atomically...OK
+11/44 layout.test.invalid custom metrics do not leave a partial frame...OK
+12/44 layout.test.uniform border participates in the box model and text positioning...OK
+13/44 layout.test.flat width clamps preserve the containing width and reject unsupported fractions...OK
+14/44 layout.test.empty boxes do not create a line, and sub-cell widths still paint...OK
+15/44 layout.test.trusted proportional line wrapping owns exact subpixel origins and baselines...OK
+16/44 layout.test.trusted metrics preflight atomically rejects unavailable glyphs overflow and non-word wraps...OK
+17/44 layout.test.nonnegative margins collapse adjoining siblings and eligible empty self margins...OK
+18/44 layout.test.edge widths participate independently and prevent self collapse...OK
+19/44 layout.test.fractional line height changes following block, baseline and hit without rounding accumulation...OK
+20/44 layout.test.mixed flow places flex container and children before following leaf and keeps actions exact...OK
+21/44 layout.test.trusted Unicode bank measures verified scalars once and never admits continuation bytes...OK
+22/44 layout.test.flex lengths clamp and refreeze, preserving CSS order independent of node identity...OK
+23/44 layout.test.column reverse uses actual cross alignment and flexes definite heights...OK
+24/44 layout.test.trusted preserved segment breaks keep empty rows without creating a final extra row...OK
+25/44 layout.test.Grid area is shared by prepared paint and hit geometry, with asymmetric insets...OK
+26/44 layout.test.text intrinsic contributions share measured advances and soft line opportunities...OK
+27/44 layout.test.fit-content clamps available content without dropping border-box padding...OK
+28/44 layout.test.overflow wrap emergency breaks preserve ordinary breaks and differ at min-content...OK
+29/44 layout.test.forced break markers split trusted normalized text but are never painted...OK
+30/44 layout.test.Grid computes singleton fractional auto minima before sharing remaining space...OK
+31/44 layout.test.flex auto minimum freezes at measured word width and reflows before cross sizing...OK
+32/44 grid_tracks.test.fixed percentage and fr sizes subtract independent gaps and preserve non-filling fractions...OK
+33/44 grid_tracks.test.iterative freeze recomputes leftover and denominator from remaining tracks...OK
+34/44 grid_tracks.test.overflowing explicit minimums keep their bases, and zero factors are not divided...OK
+35/44 grid_tracks.test.lengths and gaps retain exact subpixels and fully fixed indefinite axes are known...OK
+36/44 grid_tracks.test.sparse row cursor leaves holes, starts a new row for a backward column lock...OK
+37/44 grid_tracks.test.row locks run ahead of automatic placement with starting-row sparse cursors...OK
+38/44 grid_tracks.test.explicit overlap reserves the union, including an extreme 64-column span...OK
+39/44 grid_tracks.test.no output is committed when placement, any axis sizing, or profile validation fails...OK
+40/44 grid_tracks.test.fractional unsupported cases and malformed tracks leave previous tracks intact...OK
+41/44 flex_row.test.row wrapping aligns definite sizes and stretches only auto cross sizes...OK
+42/44 flex_row.test.space-between and cross center are deterministic and errors leave slots untouched...OK
+43/44 flex_row.test.empty definite height and bounded multi-line align-content preserve cross size...OK
+44/44 flex_advanced.test.first baselines share line cross extent and never leak across wrapped lines...OK
+All 44 tests passed.

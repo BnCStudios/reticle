@@ -57,6 +57,7 @@ pub const AlignItems = Flex.Align;
 pub const AlignSelf = Flex.SelfAlignment;
 pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap };
+pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8 };
 const Visual = @import("visual_values.zig");
@@ -97,6 +98,37 @@ pub const Translate = @import("translate_values.zig");
 pub const Position = enum { static, relative, absolute };
 pub const Offset = union(enum) { auto, px: i32, percent: i32, length_percentage: font.LengthPercentage };
 pub const Stack = union(enum) { auto, level: i32 };
+pub const Overflow = enum {
+    visible,
+    clip,
+    hidden,
+    auto,
+    scroll,
+
+    pub fn scrollable(self: Overflow) bool {
+        return self != .visible and self != .clip;
+    }
+
+    fn computeAgainst(self: Overflow, other: Overflow) Overflow {
+        if (!other.scrollable()) return self;
+        return switch (self) {
+            .visible => .auto,
+            else => self,
+        };
+    }
+};
+
+fn overflowValue(raw: []const u8) ParseError!Overflow {
+    return keyword(raw, Overflow, &.{
+        .{ "visible", .visible }, .{ "clip", .clip },    .{ "hidden", .hidden },
+        .{ "auto", .auto },       .{ "overlay", .auto }, .{ "scroll", .scroll },
+    });
+}
+
+fn overflowPair(raw: []const u8) ParseError![2]Overflow {
+    const tokens = try Flex.gaps(raw);
+    return .{ try overflowValue(tokens.row), try overflowValue(tokens.column) };
+}
 
 /// Retain the specified distinction between zero, a containing-block
 /// percentage, and auto until flow assigns used margins.
@@ -150,11 +182,14 @@ pub const Style = struct {
     flex_basis: ?FlexBasis = null,
     flex_grow: ?f64 = null,
     flex_shrink: ?f64 = null,
+    overflow_x: ?Overflow = null,
+    overflow_y: ?Overflow = null,
     order: ?i32 = null,
     // Bounded flex used gaps in CSS px (normal maps to 0 for flex).
     row_gap: ?u32 = null,
     column_gap: ?u32 = null,
     white_space: ?WhiteSpace = null,
+    overflow_wrap: ?OverflowWrap = null,
     color: ?Color = null,
     font_size: ?f64 = null,
     font_weight: ?f64 = null,
@@ -392,7 +427,7 @@ const style_fields = blk: {
 };
 const field_count = style_fields.len;
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8 };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, width_reset };
 
 pub const Computed = struct {
     font_px: f64 = font.initial_px,
@@ -664,11 +699,20 @@ pub const Program = struct {
                 }
             }
         }
+        if (!priorities[comptime fieldIndex("overflow_wrap")].present) out.overflow_wrap = parent.style.overflow_wrap;
         inline for (corner_fields) |field| if (@field(out, field)) |pair| {
             @field(out, field) = try pair.computed(font_px, root_font_px);
         };
         if (out.transform) |t| out.transform = try t.withFont(font_px, root_font_px);
         if (out.translate) |t| out.translate = try t.withFont(font_px, root_font_px);
+        // CSS Overflow Level 3 editor's draft: visible becomes auto
+        // next to a scrollable axis; clip stays non-scrollable.
+        if (out.overflow_x != null or out.overflow_y != null) {
+            const x = out.overflow_x orelse .visible;
+            const y = out.overflow_y orelse .visible;
+            out.overflow_x = x.computeAgainst(y);
+            out.overflow_y = y.computeAgainst(x);
+        }
         if (local) {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
@@ -1125,6 +1169,10 @@ fn spacing(value: []const u8) ParseError![4][]const u8 {
     };
 }
 
+fn canonicalProperty(name: []const u8) []const u8 {
+    return if (std.ascii.eqlIgnoreCase(name, "word-wrap")) "overflow-wrap" else name;
+}
+
 fn cssName(comptime field: []const u8) []const u8 {
     return comptime blk: {
         @setEvalBranchQuota(4096);
@@ -1146,7 +1194,7 @@ fn fieldIndex(comptime want: []const u8) usize {
 /// containing var() from whether the bounded layout engine can use a value.
 pub fn supportsDeclaration(raw: []const u8) bool {
     const sep = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
-    const name = trim(raw[0..sep]);
+    const name = canonicalProperty(trim(raw[0..sep]));
     if (std.ascii.eqlIgnoreCase(name, "font")) {
         _ = FontShorthand.parse(trim(raw[sep + 1 ..])) catch return false;
         return true;
@@ -1156,7 +1204,8 @@ pub fn supportsDeclaration(raw: []const u8) bool {
     if (staticIdentity(name) != null) return false; // No general touch or text-inflation capability.
     if (syntax.has_var) {
         if (Visual.property(name) != null or std.ascii.eqlIgnoreCase(name, "text-decoration") or
-            std.ascii.eqlIgnoreCase(name, "flex-flow") or std.ascii.eqlIgnoreCase(name, "gap")) return true;
+            std.ascii.eqlIgnoreCase(name, "flex-flow") or std.ascii.eqlIgnoreCase(name, "gap") or
+            std.ascii.eqlIgnoreCase(name, "overflow")) return true;
         // Keep the set of known properties honest, even when value grammar is deferred.
         if (std.ascii.eqlIgnoreCase(name, "background") or std.ascii.eqlIgnoreCase(name, "padding") or
             std.ascii.eqlIgnoreCase(name, "margin") or std.ascii.eqlIgnoreCase(name, "all")) return true;
@@ -1164,6 +1213,11 @@ pub fn supportsDeclaration(raw: []const u8) bool {
             if (std.ascii.eqlIgnoreCase(name, comptime cssName(field))) return true;
         }
         return false;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "overflow-wrap")) {
+        const value = trim(raw[sep + 1 ..]);
+        if (!isLineHeightWide(value)) _ = parseLonghand("overflow_wrap", value) catch return false;
+        return true;
     }
     if (std.ascii.eqlIgnoreCase(name, "opacity")) {
         const value = trim(raw[sep + 1 ..]);
@@ -1216,7 +1270,8 @@ fn isScopedPaint(comptime field: []const u8) bool {
 }
 fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
-    if (comptime std.mem.eql(u8, field, "white_space")) return .normal;
+    if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
+    if (comptime @FieldType(Style, field) == ?Overflow) return .visible;
     if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
     if (comptime isOffset(field)) return .auto;
     if (comptime @FieldType(Style, field) == ?Height) return if (std.mem.eql(u8, field, "max_height")) .none else .auto;
@@ -1241,6 +1296,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) try Translate.list(value) else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
+        Overflow => try overflowValue(value),
         Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute } }),
         MarginLength => if (std.ascii.eqlIgnoreCase(value, "auto"))
             .auto
@@ -1258,6 +1314,9 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
         Display => try keyword(value, Display, &.{
             .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "grid", .grid },
+        }),
+        OverflowWrap => try keyword(value, OverflowWrap, &.{
+            .{ "normal", .normal }, .{ "anywhere", .anywhere }, .{ "break-word", .break_word },
         }),
         WhiteSpace => try keyword(value, WhiteSpace, &.{
             .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap },
@@ -1778,6 +1837,10 @@ fn positionValue(raw: []const u8, bases: FontBases) ParseError!Offset {
 }
 
 fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
+    if (deferred == .width_reset) {
+        if (comptime @FieldType(Style, field) != ?Width) unreachable;
+        return null;
+    }
     if (deferred == .offset_expression) {
         if (comptime !isOffset(field)) unreachable;
         return try positionValue(deferred.offset_expression, bases);
@@ -1799,11 +1862,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
-        .variable, .flex_flow, .gap_shorthand, .flex_shorthand, .radius_shorthand => |raw| raw,
+        .variable, .flex_flow, .gap_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand => |raw| raw,
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
@@ -1825,6 +1888,16 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
     }
+    if (deferred == .overflow_shorthand) {
+        if (comptime @FieldType(Style, field) != ?Overflow) unreachable;
+        const pair = overflowPair(value) catch return .visible;
+        return pair[if (comptime std.mem.eql(u8, field, "overflow_x")) 0 else 1];
+    }
+    if (comptime @FieldType(Style, field) == ?Width) {
+        if (widthReset(field, value)) return null;
+    }
+    if (comptime @FieldType(Style, field) == ?Overflow)
+        return overflowValue(value) catch .visible;
     if (deferred == .radius_shorthand) {
         const ci = comptime cornerIndex(field);
         if (comptime ci == null) unreachable;
@@ -1908,10 +1981,30 @@ pub fn systemRgb(system: SystemColor, palette: ColorScheme.Scheme) Color {
     return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] };
 }
 
+fn widthReset(comptime field: []const u8, raw: []const u8) bool {
+    const initial = if (comptime std.mem.eql(u8, field, "max_width")) "none" else "auto";
+    return std.ascii.eqlIgnoreCase(raw, initial) or std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset");
+}
+
 fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
     if (comptime std.mem.eql(u8, field, "text_decoration_line"))
         return putDecoration(declarations, value, false, deferred, important);
     if (deferred) return declarations.putDeferred(field, index, .{ .variable = value }, important);
+    if (comptime std.mem.eql(u8, field, "overflow_wrap")) {
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, .normal, important);
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "revert") or std.ascii.eqlIgnoreCase(value, "revert-layer"))
+            return error.UnsupportedValue;
+        return declarations.put(field, index, parseLonghand(field, value) catch return, important);
+    }
+    if (comptime @FieldType(Style, field) == ?Width) {
+        if (widthReset(field, value)) return declarations.putDeferred(field, index, .width_reset, important);
+    }
+    if (comptime @FieldType(Style, field) == ?Overflow) {
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, .visible, important);
+    }
     if (comptime isOffset(field)) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, .auto, important);
@@ -2238,7 +2331,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
         } else {
             ordinary_or_legacy_count += 1;
         }
-        const name = entry.name;
+        const name = canonicalProperty(entry.name);
         var value = entry.value;
         var important = false;
         const contains_var = std.ascii.findIgnoreCase(value, "var(") != null;
@@ -2321,6 +2414,20 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
                         declarations.put(field, grid_index, values[vi], important);
                     }
                 }
+            }
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "overflow")) {
+            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+            const pair = if (deferred or wide) null else try overflowPair(value);
+            inline for (.{ "overflow_x", "overflow_y" }, 0..) |field, axis| {
+                const index = comptime fieldIndex(field);
+                if (deferred)
+                    declarations.putDeferred(field, index, .{ .overflow_shorthand = value }, important)
+                else if (pair) |values|
+                    declarations.put(field, index, values[axis], important)
+                else
+                    try putLonghand(&declarations, field, index, value, false, important);
             }
             continue;
         }
@@ -3767,4 +3874,45 @@ test "font shorthand uses quote-aware boundaries and percent-leading context" {
     try std.testing.expectEqual(@as(f64, 24), value.font_px);
     try std.testing.expectEqualStrings("A;hem!", value.style.font_family.?.at(0).?.name);
     try std.testing.expectEqual(@as(f64, 30), (try value.style.line_height.?.used(value.font_px)).px);
+}
+
+test "word-wrap aliases overflow-wrap in one inherited cascade lane" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var sheet = try parse("section{overflow-wrap:anywhere} p{word-wrap:break-word;overflow-wrap:invalid} strong{WORD-WRAP:VAR(--wr);--wr:anywhere} div{overflow-wrap:normal!important;word-wrap:anywhere}");
+    const parent = try sheet.computeResolved(.{ .tag = "section" }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(OverflowWrap.anywhere, parent.style.overflow_wrap.?);
+    const children = .{
+        .{ "em", @as(?[]const u8, null), OverflowWrap.anywhere },
+        .{ "p", @as(?[]const u8, null), OverflowWrap.break_word },
+        .{ "p", @as(?[]const u8, "word-wrap:unset"), OverflowWrap.anywhere },
+        .{ "p", @as(?[]const u8, "word-wrap:initial"), OverflowWrap.normal },
+        .{ "p", @as(?[]const u8, "word-wrap:var(--missing)"), OverflowWrap.anywhere },
+        .{ "strong", @as(?[]const u8, null), OverflowWrap.anywhere },
+        .{ "div", @as(?[]const u8, null), OverflowWrap.normal },
+    };
+    inline for (children) |child| {
+        const computed = try sheet.computeResolved(.{ .tag = child[0] }, &.{}, child[1], parent, a);
+        try std.testing.expectEqual(child[2], computed.style.overflow_wrap.?);
+    }
+    try std.testing.expect(supportsDeclaration("word-wrap:BREAK-WORD"));
+    try std.testing.expect(supportsDeclaration("word-wrap:var(--supported)"));
+    try std.testing.expect(!supportsDeclaration("word-wrap:break-word anywhere"));
+}
+
+test "overflow shorthand and physical longhands retain priority and couple computed axes" {
+    const program = try parse("div { overflow-x: clip !important; overflow: hidden; overflow-y: overlay; min-width:24px; width:20px; max-width:30px } div { min-width:auto; width:auto; max-width:none }");
+    const base = try program.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(Overflow.clip, base.overflow_x.?);
+    try std.testing.expectEqual(Overflow.auto, base.overflow_y.?);
+    try std.testing.expect(base.width == null and base.min_width == null and base.max_width == null);
+    const inherited = try program.computeWithParent(.{ .tag = "span" }, &.{}, "overflow:inherit", base);
+    try std.testing.expectEqual(Overflow.clip, inherited.overflow_x.?);
+    try std.testing.expectEqual(Overflow.auto, inherited.overflow_y.?);
+    const unstated_axis = try program.computeWithContext(.{ .tag = "span" }, &.{}, "overflow-y:hidden");
+    try std.testing.expectEqual(Overflow.auto, unstated_axis.overflow_x.?);
+    const variable = try program.computeWithContext(.{ .tag = "span" }, &.{}, "--o:visible clip; overflow:var(--o)");
+    try std.testing.expectEqual(Overflow.visible, variable.overflow_x.?);
+    try std.testing.expectEqual(Overflow.clip, variable.overflow_y.?);
 }

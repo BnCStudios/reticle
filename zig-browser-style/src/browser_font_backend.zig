@@ -185,6 +185,13 @@ pub const FontSet = struct {
             .normal_line_height = @intFromFloat(@ceil(asc + desc + leading)),
             .advances_64 = @splat(0),
         };
+        if (id == ahem_face_id) {
+            // The SHA-pinned Ahem's ASCII alphanumerics fill their exact
+            // advance/ascent/descent cell; a space contributes no ink.
+            out.tight_cell_ink = for (req.text) |c| {
+                if (c != ' ' and !std.ascii.isAlphanumeric(c)) break false;
+            } else true;
+        }
         for (&out.advances_64, 0..) |*slot, offset| {
             const c: u8 = @intCast(0x20 + offset);
             if (font.advanceForCodepoint(c)) |advance|

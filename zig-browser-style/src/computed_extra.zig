@@ -312,9 +312,10 @@ fn overflowToken(raw: []const u8) F![]const u8 {
     return word(raw, "visible hidden clip scroll auto") orelse error.Invalid;
 }
 fn overflowPair(a: []const u8, b: []const u8) [2][]const u8 {
+    // A clip axis remains non-scrollable even when its companion scrolls.
     return .{
-        if (eq(b, "visible") or eq(b, "clip")) a else if (eq(a, "visible")) "auto" else if (eq(a, "clip")) "hidden" else a,
-        if (eq(a, "visible") or eq(a, "clip")) b else if (eq(b, "visible")) "auto" else if (eq(b, "clip")) "hidden" else b,
+        if (eq(a, "visible") and !eq(b, "visible") and !eq(b, "clip")) "auto" else a,
+        if (eq(b, "visible") and !eq(a, "visible") and !eq(a, "clip")) "auto" else b,
     };
 }
 pub fn overflowValue(name: []const u8, raw: []const u8, cross: []const u8) F!S {
@@ -822,9 +823,10 @@ test "grid implicit side inheritance and overflow coupling" {
     try expect("grid-area", "foo / auto / foo / auto", "foo / auto");
     try expect("grid-row", "span test 1 / auto", "span test");
     try expect("overflow", "visible scroll", "auto scroll");
-    try expect("overflow", "clip hidden", "hidden");
+    try expect("overflow", "clip hidden", "clip hidden");
+    try expect("overflow", "hidden clip", "hidden clip");
     const x = try overflowValue("overflow-x", "clip", "auto");
-    try std.testing.expectEqualStrings("hidden", x.slice());
+    try std.testing.expectEqualStrings("clip", x.slice());
 }
 test "image/counter/timing independent property semantics" {
     try expect("mask-repeat", "repeat no-repeat, round round", "repeat-x, round");

@@ -19,7 +19,8 @@ pub fn main(init: std.process.Init) u8 {
 fn run(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len < 2) return error.ExpectedSnapshot;
-    const fragment = std.mem.eql(u8, args[1], "snapshot-fragment");
+    const include_template_contents = std.mem.eql(u8, args[1], "snapshot-fragment-template-contents");
+    const fragment = include_template_contents or std.mem.eql(u8, args[1], "snapshot-fragment");
     if (args.len != @as(usize, if (fragment) 4 else 2)) return error.ExpectedSnapshot;
     const context: ?browser.FragmentContext = if (fragment) .{
         .namespace = std.meta.stringToEnum(browser.Namespace, args[2]) orelse return error.InvalidFragmentContext,
@@ -40,7 +41,13 @@ fn run(init: std.process.Init) !void {
     var stdout = std.Io.File.stdout().writer(init.io, &out_buffer);
     const out = &stdout.interface;
     if (detailed) {
-        const nodes = (if (context) |ctx| browser.parseFragmentDom(allocator, bytes, limits, ctx) else browser.parseDom(allocator, bytes, limits)) catch |err| {
+        const nodes = (if (context) |ctx|
+            if (include_template_contents)
+                browser.parseFragmentDomIncludingTemplateContents(allocator, bytes, limits, ctx)
+            else
+                browser.parseFragmentDom(allocator, bytes, limits, ctx)
+        else
+            browser.parseDom(allocator, bytes, limits)) catch |err| {
             if (err == error.OutOfMemory) return err;
             try std.json.Stringify.value(.{ .schema = 2, .parse_error = @errorName(err) }, .{}, out);
             try out.writeByte('\n');

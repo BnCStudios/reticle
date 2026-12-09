@@ -109,6 +109,15 @@ fn projectedDocument(allocator: Allocator, source: []const u8, limits: Limits, i
 /// Parse an inert fragment with the supplied context element's namespace
 /// and local name. The context is not returned or attributed to the source.
 pub fn parseFragmentDom(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext) ![]DomRow {
+    return fragmentProjection(allocator, source, limits, context, false);
+}
+
+/// Inspect inert nested template contents without attaching them to a live tree.
+pub fn parseFragmentDomIncludingTemplateContents(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext) ![]DomRow {
+    return fragmentProjection(allocator, source, limits, context, true);
+}
+
+fn fragmentProjection(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext, include_template_contents: bool) ![]DomRow {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
     if (context.local_name.len == 0 or context.local_name.len > 64) return error.InvalidFragmentContext;
@@ -145,7 +154,7 @@ pub fn parseFragmentDom(allocator: Allocator, source: []const u8, limits: Limits
     var out: std.ArrayList(DomRow) = .empty;
     errdefer out.deinit(allocator);
     var child = b.nodes.items[b.html].first;
-    while (child) |id| : (child = b.nodes.items[id].next) try b.flattenDom(id, null, &out, 0, false);
+    while (child) |id| : (child = b.nodes.items[id].next) try b.flattenDom(id, null, &out, 0, include_template_contents);
     return out.toOwnedSlice(allocator);
 }
 
@@ -617,13 +626,18 @@ const Builder = struct {
                 if (mode == .column) {
                     switch (t.kind) {
                         .text => {
-                            const prefix = std.mem.trimStart(u8, t.value, " \t\r\n\x0c");
-                            const count = t.value.len - prefix.len;
-                            if (count != 0) {
-                                t.value = t.value[0..count];
-                                try self.addText(t);
+                            // The scanner produces chunks but this mode
+                            // consumes character tokens individually.
+                            // Keep whitespace anywhere in the decoded chunk,
+                            // including whitespace from character references.
+                            const decoded = try refs.decode(self.a, t.value, .data);
+                            var kept: usize = 0;
+                            for (decoded) |byte| {
+                                if (!token.whitespace(byte)) continue;
+                                decoded[kept] = byte;
+                                kept += 1;
                             }
-                            return;
+                            return self.addDecodedText(decoded[0..kept], .data);
                         },
                         .start_tag => if (!one(t.value, &.{ "col", "template", "html" })) return,
                         .end_tag => if (!eq(t.value, "template")) return,
@@ -915,9 +929,9 @@ const Builder = struct {
     // the open template node; a nested template starts independently.
     fn virtualTemplate(self: *const Builder) ?usize {
         if (self.findOpen("table") != null) return null;
-        const at = self.findOpen("template") orelse return null;
-        if (self.fragment and at == 0) return null;
-        return at;
+        // A template fragment context seeds the same initial template mode
+        // as a literal template. It remains synthetic and cannot be popped.
+        return self.findOpen("template");
     }
 
     fn virtualTemplateTable(self: *const Builder) ?usize {
@@ -2196,4 +2210,53 @@ test "temporary after-head raw metadata does not swallow subsequent HTML comment
         try std.testing.expectEqualStrings(value, row.value);
         try std.testing.expectEqual(@as(?Id, 0), row.parent);
     }
+}
+
+test "template fragment starts in template mode without projecting its synthetic root" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const context: FragmentContext = .{ .local_name = "template" };
+    const source = "</template><tr></tr><td><b>x</b>";
+    const rows = try parseFragmentDom(a, source, .{}, context);
+    try std.testing.expectEqual(@as(usize, 5), rows.len);
+    try std.testing.expectEqualStrings("tr", rows[0].value);
+    try std.testing.expectEqual(@as(?Id, null), rows[0].parent);
+    try std.testing.expectEqualStrings("tr", rows[1].value);
+    try std.testing.expectEqual(.implied, rows[1].origin);
+    try std.testing.expectEqualStrings("td", rows[2].value);
+    try std.testing.expectEqual(@as(?Id, 1), rows[2].parent);
+    try std.testing.expectEqualStrings("x", rows[4].value);
+}
+
+test "virtual column mode keeps all decoded HTML whitespace and no other text" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const context: FragmentContext = .{ .local_name = "template" };
+    const source = "<col>A&#13;B&Tab;C&NewLine;D\r\nE&nbsp;F<col>G H";
+    const rows = try parseFragmentDom(a, source, .{}, context);
+    try std.testing.expectEqual(@as(usize, 4), rows.len);
+    try std.testing.expectEqualStrings("col", rows[0].value);
+    try std.testing.expectEqualStrings("\r\t\n\n", rows[1].value);
+    try std.testing.expectEqualStrings("col", rows[2].value);
+    try std.testing.expectEqualStrings(" ", rows[3].value);
+}
+
+test "only the opt-in fragment observer includes inert nested template contents" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const context: FragmentContext = .{ .local_name = "div" };
+    const source = "<template><p>x</template><svg><template><circle/></template></svg>";
+    const normal = try parseFragmentDom(a, source, .{}, context);
+    const inspected = try parseFragmentDomIncludingTemplateContents(a, source, .{}, context);
+    try std.testing.expectEqual(@as(usize, 4), normal.len);
+    try std.testing.expectEqualStrings("svg", normal[1].value);
+    try std.testing.expectEqual(@as(usize, 6), inspected.len);
+    try std.testing.expectEqual(@as(?Id, 0), inspected[1].parent);
+    try std.testing.expectEqualStrings("p", inspected[1].value);
+    try std.testing.expectEqualStrings("x", inspected[2].value);
+    try std.testing.expectEqualStrings("circle", inspected[5].value);
+    try std.testing.expectEqual(@as(?Id, 4), inspected[5].parent);
 }

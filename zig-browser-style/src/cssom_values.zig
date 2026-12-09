@@ -58,6 +58,13 @@ const Kind = enum {
     border_axis_width,
     border_axis_style,
     border_short,
+    font_alternates,
+    scroll_spacing,
+    color_terms,
+    hyphen_character,
+    clip_rect,
+    anchor_scope,
+    text_decoration,
     logical_spacing,
     graphics_layer,
     ratio_value,
@@ -122,6 +129,15 @@ const Kind = enum {
 const Property = struct { name: []const u8, kind: Kind, words: []const u8 = "" };
 const blend_modes = "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity";
 const properties = [_]Property{
+    .{ .name = "scrollbar-color", .kind = .color_terms },
+    .{ .name = "accent-color", .kind = .color_terms },
+    .{ .name = "hyphenate-character", .kind = .hyphen_character },
+    .{ .name = "caret-color", .kind = .color_terms },
+    .{ .name = "anchor-scope", .kind = .anchor_scope },
+    .{ .name = "anchor-name", .kind = .anchor_scope },
+    .{ .name = "text-decoration", .kind = .text_decoration },
+    .{ .name = "clip", .kind = .clip_rect },
+    .{ .name = "font-variant-alternates", .kind = .font_alternates },
     .{ .name = "caret-animation", .kind = .keyword, .words = "auto manual" },
     .{ .name = "caret-shape", .kind = .keyword, .words = "auto bar block underscore" },
     .{ .name = "interactivity", .kind = .keyword, .words = "auto inert" },
@@ -432,7 +448,8 @@ const properties = [_]Property{
 
 fn getProperty(name: []const u8) ?Property {
     for (properties) |p| if (std.ascii.eqlIgnoreCase(p.name, name)) return p;
-    if (logicalBorder(name)) |b| return .{ .name = name, .kind = b.kind };
+    if (logicalBorder(name) orelse physicalBorder(name)) |b| return .{ .name = name, .kind = b.kind };
+    if (scrollSpacingProperty(name) != null) return .{ .name = name, .kind = .scroll_spacing };
     if (spaced(name) != null) return .{ .name = name, .kind = .logical_spacing };
     return null;
 }
@@ -1931,7 +1948,210 @@ fn aestheticTranslate(tokens: []const []const u8, context: ?LengthContext) Fault
 const border_styles = "none hidden dotted dashed solid double groove ridge inset outset";
 const border_widths = "thin medium thick";
 
-fn logicalBorder(name: []const u8) ?struct { kind: Kind, count: usize } {
+const BorderProperty = struct { kind: Kind, count: usize };
+
+// Only physical scroll edges here; logical sides have their existing grammar.
+const ScrollSpacing = struct { margin: bool, count: usize };
+
+fn scrollSpacingProperty(name: []const u8) ?ScrollSpacing {
+    for ([_][]const u8{ "scroll-margin", "scroll-padding" }, 0..) |prefix, i| {
+        if (!std.ascii.startsWithIgnoreCase(name, prefix)) continue;
+        const rest = name[prefix.len..];
+        if (rest.len == 0) return .{ .margin = i == 0, .count = 4 };
+        if (word(rest, "-top -right -bottom -left") != null) return .{ .margin = i == 0, .count = 1 };
+    }
+    return null;
+}
+
+fn scrollSpacing(shape: ScrollSpacing, tokens: []const []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (tokens.len > shape.count) return error.Invalid;
+    var values: [4]Serial = undefined;
+    for (tokens, 0..) |token, i| {
+        if (!shape.margin and same(token, "auto")) {
+            values[i] = try one("auto");
+            continue;
+        }
+        if (shape.margin) try noPercent(token);
+        values[i] = if (ctx) |c| try resolveLength(token, c, !shape.margin, null) else try length(token, shape.margin, "");
+    }
+    return emitSides(values[0..tokens.len], true);
+}
+
+pub fn computedScrollSpacing(name: []const u8, raw: []const u8, ctx: LengthContext) Fault!Serial {
+    var storage: [8][]const u8 = undefined;
+    return scrollSpacing(scrollSpacingProperty(name) orelse return error.Unsupported, try valueTokens(raw, &storage), ctx);
+}
+
+pub fn computeClipRect(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords ++ " auto")) |kw| return one(kw);
+    if (deferred(raw) and !std.ascii.startsWithIgnoreCase(std.mem.trim(u8, raw, css_space), "rect(")) return error.Unsupported;
+    const text = std.mem.trim(u8, raw, css_space);
+    if (!std.ascii.startsWithIgnoreCase(text, "rect(") or !std.mem.endsWith(u8, text, ")")) return error.Invalid;
+    const body = text[5 .. text.len - 1];
+    var values: [4]Serial = undefined;
+    var n: usize = 0;
+    if (shapeDelimiter(body, ',') != null) {
+        var list: CssList = .{ .rest = body };
+        while (try list.next()) |part| {
+            if (n == values.len) return error.Invalid;
+            values[n] = try clipEdge(part, ctx);
+            n += 1;
+        }
+    } else {
+        var storage: [8][]const u8 = undefined;
+        const tokens = try valueTokens(body, &storage);
+        if (tokens.len != values.len) return error.Invalid;
+        for (tokens, 0..) |part, i| values[i] = try clipEdge(part, ctx);
+        n = values.len;
+    }
+    if (n != values.len) return error.Invalid;
+    var out = try one("rect(");
+    for (&values, 0..) |*part, i| {
+        if (i != 0) try out.add(", ");
+        try out.add(part.slice());
+    }
+    try out.add(")");
+    return out;
+}
+
+fn clipEdge(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    try noPercent(raw);
+    if (same(raw, "auto")) return one("auto");
+    return if (ctx) |c| resolveLength(raw, c, false, null) else length(raw, true, "");
+}
+
+fn anchorScope(name: []const u8, raw: []const u8) Fault!Serial {
+    const text = std.mem.trim(u8, raw, css_space);
+    if (word(text, common_keywords ++ " none")) |kw| return one(kw);
+    if (same(name, "anchor-scope") and same(text, "all")) return one("all");
+    var list: CssList = .{ .rest = text };
+    var out: Serial = .{};
+    while (try list.next()) |part| {
+        if (deferred(part)) return error.Unsupported;
+        if (part.len < 2 or !std.mem.startsWith(u8, part, "--") or !nameWord(part)) return error.Invalid;
+        if (out.len != 0) try out.add(", ");
+        try out.add(part);
+    }
+    return out;
+}
+
+fn textDecoration(tokens: []const []const u8) Fault!Serial {
+    var line_storage: [4][]const u8 = undefined;
+    var line_count: usize = 0;
+    var line_end: ?usize = null;
+    var style: ?[]const u8 = null;
+    var thickness: ?Serial = null;
+    var color: ?Serial = null;
+    for (tokens, 0..) |token, i| {
+        if (word(token, "none blink underline overline line-through spelling-error grammar-error")) |line| {
+            if (line_count == line_storage.len) return error.Invalid;
+            if (line_end) |end| if (i != end) return error.Invalid;
+            line_storage[line_count] = line;
+            line_count += 1;
+            line_end = i + 1;
+        } else if (word(token, "solid double dotted dashed wavy")) |sty| {
+            if (style != null) return error.Invalid;
+            style = sty;
+        } else if (length(token, false, "auto from-font")) |size| {
+            if (thickness != null) return error.Invalid;
+            thickness = size;
+        } else |fault| {
+            if (color != null) return error.Invalid;
+            // Functional colors belong to color(), rgb(), etc.; the length
+            // syntax only owns calc/min/max/clamp and their deferred values.
+            if (fault == error.Unsupported and (std.ascii.startsWithIgnoreCase(token, "calc(") or std.ascii.startsWithIgnoreCase(token, "min(") or std.ascii.startsWithIgnoreCase(token, "max(") or std.ascii.startsWithIgnoreCase(token, "clamp("))) return fault;
+            color = try colorToken(token);
+        }
+    }
+    var out: Serial = .{};
+    if (line_count != 0) {
+        const line = try groupedWords("text-decoration-line", line_storage[0..line_count]);
+        if (!same(line.slice(), "none")) try out.add(line.slice());
+    }
+    if (thickness) |x| if (!same(x.slice(), "auto")) {
+        if (out.len != 0) try out.add(" ");
+        try out.add(x.slice());
+    };
+    if (style) |x| if (!same(x, "solid")) {
+        if (out.len != 0) try out.add(" ");
+        try out.add(x);
+    };
+    if (color) |x| if (!same(x.slice(), "currentcolor")) {
+        if (out.len != 0) try out.add(" ");
+        try out.add(x.slice());
+    };
+    return if (out.len == 0) one("none") else out;
+}
+
+fn hyphenCharacter(raw: []const u8) Fault!Serial {
+    const text = std.mem.trim(u8, raw, css_space);
+    if (word(text, common_keywords ++ " auto")) |kw| return one(kw);
+    if (std.ascii.startsWithIgnoreCase(text, "var(") or std.ascii.startsWithIgnoreCase(text, "env(")) return error.Unsupported;
+    var consumed: usize = 0;
+    const decoded = try decodeQuoted(text, &consumed);
+    if (consumed != text.len) return error.Invalid;
+    var out: Serial = .{};
+    try emitQuoted(&out, decoded.slice());
+    return out;
+}
+
+fn physicalBorder(name: []const u8) ?BorderProperty {
+    const root = "border";
+    if (!std.ascii.startsWithIgnoreCase(name, root)) return null;
+    var tail = name[root.len..];
+    var count: usize = 4;
+    for ([_][]const u8{ "-top", "-right", "-bottom", "-left" }) |side| {
+        if (!std.ascii.startsWithIgnoreCase(tail, side)) continue;
+        tail = tail[side.len..];
+        count = 1;
+        break;
+    }
+    const kind: Kind = if (tail.len == 0) .border_short else if (same(tail, "-width")) .border_axis_width else if (same(tail, "-style")) .border_axis_style else if (same(tail, "-color")) .border_axis_color else return null;
+    return .{ .kind = kind, .count = count };
+}
+
+fn fontAlternates(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 1 and same(tokens[0], "normal")) return one("normal");
+    const forms = [_][]const u8{ "stylistic", "historical-forms", "styleset", "character-variant", "swash", "ornaments", "annotation" };
+    var group: [forms.len]?Serial = @splat(null);
+    for (tokens) |token| {
+        const open = std.mem.indexOfScalar(u8, token, '(');
+        const name = token[0 .. open orelse token.len];
+        const i = for (forms, 0..) |form, j| {
+            if (same(form, name)) break j;
+        } else return error.Invalid;
+        if (group[i] != null) return error.Invalid;
+        if (i == 1) {
+            if (open != null) return error.Invalid;
+            group[i] = try one(forms[i]);
+            continue;
+        }
+        const start = open orelse return error.Invalid;
+        if (token[token.len - 1] != ')') return error.Invalid;
+        var args = std.mem.splitScalar(u8, token[start + 1 .. token.len - 1], ',');
+        var value = try one(forms[i]);
+        try value.add("(");
+        var count: usize = 0;
+        while (args.next()) |raw| {
+            if (count != 0 and i != 2 and i != 3) return error.Invalid;
+            const arg = std.mem.trim(u8, raw, " \r\n\t\x0c");
+            if (!nameWord(arg) or word(arg, "inherit initial unset revert revert-layer default") != null) return error.Invalid;
+            if (count != 0) try value.add(", ");
+            try value.add(arg);
+            count += 1;
+        }
+        try value.add(")");
+        group[i] = value;
+    }
+    var out: Serial = .{};
+    for (group) |maybe| if (maybe) |value| {
+        if (out.len != 0) try out.add(" ");
+        try out.add(value.slice());
+    };
+    return out;
+}
+
+fn logicalBorder(name: []const u8) ?BorderProperty {
     for ([_][]const u8{ "border-block", "border-inline" }) |root| {
         if (name.len < root.len or !same(name[0..root.len], root)) continue;
         const rem = name[root.len..];
@@ -1985,6 +2205,15 @@ fn borderShort(tokens: []const []const u8, name: []const u8) Fault!Serial {
         same(width.?.slice(), "medium") and same(color.?.slice(), "currentcolor"))
     {
         return if (same(style.?.slice(), "none")) width.? else style.?;
+    }
+    if (physicalBorder(name) != null) {
+        if (width != null and same(width.?.slice(), "medium")) width = null;
+        if (style != null and same(style.?.slice(), "none")) style = null;
+        if (color != null and same(color.?.slice(), "currentcolor")) color = null;
+        // CSSOM can serialize an accepted all-default shorthand as an empty
+        // string. The standalone declaration probe cannot round-trip that
+        // string (setting an empty value removes the declaration).
+        if (width == null and style == null and color == null) return error.Unsupported;
     }
     const slices = [_]?Serial{ width, style, color };
     for (slices) |maybe| if (maybe) |value| {
@@ -3274,6 +3503,9 @@ fn animationRange(name: []const u8, raw: []const u8) Fault!Serial {
 }
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    if (prop.kind == .clip_rect) return computeClipRect(input, null);
+    if (prop.kind == .anchor_scope) return anchorScope(prop.name, input);
+    if (prop.kind == .hyphen_character) return hyphenCharacter(input);
     if (prop.kind == .animation_range) return animationRange(prop.name, input);
     if (prop.kind == .custom_list) return customList(prop.name, input);
     if (prop.kind == .template_areas) return templateAreas(input);
@@ -3338,11 +3570,32 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
         .scale => return scaleValue(tokens, null),
         .decoration_inset => return decorationInsets(tokens),
         .border_short => return borderShort(tokens, prop.name),
+        .font_alternates => return fontAlternates(tokens),
+        .text_decoration => return textDecoration(tokens),
+        .scroll_spacing => return scrollSpacing(scrollSpacingProperty(prop.name) orelse unreachable, tokens, null),
+        .color_terms => {
+            if (tokens.len == 1 and same(first, "auto")) return one("auto");
+            if ((same(prop.name, "accent-color") or same(prop.name, "caret-color")) and tokens.len == 1) return colorToken(first);
+            if (same(prop.name, "caret-color") and tokens.len == 2) {
+                _ = try colorToken(first);
+                if (!same(tokens[1], "auto")) _ = try colorToken(tokens[1]);
+                // New two-color grammar is outside the supported Chromium
+                // profile; do not label an unimplemented valid grammar invalid.
+                return error.Unsupported;
+            }
+            if (!same(prop.name, "scrollbar-color") or tokens.len != 2) return error.Invalid;
+            var out = try colorToken(first);
+            const track = try colorToken(tokens[1]);
+            try out.add(" ");
+            try out.add(track.slice());
+            return out;
+        },
         .border_axis_color, .border_axis_style, .border_axis_width => {
-            const shape = logicalBorder(prop.name) orelse return error.Unsupported;
+            const shape = logicalBorder(prop.name) orelse physicalBorder(prop.name) orelse return error.Unsupported;
             if (tokens.len > shape.count) return error.Invalid;
-            const a = try borderComponent(prop.kind, first);
-            return if (tokens.len == 1) a else collapsePair(a, try borderComponent(prop.kind, tokens[1]));
+            var values: [4]Serial = undefined;
+            for (tokens, 0..) |value, i| values[i] = try borderComponent(prop.kind, value);
+            return emitSides(values[0..tokens.len], true);
         },
         .contain => return contain(tokens),
         .grid_flow => return gridFlow(tokens),
@@ -3713,4 +3966,47 @@ test "ordered independent CSSOM grammars normalize only equivalent forms" {
     try expect("animation-range-start", "exit 10%, cover 0%", "exit 10%, cover");
     try expect("white-space", "preserve nowrap", "pre");
     try expect("white-space-trim", "discard-inner discard-before", "discard-before discard-inner");
+}
+
+test "physical borders serialize edges and default-free canonical shorthand" {
+    try expect("border-width", "1px 2em 1px 2em", "1px 2em");
+    try expect("border-color", "#f00 #0f0 #f00", "rgb(255, 0, 0) rgb(0, 255, 0)");
+    try expect("border-left", "CURRENTCOLOR double medium", "double");
+    try expect("border-right", "red none thin", "thin red");
+    try std.testing.expect(specified("border", "medium none currentcolor") == .unsupported);
+    try std.testing.expect(specified("border-bottom-style", "none solid") == .invalid);
+    try std.testing.expect(specified("border-top-width", "10%") == .invalid);
+    try std.testing.expect(specified("border-left-extra", "5px") == .unsupported);
+}
+
+test "physical scroll edges distinguish relative padding from absolute margin" {
+    try expect("scroll-padding", "auto 2em auto 2em", "auto 2em");
+    try expect("scroll-padding-bottom", "calc(10px + 40%)", "calc(40% + 10px)");
+    try expect("scroll-margin", "0px -2px 0px -2px", "0px -2px");
+    try std.testing.expect(specified("scroll-margin-bottom", "calc(0% + 10px)") == .invalid);
+    try std.testing.expect(specified("scroll-padding-left", "-1px") == .invalid);
+    try std.testing.expect(specified("scroll-padding-right", "calc(50% - 20px)") == .valid);
+    try std.testing.expect(specified("scroll-padding", "var(--space)") == .unsupported);
+}
+
+test "specified glyph names, hyphenation strings and rectangular clipping are typed" {
+    try expect("font-variant-alternates", "swash(Fancy) historical-forms stylistic(caps) annotation(Art)", "stylistic(caps) historical-forms swash(Fancy) annotation(Art)");
+    try expect("font-variant-alternates", "styleset(Name,Other)", "styleset(Name, Other)");
+    try std.testing.expect(specified("font-variant-alternates", "swash(Fancy, Other)") == .invalid);
+    try std.testing.expect(specified("font-variant-alternates", "swash(Fancy) swash(Other)") == .invalid);
+    try expect("hyphenate-character", "\"\\1400\"", "\"᐀\"");
+    try expect("hyphenate-character", "'a b'", "\"a b\"");
+    try expect("clip", "rect(0 -2px auto 3em)", "rect(0px, -2px, auto, 3em)");
+    try std.testing.expect(specified("clip", "rect(0,-2px auto,3em)") == .invalid);
+    try std.testing.expect(specified("clip", "rect(0,3%,auto,0)") == .invalid);
+}
+
+test "typed scrollbar, accent colors and text decoration composition" {
+    try expect("scrollbar-color", "currentcolor rgb(10 20 30)", "currentcolor rgb(10, 20, 30)");
+    try expect("accent-color", "#ff0", "rgb(255, 255, 0)");
+    try expect("text-decoration", "red blink underline 2px dotted", "underline blink 2px dotted red");
+    try expect("text-decoration", "auto currentcolor solid none", "none");
+    try std.testing.expect(specified("text-decoration", "overline blue underline") == .invalid);
+    try expect("anchor-scope", "--Mixed,--other", "--Mixed, --other");
+    try std.testing.expect(specified("anchor-name", "all") == .invalid);
 }

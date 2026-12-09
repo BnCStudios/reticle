@@ -1,0 +1,79 @@
+{
+  "native_sha256": "4e4a7fb5526ca9f8d8449aca4aefc0316ad1cc449ea028cd2d54e81cc859b0ef",
+  "results": [
+    {
+      "original_sha256": "1278601907504c35787ced11584934149afffb6932ca70346b4bdef2b92088b9",
+      "same_rgb_sha256": "2472d946abef22dea15f4948c894d594726ff9e66197e34dd20c502d38a1b775",
+      "side": "test",
+      "url": "/css/css-grid/alignment/grid-gutters-001.html"
+    },
+    {
+      "original_sha256": "9cc862d3da29b14de7ca36d37f14d0d66a8a6936fed7e7a446b1dc4fb447f15b",
+      "same_rgb_sha256": "2472d946abef22dea15f4948c894d594726ff9e66197e34dd20c502d38a1b775",
+      "side": "reference",
+      "url": "/css/css-grid/alignment/grid-gutters-001.html"
+    },
+    {
+      "original_sha256": "49ce370c2013bd1ce070d07a317387cfba087796b753c765022233f238915b77",
+      "same_rgb_sha256": "ee9ba99b51a93f82c9b5a53e9f781afd7c34ae7088170dd6709ead7c6bcac2bb",
+      "side": "test",
+      "url": "/css/CSS2/fonts/font-size-applies-to-016.xht"
+    },
+    {
+      "original_sha256": "fa58cb5350d63aa3f69ba1fe4e85d03a9f296df2d98fbd498c14cfdc1568dd8c",
+      "same_rgb_sha256": "5ed65fc57a72f04eda03141e0d2f5e5a6a2862932b2b1cf5bb458114ce2c5636",
+      "side": "reference",
+      "url": "/css/CSS2/fonts/font-size-applies-to-016.xht"
+    },
+    {
+      "original_sha256": "14bb48f71a6d39305f3b7d1ffcac671694c92a7dff3c0aebf76a31e41bf0d3a3",
+      "same_rgb_sha256": "27221f0a2770ac7d48e0052d36652f3105111e9db218329918c4d390e61fac37",
+      "side": "test",
+      "url": "/css/css-sizing/aspect-ratio/block-aspect-ratio-001.html"
+    },
+    {
+      "original_sha256": "b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0",
+      "same_rgb_sha256": "27221f0a2770ac7d48e0052d36652f3105111e9db218329918c4d390e61fac37",
+      "side": "reference",
+      "url": "/css/css-sizing/aspect-ratio/block-aspect-ratio-001.html"
+    },
+    {
+      "original_sha256": "ce4fb92f238f4fb002df34718e762db6f55e5e1bc4425c0a3a8840b214d3227c",
+      "same_rgb_sha256": "ccdff70c25da3cf402546413893a378ff5b81549e9e1c75bf6e8ed089757a98b",
+      "side": "test",
+      "url": "/css/CSS2/backgrounds/background-326.xht"
+    },
+    {
+      "original_sha256": "5223763a71eb8036af3f72c0c61f9530be6432d3b1b1a5f1c13411c99e076c2a",
+      "same_rgb_sha256": "ccdff70c25da3cf402546413893a378ff5b81549e9e1c75bf6e8ed089757a98b",
+      "side": "reference",
+      "url": "/css/CSS2/backgrounds/background-326.xht"
+    },
+    {
+      "original_sha256": "9845b2762cb138111960d8200dc89bc8126a1c04759fc4783cfafd4838fef0ef",
+      "same_rgb_sha256": "57bbec3276dc90424a80af6f92dd36c9b3a31540679b0363f6790983aa9333e6",
+      "side": "test",
+      "url": "/css/CSS2/normal-flow/margin-collapse-min-height-001.html"
+    },
+    {
+      "original_sha256": "b49e0364614d5e6431925d84612389b3fc7fd40474edcb8ab72116a337f1274a",
+      "same_rgb_sha256": "57bbec3276dc90424a80af6f92dd36c9b3a31540679b0363f6790983aa9333e6",
+      "side": "reference",
+      "url": "/css/CSS2/normal-flow/margin-collapse-min-height-001.html"
+    },
+    {
+      "original_sha256": "078da6d7cc78f6256410791d480a90377facd86a277a394a6780a50a60bb3ce3",
+      "same_rgb_sha256": "5b1d0b0164050cceab0ae74e35a55557a55d7ee1facfa67615ad2a576bb0d9bf",
+      "side": "test",
+      "url": "/css/css-color/hex-001.html"
+    },
+    {
+      "original_sha256": "ee5aed0f5b0ad234da0c8c2be8991f6edc8775d11015e9ec33727db4b7e476e5",
+      "same_rgb_sha256": "5b1d0b0164050cceab0ae74e35a55557a55d7ee1facfa67615ad2a576bb0d9bf",
+      "side": "reference",
+      "url": "/css/css-color/hex-001.html"
+    }
+  ],
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "same_rgb_witnesses": 12
+}

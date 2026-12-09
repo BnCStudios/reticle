@@ -16,10 +16,9 @@ pub const Length = union(enum) {
 
 pub const Track = union(enum) {
     fixed: Length,
-    /// Explicit fixed minimum and fractional maximum (e.g. minmax(0, 1fr)).
-    /// Resolving a content-based auto minimum before calling is the
-    /// responsibility of the caller. Do not lower bare fr blindly.
-    flex: struct { minimum: Length, factor: u32 },
+    /// An authored auto minimum must be resolved by the item's formatting
+    /// context before the geometry-only track sizing pass.
+    flex: struct { minimum: Length, factor: u32, minimum_is_auto: bool = false },
     intrinsic: void,
 };
 
@@ -107,6 +106,7 @@ fn axes(axis: Axis) Error!AxisResult {
         const size = switch (track) {
             .fixed => |value| try resolve(value, axis.available),
             .flex => |flex| blk: {
+                if (flex.minimum_is_auto) return error.UnsupportedIntrinsicTrack;
                 if (axis.available == null) return error.UnsupportedIndefiniteTrack;
                 if (flex.factor > max_factor) return error.InvalidFactor;
                 frozen[i] = false;
@@ -195,7 +195,9 @@ fn reserve(occupied: *Occupancy, item: Item, row: usize, column: usize) Cell {
 
 /// CSS Grid § 8.5, sparse row placement on explicit tracks only. Preserve
 /// source indices even when the explicit placement phase runs first.
-fn locate(rows: usize, columns: usize, items: []const Item) Error![max_items]Cell {
+pub fn locate(rows: usize, columns: usize, items: []const Item) Error![max_items]Cell {
+    if (rows > max_tracks or columns > max_tracks or items.len > max_items) return error.Capacity;
+    if (rows == 0 or columns == 0) return error.ImplicitTrackRequired;
     var occupied: Occupancy = @splat(0);
     var positions: [max_items]Cell = undefined;
     for (items, 0..) |item, i| {

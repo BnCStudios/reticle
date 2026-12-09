@@ -7,6 +7,7 @@ pub const Track = struct {
     minimum: u32,
     /// Millionths of one fr, or null for fixed tracks.
     flex: ?u32 = null,
+    minimum_is_auto: bool = false,
 };
 pub const List = struct {
     tracks: [8]Track = undefined,
@@ -14,20 +15,60 @@ pub const List = struct {
 
     pub fn parse(raw: []const u8) Error!List {
         const text = std.mem.trim(u8, raw, space);
+        if (std.ascii.eqlIgnoreCase(text, "none")) return .{};
+        return parseTracks(text, true);
+    }
+
+    fn functionEnd(text: []const u8) Error!usize {
+        var depth: usize = 0;
+        for (text, 0..) |byte, i| switch (byte) {
+            '(' => {
+                depth += 1;
+                // Only the minmax() inside a fixed-count repeat() is supported.
+                if (depth > 2) return error.UnsupportedValue;
+            },
+            ')' => {
+                if (depth == 0) return error.UnsupportedValue;
+                depth -= 1;
+                if (depth == 0) return i + 1;
+            },
+            else => {},
+        };
+        return error.UnsupportedValue;
+    }
+
+    fn parseTracks(text: []const u8, allow_repeat: bool) Error!List {
         var out: List = .{};
-        if (std.ascii.eqlIgnoreCase(text, "none")) return out;
         var tail = text;
         while (tail.len != 0) {
             if (out.len == out.tracks.len) return error.UnsupportedValue;
             const start = tail;
-            const next: usize = if (start.len >= 7 and std.ascii.eqlIgnoreCase(start[0..7], "minmax("))
-                (std.mem.indexOfScalar(u8, start, ')') orelse return error.UnsupportedValue) + 1
+            const repeat = start.len >= 7 and std.ascii.eqlIgnoreCase(start[0..7], "repeat(");
+            const minmax = start.len >= 7 and std.ascii.eqlIgnoreCase(start[0..7], "minmax(");
+            const next = if (repeat or minmax)
+                try functionEnd(start)
             else
                 std.mem.indexOfAny(u8, start, space) orelse start.len;
-            out.tracks[out.len] = try track(start[0..next]);
-            out.len += 1;
             if (next < start.len and std.mem.indexOfScalar(u8, space, start[next]) == null)
                 return error.UnsupportedValue;
+            if (repeat) {
+                if (!allow_repeat) return error.UnsupportedValue;
+                // repeat(count, list); commas inside a minmax() belong to
+                // its body, not the count, which must be the first argument.
+                const args = start[7 .. next - 1];
+                const comma = std.mem.indexOfScalar(u8, args, ',') orelse return error.UnsupportedValue;
+                const count = try Line.positive(std.mem.trim(u8, args[0..comma], space));
+                const list = try parseTracks(std.mem.trim(u8, args[comma + 1 ..], space), false);
+                if (@as(usize, count) * list.len > out.tracks.len - out.len)
+                    return error.UnsupportedValue;
+                for (0..count) |_| {
+                    @memcpy(out.tracks[out.len..][0..list.len], list.tracks[0..list.len]);
+                    out.len += list.len;
+                }
+            } else {
+                out.tracks[out.len] = try track(start[0..next]);
+                out.len += 1;
+            }
             tail = std.mem.trimStart(u8, start[next..], space);
         }
         if (out.len == 0) return error.UnsupportedValue;
@@ -38,6 +79,7 @@ pub const List = struct {
 pub const Line = union(enum) {
     auto,
     line: u8,
+    from_end: u8,
     span: u8,
 
     pub fn parse(raw: []const u8) Error!Line {
@@ -47,6 +89,8 @@ pub const Line = union(enum) {
             if (!std.ascii.eqlIgnoreCase(value[0..i], "span")) return error.UnsupportedValue;
             return .{ .span = try positive(std.mem.trim(u8, value[i..], space)) };
         }
+        if (value.len > 1 and value[0] == '-' and std.ascii.isDigit(value[1]))
+            return .{ .from_end = try positive(value[1..]) };
         return .{ .line = try positive(value) };
     }
 
@@ -113,12 +157,22 @@ fn track(value: []const u8) Error!Track {
         if (value[value.len - 1] != ')') return error.UnsupportedValue;
         const args = value[7 .. value.len - 1];
         const comma = std.mem.indexOfScalar(u8, args, ',') orelse return error.UnsupportedValue;
-        var t = try fixed(std.mem.trim(u8, args[0..comma], space));
+        const minimum = std.mem.trim(u8, args[0..comma], space);
+        var t: Track = if (std.ascii.eqlIgnoreCase(minimum, "auto"))
+            .{ .unit = .px64, .minimum = 0, .minimum_is_auto = true }
+        else
+            try fixed(minimum);
         const flex = std.mem.trim(u8, args[comma + 1 ..], space);
         if (!std.ascii.endsWithIgnoreCase(flex, "fr")) return error.UnsupportedValue;
         t.flex = try number(flex[0 .. flex.len - 2], 1_000_000, 1_000_000_000);
         return t;
     }
+    if (std.ascii.endsWithIgnoreCase(value, "fr")) return .{
+        .unit = .px64,
+        .minimum = 0,
+        .flex = try number(value[0 .. value.len - 2], 1_000_000, 1_000_000_000),
+        .minimum_is_auto = true,
+    };
     return fixed(value);
 }
 
@@ -129,8 +183,31 @@ test "exact fixed-point Track syntax and positive authored lines" {
     try std.testing.expectEqual(@as(u32, 500_000), value.tracks[1].flex.?);
     try std.testing.expectEqual(@as(u32, 200_000), value.tracks[2].minimum);
     try std.testing.expectEqual(Line{ .span = 2 }, try Line.parse("SPAN 2"));
-    try std.testing.expectError(error.UnsupportedValue, List.parse("1fr"));
-    try std.testing.expectError(error.UnsupportedValue, List.parse("minmax(auto, 1fr)"));
+    const auto_min = try List.parse("1fr minmax(auto, 2fr) minmax(0, 1fr)");
+    try std.testing.expect(auto_min.tracks[0].minimum_is_auto);
+    try std.testing.expect(auto_min.tracks[1].minimum_is_auto);
+    try std.testing.expect(!auto_min.tracks[2].minimum_is_auto);
+    try std.testing.expectEqual(@as(u32, 2_000_000), auto_min.tracks[1].flex.?);
+    try std.testing.expectError(error.UnsupportedValue, List.parse("-1fr"));
+    try std.testing.expectError(error.UnsupportedValue, List.parse("minmax(auto, 1px)"));
     try std.testing.expectError(error.UnsupportedValue, List.parse("1.01px"));
-    try std.testing.expectError(error.UnsupportedValue, Line.parse("-1"));
+    try std.testing.expectEqual(Line{ .from_end = 1 }, try Line.parse("-1"));
+    try std.testing.expectError(error.UnsupportedValue, Line.parse("span -1"));
+    try std.testing.expectError(error.UnsupportedValue, Line.parse("-0"));
+    try std.testing.expectError(error.UnsupportedValue, Line.parse("-+1"));
+}
+
+test "fixed repeats expand bounded lists without conflating automatic repeat or track minima" {
+    const list = try List.parse("5px repeat(2, 10px minmax(auto,1fr)) 25%");
+    try std.testing.expectEqual(@as(u8, 6), list.len);
+    try std.testing.expectEqual(@as(u32, 640), list.tracks[1].minimum);
+    try std.testing.expectEqual(list.tracks[1], list.tracks[3]);
+    try std.testing.expectEqual(list.tracks[2], list.tracks[4]);
+    try std.testing.expect(list.tracks[4].minimum_is_auto);
+    try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(auto-fill, 1fr)"));
+    try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(2, repeat(2, 10px))"));
+    try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(5, 10px 20px)"));
+    try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(0, 10px)"));
+    try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(2, )"));
+    try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(2, 10px)20px"));
 }
