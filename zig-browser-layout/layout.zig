@@ -234,6 +234,31 @@ pub const InlineMetricRun = struct {
 };
 const max_inline_metric_runs = 32;
 
+pub const PercentPadding = struct {
+    top: ?f64 = null,
+    right: ?f64 = null,
+    bottom: ?f64 = null,
+    left: ?f64 = null,
+
+    pub fn any(padding: PercentPadding) bool {
+        return padding.top != null or padding.right != null or padding.bottom != null or padding.left != null;
+    }
+
+    pub fn resolve(padding: PercentPadding, baseline: Insets, containing_width: u32) LayoutError!Insets {
+        var used = baseline;
+        inline for (.{ "top", "right", "bottom", "left" }) |side| {
+            if (@field(padding, side)) |percent| {
+                const value = (percent * @as(f64, @floatFromInt(containing_width))) / 100;
+                if (!std.math.isFinite(value) or value < 0 or value > max_viewport_axis) return error.InvalidMetrics;
+                const pixel = @round(value);
+                if (@abs(value - pixel) > 1e-9) return error.UnsupportedFractionalPadding;
+                @field(used, side) = @intFromFloat(pixel);
+            }
+        }
+        return used;
+    }
+};
+
 pub const Block = struct {
     id: u32,
     text: []const u8,
@@ -250,6 +275,7 @@ pub const Block = struct {
     min_height: ?Width = null,
     max_height: ?Width = null,
     padding: ?Insets = null,
+    percent_padding: PercentPadding = .{},
     border_width: u32 = 0,
     border_edges: ?Insets = null,
     margin: Margins = .{},
@@ -463,6 +489,7 @@ pub const Box = struct {
     line_count: usize,
     actionable: bool,
     visible_text_overflow: bool = false,
+    resolved_percent_padding: ?Insets = null,
     continuations: ?FragmentSequence = null,
     column_decoration: ?ColumnDecoration = null,
     precise: ?VerticalGeometry = null,
@@ -507,6 +534,7 @@ pub const Result = struct {
 };
 pub const LayoutError = error{
     UnsupportedFractionalMargin,
+    UnsupportedFractionalPadding,
     UnsupportedNestedFlow,
     UnsupportedHeightOverflow,
     InvalidViewport,
@@ -588,6 +616,7 @@ pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) 
             .line_count = next_line - first,
             .actionable = block.kind != .text and !block.disabled and visible != null and placed.continuations == null,
             .visible_text_overflow = placed.text_overflow_edge_64 != null,
+            .resolved_percent_padding = placed.resolved_percent_padding,
             .continuations = placed.continuations,
             .column_decoration = placed.column_decoration,
             .precise = vertical.optional(),
@@ -632,6 +661,7 @@ const Prepared = struct {
     propagated_before: bool = false,
     extends_parent: bool = false,
     text_overflow_edge_64: ?u32 = null,
+    resolved_percent_padding: ?Insets = null,
     parent: ?usize = null,
 
     fn lineModel(self: Prepared) BoxModel {
@@ -1104,6 +1134,12 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         if (block.flex_item and (percent.top != 0 or percent.right != 0 or percent.bottom != 0 or percent.left != 0))
             return error.InvalidFlex;
         const basis = local.width - 2 * local.outer;
+        if (block.percent_padding.any()) {
+            if (block.flex_item or block.flex_row != null or block.grid_template != null or block.columns != null or
+                block.floating != null or block.clear_float != .none or block.flow_root or opt.margin_collapse == null)
+                return error.InvalidMetrics;
+            block.padding = try block.percent_padding.resolve(block.padding orelse Insets.uniform(local.padding), basis);
+        }
         block.margin = .{
             .top = try resolveMarginPercentage(block.margin.top, percent.top, basis),
             .right = try resolveMarginPercentage(block.margin.right, percent.right, basis),
@@ -1212,6 +1248,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 model.content_inset.top * subpixels_per_px + content_64
             else
                 null,
+            .resolved_percent_padding = if (block.percent_padding.any()) block.padding else null,
             .flex_inline = flex_inline,
             .columns = columns,
             .column_lines = column_lines,
@@ -1407,23 +1444,44 @@ fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize,
         item.y_64 = try flow.place(index, block, margin, item.used_before, item.used_after, item.height_64);
         return true;
     }
-    if (!collapsed or index < flow.leading_count or item.propagated_before or item.used_before.negative != 0) return error.UnsupportedFloatScope;
-    const top = flow.y + @as(i64, flow.pending.include(margin.top).value()) * subpixels_per_px;
-    if (top < 0 or top > max_document_height * subpixels_per_px) return error.UnsupportedFloatScope;
-    if (flow.opt.margin_collapse.?.before and flow.all_empty and margin.top != 0)
-        return error.UnsupportedFloatScope;
+    if (!collapsed or index < flow.leading_count) return error.UnsupportedFloatScope;
     const floor = floating.clearance(block.clear_float);
+    const propagated_clear = item.propagated_before and !block.flow_root and item.owns_children and
+        item.height_64 != 0 and block.clear_float != .none;
+    if ((item.propagated_before or item.used_before.negative != 0) and !propagated_clear)
+        return error.UnsupportedFloatScope;
+    const top = flow.y + @as(i64, flow.pending.merge(item.used_before).value()) * subpixels_per_px;
+    if (top > max_document_height * subpixels_per_px) return error.UnsupportedFloatScope;
+    // When the parent and its first in-flow child would adjoin, the
+    // child's top strut can move both the parent and its preceding float.
+    // Any matching float then needs clearance, which separates the edge.
+    const leading = flow.opt.margin_collapse.?.before and flow.all_empty;
+    const leading_clearance = leading and propagated_clear and floor > flow.y and
+        flow.pending.value() == 0 and floor == float_bottom;
+    if (leading and !leading_clearance and item.used_before.value() != 0)
+        return error.UnsupportedFloatScope;
+    const needs_clearance = leading_clearance or (floor > flow.y and floor > top);
     var effective = margin;
-    var requested: u32 = @intCast(top);
-    if (floor > requested) {
-        // Clearance compensates the author's margin. Do not charge it twice.
-        if (item.height_64 == 0 or margin.top < 0 or flow.pending.value() < 0)
+    var before = item.used_before;
+    var requested: u32 = undefined;
+    if (needs_clearance) {
+        // Clearance compensates the author's margin. If the independent
+        // margin would start the parent below its cleared content, a
+        // negative child offset is needed and this lane can't publish it.
+        if (item.height_64 == 0 or margin.top < 0 or flow.pending.value() < 0 or
+            (!leading_clearance and propagated_clear and
+                (flow.y + @as(i64, @max(flow.pending.value(), margin.top)) * subpixels_per_px > floor or
+                    (flow.pending.value() != 0 and item.used_before.negative != 0))))
             return error.UnsupportedFloatScope;
         flow.y = floor;
         flow.pending = .{};
         flow.all_empty = false;
         effective.top = 0;
+        before = .{};
         requested = floor;
+    } else {
+        if (top < 0) return error.UnsupportedFloatScope;
+        requested = @intCast(top);
     }
     if (requested < float_bottom) {
         if (!block.flow_root and block.neutral_float_flow and !item.owns_children and
@@ -1433,7 +1491,7 @@ fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize,
             // CSS2 ordinary blocks flow as if the float were not there.
             // An empty unpainted leaf cannot require inline shortening or
             // float-vs-block paint reordering.
-            item.y_64 = try flow.place(index, block, effective, item.used_before, item.used_after, item.height_64);
+            item.y_64 = try flow.place(index, block, effective, before, item.used_after, item.height_64);
             return true;
         }
         if (!block.flow_root) return error.UnsupportedFloatScope;
@@ -1460,7 +1518,7 @@ fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize,
             item.x = spot.x + outer;
         }
     }
-    item.y_64 = try flow.place(index, block, effective, (MarginStrut{}).include(effective.top), item.used_after, item.height_64);
+    item.y_64 = try flow.place(index, block, effective, before, item.used_after, item.height_64);
     return true;
 }
 
@@ -3005,5 +3063,29 @@ test "cleared empty carrier resolves same-context descendants after the outer fl
         blocks[1].neutral_float_flow = false;
         try std.testing.expectError(error.UnsupportedFloatScope, layout(&blocks, options, &boxes, &lines));
         try std.testing.expectEqualDeep(snapshot, boxes);
+    }
+}
+
+test "normal cleared parent uses the actual float floor and preserves its child's placed box" {
+    const cases = [_]struct { parent_margin: i32, child_margin: i32, padded: bool, y: u32 }{
+        .{ .parent_margin = 100, .child_margin = -1000, .padded = false, .y = 50 },
+        .{ .parent_margin = 25, .child_margin = 150, .padded = false, .y = 50 },
+        .{ .parent_margin = 25, .child_margin = 150, .padded = true, .y = 151 },
+        .{ .parent_margin = 12, .child_margin = 18, .padded = true, .y = 51 },
+    };
+    for (cases) |case| {
+        const blocks = [_]Block{
+            .{ .id = 1, .text = "", .content_width = 220, .content_height = 250, .padding = .{ .top = if (case.padded) 1 else 0 } },
+            .{ .id = 2, .text = "", .flow_parent = 0, .floating = .left, .content_width = 100, .content_height = 50 },
+            .{ .id = 3, .text = "", .flow_parent = 0, .clear_float = .left, .margin = .{ .top = case.parent_margin }, .allow_nested_leading_margin = true },
+            .{ .id = 4, .text = "", .flow_parent = 2, .content_height = 30, .margin = .{ .top = case.child_margin }, .allow_nested_leading_margin = true },
+            .{ .id = 5, .text = "", .flow_parent = 0, .content_height = 10 },
+        };
+        var boxes: [5]Box = undefined;
+        var lines: [2]Line = undefined;
+        _ = try layout(&blocks, .{ .width = 280, .height = 300, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} }, &boxes, &lines);
+        try std.testing.expectEqual(case.y, boxes[2].rect.y);
+        try std.testing.expectEqual(case.y, boxes[3].rect.y);
+        try std.testing.expectEqual(case.y + 30, boxes[4].rect.y);
     }
 }

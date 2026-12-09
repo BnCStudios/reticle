@@ -198,11 +198,12 @@ pub fn parse(raw: []const u8) ?[3]u8 {
     if (sections.next() != null) return null;
     var output: [3]u8 = undefined;
     for (lin, &output, 0..) |value, *channel, i| {
-        // Borderline decimal source values can land infinitesimally outside
-        // the ideal sRGB corner. Admit only a small numerical-edge tolerance,
-        // never clip an actually wide-gamut color into a fake pass.
-        if (!std.math.isFinite(value) or value < -0.00005 or value > 1.00005) return null;
-        const encoded = if (exact_gamma) |gamma| gamma[i] else encodeSrgb(value);
+        // The pinned Chromium software-sRGB surface clips final Lab/OKLab
+        // destination channels. Do not clip before color-space conversion,
+        // mutate CSSOM values, or opt other RGB/HDR spaces into this policy.
+        if (!std.math.isFinite(value)) return null;
+        if (mode == .color and (value < -0.00005 or value > 1.00005)) return null;
+        const encoded = if (exact_gamma) |gamma| gamma[i] else encodeSrgb(std.math.clamp(value, 0, 1));
         channel.* = @intFromFloat(@round(std.math.clamp(encoded, 0, 1) * 255));
     }
     return output;
@@ -295,4 +296,13 @@ test "extended RGB and Lab transforms round trip outside the sRGB cube" {
         try std.testing.expectApproxEqAbs(x, lab, 1e-10);
         try std.testing.expectApproxEqAbs(x, ok, 1e-6);
     }
+}
+
+test "opaque Lab-family output clips only after converting to linear device sRGB" {
+    try std.testing.expectEqual(@as(?[3]u8, .{ 255, 133, 169 }), parse("oklab(132% .3 .1)"));
+    try std.testing.expectEqual(@as(?[3]u8, .{ 0, 28, 0 }), parse("oklab(-52% .1 .25)"));
+    try std.testing.expectEqual(@as(?[3]u8, .{ 0, 196, 255 }), parse("oklch(1 .55 258)"));
+    try std.testing.expectEqual(@as(?[3]u8, .{ 42, 0, 109 }), parse("oklch(0 .55 317)"));
+    try std.testing.expectEqual(@as(?[3]u8, null), parse("color(display-p3 1 0 0)"));
+    try std.testing.expectEqual(@as(?[3]u8, null), parse("oklch(.6 .5 145 / .5)"));
 }

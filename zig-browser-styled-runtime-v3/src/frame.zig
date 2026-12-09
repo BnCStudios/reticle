@@ -294,6 +294,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         source_sha256: []const u8,
         document_sha256: []const u8,
         rules_examined: usize,
+        rules_discarded_invalid_selector: ?usize = null,
         rules_proven_absent: usize,
         rules_requiring_type_absence: ?usize,
         rules_requiring_initial_pointer_absence: ?usize,
@@ -316,7 +317,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             rule_numbers[i] = row.index;
             rule_offsets[i] = row.offset;
         }
-        break :value .{ .scope = proof.scope, .source_sha256 = &proof.source_sha256, .document_sha256 = &proof.document_sha256, .rules_examined = proof.rules_examined, .rules_proven_absent = proof.rules_proven_absent, .rules_requiring_type_absence = if (proof.rules_requiring_type_absence == 0) null else proof.rules_requiring_type_absence, .rules_requiring_initial_pointer_absence = if (proof.rules_requiring_initial_pointer_absence == 0) null else proof.rules_requiring_initial_pointer_absence, .selector_branches_pruned_for_initial_pointer = if (proof.selector_branches_pruned_for_initial_pointer == 0) null else proof.selector_branches_pruned_for_initial_pointer, .initial_pointer_outside = if (proof.initial_pointer_outside) true else null, .rules_admitted = proof.rules_admitted, .exact_compact_rules = proof.exact_compact_rules, .custom_declarations_examined = proof.custom_declarations_examined, .custom_declarations_retained = proof.custom_declarations_retained, .absent_rule_numbers = rule_numbers[0..trace.len], .absent_rule_offsets = rule_offsets[0..trace.len], .absent_trace_truncated = trace.len != proof.rules_proven_absent, .fixed_scroll_declarations = if (proof.fixed_scroll_declarations == 0) null else proof.fixed_scroll_declarations };
+        break :value .{ .scope = proof.scope, .source_sha256 = &proof.source_sha256, .document_sha256 = &proof.document_sha256, .rules_examined = proof.rules_examined, .rules_discarded_invalid_selector = if (proof.rules_discarded_invalid_selector == 0) null else proof.rules_discarded_invalid_selector, .rules_proven_absent = proof.rules_proven_absent, .rules_requiring_type_absence = if (proof.rules_requiring_type_absence == 0) null else proof.rules_requiring_type_absence, .rules_requiring_initial_pointer_absence = if (proof.rules_requiring_initial_pointer_absence == 0) null else proof.rules_requiring_initial_pointer_absence, .selector_branches_pruned_for_initial_pointer = if (proof.selector_branches_pruned_for_initial_pointer == 0) null else proof.selector_branches_pruned_for_initial_pointer, .initial_pointer_outside = if (proof.initial_pointer_outside) true else null, .rules_admitted = proof.rules_admitted, .exact_compact_rules = proof.exact_compact_rules, .custom_declarations_examined = proof.custom_declarations_examined, .custom_declarations_retained = proof.custom_declarations_retained, .absent_rule_numbers = rule_numbers[0..trace.len], .absent_rule_offsets = rule_offsets[0..trace.len], .absent_trace_truncated = trace.len != proof.rules_proven_absent, .fixed_scroll_declarations = if (proof.fixed_scroll_declarations == 0) null else proof.fixed_scroll_declarations };
     } else null;
     try std.json.Stringify.value(.{
         .schema = "zig-styled-browser/1",

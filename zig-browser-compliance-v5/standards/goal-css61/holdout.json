@@ -1,0 +1,406 @@
+{
+  "matched": 25,
+  "results": [
+    {
+      "chromium": [
+        "matrix(0, 3, -2, 0, 6, 17)",
+        "matrix(0, 3, -2, 0, 6, 17)"
+      ],
+      "input": "translate(6px, 1em) rotate(90deg) scale(3, 2)",
+      "match": true,
+      "native": {
+        "computed": "matrix(0, 3, -2, 0, 6, 17)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(0, 3, -2, 0, 6, 17)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(0, 2, -3, 0, -51, 12)",
+        "matrix(0, 2, -3, 0, -51, 12)"
+      ],
+      "input": "scale(3, 2) rotate(90deg) translate(6px, 1em)",
+      "match": true,
+      "native": {
+        "computed": "matrix(0, 2, -3, 0, -51, 12)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(0, 2, -3, 0, -51, 12)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(0, 1, -1, 0, 0, 0)",
+        "matrix(0, 1, -1, 0, 0, 0)"
+      ],
+      "input": "rotate3d(0, 0, 4, 90deg)",
+      "match": true,
+      "native": {
+        "computed": "matrix(0, 1, -1, 0, 0, 0)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(0, 1, -1, 0, 0, 0)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix3d(-2.22045e-16, 1, 0, 0, 1, -2.22045e-16, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1)",
+        "matrix3d(-2.22045e-16, 1, 0, 0, 1, -2.22045e-16, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1)"
+      ],
+      "input": "rotate3d(2, 2, 0, 180deg)",
+      "match": true,
+      "native": {
+        "computed": "matrix3d(-2.22045e-16, 1, 0, 0, 1, -2.22045e-16, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix3d(-2.22045e-16, 1, 0, 0, 1, -2.22045e-16, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5.16, -21.6, 34, 1)",
+        "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5.16, -21.6, 34, 1)"
+      ],
+      "input": "translate3d(4%, -30%, 2em)",
+      "match": true,
+      "native": {
+        "computed": "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5.16, -21.6, 34, 1)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5.16, -21.6, 34, 1)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(0, 1, -1, 0, 16.77, 0)",
+        "matrix(0, 1, -1, 0, 16.77, 0)"
+      ],
+      "input": "translateX(13%) rotateZ(90deg)",
+      "match": true,
+      "native": {
+        "computed": "matrix(0, 1, -1, 0, 16.77, 0)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(0, 1, -1, 0, 16.77, 0)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(0.5, 0.866025, -0.866025, 0.5, 0, 0)",
+        "matrix(0.5, 0.866025, -0.866025, 0.5, 0, 0)"
+      ],
+      "input": "rotate(60deg)",
+      "match": true,
+      "native": {
+        "computed": "matrix(0.5, 0.866025, -0.866025, 0.5, 0, 0)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(0.5, 0.866025, -0.866025, 0.5, 0, 0)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(1, -0.57735, 0.32492, 1, 0, 0)",
+        "matrix(1, -0.57735, 0.32492, 1, 0, 0)"
+      ],
+      "input": "skew(18deg, -30deg)",
+      "match": true,
+      "native": {
+        "computed": "matrix(1, -0.57735, 0.32492, 1, 0, 0)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(1, -0.57735, 0.32492, 1, 0, 0)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(1, 0.305731, 0, 1, 0, 0)",
+        "matrix(1, 0.305731, 0, 1, 0, 0)"
+      ],
+      "input": "skewY(17deg)",
+      "match": true,
+      "native": {
+        "computed": "matrix(1, 0.305731, 0, 1, 0, 0)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(1, 0.305731, 0, 1, 0, 0)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(0.123457, 0, 0, 1.23457e-05, 1.23457e+06, 0)",
+        "matrix(0.123457, 0, 0, 1.23457e-05, 1.23457e+06, 0)"
+      ],
+      "input": "matrix(0.123456789,0,0,0.0000123456789,1234567.123,0)",
+      "match": true,
+      "native": {
+        "computed": "matrix(0.123457, 0, 0, 1.23457e-05, 1.23457e+06, 0)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(0.123457, 0, 0, 1.23457e-05, 1.23457e+06, 0)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0, 4, -3)",
+        "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0, 4, -3)"
+      ],
+      "input": "perspective(0.25px) translateZ(4px)",
+      "match": true,
+      "native": {
+        "computed": "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0, 4, -3)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0, 4, -3)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1)",
+        "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1)"
+      ],
+      "input": "perspective(none) scaleZ(3)",
+      "match": true,
+      "native": {
+        "computed": "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(2, 0, 0, 3, 4, 5)",
+        "matrix(2, 0, 0, 3, 4, 5)"
+      ],
+      "input": "matrix3d(2,0,0,0,0,3,0,0,0,0,1,0,4,5,0,1)",
+      "match": true,
+      "native": {
+        "computed": "matrix(2, 0, 0, 3, 4, 5)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(2, 0, 0, 3, 4, 5)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(5, 8, 13, 20, 26, 38)",
+        "matrix(5, 8, 13, 20, 26, 38)"
+      ],
+      "input": "matrix(1,2,3,4,5,6) matrix(2,1,4,3,6,5)",
+      "match": true,
+      "native": {
+        "computed": "matrix(5, 8, 13, 20, 26, 38)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(5, 8, 13, 20, 26, 38)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "matrix(1, 0, 0, 0.3, 0, 0)",
+        "matrix(1, 0, 0, 0.3, 0, 0)"
+      ],
+      "input": "scale(100%, 0.3)",
+      "match": true,
+      "native": {
+        "computed": "matrix(1, 0, 0, 0.3, 0, 0)",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "matrix(1, 0, 0, 0.3, 0, 0)",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform"
+    },
+    {
+      "chromium": [
+        "0px 15.12px",
+        "0px 15.12px"
+      ],
+      "input": "left 21%",
+      "match": true,
+      "native": {
+        "computed": "0px 15.12px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "0px 15.12px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform-origin"
+    },
+    {
+      "chromium": [
+        "64.5px 72px -34px",
+        "64.5px 72px -34px"
+      ],
+      "input": "center bottom -2em",
+      "match": true,
+      "native": {
+        "computed": "64.5px 72px -34px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "64.5px 72px -34px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform-origin"
+    },
+    {
+      "chromium": [
+        "122px 64.8px 1px",
+        "122px 64.8px 1px"
+      ],
+      "input": "calc(100% - 7px) 90% 1px",
+      "match": true,
+      "native": {
+        "computed": "122px 64.8px 1px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "122px 64.8px 1px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform-origin"
+    },
+    {
+      "chromium": [
+        "64.5px 0px",
+        "64.5px 0px"
+      ],
+      "input": "center top 0px",
+      "match": true,
+      "native": {
+        "computed": "64.5px 0px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "64.5px 0px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "transform-origin"
+    },
+    {
+      "chromium": [
+        "102px 54px",
+        "102px 54px"
+      ],
+      "input": "bottom 25% right calc(10px + 1em)",
+      "match": true,
+      "native": {
+        "computed": "102px 54px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "102px 54px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "perspective-origin"
+    },
+    {
+      "chromium": [
+        "12.8906px 72px",
+        "12.875px 72px"
+      ],
+      "input": "10% bottom",
+      "match": true,
+      "native": {
+        "computed": "12.8906px 72px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "12.875px 72px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "perspective-origin"
+    },
+    {
+      "chromium": [
+        "-12.8906px 72px",
+        "-12.875px 72px"
+      ],
+      "input": "-10% bottom",
+      "match": true,
+      "native": {
+        "computed": "-12.8906px 72px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "-12.875px 72px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "perspective-origin"
+    },
+    {
+      "chromium": [
+        "112px -34px",
+        "112px -34px"
+      ],
+      "input": "right 17px top -2em",
+      "match": true,
+      "native": {
+        "computed": "112px -34px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "112px -34px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "perspective-origin"
+    },
+    {
+      "chromium": [
+        "64.5px 36px",
+        "64.5px 36px"
+      ],
+      "input": "center center",
+      "match": true,
+      "native": {
+        "computed": "64.5px 36px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "64.5px 36px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "perspective-origin"
+    },
+    {
+      "chromium": [
+        "0.09375px 1.23438px",
+        "0.09375px 1.23438px"
+      ],
+      "input": "0.1px 1.23456789px",
+      "match": true,
+      "native": {
+        "computed": "0.09375px 1.23438px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "0.09375px 1.23438px",
+        "status": "valid",
+        "supported": true
+      },
+      "property": "perspective-origin"
+    }
+  ],
+  "scope": "authored differential holdout; not WPT credit"
+}

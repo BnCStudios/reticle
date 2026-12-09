@@ -46,6 +46,7 @@ const Kind = enum {
     position_try,
     css_image,
     filter_list,
+    transform_list,
     sorted_flags,
     overflow_clip_margin,
     corner_radius,
@@ -282,6 +283,9 @@ const properties = [_]Property{
     .{ .name = "text-box-trim", .kind = .keyword, .words = "none trim-start trim-end trim-both" },
     .{ .name = "transform-box", .kind = .keyword, .words = "content-box border-box fill-box stroke-box view-box" },
     .{ .name = "color-interpolation-filters", .kind = .keyword, .words = "auto srgb linearrgb" },
+    .{ .name = "transform", .kind = .transform_list },
+    .{ .name = "-webkit-transform", .kind = .transform_list },
+    .{ .name = "-webkit-perspective", .kind = .column_length },
     .{ .name = "perspective", .kind = .column_length },
     .{ .name = "text-underline-offset", .kind = .offset },
     .{ .name = "text-decoration-thickness", .kind = .offset },
@@ -3139,6 +3143,280 @@ fn finishTransformMath(raw: []const u8) Fault!Serial {
     return result;
 }
 
+const TransformOp = enum {
+    matrix,
+    matrix3d,
+    translate,
+    translatex,
+    translatey,
+    translatez,
+    translate3d,
+    scale,
+    scalex,
+    scaley,
+    scalez,
+    scale3d,
+    rotate,
+    rotatex,
+    rotatey,
+    rotatez,
+    rotate3d,
+    skew,
+    skewx,
+    skewy,
+    perspective,
+
+    fn arity(op: TransformOp) struct { usize, usize } {
+        return switch (op) {
+            .matrix => .{ 6, 6 },
+            .matrix3d => .{ 16, 16 },
+            .translate3d, .scale3d => .{ 3, 3 },
+            .rotate3d => .{ 4, 4 },
+            .translate, .scale, .skew => .{ 1, 2 },
+            else => .{ 1, 1 },
+        };
+    }
+
+    fn cssName(op: TransformOp) []const u8 {
+        // Pinned Chromium uses canonical capital axis spellings in CSSOM.
+        return switch (op) {
+            .translatex => "translateX",
+            .translatey => "translateY",
+            .translatez => "translateZ",
+            .scalex => "scaleX",
+            .scaley => "scaleY",
+            .scalez => "scaleZ",
+            .rotatex => "rotateX",
+            .rotatey => "rotateY",
+            .rotatez => "rotateZ",
+            .skewx => "skewX",
+            .skewy => "skewY",
+            else => @tagName(op),
+        };
+    }
+};
+
+pub fn isTransformList(name: []const u8) bool {
+    return same(name, "transform") or same(name, "-webkit-transform");
+}
+
+pub fn perspectiveValue(raw: []const u8, ctx: ?LengthContext, prefixed: bool) Fault!Serial {
+    if (word(raw, "none")) |v| return one(v);
+    if (prefixed) {
+        const plain = number(raw);
+        const calculated: ?f64 = if (plain == null) e: {
+            if (try calc(raw)) |expr| {
+                if (expr.tag == .number) {
+                    if (ctx == null and expr.symbol_count != 0) return error.Unsupported;
+                    break :e try resolveNumber(expr, ctx orelse .{}, null, 0);
+                }
+            }
+            break :e null;
+        } else null;
+        if (plain orelse calculated) |n| {
+            if (plain != null and n < 0) return error.Invalid;
+            var out: Serial = .{};
+            try out.num(@max(0, n));
+            try out.add("px");
+            return out;
+        }
+    }
+    return filterLength(raw, ctx, true);
+}
+
+fn factorComponent(raw: []const u8, ctx: ?LengthContext, allow_percent: bool) Fault!Serial {
+    var out: Serial = .{};
+    if (try calc(raw)) |e| {
+        const percent = allow_percent and e.tag == .length_percent and e.had_percent and (e.used_units & ~(@as(u64, 1) << @backingInt(Unit.percent))) == 0;
+        if (e.tag != .number and !percent) return error.Invalid;
+        if (percent) for (e.symbols[0..e.symbol_count]) |term| {
+            if (term.unit != .percent) return error.Invalid;
+        };
+        if (ctx) |c| try out.num(if (percent) (try resolveExpr(e, c, 1, 0)).px else try resolveNumber(e, c, null, 0)) else try e.emit(&out, true);
+        return out;
+    }
+    const percent = allow_percent and std.mem.endsWith(u8, raw, "%");
+    const n = number(if (percent) raw[0 .. raw.len - 1] else raw) orelse return if (deferred(raw)) error.Unsupported else error.Invalid;
+    try out.num(if (percent) n / 100 else n);
+    return out;
+}
+
+fn transformComponent(op: TransformOp, index: usize, raw: []const u8, ctx: ?LengthContext, prefixed: bool) Fault!Serial {
+    return switch (op) {
+        .matrix, .matrix3d => factorComponent(raw, ctx, false),
+        .scale, .scalex, .scaley, .scalez, .scale3d => factorComponent(raw, ctx, true),
+        .rotate, .rotatex, .rotatey, .rotatez, .rotate3d, .skew, .skewx, .skewy => if (op == .rotate3d and index < 3)
+            factorComponent(raw, ctx, false)
+        else if (number(raw) == 0)
+            one("0deg")
+        else
+            cssAngleExpression(raw, ctx),
+        .translate, .translatex, .translatey, .translatez, .translate3d => {
+            if (op == .translatez or (op == .translate3d and index == 2)) return filterLength(raw, ctx, false);
+            const axis_y = op == .translatey or (op != .translatex and index == 1);
+            return if (ctx) |c| resolveLength(raw, c, false, if (axis_y) c.transform_height else c.transform_width) else length(raw, true, "");
+        },
+        .perspective => perspectiveValue(raw, ctx, prefixed),
+    };
+}
+
+const Matrix = [16]f64;
+const identity_matrix: Matrix = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+fn matrixProduct(a: Matrix, b: Matrix) Fault!Matrix {
+    var m: Matrix = @splat(0);
+    for (0..4) |column| for (0..4) |row| {
+        for (0..4) |k| m[column * 4 + row] += a[k * 4 + row] * b[column * 4 + k];
+        if (!std.math.isFinite(m[column * 4 + row])) return error.Unsupported;
+    };
+    return m;
+}
+fn angleRadians(deg: f64) f64 {
+    return deg * (std.math.pi / 180.0);
+}
+fn cardinalSinCos(deg: f64) struct { f64, f64 } {
+    const a = @mod(deg, 360);
+    if (a == 0) return .{ 0, 1 };
+    if (a == 90) return .{ 1, 0 };
+    if (a == 180) return .{ 0, -1 };
+    if (a == 270) return .{ -1, 0 };
+    return .{ @sin(angleRadians(a)), @cos(angleRadians(a)) };
+}
+fn componentMatrix(op: TransformOp, n: []const f64) Fault!Matrix {
+    var m = identity_matrix;
+    switch (op) {
+        .matrix => for ([_]usize{ 0, 1, 4, 5, 12, 13 }, n) |i, value| {
+            m[i] = value;
+        },
+        .matrix3d => m = n[0..16].*,
+        .translate, .translate3d => {
+            m[12] = n[0];
+            if (n.len >= 2) m[13] = n[1];
+            if (n.len >= 3) m[14] = n[2];
+        },
+        .translatex, .translatey, .translatez => m[if (op == .translatex) 12 else if (op == .translatey) 13 else 14] = n[0],
+        .scale, .scale3d => {
+            m[0] = n[0];
+            m[5] = if (n.len >= 2) n[1] else n[0];
+            if (n.len >= 3) m[10] = n[2];
+        },
+        .scalex, .scaley, .scalez => m[if (op == .scalex) 0 else if (op == .scaley) 5 else 10] = n[0],
+        .rotate, .rotatex, .rotatey, .rotatez, .rotate3d => {
+            const axis: [3]f64 = if (op == .rotate3d) n[0..3].* else if (op == .rotatex) .{ 1, 0, 0 } else if (op == .rotatey) .{ 0, 1, 0 } else .{ 0, 0, 1 };
+            const magnitude = @max(@abs(axis[0]), @abs(axis[1]), @abs(axis[2]));
+            if (magnitude == 0) return m;
+            const u = axis[0] / magnitude;
+            const v = axis[1] / magnitude;
+            const w = axis[2] / magnitude;
+            const norm = @sqrt(u * u + v * v + w * w);
+            const x = u / norm;
+            const y = v / norm;
+            const z = w / norm;
+            const sin, const cos = cardinalSinCos(n[n.len - 1]);
+            const t = 1 - cos;
+            m = .{ t * x * x + cos, t * x * y + sin * z, t * x * z - sin * y, 0, t * x * y - sin * z, t * y * y + cos, t * y * z + sin * x, 0, t * x * z + sin * y, t * y * z - sin * x, t * z * z + cos, 0, 0, 0, 0, 1 };
+        },
+        .skew, .skewx, .skewy => {
+            if (op != .skewy) m[4] = @sin(angleRadians(n[0])) / @cos(angleRadians(n[0]));
+            if (op == .skewy or n.len == 2) m[1] = @sin(angleRadians(n[n.len - 1])) / @cos(angleRadians(n[n.len - 1]));
+        },
+        .perspective => if (n.len != 0) {
+            m[11] = -1 / @max(n[0], 1);
+        },
+    }
+    return m;
+}
+
+// Chromium's resolved matrix serializer emits six significant digits,
+// switching to scientific notation outside the fixed-format range.
+fn matrixNumber(out: *Serial, n: f64) Fault!void {
+    const absolute = @abs(n);
+    if (absolute == 0) return out.add("0");
+    if (!std.math.isFinite(n) or absolute > 1e18) return error.Unsupported;
+    var magnitude = absolute;
+    var exponent: i16 = 0;
+    while (magnitude < 1) {
+        magnitude *= 10;
+        exponent -= 1;
+    }
+    while (magnitude >= 10) {
+        magnitude /= 10;
+        exponent += 1;
+    }
+    var mantissa: u32 = @intFromFloat(@round(magnitude * 100000));
+    if (mantissa == 1000000) {
+        mantissa = 100000;
+        exponent += 1;
+    }
+    if (n < 0) try out.add("-");
+    if (exponent >= -4 and exponent < 6) {
+        var base: f64 = 1;
+        for (0..@as(usize, @intCast(5 - exponent))) |_| base *= 10;
+        return out.num(@as(f64, @floatFromInt(mantissa)) / base);
+    }
+    try out.num(@as(f64, @floatFromInt(mantissa)) / 100000);
+    try out.add(if (exponent < 0) "e-" else "e+");
+    var digits: [5]u8 = undefined;
+    const exp = std.fmt.bufPrint(&digits, "{d}", .{@abs(exponent)}) catch return error.Unsupported;
+    if (exp.len == 1) try out.add("0");
+    try out.add(exp);
+}
+fn matrixSerial(m: Matrix) Fault!Serial {
+    const is_2d = m[2] == 0 and m[3] == 0 and m[6] == 0 and m[7] == 0 and m[8] == 0 and m[9] == 0 and m[10] == 1 and m[11] == 0 and m[14] == 0 and m[15] == 1;
+    var out = try one(if (is_2d) "matrix(" else "matrix3d(");
+    const order: []const usize = if (is_2d) &.{ 0, 1, 4, 5, 12, 13 } else &.{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+    for (order, 0..) |index, i| {
+        if (i != 0) try out.add(", ");
+        try matrixNumber(&out, m[index]);
+    }
+    try out.add(")");
+    return out;
+}
+
+pub fn transformList(raw: []const u8, ctx: ?LengthContext, prefixed: bool) Fault!Serial {
+    if (raw.len > max_input) return error.Unsupported;
+    if (word(std.mem.trim(u8, raw, css_space), "none")) |v| return one(v);
+    var out: Serial = .{};
+    var m = identity_matrix;
+    var remaining = raw;
+    var terms: u8 = 0;
+    while (try valueFunctionToken(&remaining)) |piece| {
+        terms += 1;
+        if (terms > 32) return error.Unsupported;
+        const open = std.mem.indexOfScalar(u8, piece, '(') orelse unreachable;
+        const op = inline for (@typeInfo(TransformOp).@"enum".field_names) |field| {
+            if (same(piece[0..open], field)) break @field(TransformOp, field);
+        } else return error.Invalid;
+        var args: CssList = .{ .rest = piece[open + 1 .. piece.len - 1] };
+        const min, const max = op.arity();
+        if (ctx == null) {
+            if (terms != 1) try out.add(" ");
+            try out.add(op.cssName());
+            try out.add("(");
+        }
+        var n: [16]f64 = undefined;
+        var count: usize = 0;
+        var identity_perspective = false;
+        while (try args.next()) |arg| {
+            if (count == max) return error.Invalid;
+            const component = try transformComponent(op, count, arg, ctx, prefixed);
+            const v = component.slice();
+            if (ctx != null) {
+                identity_perspective = op == .perspective and same(v, "none");
+                const num = if (std.mem.endsWith(u8, v, "px")) v[0 .. v.len - 2] else if (std.mem.endsWith(u8, v, "deg")) v[0 .. v.len - 3] else v;
+                n[count] = if (identity_perspective) 0 else number(num) orelse return error.Unsupported;
+            } else {
+                if (count > 0) try out.add(", ");
+                try out.add(v);
+            }
+            count += 1;
+        }
+        if (count < min) return error.Invalid;
+        if (ctx != null) m = try matrixProduct(m, try componentMatrix(op, n[0..if (identity_perspective) 0 else count])) else try out.add(")");
+    }
+    if (terms == 0) return error.Invalid;
+    return if (ctx != null) matrixSerial(m) else out;
+}
+
 pub fn computedTransform(name: []const u8, raw: []const u8, ctx: LengthContext) Fault!Serial {
     const closed = try finishTransformMath(raw);
     var slots: [8][]const u8 = undefined;
@@ -3295,6 +3573,62 @@ pub fn computedObjectPosition(raw: []const u8, c: LengthContext) Fault!Serial {
     } else return error.Unsupported;
     try joinPosition(&x, y);
     return x;
+}
+
+pub fn isTransformOrigin(name: []const u8) bool {
+    return same(name, "transform-origin") or same(name, "perspective-origin");
+}
+fn originTerm(raw: []const u8, ctx: LengthContext, extent: ?f64) Fault!Serial {
+    if (axisOf(raw) != null) {
+        const fraction: f64 = if (same(raw, "center")) 0.5 else if (word(raw, "left top") != null) 0 else 1;
+        var out: Serial = .{};
+        try out.num(fraction * (extent orelse return error.Unsupported));
+        try out.add("px");
+        return out;
+    }
+    const v = try resolveLength(raw, ctx, false, extent);
+    if (!std.mem.endsWith(u8, v.slice(), "px")) return error.Unsupported;
+    return v;
+}
+fn originEdge(side: []const u8, offset: []const u8, ctx: LengthContext, extent: ?f64) Fault!Serial {
+    if (word(side, "left top") != null) return originTerm(offset, ctx, extent);
+    if (word(side, "right bottom") == null) return error.Invalid;
+    const resolved = try originTerm(offset, ctx, extent);
+    const px = number(resolved.slice()[0 .. resolved.len - 2]) orelse return error.Unsupported;
+    var out: Serial = .{};
+    try out.num((extent orelse return error.Unsupported) - px);
+    try out.add("px");
+    return out;
+}
+fn serializedOriginLength(length_value: Serial, fixed_point: bool) Fault!Serial {
+    const v = length_value.slice();
+    if (v.len <= 2 or !std.mem.endsWith(u8, v, "px")) return error.Unsupported;
+    const px = number(v[0 .. v.len - 2]) orelse return error.Unsupported;
+    var out: Serial = .{};
+    // Blink's perspective origin resolves through a LayoutUnit, truncating
+    // to a signed 1/64 CSS px. Transform origin retains its float coordinate.
+    try matrixNumber(&out, if (fixed_point) @trunc(px * 64) / 64 else px);
+    try out.add("px");
+    return out;
+}
+pub fn computedOrigin(name: []const u8, raw: []const u8, ctx: LengthContext) Fault!Serial {
+    const grammar = try graphicPosition(name, raw);
+    var slots: [8][]const u8 = undefined;
+    const tokens = slots[0..try tokenList(grammar.slice(), &slots)];
+    const fixed_point = same(name, "perspective-origin");
+    if (tokens.len == 4) {
+        var out = try serializedOriginLength(try originEdge(tokens[0], tokens[1], ctx, ctx.transform_width), fixed_point);
+        try joinPosition(&out, try serializedOriginLength(try originEdge(tokens[2], tokens[3], ctx, ctx.transform_height), fixed_point));
+        return out;
+    }
+    if (tokens.len != 2 and tokens.len != 3) return error.Invalid;
+    var out = try serializedOriginLength(try originTerm(tokens[0], ctx, ctx.transform_width), fixed_point);
+    try joinPosition(&out, try serializedOriginLength(try originTerm(tokens[1], ctx, ctx.transform_height), fixed_point));
+    if (tokens.len == 3) {
+        const z = try filterLength(tokens[2], ctx, false);
+        if (!same(z.slice(), "0px")) try joinPosition(&out, try serializedOriginLength(z, fixed_point));
+    }
+    return out;
 }
 
 fn valueTokens(raw: []const u8, buffer: [][]const u8) Fault![]const []const u8 {
@@ -5375,7 +5709,7 @@ fn filterShadow(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
     return out;
 }
 
-fn filterFunctionToken(input: *[]const u8) Fault!?[]const u8 {
+fn valueFunctionToken(input: *[]const u8) Fault!?[]const u8 {
     while (true) {
         input.* = std.mem.trimStart(u8, input.*, css_space);
         if (!std.mem.startsWith(u8, input.*, "/*")) break;
@@ -5385,7 +5719,7 @@ fn filterFunctionToken(input: *[]const u8) Fault!?[]const u8 {
     const raw = input.*;
     if (raw.len == 0) return null;
     var i: usize = 0;
-    while (i < raw.len and (std.ascii.isAlphabetic(raw[i]) or raw[i] == '-')) i += 1;
+    while (i < raw.len and (std.ascii.isAlphanumeric(raw[i]) or raw[i] == '-')) i += 1;
     if (i == 0 or i == raw.len or raw[i] != '(') return if (std.mem.indexOfScalar(u8, raw, '\\') != null) error.Unsupported else error.Invalid;
     var depth: u8 = 1;
     var quote: ?u8 = null;
@@ -5422,7 +5756,7 @@ pub fn filterValue(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
     var remaining = raw;
     var out: Serial = .{};
     for (0..32) |i| {
-        const piece = (try filterFunctionToken(&remaining)) orelse return if (i == 0) error.Invalid else out;
+        const piece = (try valueFunctionToken(&remaining)) orelse return if (i == 0) error.Invalid else out;
         const start = std.mem.indexOfScalar(u8, piece, '(') orelse return error.Invalid;
         const name = word(piece[0..start], "url blur hue-rotate drop-shadow brightness contrast saturate grayscale invert opacity sepia") orelse return error.Invalid;
         const body = std.mem.trim(u8, trackFunction(piece, name) orelse return error.Invalid, css_space);
@@ -5442,13 +5776,17 @@ pub fn filterValue(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
         try out.add(value.slice());
         try out.add(")");
     }
-    return if ((try filterFunctionToken(&remaining)) == null) out else error.Unsupported;
+    return if ((try valueFunctionToken(&remaining)) == null) out else error.Unsupported;
 }
 
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
     if (prop.kind == .counter_value) return counterValue(prop.name, input, null);
     if (prop.kind == .dynamic_range_limit) return dynamicRangeLimit(input, null);
+    if (prop.kind == .transform_list or prop.kind == .filter_list) {
+        if (word(std.mem.trim(u8, input, css_space), "initial inherit unset revert revert-layer")) |w| return one(w);
+        if (prop.kind == .transform_list) return transformList(input, null, same(prop.name, "-webkit-transform"));
+    }
     if (prop.kind == .filter_list) return filterValue(input, null);
     if (prop.kind == .css_image or (same(prop.name, "shape-outside") and isColorImage(input))) return computedImage(input, null);
     if (prop.kind == .position_try) return positionTryValue(prop.name, input);
@@ -5606,7 +5944,7 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
         .flex_basis => basis(first),
         .integer, .integer_auto => integer(first, prop.kind == .integer_auto),
         .positive_integer => if (word(first, prop.words)) |w| one(w) else positiveInteger(first, false),
-        .column_length => if (same(prop.name, "perspective")) noPercentLength(first, null, "none") else columnLength(first, null),
+        .column_length => if (word(prop.name, "perspective -webkit-perspective") != null) perspectiveValue(first, null, same(prop.name, "-webkit-perspective")) else columnLength(first, null),
         .page_name => pageName(first),
         .shape_margin => length(first, false, ""),
         .column_rule_width => if (word(first, "thin medium thick")) |w| one(w) else noPercentLength(first, null, ""),
@@ -5727,6 +6065,8 @@ pub const LengthContext = struct {
     current_color: ?[]const u8 = null,
     filter_color_scheme: ?@import("color_scheme.zig").Scheme = null,
     container_width: ?f64 = null,
+    transform_width: ?f64 = null,
+    transform_height: ?f64 = null,
     sibling_index: ?u32 = null,
     sibling_count: ?u32 = null,
 };
@@ -6130,4 +6470,13 @@ test "filter lists keep CSS token order and refuse unresolved URI computation" {
     try std.testing.expect(specified("filter", "none blur(0)") == .invalid);
     try std.testing.expectError(error.Unsupported, filterValue("url(shadow.svg#local)", .{}));
     try std.testing.expectError(error.Unsupported, filterValue("url(https://example.com/../asset.svg#local)", .{}));
+}
+
+test "authored transform grammar distinguishes typed slots and alias compatibility" {
+    try expect("transform", "TranslateX(10%)/*space*/SCALE(150%, -3) rotateX(calc(1turn))", "translateX(10%) scale(1.5, -3) rotateX(calc(360deg))");
+    try expect("-webkit-transform", "perspective(25)", "perspective(25px)");
+    try expect("-webkit-transform", "inherit", "inherit");
+    try std.testing.expect(specified("transform", "perspective(25)") == .invalid);
+    try std.testing.expect(specified("transform", "translateZ(10%)") == .invalid);
+    try std.testing.expect(specified("transform", "rotate3d(0, 0, 1deg, 90deg)") == .invalid);
 }

@@ -1002,6 +1002,13 @@ fn normalBlockTag(tag: []const u8) bool {
     return isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "aside", "nav" });
 }
 
+fn ordinaryClearanceMarginLeaf(plan: Plan) bool {
+    return !plan.generated and !plan.anonymous_body and plan.navigation_href == null and plan.first_letter == null and
+        !plan.flex_item and plan.flex_row == null and plan.grid_template == null and plan.columns == null and
+        !hasTranslation(plan.style) and (plan.style.opacity orelse 1) == 1 and
+        !plan.style.hasCornerPaint() and plan.positioned_parent == null;
+}
+
 /// Materialize previously boxless structural ancestors only when a
 /// descendant has a real computed clear declaration. Each ancestor owns
 /// exactly one authored block child and no text run; earlier paint/order
@@ -1242,15 +1249,38 @@ fn widthBound(width: ?cascade.Width) !?layout.Width {
     };
 }
 
+fn paddingPixels(length: ?cascade.PaddingLength) ?u32 {
+    return switch (length orelse return null) {
+        .px => |value| value,
+        .percent => null,
+    };
+}
+
+fn paddingPercent(length: ?cascade.PaddingLength) ?f64 {
+    return switch (length orelse return null) {
+        .percent => |value| value,
+        .px => null,
+    };
+}
+
+fn percentagePaddingFor(style: cascade.Style) layout.PercentPadding {
+    return .{
+        .top = paddingPercent(style.padding_top),
+        .right = paddingPercent(style.padding_right),
+        .bottom = paddingPercent(style.padding_bottom),
+        .left = paddingPercent(style.padding_left),
+    };
+}
+
 fn paddingFor(style: cascade.Style, default_padding: u32) ?layout.Insets {
     if (style.padding_top == null and style.padding_right == null and style.padding_bottom == null and style.padding_left == null) return null;
     // The compositor default is per side. A longhand only replaces its
     // own side; an authored zero must still override the default.
     return .{
-        .top = style.padding_top orelse default_padding,
-        .right = style.padding_right orelse default_padding,
-        .bottom = style.padding_bottom orelse default_padding,
-        .left = style.padding_left orelse default_padding,
+        .top = paddingPixels(style.padding_top) orelse default_padding,
+        .right = paddingPixels(style.padding_right) orelse default_padding,
+        .bottom = paddingPixels(style.padding_bottom) orelse default_padding,
+        .left = paddingPixels(style.padding_left) orelse default_padding,
     };
 }
 
@@ -1872,12 +1902,7 @@ const BodyFlow = struct {
             .left = try resolveMargin(style.margin_left, 8, viewport_width),
         };
         if (margin.left < 0 or margin.right < 0) return error.UnsupportedBodyGeometry;
-        const padding: layout.Insets = .{
-            .top = style.padding_top orelse 0,
-            .right = style.padding_right orelse 0,
-            .bottom = style.padding_bottom orelse 0,
-            .left = style.padding_left orelse 0,
-        };
+        const padding = try percentagePaddingFor(style).resolve(paddingFor(style, 0) orelse .{}, viewport_width);
         inline for (.{ margin.top, margin.right, margin.bottom, margin.left, padding.top, padding.right, padding.bottom, padding.left }) |edge| {
             if (@abs(edge) > layout.max_viewport_axis) return error.UnsupportedBodyGeometry;
         }
@@ -2166,10 +2191,10 @@ fn standardsRootBackground(style: cascade.Style) !?cascade.Color {
     if (cascade.MarginLength.isZero(without_background.margin_right)) without_background.margin_right = null;
     if (cascade.MarginLength.isZero(without_background.margin_bottom)) without_background.margin_bottom = null;
     if (cascade.MarginLength.isZero(without_background.margin_left)) without_background.margin_left = null;
-    if (without_background.padding_top == 0) without_background.padding_top = null;
-    if (without_background.padding_right == 0) without_background.padding_right = null;
-    if (without_background.padding_bottom == 0) without_background.padding_bottom = null;
-    if (without_background.padding_left == 0) without_background.padding_left = null;
+    if (paddingPixels(without_background.padding_top) == 0) without_background.padding_top = null;
+    if (paddingPixels(without_background.padding_right) == 0) without_background.padding_right = null;
+    if (paddingPixels(without_background.padding_bottom) == 0) without_background.padding_bottom = null;
+    if (paddingPixels(without_background.padding_left) == 0) without_background.padding_left = null;
     if (without_background.border_width == 0) {
         without_background.border_width = null;
         without_background.border_color = null;
@@ -3216,6 +3241,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .min_height = heightBound(plan.style.min_height),
             .max_height = heightBound(plan.style.max_height),
             .padding = paddingFor(plan.style, options.padding),
+            .percent_padding = percentagePaddingFor(plan.style),
             .margin = .{
                 .top = if (plan.flow_parent != null or plan.style.position == .absolute) nonPercentMargin(plan.style.margin_top) else try resolveMargin(plan.style.margin_top, 0, containing_width),
                 .right = if (plan.flow_parent != null or plan.style.position == .absolute) nonPercentMargin(plan.style.margin_right) else try resolveMargin(plan.style.margin_right, 0, containing_width),
@@ -3254,6 +3280,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (plan.flex_item and plan.style.z_index != null)
             return error.UnsupportedPositionScope;
     };
+    for (plans[0..count], blocks[0..count]) |plan, block| {
+        if (block.percent_padding.any() and (!standards_body or any_positioned or plan.generated or
+            block.kind != .text or plan.flex_item or plan.flex_row != null or plan.grid_template != null or
+            plan.columns != null or hasTranslation(plan.style) or block.floating != null or
+            block.clear_float != .none or block.flow_root or block.flex_overflow != .visible))
+            return error.UnsupportedPercentagePaddingScope;
+    }
     const nested_margin_scope = if (standards_body and !any_positioned) eligible: {
         for (plans[0..count], blocks[0..count]) |plan, block| {
             if (plan.generated or block.kind != .text or plan.flex_item or plan.flex_row != null or
@@ -3266,6 +3299,29 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     if (nested_margin_scope) for (blocks[0..count]) |*block| {
         block.allow_nested_leading_margin = block.aspect_ratio == null;
     };
+    // A cleared ordinary container may measure its first child's
+    // adjoining top strut before the sibling-float floor is known. Limit
+    // this projection to one ordinary, normally positioned fixed-height
+    // leaf so clearance cannot invalidate internal float or line layout.
+    if (standards_body and trusted and !any_positioned) {
+        var children: [layout.max_blocks]u8 = @splat(0);
+        for (blocks[0..count]) |block| if (block.flow_parent) |parent| {
+            children[parent] +|= 1;
+        };
+        for (blocks[0..count], 0..) |*child, i| {
+            const parent = child.flow_parent orelse continue;
+            const clearer = &blocks[parent];
+            if (child.margin.top == 0 or !nested_owner[parent] or nested_owner[i] or
+                child.kind != .text or child.text.len != 0 or child.content_height == null or child.content_height.? == 0 or
+                child.floating != null or child.flow_root or child.clear_float != .none or child.aspect_ratio != null or
+                clearer.clear_float == .none or clearer.kind != .text or clearer.text.len != 0 or
+                clearer.floating != null or clearer.flow_root or clearer.aspect_ratio != null or
+                !ordinaryClearanceMarginLeaf(plans[i]) or !ordinaryClearanceMarginLeaf(plans[parent])) continue;
+            if (children[parent] != 1) continue;
+            child.allow_nested_leading_margin = true;
+            clearer.allow_nested_leading_margin = true;
+        }
+    }
     // The existing source-order painter is enough for empty opaque boxes
     // in ordinary block flow, but not a substitute for a general
     // overflow/stacking/selection implementation.
@@ -3358,7 +3414,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .border_edges = plan.border_edges,
             .radii = plan.style.paintRadii(),
             .background_clip = plan.style.background_clip orelse .border_box,
-            .used_padding = block.padding orelse .{ .top = options.padding, .right = options.padding, .bottom = options.padding, .left = options.padding },
+            .used_padding = box.resolved_percent_padding orelse block.padding orelse .{ .top = options.padding, .right = options.padding, .bottom = options.padding, .left = options.padding },
             .opacity = plan.style.opacity orelse 1,
             .underline = plan.style.text_decoration_line == .underline,
             .paint_order = if (hasTranslation(plan.style) and placements[i].position == .static)
@@ -4801,4 +4857,23 @@ test "fractional preferred heights preserve exact integer used clamps without ro
         try std.testing.expectError(error.UnsupportedFractionalGeometry, buildWithPreferences(a, input, body_fixture_options, body_fixture_preferences, null, null, &frame));
         try std.testing.expectEqualDeep(before, frame.result);
     }
+}
+
+test "percentage padding uses each containing inline width across both axes" {
+    const page = "<!doctype html><style>body{margin:0;padding:0 10%}" ++
+        "main{width:100px;padding:12.5% 10px 5% 10%;background:green}" ++
+        "article{width:20px;height:10px;padding:10% 5%;background:blue}</style>" ++
+        "<main><article></article></main>";
+    var options = body_fixture_options;
+    options.width = 200;
+    var frame: Frame = .{};
+    try buildWithPreferences(a, page, options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(layout.Rect{ .x = 20, .y = 0, .width = 126, .height = 58 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqual(layout.Rect{ .x = 36, .y = 20, .width = 30, .height = 30 }, frame.boxes[1].geometry.rect);
+    try std.testing.expectEqual(layout.Insets{ .top = 20, .right = 10, .bottom = 8, .left = 16 }, frame.boxes[0].used_padding);
+    try std.testing.expectEqual(layout.Insets{ .top = 10, .right = 5, .bottom = 10, .left = 5 }, frame.boxes[1].used_padding);
+    const previous = frame.result;
+    const fractional = "<!doctype html><style>body{margin:0}section{padding-top:1.3%;height:10px}</style><section></section>";
+    try std.testing.expectError(error.UnsupportedFractionalPadding, buildWithPreferences(a, fractional, options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectEqualDeep(previous, frame.result);
 }

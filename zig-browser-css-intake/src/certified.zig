@@ -13,6 +13,7 @@ pub const Receipt = struct {
     source_sha256: [64]u8 = @splat('0'),
     document_sha256: [64]u8 = @splat('0'),
     rules_examined: usize = 0,
+    rules_discarded_invalid_selector: usize = 0,
     rules_proven_absent: usize = 0,
     rules_requiring_type_absence: usize = 0,
     rules_requiring_initial_pointer_absence: usize = 0,
@@ -96,6 +97,10 @@ pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator,
         var close = boundary.close;
         var pointer_pruned: usize = 0;
         rest = trim(rest[boundary.close + 1 ..]);
+        if (cascade.definitelyMalformedSelectorList(selector)) {
+            receipt.rules_discarded_invalid_selector += 1;
+            continue;
+        }
         if (reach.definitelyAbsent(selector, index)) {
             receipt.rules_proven_absent += 1;
             if (!reach.definitelyAbsentWithoutType(selector, index)) receipt.rules_requiring_type_absence += 1;

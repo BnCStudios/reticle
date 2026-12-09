@@ -133,7 +133,7 @@ pub fn descriptor(name: []const u8) ?Descriptor {
         return .{ .initial = if (eq(name, "text-box")) "normal" else "auto", .inherited = eq(name, "text-box-edge") };
     if (eq(name, "block-step-round")) return .{ .initial = "up" };
     if (eq(name, "overflow-clip-margin")) return .{ .initial = "0px" };
-    if (word(name, "rotate scale translate perspective") != null) return .{ .initial = "none" };
+    if (V.isTransformList(name) or word(name, "rotate scale translate perspective -webkit-perspective") != null) return .{ .initial = "none" };
     if (eq(name, "transform-box")) return .{ .initial = "view-box" };
     if (eq(name, "font-family")) return .{ .initial = "serif", .inherited = true };
     if (word(name, "font-feature-settings font-variation-settings") != null) return .{ .initial = "normal", .inherited = true };
@@ -182,7 +182,7 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (eq(name, "text-decoration-skip-spaces")) return .{ .initial = "none" };
     if (eq(name, "text-emphasis-position")) return .{ .initial = "over", .inherited = true };
     if (eq(name, "text-emphasis-style")) return .{ .initial = "none", .inherited = true };
-    if (eq(name, "object-position")) return .{ .initial = "50% 50%" };
+    if (V.isTransformOrigin(name) or eq(name, "object-position")) return .{ .initial = "50% 50%" };
     if (eq(name, "animation-range-start") or eq(name, "animation-range-end")) return .{ .initial = "normal" };
     if (eq(name, "transition-property")) return .{ .initial = "all" };
     if (eq(name, "will-change")) return .{ .initial = "auto" };
@@ -764,6 +764,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
         try append(&out, mode, " ");
         return out;
     }
+    if (V.isTransformOrigin(name)) return V.computedOrigin(name, raw, c);
     if (eq(name, "object-position")) return V.computedObjectPosition(raw, c);
     if (eq(name, "overflow-clip-margin")) return V.computedOverflowClipMargin(raw, c);
     if (word(name, "animation-name grid-template-areas text-box-trim text-box-edge text-box white-space-trim block-step-align block-step-round frame-sizing") != null)
@@ -773,7 +774,8 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
             .unsupported => error.Unsupported,
         };
     if (word(name, "scale rotate translate") != null) return V.computedTransform(name, raw, c);
-    if (eq(name, "perspective")) return if (eq(raw, "none")) V.one("none") else len(raw, c, true, false, null);
+    if (V.isTransformList(name)) return V.transformList(raw, c, eq(name, "-webkit-transform"));
+    if (word(name, "perspective -webkit-perspective") != null) return V.perspectiveValue(raw, c, eq(name, "-webkit-perspective"));
     if (eq(name, "transform-box")) return V.one(word(raw, "fill-box stroke-box view-box border-box content-box") orelse return error.Invalid);
     if (eq(name, "font-family")) return V.fontFamilyValue(raw);
     if (word(name, "font-feature-settings font-variation-settings") != null) return V.fontTags(raw, eq(name, "font-variation-settings"), c);

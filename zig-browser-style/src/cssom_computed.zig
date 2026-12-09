@@ -440,8 +440,17 @@ fn containingInline(ctx: Context, path: Path, lengths: values.LengthContext) Fau
     }
     return null;
 }
+fn explicitPx(raw: []const u8) ?f64 {
+    const x = input(raw);
+    if (x.len <= 2 or !same(x[x.len - 2 ..], "px")) return null;
+    const n = number(x[0 .. x.len - 2]) orelse return null;
+    return if (n >= 0 and n < 1e7) n else null;
+}
 fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const path = try makePath(ctx);
+    const transform = values.isTransformList(prop.name) or values.isTransformOrigin(prop.name);
+    const active_filter = values.isFilterProperty(prop.name);
+    const query_basis = active_filter or transform or word(prop.name, "perspective -webkit-perspective") != null;
     // Each helper leaves a target inline declaration behind. An admitted family
     // may ignore unrelated sides only when its own setter fully overwrites the
     // queried components and there is no dependency on the previous sides.
@@ -458,6 +467,9 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
 
     for (ctx.setup) |d| {
         if (path.nodeFor(d.selector) == null or d.value.len > values.max_input) return error.Unsupported;
+        // Inherited transforms/origins may require recomputing percentages
+        // against the child; a parent resolved matrix is not that value.
+        if (transform and (values.isTransformList(d.property) or values.isTransformOrigin(d.property)) and path.nodeFor(d.selector).? + 1 < path.count) return error.Unsupported;
         if (!same(d.property, prop.name) and !same(d.property, "font-size") and !same(d.property, "color") and !same(d.property, "color-scheme")) {
             if (same(d.property, "writing-mode") and (same(d.value, "horizontal-tb") or
                 (same(prop.name, "text-emphasis-style") and word(d.value, "vertical-lr vertical-rl") != null))) continue;
@@ -466,8 +478,9 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             // line-height to derive a length; these witnesses are safe here.
             if (same(prop.name, "text-fit") and same(d.property, "line-height") and
                 (same(d.value, "normal") or (number(d.value) orelse -1) >= 0)) continue;
-            if (values.isFilterProperty(prop.name) and path.nodeFor(d.selector).? + 1 < path.count and
+            if (query_basis and path.nodeFor(d.selector).? + 1 < path.count and
                 (same(d.property, "width") or same(d.property, "container-type"))) continue;
+            if (transform and word(d.property, "width height") != null) continue;
             if (Extra.needsContainingInline(prop.name) and word(d.property, "width will-change position") != null) continue;
             if (same(prop.name, "z-index") and same(d.property, "position") and word(d.value, "static relative absolute fixed sticky") != null) continue;
             return error.Unsupported;
@@ -481,7 +494,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     var current_color = try one("rgb(0, 0, 0)");
     const scheme_prop = property("color-scheme").?;
     var inherited_scheme = try one(scheme_prop.initial);
-    var filter_container_width: ?f64 = null;
+    var query_container_width: ?f64 = null;
     for (0..path.count) |node| {
         const px = parent_font.slice();
         const em = number(px[0 .. px.len - 2]) orelse return error.Unsupported;
@@ -502,7 +515,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             root_font = lengths.em;
             lengths.rem = root_font;
         }
-        if (values.isFilterProperty(prop.name)) {
+        if (active_filter) {
             inherited_scheme = try cascadeValue(scheme_prop, winning(ctx, path, node, "color-scheme", null), inherited_scheme, lengths);
             const scheme_value = Scheme.parse(inherited_scheme.slice()) catch return error.Unsupported;
             const active_scheme = Scheme.choose(&scheme_value, .{ .preferred = ctx.preferred_color_scheme }).scheme;
@@ -515,20 +528,19 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
                 } else current_color = try concreteColor(value, current_color.slice(), lengths.em, active_scheme);
             }
             lengths.current_color = current_color.slice();
-            lengths.container_width = filter_container_width;
+        }
+        if (transform) {
+            if (winning(ctx, path, node, "width", null)) |raw_width| lengths.transform_width = explicitPx(raw_width);
+            if (winning(ctx, path, node, "height", null)) |raw_height| lengths.transform_height = explicitPx(raw_height);
+        }
+        if (query_basis) {
+            lengths.container_width = query_container_width;
             // Only eligible horizontal query containers with positive,
             // definite pixel content widths are measured in this profile.
             // An unsupported closer eligible box shadows a farther box.
             if (winning(ctx, path, node, "container-type", null)) |container_type| {
                 if (word(input(container_type), "inline-size size") != null) {
-                    filter_container_width = null;
-                    if (winning(ctx, path, node, "width", null)) |width| {
-                        const w = input(width);
-                        if (w.len > 2 and same(w[w.len - 2 ..], "px")) {
-                            const v = number(w[0 .. w.len - 2]);
-                            if (v != null and v.? >= 0 and v.? < 1e7) filter_container_width = v;
-                        }
-                    }
+                    query_container_width = if (winning(ctx, path, node, "width", null)) |width| explicitPx(width) else null;
                 } else if (!same(input(container_type), "normal")) return error.Unsupported;
             }
         }
@@ -539,6 +551,13 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
         }
         parent_style = if (prop.mode == .font_size) node_font else cascadeValue(prop, chosen, parent_style, lengths) catch |err| return if (node + 1 == path.count) err else error.Unsupported;
         parent_font = node_font;
+    }
+    if (values.isTransformOrigin(prop.name) and lookupWide(input(raw)) != null) {
+        const target = path.count - 1;
+        var lengths: values.LengthContext = .{};
+        if (winning(ctx, path, target, "width", null)) |w| lengths.transform_width = explicitPx(w);
+        if (winning(ctx, path, target, "height", null)) |h| lengths.transform_height = explicitPx(h);
+        return values.computedOrigin(prop.name, parent_style.slice(), lengths);
     }
     return parent_style;
 }
@@ -886,4 +905,30 @@ test "filter computed values inherit current color and use nearest explicit cont
     } };
     try check("filter", "blur(calc(50px + (10px * sign(10cqw - 7px)))) drop-shadow(0 1px)", context, "blur(40px) drop-shadow(rgb(128, 0, 128) 0px 1px 0px)");
     try check("backdrop-filter", "hue-rotate(1turn) sepia(400%) saturate(250%)", .{}, "hue-rotate(360deg) sepia(1) saturate(2.5)");
+}
+
+test "resolved transform matrices compose in authored order without guessing a percentage basis" {
+    try check("transform", "translate(4px, 7px) rotate(90deg) scale(3, 2)", .{}, "matrix(0, 3, -2, 0, 4, 7)");
+    try check("transform", "scale(3, 2) rotate(90deg) translate(4px, 7px)", .{}, "matrix(0, 2, -3, 0, -21, 8)");
+    try check("transform", "rotate3d(0, 0, 4, 90deg)", .{}, "matrix(0, 1, -1, 0, 0, 0)");
+    try check("-webkit-transform", "translateZ(7px)", .{}, "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 7, 1)");
+    try check("transform", "translate(25%, -20%)", .{ .setup = &.{
+        .{ .selector = "#target", .property = "width", .value = "80px" },
+        .{ .selector = "#target", .property = "height", .value = "30px" },
+    } }, "matrix(1, 0, 0, 1, 20, -6)");
+    try std.testing.expectEqual(Status.unsupported, computed("transform", "translateX(25%)", .{}).status);
+}
+
+test "resolved transform origins use a definite reference box and preserve the depth component" {
+    const c: Context = .{ .setup = &.{
+        .{ .selector = "#target", .property = "width", .value = "130px" },
+        .{ .selector = "#target", .property = "height", .value = "80px" },
+        .{ .selector = "#target", .property = "font-size", .value = "16px" },
+    } };
+    try check("perspective-origin", "bottom 25% right calc(10px + 1em)", c, "104px 60px");
+    try check("transform-origin", "center bottom -2em", c, "65px 80px -32px");
+    try check("transform-origin", "initial", c, "65px 40px");
+    try check("transform", "rotate(60deg)", .{}, "matrix(0.5, 0.866025, -0.866025, 0.5, 0, 0)");
+    try check("transform", "matrix(0.0000123456789,0,0,1234567.123,0,0)", .{}, "matrix(1.23457e-05, 0, 0, 1.23457e+06, 0, 0)");
+    try std.testing.expectEqual(Status.unsupported, computed("perspective-origin", "center", .{}).status);
 }

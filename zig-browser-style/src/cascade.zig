@@ -85,6 +85,7 @@ pub const Borders = struct {
 };
 
 pub const Width = union(enum) { px: u32, percent: u32, min_content, max_content, fit_content };
+pub const PaddingLength = union(enum) { px: u32, percent: f64 };
 pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, auto, none };
 
 pub const GeneratedTarget = enum { before, after, first_letter };
@@ -235,10 +236,10 @@ pub const Style = struct {
     border_width: ?u32 = null,
     borders: ?Borders = null,
     opacity: ?f64 = null,
-    padding_top: ?u32 = null,
-    padding_right: ?u32 = null,
-    padding_bottom: ?u32 = null,
-    padding_left: ?u32 = null,
+    padding_top: ?PaddingLength = null,
+    padding_right: ?PaddingLength = null,
+    padding_bottom: ?PaddingLength = null,
+    padding_left: ?PaddingLength = null,
     margin_top: ?MarginLength = null,
     margin_right: ?MarginLength = null,
     margin_bottom: ?MarginLength = null,
@@ -1077,20 +1078,69 @@ fn trim(raw: []const u8) []const u8 {
     return std.mem.trim(u8, raw, " \t\r\n\x0c");
 }
 
+fn nameStartLen(s: []const u8, at: usize) usize {
+    if (at >= s.len) return 0;
+    const byte = s[at];
+    if (std.ascii.isAlphabetic(byte) or byte == '_') return 1;
+    if (byte < 0x80) return 0;
+    const len = std.unicode.utf8ByteSequenceLength(byte) catch return 0;
+    if (len > s.len - at) return 0;
+    const cp = std.unicode.utf8Decode(s[at..][0..len]) catch return 0;
+    // CSS Syntax 3 non-ASCII ident code point. Neither UTF-8 lead
+    // bytes nor arbitrary non-ASCII scalars imply identifier syntax.
+    return switch (cp) {
+        0xb7,
+        0xc0...0xd6,
+        0xd8...0xf6,
+        0xf8...0x37d,
+        0x37f...0x1fff,
+        0x200c,
+        0x200d,
+        0x203f,
+        0x2040,
+        0x2070...0x218f,
+        0x2c00...0x2fef,
+        0x3001...0xd7ff,
+        0xf900...0xfdcf,
+        0xfdf0...0xfffd,
+        0x10000...0x10ffff,
+        => len,
+        else => 0,
+    };
+}
+
+fn identStarts(s: []const u8, start: usize) bool {
+    if (start >= s.len) return false;
+    if (nameStartLen(s, start) != 0) return true;
+    return s[start] == '-' and start + 1 < s.len and (nameStartLen(s, start + 1) != 0 or s[start + 1] == '-');
+}
+
 fn ident(s: []const u8, offset: *usize) ParseError![]const u8 {
     const start = offset.*;
-    if (start >= s.len) return error.UnsupportedSelector;
-    const token = if (s[start] == '-') start + 1 else start;
-    if (token >= s.len or !(std.ascii.isAlphabetic(s[token]) or s[token] == '_' or
-        (token != start and s[token] == '-'))) return error.UnsupportedSelector;
-    offset.* += 1;
+    if (!identStarts(s, start)) return error.UnsupportedSelector;
     while (offset.* < s.len) {
         const x = s[offset.*];
-        if (!(std.ascii.isAlphanumeric(x) or x == '_' or x == '-')) break;
-        offset.* += 1;
+        const n = if (std.ascii.isDigit(x) or x == '-') 1 else nameStartLen(s, offset.*);
+        if (n == 0) break;
+        offset.* += n;
     }
     if (offset.* - start > max_ident_bytes) return error.SelectorLimit;
     return s[start..offset.*];
+}
+
+fn skipSelectorComments(s: []const u8, i: *usize) ParseError!void {
+    while (std.mem.startsWith(u8, s[i.*..], "/*")) {
+        const end = std.mem.indexOfPos(u8, s, i.* + 2, "*/") orelse return error.InvalidSyntax;
+        i.* = end + 2;
+    }
+}
+
+fn skipSelectorTrivia(s: []const u8, i: *usize) ParseError!void {
+    while (true) {
+        skipSpace(s, i);
+        if (!std.mem.startsWith(u8, s[i.*..], "/*")) return;
+        try skipSelectorComments(s, i);
+    }
 }
 
 fn space(c: u8) bool {
@@ -1103,6 +1153,9 @@ fn skipSpace(s: []const u8, i: *usize) void {
 
 fn readAttribute(s: []const u8, i: *usize) ParseError!AttrTest {
     skipSpace(s, i);
+    // In the supported DOM projection all admitted attributes have
+    // no namespace. Named and wildcard namespace prefixes remain unknown.
+    if (i.* < s.len and s[i.*] == '|') i.* += 1;
     var out: AttrTest = .{ .name = try ident(s, i) };
     skipSpace(s, i);
     if (i.* == s.len) return error.InvalidSyntax;
@@ -1244,6 +1297,10 @@ fn parseCompound(s: []const u8, i: *usize, previous: Relation, generated: *?Gene
 }
 
 fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *?GeneratedTarget, scope: ParsedScope) ParseError!Compound {
+    while (std.mem.startsWith(u8, s[i.*..], "/*")) {
+        try skipSelectorComments(s, i);
+        skipSpace(s, i);
+    }
     const start = i.*;
     var out: Compound = .{ .previous = previous };
     if (i.* == s.len) return error.InvalidSyntax;
@@ -1254,12 +1311,15 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
         out.tag = try ident(s, i);
     }
     while (i.* < s.len) {
+        try skipSelectorComments(s, i);
+        if (i.* == s.len) break;
         const sigil = s[i.*];
         if (space(sigil) or sigil == '>' or sigil == '+' or sigil == '~' or sigil == ',' or (sigil == ')' and scope.depth != 0)) break;
         i.* += 1;
         switch (sigil) {
             '.' => {
                 if (out.class_count == max_selector_classes) return error.SelectorLimit;
+                try skipSelectorComments(s, i);
                 out.classes[out.class_count] = try ident(s, i);
                 out.class_count += 1;
             },
@@ -1278,6 +1338,7 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                 const name = try ident(s, i);
                 const pseudo_target = keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after }, .{ "first-letter", .first_letter } }) catch null;
                 if (pseudo_target) |target| {
+                    try skipSelectorComments(s, i);
                     if (i.* < s.len and !space(s[i.*]) and s[i.*] != ',') return error.UnsupportedSelector;
                     generated.* = target;
                     break;
@@ -1375,7 +1436,7 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
     while (true) {
         if (program.selectors_count == max_program_selectors or program.selectors_count - start == max_selector_list)
             return error.SelectorLimit;
-        skipSpace(s, &i);
+        try skipSelectorTrivia(s, &i);
         const selector_start = i;
         const parts_start = program.parts_count;
         var rank: u32 = 0;
@@ -1389,7 +1450,7 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
             program.parts[program.parts_count] = part;
             program.parts_count += 1;
             rank += part.rank();
-            skipSpace(s, &i);
+            try skipSelectorTrivia(s, &i);
             if (i == s.len or s[i] == ',') break;
             if (generated != null) return error.UnsupportedSelector;
             relation = switch (s[i]) {
@@ -1400,7 +1461,7 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
             };
             if (relation != .descendant) {
                 i += 1;
-                skipSpace(s, &i);
+                try skipSelectorTrivia(s, &i);
             }
         }
         program.selectors[program.selectors_count] = .{ .parts = .{ .start = parts_start, .end = program.parts_count }, .rank = rank + @as(u32, @intFromBool(generated != null)), .generated = generated };
@@ -1459,11 +1520,9 @@ fn pixels(value: []const u8, allow_zero: bool) ParseError!u32 {
 
 fn widthValue(value: []const u8) ParseError!Width {
     if (value.len < 2 or value[value.len - 1] != '%') return .{ .px = try pixels(value, true) };
-    const digits = value[0 .. value.len - 1];
-    for (digits) |c| if (!std.ascii.isDigit(c)) return error.UnsupportedValue;
-    const percent = std.fmt.parseInt(u32, digits, 10) catch return error.UnsupportedValue;
-    if (percent > 32768) return error.UnsupportedValue;
-    return .{ .percent = percent };
+    const numeric = font.number(value[0 .. value.len - 1]) orelse return error.UnsupportedValue;
+    if (numeric < 0 or numeric > 32768 or numeric != @floor(numeric)) return error.UnsupportedValue;
+    return .{ .percent = @intFromFloat(numeric) };
 }
 
 fn signedPixels(value: []const u8) ParseError!i32 {
@@ -1492,11 +1551,10 @@ fn spacing(value: []const u8) ParseError![4][]const u8 {
     };
 }
 
-fn isKnownNegativeLength(value: []const u8) bool {
-    if (font.parse(value)) |length| return length.magnitude < 0;
-    // We don't need the environment basis to reject a negative length.
-    // Still require numeric CSS syntax and a known distance unit, so an
-    // unsupported token or a math expression doesn't become a no-op.
+fn contextualLengthMagnitude(value: []const u8) ?f64 {
+    // Parsing a coefficient does not evaluate its metric. Callers can
+    // reason about its sign or an exact zero without a basis; every
+    // nonzero magnitude remains subject to that unit's real metric.
     for ([_][]const u8{
         "ex",    "rex",   "cap",   "rcap",  "ch",   "rch",  "ic",    "ric",   "lh",    "rlh",
         "vw",    "vh",    "vi",    "vb",    "vmin", "vmax", "svw",   "svh",   "svi",   "svb",
@@ -1504,9 +1562,14 @@ fn isKnownNegativeLength(value: []const u8) bool {
         "dvi",   "dvb",   "dvmin", "dvmax", "cqw",  "cqh",  "cqi",   "cqb",   "cqmin", "cqmax",
     }) |unit| {
         if (value.len <= unit.len or !std.ascii.eqlIgnoreCase(value[value.len - unit.len ..], unit)) continue;
-        if (font.number(value[0 .. value.len - unit.len])) |n| return n < 0;
+        if (font.number(value[0 .. value.len - unit.len])) |n| return n;
     }
-    return false;
+    return null;
+}
+
+fn isKnownNegativeLength(value: []const u8) bool {
+    if (font.parse(value)) |length| return length.magnitude < 0;
+    return (contextualLengthMagnitude(value) orelse return false) < 0;
 }
 
 fn definitelyInvalidBoxSize(name: []const u8, value: []const u8) ParseError!bool {
@@ -1705,6 +1768,12 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
         Overflow => try overflowValue(value),
         Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute } }),
+        PaddingLength => blk: {
+            if (!std.mem.endsWith(u8, value, "%")) break :blk .{ .px = try pixels(value, true) };
+            const percent = font.number(value[0 .. value.len - 1]) orelse return error.UnsupportedValue;
+            if (percent < 0 or percent > 32768) return error.UnsupportedValue;
+            break :blk .{ .percent = percent };
+        },
         MarginLength => if (std.ascii.eqlIgnoreCase(value, "auto"))
             .auto
         else if (std.mem.endsWith(u8, value, "%")) blk: {
@@ -1820,7 +1889,7 @@ fn gapLength(raw: []const u8) ParseError!font.Length {
 
 fn isLengthField(comptime field: []const u8) bool {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
-    return T == Height or T == MarginLength or T == Width or T == Columns.Width or T == Columns.Gap or T == u32 or T == i32 or T == f64;
+    return T == Height or T == MarginLength or T == PaddingLength or T == Width or T == Columns.Width or T == Columns.Gap or T == u32 or T == i32 or T == f64;
 }
 
 fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
@@ -1828,10 +1897,15 @@ fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
         std.mem.eql(u8, field, "flex_shrink") or std.mem.eql(u8, field, "order")) return null;
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     const physical = font.parsePhysical(value);
-    const length = physical orelse font.parse(value) orelse return null;
+    const is_box_size = comptime (T == Height or T == Width);
+    const length = physical orelse font.parse(value) orelse {
+        if (is_box_size and contextualLengthMagnitude(value) == 0) return .{ .unit = .px, .magnitude = 0 };
+        return null;
+    };
     const preferred_absolute_height = comptime std.mem.eql(u8, field, "height");
+    const exact_box_zero = is_box_size and length.unit == .px and length.magnitude == 0;
     if (T != f64 and physical == null and length.unit != .em and length.unit != .rem and
-        !(preferred_absolute_height and length.unit == .px)) return null;
+        !(preferred_absolute_height and length.unit == .px) and !exact_box_zero) return null;
     if (T != i32 and T != MarginLength and length.magnitude < 0) return null;
     return length;
 }
@@ -1848,7 +1922,7 @@ fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBa
         return error.UnsupportedFractionalGeometry;
     }
     return switch (T) {
-        Width, Height, MarginLength, Columns.Width, Columns.Gap => .{ .px = @intFromFloat(integral) },
+        Width, Height, MarginLength, PaddingLength, Columns.Width, Columns.Gap => .{ .px = @intFromFloat(integral) },
         i32, u32 => @intFromFloat(integral),
         else => unreachable,
     };
@@ -3140,6 +3214,138 @@ fn betweenRules(source: []const u8) ParseError![]const u8 {
     return remaining;
 }
 
+/// The complete qualified-rule envelope was already validated by the
+/// caller. This is only an invalidity proof, never support for an unknown
+/// valid selector. A single malformed branch invalidates the entire list.
+pub fn definitelyMalformedSelectorList(source: []const u8) bool {
+    if (std.mem.indexOfScalar(u8, source, '\\') != null or
+        std.mem.indexOfScalar(u8, source, 0) != null or !std.unicode.utf8ValidateSlice(source)) return false;
+    var depth: usize = 0;
+    var quote: ?u8 = null;
+    var start: usize = 0;
+    var i: usize = 0;
+    while (i < source.len) : (i += 1) {
+        const ch = source[i];
+        if (quote) |q| {
+            if (ch == q) quote = null;
+            continue;
+        }
+        if (std.mem.startsWith(u8, source[i..], "/*")) {
+            const end = std.mem.indexOfPos(u8, source, i + 2, "*/") orelse return false;
+            i = end + 1;
+            continue;
+        }
+        switch (ch) {
+            '\'', '"' => quote = ch,
+            '.' => if (depth == 0) {
+                var name = i + 1;
+                skipSelectorComments(source, &name) catch return false;
+                if (invalidClassStart(source, name)) return true;
+            },
+            ':' => if (depth == 0 and malformedLegacyPseudo(source, i)) return true,
+            '[' => {
+                if (depth == 0 and attributeMissingOperand(source, i + 1)) return true;
+                depth += 1;
+            },
+            '(', '{' => depth += 1,
+            ']', ')', '}' => {
+                if (depth == 0) return false;
+                depth -= 1;
+            },
+            ',' => if (depth == 0) {
+                if (malformedSelectorBranch(source[start..i])) return true;
+                start = i + 1;
+            },
+            else => {},
+        }
+    }
+    return depth == 0 and quote == null and malformedSelectorBranch(source[start..]);
+}
+
+fn malformedSelectorBranch(raw: []const u8) bool {
+    const branch = betweenRules(raw) catch return false;
+    if (branch.len == 0) return true;
+    if (branch[0] == '.' or branch[0] == '#') {
+        var i: usize = 1;
+        // '#' and its name must be one ID hash token. A leading dot
+        // is a delimiter; a comment can precede the ident token.
+        if (branch[0] == '.') skipSelectorComments(branch, &i) catch return false;
+        return invalidClassStart(branch, i);
+    }
+    if (branch[0] == '[') {
+        var i: usize = 1;
+        skipSpace(branch, &i);
+        if (i < branch.len and std.ascii.isDigit(branch[i])) return true;
+        if (i + 1 < branch.len and branch[i] == '-' and std.ascii.isDigit(branch[i + 1])) return true;
+        if (i < branch.len and branch[i] == '|') {
+            i += 1;
+            if (i < branch.len and space(branch[i])) return true;
+        }
+    }
+    return false;
+}
+
+fn invalidClassStart(input: []const u8, at: usize) bool {
+    // An unrecognized non-ASCII prefix can be an interop gap;
+    // never turn this diagnostic into permission to drop its rule.
+    if (at < input.len and (input[at] >= 0x80 or (input[at] == '-' and at + 1 < input.len and input[at + 1] >= 0x80))) return false;
+    return !identStarts(input, at);
+}
+
+fn attributeMissingOperand(source: []const u8, start: usize) bool {
+    var i = start;
+    skipSelectorTrivia(source, &i) catch return false;
+    _ = ident(source, &i) catch return false;
+    skipSelectorTrivia(source, &i) catch return false;
+    if (i == source.len) return false;
+    if (std.mem.indexOfScalar(u8, "~|^$*", source[i]) != null) i += 1;
+    if (i == source.len or source[i] != '=') return false;
+    i += 1;
+    skipSelectorTrivia(source, &i) catch return false;
+    return i < source.len and source[i] == ']';
+}
+
+fn malformedLegacyPseudo(source: []const u8, colon: usize) bool {
+    var at = colon + 1;
+    if (at == source.len) return false;
+    const double = source[at] == ':';
+    if (double) at += 1;
+    const name = ident(source, &at) catch return false;
+    if (std.ascii.eqlIgnoreCase(name, "first-line")) {
+        // CSS Pseudo defines no selector combinator rooted in a
+        // first-line box, nor an attribute selector on its box.
+        skipSelectorTrivia(source, &at) catch return false;
+        return at < source.len and std.mem.indexOfScalar(u8, ">+~[", source[at]) != null;
+    }
+    if (double or at >= source.len or source[at] != '(') return false;
+    const dir = std.ascii.eqlIgnoreCase(name, "dir");
+    const lang = std.ascii.eqlIgnoreCase(name, "lang");
+    if (!dir and !lang) return false;
+    const end = std.mem.indexOfScalarPos(u8, source, at + 1, ')') orelse return false;
+    const args = trim(source[at + 1 .. end]);
+    if (args.len == 0) return true;
+    if (dir) {
+        // ASCII arguments only. Nested syntax, comments, or escapes
+        // remain outside this proof (not treated as invalid).
+        for (args) |ch| if (!(std.ascii.isAlphabetic(ch) or space(ch) or ch == ',')) return false;
+        return !(std.ascii.eqlIgnoreCase(args, "ltr") or std.ascii.eqlIgnoreCase(args, "rtl"));
+    }
+    // Every item in a language list is a string or ident. This narrow
+    // check recognizes an unquoted decimal item only.
+    var items = std.mem.splitScalar(u8, args, ',');
+    while (items.next()) |item| {
+        const clean = trim(item);
+        if (clean.len == 0) return false;
+        for (clean) |ch| if (!(std.ascii.isAlphabetic(ch) or std.ascii.isDigit(ch) or ch == '-')) return false;
+    }
+    items.reset();
+    while (items.next()) |item| {
+        const clean = trim(item);
+        if (std.ascii.isDigit(clean[0])) return true;
+    }
+    return false;
+}
+
 pub fn parse(source: []const u8) ParseError!Program {
     var scratch: Program = undefined;
     try parseInto(source, .inline_only, &scratch);
@@ -3336,10 +3542,10 @@ test "shorthand expansion competes with side declarations and preserves per-side
     const sheet = try parse("p {padding:1px 2px 3px!important; padding-right:8px; margin:0 4px 5px 6px; box-sizing:border-box}");
     const out = try sheet.computeWithContext(.{ .tag = "p" }, &.{}, "padding-left: 9px!important; margin-bottom: 0");
     try std.testing.expectEqual(Style{
-        .padding_top = 1,
-        .padding_right = 2,
-        .padding_bottom = 3,
-        .padding_left = 9,
+        .padding_top = .{ .px = 1 },
+        .padding_right = .{ .px = 2 },
+        .padding_bottom = .{ .px = 3 },
+        .padding_left = .{ .px = 9 },
         .margin_top = .{ .px = 0 },
         .margin_right = .{ .px = 4 },
         .margin_bottom = .{ .px = 0 },
@@ -3347,7 +3553,7 @@ test "shorthand expansion competes with side declarations and preserves per-side
         .box_sizing = .border_box,
     }, out);
     const shorter = try (try parse("p{margin:2px 6px; padding:7px}")).compute(.{ .tag = "p" });
-    try std.testing.expectEqual(Style{ .margin_top = .{ .px = 2 }, .margin_right = .{ .px = 6 }, .margin_bottom = .{ .px = 2 }, .margin_left = .{ .px = 6 }, .padding_top = 7, .padding_right = 7, .padding_bottom = 7, .padding_left = 7 }, shorter);
+    try std.testing.expectEqual(Style{ .margin_top = .{ .px = 2 }, .margin_right = .{ .px = 6 }, .margin_bottom = .{ .px = 2 }, .margin_left = .{ .px = 6 }, .padding_top = .{ .px = 7 }, .padding_right = .{ .px = 7 }, .padding_bottom = .{ .px = 7 }, .padding_left = .{ .px = 7 } }, shorter);
 }
 
 test "background and border contributions cascade separately from text color" {
@@ -3365,7 +3571,7 @@ test "complex selectors, invalid branches, and unsupported units reject within e
     try e(error.SelectorLimit, parse("a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q{display:none}"));
     try e(error.InvalidSyntax, parse("a, {display:none}"));
     try e(error.UnsupportedSelector, parse("a, b:hover {display:none}"));
-    try e(error.UnsupportedValue, parse("p{padding:2%}"));
+    try e(error.UnsupportedValue, parse("p{padding:2vw}"));
     try e(error.UnsupportedValue, parse("p{padding:1px 2px 3px 4px 5px}"));
     try e(error.UnsupportedValue, parse("p{margin:2vw}"));
     const prog = try parse("p {width:10px}");
@@ -3405,12 +3611,12 @@ test "top-level comments can contain punctuation without creating or splitting r
 
 test "all inherit participates per longhand in source order and importance" {
     const program = try parse("p { color: blue; width: 30px; } .target { all: inherit; color: green; } p { background-color: blue !important; }");
-    const parent: Style = .{ .color = try parseColor("red"), .padding_left = 4 };
+    const parent: Style = .{ .color = try parseColor("red"), .padding_left = .{ .px = 4 } };
     const e: Element = .{ .tag = "p", .classes = &.{"target"} };
     const s = try program.computeWithParent(e, &.{}, null, parent);
     try std.testing.expectEqual(try parseColor("green"), s.color.?);
     try std.testing.expectEqual(@as(?Width, null), s.width);
-    try std.testing.expectEqual(@as(?u32, 4), s.padding_left);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .px = 4 }), s.padding_left);
     try std.testing.expectEqual(try parseColor("blue"), s.background_color.?);
     const important = try program.computeWithParent(e, &.{}, "all: inherit !important; color: white", parent);
     var expected = parent;
@@ -3539,7 +3745,7 @@ test "relative overflow and subpixel errors apply only to cascade winners" {
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.computeWithContext(e, &.{}, "width:.1rem"));
     try std.testing.expectError(error.ComputedLengthLimit, sheet.computeWithContext(e, &.{}, "width:1e99em"));
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.computeWithContext(e, &.{}, "--n:.1em;width:var(--n)"));
-    try std.testing.expectEqual(@as(?u32, null), (try (try parse("p{padding:-2em}")).compute(e)).padding_top);
+    try std.testing.expectEqual(@as(?PaddingLength, null), (try (try parse("p{padding:-2em}")).compute(e)).padding_top);
     try std.testing.expectEqual(@as(?MarginLength, .{ .px = -32 }), (try (try parse("p{margin:-2em 0}")).compute(e)).margin_top);
 }
 
@@ -4382,7 +4588,7 @@ test "physical lengths compute actual dimensions, borders, signed margins and in
     try std.testing.expectEqual(@as(?Width, .{ .px = 96 }), used.min_width);
     try std.testing.expectEqual(@as(?Width, .{ .px = 96 }), used.max_width);
     try std.testing.expectEqual(@as(?Height, .{ .px = 48 }), used.height);
-    try std.testing.expectEqual(@as(?u32, 16), used.padding_top);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .px = 16 }), used.padding_top);
     try std.testing.expectEqual(@as(u32, 16), used.borders.?.edges[0].width);
     try std.testing.expectEqual(@as(?MarginLength, .{ .px = -48 }), used.margin_left);
     try std.testing.expectEqual(@as(?Offset, .{ .length_percentage = .{ .px = -48, .percent = 0 } }), used.left);
@@ -4660,8 +4866,8 @@ test "invalid literal sizes never displace an earlier cascade winner or claim fe
     try std.testing.expectEqual(@as(?Height, .{ .px = 40 }), style.height);
     try std.testing.expectEqual(@as(?Width, .{ .px = 20 }), style.min_width);
     try std.testing.expectEqual(@as(?Height, .{ .px = 12 }), style.max_height);
-    try std.testing.expectEqual(@as(?u32, 2), style.padding_top);
-    try std.testing.expectEqual(@as(?u32, 4), style.padding_right);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .px = 2 }), style.padding_top);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .px = 4 }), style.padding_right);
     try std.testing.expect(!supportsDeclaration("height:-1px"));
     try std.testing.expect(!supportsDeclaration("padding:1px -1ex"));
     try std.testing.expect(supportsDeclaration("height:var(--computed)"));
@@ -4674,4 +4880,60 @@ test "fractional preferred height stays exact through the cascade rather than be
     try std.testing.expect(style.height.? == .fractional_px);
     try std.testing.expectApproxEqAbs(@as(f64, 400.0 / 3.0), style.height.?.fractional_px, 1e-9);
     try std.testing.expectEqual(@as(?Height, .{ .px = 0 }), style.max_height);
+}
+
+test "zero distances need no runtime metric, while zero percentages keep their containing-block type" {
+    const e: Element = .{ .tag = "div" };
+    const style = try (try parse("div{width:0cqw;height:0EX;min-height:+0px;max-height:-0%}")).compute(e);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 0 }), style.width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 0 }), style.height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 0 }), style.min_height);
+    try std.testing.expectEqual(@as(?Height, .{ .percent = 0 }), style.max_height);
+    const plus = try (try parse("div{height:+2%;max-width:5.0%}")).compute(e);
+    try std.testing.expectEqual(@as(?Height, .{ .percent = 2 }), plus.height);
+    try std.testing.expectEqual(@as(?Width, .{ .percent = 5 }), plus.max_width);
+    try std.testing.expectError(error.UnsupportedValue, parse("div{height:2EX}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("div{height:0unknown}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("div{height:3.5%}"));
+}
+
+test "padding percentage longhands are resolved late and mixed shorthands retain reset and precedence" {
+    const element: Element = .{ .tag = "main" };
+    const sheet = try parse("main{padding:12.5% 3px 0 10%;padding-right:2.5%;padding:-3% 40px!important}");
+    const computed = try sheet.compute(element);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .percent = 12.5 }), computed.padding_top);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .percent = 2.5 }), computed.padding_right);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .px = 0 }), computed.padding_bottom);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .percent = 10 }), computed.padding_left);
+}
+
+test "selector comments preserve token boundaries and Unicode names" {
+    const sheet = try parse("main /* ignored */ > /* ignored */ [|role]./**/壹#写 /* ignored */ {color:green}");
+    const node: Element = .{ .tag = "p", .classes = &.{"壹"}, .id = "写", .attributes = &.{.{ .name = "role", .value = "none" }} };
+    const computed = try sheet.computeWithContext(node, &.{.{ .tag = "main" }}, null);
+    try std.testing.expect(computed.color != null);
+    try std.testing.expectError(error.UnsupportedSelector, parse("p/**/main{color:red}"));
+    try std.testing.expectError(error.UnsupportedSelector, parse("#/**/foo{color:red}"));
+    try std.testing.expectError(error.UnsupportedSelector, parse("[ns|role]{color:red}"));
+    try std.testing.expectError(error.UnsupportedSelector, parse(".\u{00a0}{color:red}"));
+}
+
+test "style-list recovery never treats unimplemented selectors as malformed" {
+    for ([_][]const u8{
+        "body,, div",        "#1name, body", "div. span",                 "[1digit], div", "[data-x~=], div",
+        ":dir(ltr, rtl), p", ":lang(0), p",  "p:first-line > p, #target", "[| x], p",
+    }) |v| try std.testing.expect(definitelyMalformedSelectorList(v));
+    for ([_][]const u8{
+        "body, div:hover",
+        ".壹, p",
+        "p:first-line, p",
+        ":dir(rtl), p",
+        ":lang(\"0\"), p",
+        ":is([data-x='a,,.'], .fallback), p",
+        ":has(> div)~*",
+        "[ns|role], body",
+        ".\\31 name, body",
+        ".\u{00a0}name",
+        "./**/foo",
+    }) |v| try std.testing.expect(!definitelyMalformedSelectorList(v));
 }
