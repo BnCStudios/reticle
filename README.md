@@ -1,13 +1,12 @@
-# Checkpoint 79: authored container queries reach Burin paint
+# Checkpoint 80: three Dashboard CSS blockers cleared
 
-[Reproducible proof, native command, and supported scope](zig-browser-compliance-v5/standards/move37-container-v79/README.md).
+[Archived Dashboard replay and checks](zig-browser-compliance-v5/standards/dashboard-hosts-v80/README.md).
 
-The opt-in first-frame renderer now reads an actual authored stylesheet,
-measures the eligible container's content box, and paints the guarded rules.
-Fourteen authored frames match Chromium pixel for pixel. Default-path
-output is unchanged across 2,067 pinned WPT inputs in the differential.
-This first-frame path does not yet render any of the ten archived site inputs
-or add scored WPT credit.
+The unchanged archived Dashboard now reaches the bare WebKit
+search-decoration selector. Three earlier rules are proven unreachable
+for this scripts-off document; supported behavior is not silently
+skipped on pages containing potentially matching inputs. No full
+Dashboard frame yet.
 
 CSS **2,467/40,514 (6.09%)**, JavaScript **7,113/53,832 (13.21%)**,
-inert HTML tree **1,933/1,973 (97.97%)**.
+inert HTML tree **1,933/1,973 (97.97%)**. No new scored suite credit.

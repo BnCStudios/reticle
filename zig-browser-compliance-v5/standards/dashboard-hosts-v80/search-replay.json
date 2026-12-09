@@ -1,0 +1,119 @@
+{
+  "baseline": {
+    "binary_sha256": "d9dd7e70906bc698abc8891c37b44eb7a57beeec0d7137214138f4e018b9864a",
+    "exit": 1,
+    "stderr": "CSS admission refused: normalized rule 67, byte 9315: UnsupportedSelector\nCSS admission progress: 34 rules admitted (1 exact compact), 31 proven absent; 85 of 117 projected custom declarations retained\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "requests": [
+      "/docs/5.3/examples/dashboard/",
+      "/docs/5.3/dist/css/bootstrap.min.css",
+      "/docs/5.3/examples/dashboard/dashboard.css"
+    ],
+    "options": [
+      "--certify-static",
+      "--fixed-first-frame",
+      "--standards-body-flow",
+      "--viewport",
+      "1280",
+      "800",
+      "--document-path",
+      "/docs/5.3/examples/dashboard/",
+      "--capture-origin",
+      "https://getbootstrap.com",
+      "--capture-sheet",
+      "/docs/5.3/dist/css/bootstrap.min.css",
+      "--capture-sheet",
+      "/docs/5.3/examples/dashboard/dashboard.css"
+    ]
+  },
+  "candidate": {
+    "binary_sha256": "58b1555a7a1c2ee428a5718a96d753b0a93051977077b8a0a4bd413ada03e146",
+    "exit": 1,
+    "stderr": "CSS admission refused: normalized rule 70, byte 9497: UnsupportedSelector\nCSS admission progress: 34 rules admitted (1 exact compact), 34 proven absent; 85 of 117 projected custom declarations retained\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+    "stdout_bytes": 0,
+    "requests": [
+      "/docs/5.3/examples/dashboard/",
+      "/docs/5.3/dist/css/bootstrap.min.css",
+      "/docs/5.3/examples/dashboard/dashboard.css"
+    ],
+    "options": [
+      "--certify-static",
+      "--fixed-first-frame",
+      "--standards-body-flow",
+      "--viewport",
+      "1280",
+      "800",
+      "--document-path",
+      "/docs/5.3/examples/dashboard/",
+      "--capture-origin",
+      "https://getbootstrap.com",
+      "--capture-sheet",
+      "/docs/5.3/dist/css/bootstrap.min.css",
+      "--capture-sheet",
+      "/docs/5.3/examples/dashboard/dashboard.css"
+    ]
+  },
+  "asset_sha256": {
+    "/docs/5.3/examples/dashboard/": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+    "/docs/5.3/dist/css/bootstrap.min.css": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+    "/docs/5.3/examples/dashboard/dashboard.css": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d"
+  },
+  "authored_reference_rgb_sha256": "d7b224430dc6d19a9f84164d44ef1deda5b55744f44050c1ff3d9fe89d25508e",
+  "authored_refusals": {
+    "search": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "encoded": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "duplicate": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "uppercase": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "non-input": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "autofocus": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "mutable": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "mixed-live": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "flag": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "operator": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    },
+    "descendant": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission refused: normalized rule 3, byte 84: UnsupportedValue\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+    }
+  }
+}

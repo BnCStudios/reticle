@@ -1,4 +1,4 @@
-//! Conservative raw opener witness for stock Chromium temporal-control parts.
+//! Conservative raw opener witnesses for stock Chromium input-control parts.
 //! A true result means no possible host, not that live controls render.
 const std = @import("std");
 
@@ -19,8 +19,15 @@ const non_temporal = [_][]const u8{
     "hidden",
 };
 
-fn safeType(value: []const u8) bool {
-    for (non_temporal) |kind|
+const Host = enum { temporal, inner_spin };
+const certainly_non_spin = [_][]const u8{ "text", "search", "tel", "url", "email", "password", "hidden" };
+
+fn safeType(value: []const u8, comptime host: Host) bool {
+    const known: []const []const u8 = switch (host) {
+        .temporal => &non_temporal,
+        .inner_spin => &certainly_non_spin,
+    };
+    for (known) |kind|
         if (std.ascii.eqlIgnoreCase(kind, value)) return true;
     return false;
 }
@@ -28,7 +35,7 @@ fn safeType(value: []const u8) bool {
 /// Parse a deliberately narrow subset of input openers. Prefix hits in
 /// comments, text, unrelated longer names and unexpected token syntax can
 /// make the whole document unproved. No tokenizer recovery is imitated.
-fn nonTemporalInput(tail: []const u8) bool {
+fn inputProvenOther(tail: []const u8, comptime host: Host) bool {
     const raw = tail[0..@min(tail.len, 2048)];
     var i: usize = 0;
     var saw_type = false;
@@ -71,7 +78,7 @@ fn nonTemporalInput(tail: []const u8) bool {
             if (i == raw.len or i == start) return false;
         }
         if (is_type) {
-            if (saw_type or !safeType(raw[start..i])) return false;
+            if (saw_type or !safeType(raw[start..i], host)) return false;
             saw_type = true;
         }
         if (q == '\'' or q == '"') i += 1;
@@ -82,20 +89,32 @@ fn nonTemporalInput(tail: []const u8) bool {
 /// Call only for fresh immutable, scripts-off UTF-8 HTML and a trusted
 /// profile pinned to the verified Chromium model. Absent type is HTML's
 /// text default; explicit unknown/encoded/ambiguous type always refuses.
-pub fn definitelyNoDatetimeHosts(source: []const u8) bool {
+fn definitelyNoHosts(source: []const u8, comptime host: Host) bool {
     if (source.len == 0 or source.len > 64 * 1024 or !std.unicode.utf8ValidateSlice(source) or
         std.mem.indexOfScalar(u8, source, 0) != null or std.ascii.findIgnoreCase(source, "<isindex") != null)
         return false;
     var rest = source;
     var remaining: usize = 256;
     while (std.ascii.findIgnoreCase(rest, "<input")) |at| {
-        if (remaining == 0 or !nonTemporalInput(rest[at + "<input".len ..])) return false;
+        if (remaining == 0 or !inputProvenOther(rest[at + "<input".len ..], host)) return false;
         remaining -= 1;
         // Do not jump to the end of this ambiguous candidate. A quoted
         // lookalike could cover an actual opener in another HTML context.
         rest = rest[at + 1 ..];
     }
     return true;
+}
+
+pub fn definitelyNoDatetimeHosts(source: []const u8) bool {
+    return definitelyNoHosts(source, .temporal);
+}
+
+/// Deliberately not an enumeration of all non-number types. This lane only
+/// proves absence for well-formed default/text-like or hidden controls;
+/// other controls remain unproved even when their current UA skin lacks a
+/// spin part. Input openers are scanned in all original source bytes.
+pub fn definitelyNoInnerSpinHosts(source: []const u8) bool {
+    return definitelyNoHosts(source, .inner_spin);
 }
 
 pub fn knownDatetimePart(name_bytes: []const u8) bool {
@@ -131,4 +150,19 @@ test "possible temporal hosts and HTML parser ambiguities never prove absence" {
         "<!-- <input type=date> -->", "<script>const s='<input type=date>'</script>", "<isindex>",
         "<input type=text>\x00",      "<input type=text>\xff",                        "<input x='outer <input type=date>' type=text>",
     }) |source| try std.testing.expect(!definitelyNoDatetimeHosts(source));
+}
+
+test "spin host proofs keep number, other kinds, and uncertain tokenization unproved" {
+    for ([_][]const u8{
+        "<p>No input</p>",                                          "<input>", "<input type=TEXT>", "<input inputmode=numeric>",
+        "<input type=email><input type=search><input type=hidden>",
+    }) |source| try std.testing.expect(definitelyNoInnerSpinHosts(source));
+    for ([_][]const u8{
+        "<input type=number>",           "<input type=NUMBER>",                            "<input type='n&#117;mber'>",
+        "<input type=text TYPE=number>", "<input type=number type=text>",                  "<input type=number disabled>",
+        "<input type=number readonly>",  "<input type=range>",                             "<input type=date>",
+        "<input type='unknown'>",        "<input type=''>",                                "<input type>",
+        "<input-other>",                 "<isindex>",                                      "<input data='x'type=number>",
+        "<!-- <input type=number> -->",  "<script>const x='<input type=number>'</script>", "<input type=text>\x00",
+    }) |source| try std.testing.expect(!definitelyNoInnerSpinHosts(source));
 }

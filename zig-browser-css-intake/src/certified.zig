@@ -19,6 +19,8 @@ pub const Receipt = struct {
     rules_proven_absent: usize = 0,
     rules_requiring_type_absence: usize = 0,
     rules_requiring_datetime_host_absence: usize = 0,
+    rules_requiring_inner_spin_host_absence: usize = 0,
+    rules_requiring_search_type_absence: usize = 0,
     rules_requiring_attribute_name_absence: usize = 0,
     rules_requiring_initial_pointer_absence: usize = 0,
     selector_branches_pruned_for_initial_pointer: usize = 0,
@@ -80,7 +82,11 @@ pub const RetainedOffset = struct { flat_offset: usize, compiled_offset: ?usize 
 /// proved absent/invalid rules do not get compiled offsets.
 pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile) ![]const u8 {
     var index = proof_index;
-    if (selector_profile != .chromium_158_linux_headless_stock) index.stock_chromium_datetime_hosts_absent = false;
+    if (selector_profile != .chromium_158_linux_headless_stock) {
+        index.stock_chromium_datetime_hosts_absent = false;
+        index.stock_chromium_inner_spin_hosts_absent = false;
+        index.stock_html_type_search_absent = false;
+    }
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     receipt.source_sha256 = std.fmt.bytesToHex(digest, .lower);
@@ -169,6 +175,8 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             if (!reach.definitelyAbsentWithoutFocus(selector, index)) receipt.rules_requiring_initial_focus_absence += 1;
             if (!reach.definitelyAbsentWithoutAttributeName(selector, index)) receipt.rules_requiring_attribute_name_absence += 1;
             if (!reach.definitelyAbsentWithoutDatetimeHosts(selector, index)) receipt.rules_requiring_datetime_host_absence += 1;
+            if (!reach.definitelyAbsentWithoutInnerSpinHosts(selector, index)) receipt.rules_requiring_inner_spin_host_absence += 1;
+            if (!reach.definitelyAbsentWithoutHtmlTypeSearch(selector, index)) receipt.rules_requiring_search_type_absence += 1;
             if (receipt.absent_count < receipt.absent.len) {
                 receipt.absent[receipt.absent_count] = trace;
                 receipt.absent_count += 1;

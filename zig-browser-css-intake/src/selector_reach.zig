@@ -23,6 +23,8 @@ pub const Index = struct {
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
     initial_focus_absent: bool = false,
     stock_chromium_datetime_hosts_absent: bool = false,
+    stock_chromium_inner_spin_hosts_absent: bool = false,
+    stock_html_type_search_absent: bool = false,
     /// Optional immutable HTML first-frame evidence, never a partial DOM.
     /// Return true for names whose global absence cannot be established.
     containsAttributeName: ?*const fn (*const anyopaque, []const u8) bool = null,
@@ -167,6 +169,18 @@ pub fn definitelyAbsentWithoutDatetimeHosts(selector: []const u8, index: Index) 
     return definitelyAbsent(selector, disabled);
 }
 
+pub fn definitelyAbsentWithoutInnerSpinHosts(selector: []const u8, index: Index) bool {
+    var disabled = index;
+    disabled.stock_chromium_inner_spin_hosts_absent = false;
+    return definitelyAbsent(selector, disabled);
+}
+
+pub fn definitelyAbsentWithoutHtmlTypeSearch(selector: []const u8, index: Index) bool {
+    var disabled = index;
+    disabled.stock_html_type_search_absent = false;
+    return definitelyAbsent(selector, disabled);
+}
+
 fn check(selector: []const u8, index: Index, type_anchors: bool, pointer_anchors: bool, focus_anchors: bool) bool {
     if (selector.len == 0 or selector.len > max_bytes) return false;
     // Escapes and comments can alter token boundaries. Do not claim absence
@@ -288,6 +302,7 @@ const Parser = struct {
     focus_anchors: bool = false,
     subject_focus_positive: bool = false,
     subject_attribute_absent: bool = false,
+    subject_search_type_end: ?usize = null,
 
     fn peek(self: *const Parser) u8 {
         return if (self.pos < self.source.len) self.source[self.pos] else 0;
@@ -376,6 +391,27 @@ const Parser = struct {
         return !contains(self.index.ctx, name, value);
     }
 
+    fn exactSearchTypeSelector(self: *const Parser, body: []const u8) bool {
+        var entry: Parser = .{ .source = body, .index = self.index };
+        entry.skipSpace();
+        const name = entry.ident() orelse return false;
+        if (!std.ascii.eqlIgnoreCase(name, "type")) return false;
+        entry.skipSpace();
+        if (entry.peek() != '=') return false;
+        entry.pos += 1;
+        entry.skipSpace();
+        const q = entry.peek();
+        if (q == '\'' or q == '"') entry.pos += 1;
+        const value = entry.ident() orelse return false;
+        if (!std.ascii.eqlIgnoreCase(value, "search")) return false;
+        if (q == '\'' or q == '"') {
+            if (entry.peek() != q) return false;
+            entry.pos += 1;
+        }
+        entry.skipSpace();
+        return entry.pos == body.len;
+    }
+
     fn plainAttributeAbsent(self: *const Parser, body: []const u8) bool {
         const contains = self.index.containsAttributeName orelse return false;
         var entry: Parser = .{ .source = body, .index = self.index };
@@ -390,6 +426,7 @@ const Parser = struct {
     fn compound(self: *Parser) ?bool {
         self.subject_focus_positive = false;
         self.subject_attribute_absent = false;
+        self.subject_search_type_end = null;
         const start = self.pos;
         var absent = false;
         if (self.peek() == '*') {
@@ -410,6 +447,15 @@ const Parser = struct {
                     const body_start = self.pos + 1;
                     if (!self.skipOpaque()) return null;
                     const body = self.source[body_start .. self.pos - 1];
+                    if (body_start == start + 1 and self.index.stock_html_type_search_absent and self.exactSearchTypeSelector(body)) {
+                        // This lane only proves the complete standalone
+                        // attribute branch, not a matching pseudo or chain.
+                        const end = self.pos;
+                        self.subject_search_type_end = end;
+                        self.skipSpace();
+                        if (self.peek() == 0 or self.peek() == ',') return true;
+                        self.pos = end;
+                    }
                     absent = self.exactDataAttributeAbsent(body) or absent;
                     self.subject_attribute_absent = self.plainAttributeAbsent(body) or self.subject_attribute_absent;
                 },
@@ -433,8 +479,21 @@ const Parser = struct {
                         };
                     }
                     if (double_colon) {
-                        if (name_start == start + 2 and self.index.stock_chromium_datetime_hosts_absent and
-                            datetime_hosts.knownDatetimePart(name))
+                        // This specific UA part requires the exact originating
+                        // search-type host from the existing source proof.
+                        // Position rules out another attached simple selector.
+                        if (self.subject_search_type_end == name_start - 2 and
+                            std.ascii.eqlIgnoreCase(name, "-webkit-search-cancel-button"))
+                        {
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => true,
+                                else => null,
+                            };
+                        }
+                        if (name_start == start + 2 and
+                            ((self.index.stock_chromium_datetime_hosts_absent and datetime_hosts.knownDatetimePart(name)) or
+                                (self.index.stock_chromium_inner_spin_hosts_absent and std.ascii.eqlIgnoreCase(name, "-webkit-inner-spin-button"))))
                         {
                             self.skipSpace();
                             return switch (self.peek()) {

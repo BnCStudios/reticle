@@ -2866,6 +2866,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .stock_chromium_datetime_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 datetime_hosts.definitelyNoDatetimeHosts(source),
+            .stock_chromium_inner_spin_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
+                datetime_hosts.definitelyNoInnerSpinHosts(source),
+            .stock_html_type_search_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
+                @import("search_type_absence.zig").definitelyAbsent(source),
             // Explicit fresh, script-disabled, top-level fixed frame only.
             // Do not infer immutable HTML membership for XML/recovered or
             // mutable documents. The byte bound caps each proof lookup.
@@ -6605,5 +6611,126 @@ test "stock fixed datetime field absence never waives a live host, portable mode
     portable.reference_runtime = .unspecified;
     receipt = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base ++ "<p>Other</p>", body_fixture_options, portable, null, &receipt, &frame));
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "stock static spin projection requires no reachable input host and keeps the last good frame" {
+    const base = "<!doctype html><style>p{color:red}::-webkit-inner-spin-button{height:auto}</style>";
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+    };
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, base ++ "<p>Prior</p>", body_fixture_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_requiring_inner_spin_host_absence);
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    for ([_][]const u8{
+        base ++ "<input type=number>",                                                             base ++ "<input type='n&#117;mber'>",
+        base ++ "<input type=text type=number>",                                                   base ++ "<input type='unknown'>",
+        base ++ "<input type=text autofocus>",                                                     base ++ "<input type=range>",
+        "<!doctype html><style>::-webkit-inner-spin-button, p{height:auto}</style><p>Live</p>",    "<!doctype html><style>input::-webkit-inner-spin-button{height:auto}</style><input type=text>",
+        "<!doctype html><style>::-webkit-inner-spin-button:hover{height:auto}</style><p>Live</p>", "<!doctype html><style>::-webkit-outer-spin-button{height:auto}</style><p>Live</p>",
+    }) |live| {
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, live, body_fixture_options, prefs, null, &receipt, &frame));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_requiring_inner_spin_host_absence);
+        try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    }
+    var portable = prefs;
+    portable.reference_runtime = .unspecified;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base ++ "<p>Other</p>", body_fixture_options, portable, null, &receipt, &frame));
+    var mutable_scope = prefs;
+    mutable_scope.initial_focus = .unproved;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base ++ "<p>Other</p>", body_fixture_options, mutable_scope, null, &receipt, &frame));
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "stock static exact type=search absence respects the authored match and preserves last frame" {
+    const rule = "[type=search]{-webkit-appearance:textfield;outline-offset:-2px}";
+    const base = "<!doctype html><link rel=stylesheet href=local.css>";
+    const Fixture = struct {
+        fn load(_: *anyopaque, href: []const u8, room: usize) anyerror![]const u8 {
+            if (!std.mem.eql(u8, href, "local.css")) return error.UnlistedFixture;
+            const sheet = "p{color:red}" ++ rule;
+            if (sheet.len > room) return error.StylesheetLimit;
+            return sheet;
+        }
+    };
+    var ctx: u8 = 0;
+    const loader: StylesheetLoader = .{ .ctx = &ctx, .load = Fixture.load };
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+    };
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, base ++ "<p>Prior</p>", body_fixture_options, prefs, loader, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_requiring_search_type_absence);
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    for ([_][]const u8{
+        base ++ "<input type=search>",                                                            base ++ "<input type=SEARCH>",                                                            base ++ "<input type='se&#97;rch'>",
+        base ++ "<div type=search></div>",                                                        base ++ "<input type=text type=search>",                                                  base ++ "<input type=text autofocus>",
+        "<!doctype html><style>[type=search i]{-webkit-appearance:textfield}</style><p>Live</p>", "<!doctype html><style>[type=search] p{-webkit-appearance:textfield}</style><p>Live</p>",
+    }) |live| {
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, live, body_fixture_options, prefs, loader, &receipt, &frame));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_requiring_search_type_absence);
+        try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    }
+    var portable = prefs;
+    portable.reference_runtime = .unspecified;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base ++ "<p>Other</p>", body_fixture_options, portable, loader, &receipt, &frame));
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "stock projected search cancel part still refuses reachable source hosts" {
+    const rule = "[type=search]::-webkit-search-cancel-button{cursor:pointer;filter:grayscale(1)}";
+    const base = "<!doctype html><link rel=stylesheet href=local.css>";
+    const Fixture = struct {
+        fn load(_: *anyopaque, href: []const u8, room: usize) anyerror![]const u8 {
+            if (!std.mem.eql(u8, href, "local.css")) return error.UnlistedFixture;
+            const sheet = "p{color:red}" ++ rule;
+            if (sheet.len > room) return error.StylesheetLimit;
+            return sheet;
+        }
+    };
+    var ctx: u8 = 0;
+    const loader: StylesheetLoader = .{ .ctx = &ctx, .load = Fixture.load };
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+    };
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, base ++ "<p>Prior</p>", body_fixture_options, prefs, loader, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_requiring_search_type_absence);
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    for ([_][]const u8{
+        base ++ "<input type=search>",                                                            base ++ "<input type=SEARCH>",                                                            base ++ "<input type='se&#97;rch'>",
+        base ++ "<div type=search></div>",                                                        base ++ "<input type=text type=search>",                                                  base ++ "<input type=text autofocus>",
+        "<!doctype html><style>[type=search i]{-webkit-appearance:textfield}</style><p>Live</p>", "<!doctype html><style>[type=search] p{-webkit-appearance:textfield}</style><p>Live</p>",
+    }) |live| {
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, live, body_fixture_options, prefs, loader, &receipt, &frame));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_requiring_search_type_absence);
+        try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    }
+    var portable = prefs;
+    portable.reference_runtime = .unspecified;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base ++ "<p>Other</p>", body_fixture_options, portable, loader, &receipt, &frame));
     try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
 }
