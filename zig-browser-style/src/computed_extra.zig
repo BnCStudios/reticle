@@ -114,7 +114,7 @@ const enums = [_]Entry{
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
 pub fn descriptor(name: []const u8) ?Descriptor {
-    if (eq(name, "background-image")) return .{ .initial = "none" };
+    if (V.isFilterProperty(name) or eq(name, "background-image")) return .{ .initial = "none" };
     if (eq(name, "dynamic-range-limit")) return .{ .initial = "no-limit", .inherited = true };
     if (word(name, "position-try position-try-fallbacks") != null) return .{ .initial = "none" };
     if (eq(name, "initial-letter")) return .{ .initial = "normal" };
@@ -736,6 +736,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
         return out;
     }
     if (eq(name, "text-size-adjust")) return V.textSizeAdjust(raw, c);
+    if (V.isFilterProperty(name)) return V.filterValue(raw, c);
     if (eq(name, "background-image") or (eq(name, "shape-outside") and V.isColorImage(raw))) return V.computedImage(raw, c);
     if (word(name, "clip-path shape-outside") != null) return V.computedBasicShape(name, raw, c);
     if (word(name, "offset-anchor offset-rotate offset-position offset-distance offset-path") != null) return V.computedMotion(name, raw, c);

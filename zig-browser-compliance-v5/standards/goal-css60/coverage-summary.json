@@ -1,0 +1,21 @@
+{
+  "denominator": 40514,
+  "verified": 2282,
+  "previous": 2190,
+  "added": 92,
+  "added_by_lane": {
+    "symbols-fallback": 7,
+    "empty-clear": 2,
+    "capped-parent": 1,
+    "text-overflow": 27,
+    "adjacent-height": 29,
+    "fractional-height": 9,
+    "wide": 11,
+    "specified-v60": 4,
+    "computed-v60": 2
+  },
+  "render_attribution": {
+    "baseline_admission_refused": 79,
+    "no_comparable_baseline_observation": 7
+  }
+}

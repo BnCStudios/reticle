@@ -1002,6 +1002,45 @@ fn normalBlockTag(tag: []const u8) bool {
     return isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "aside", "nav" });
 }
 
+/// Materialize previously boxless structural ancestors only when a
+/// descendant has a real computed clear declaration. Each ancestor owns
+/// exactly one authored block child and no text run; earlier paint/order
+/// cannot be retroactively changed.
+fn materializeClearAncestors(plans: *[layout.max_blocks]Plan, count: *usize, doc: dom.Document, at: usize, body_index: ?usize, states: []State) !?usize {
+    var candidates: [cascade.max_ancestors]usize = undefined;
+    var length: usize = 0;
+    var child = at;
+    while (!isDirectBodyChild(doc, child, body_index)) {
+        const parent = doc.nodes[child].parent orelse return null;
+        const parent_state = states[parent];
+        const style = parent_state.computed.style;
+        if (!normalBlockTag(doc.nodes[parent].value) or parent_state.hidden or parent_state.owner != null or hasBoxStyle(style) or
+            style.display != null or style.position != null or style.white_space == .pre or style.white_space == .pre_wrap or
+            (style.opacity orelse 1) != 1 or (style.overflow_x orelse .visible) != .visible or
+            (style.overflow_y orelse .visible) != .visible or (style.float orelse .none) != .none or
+            (style.clear orelse .none) != .none or length == candidates.len)
+            return null;
+        for (doc.nodes[parent + 1 ..], parent + 1..) |candidate, j| {
+            if (!isDescendant(doc, j, parent)) break;
+            if (candidate.parent != parent) continue;
+            if (j != child and (candidate.kind == .element or dom.trim(candidate.value).len != 0)) return null;
+        }
+        candidates[length] = parent;
+        length += 1;
+        child = parent;
+    }
+    var owner: ?usize = null;
+    while (length > 0) {
+        length -= 1;
+        const node = candidates[length];
+        const next_owner = try addPlan(plans, count, node, states[node], false, states[node].computed.style);
+        plans[next_owner].flow_parent = owner;
+        states[node].owner = next_owner;
+        owner = next_owner;
+    }
+    return owner;
+}
+
 fn hasOnlyInlineChildren(doc: dom.Document, i: usize) bool {
     var j = i + 1;
     while (j < doc.nodes.len and isDescendant(doc, j, i)) : (j += 1) {
@@ -1144,8 +1183,37 @@ fn heightBound(height: ?cascade.Height) ?layout.Width {
     return switch (height orelse return null) {
         .px => |n| .{ .px = n },
         .percent => |n| .{ .percent = n },
-        .auto, .none => null,
+        .auto, .none, .fractional_px => null,
     };
+}
+
+/// Retain the continuous preferred height through cascade. A whole-pixel
+/// used-size trajectory is exact when an absolute bound dominates it.
+/// This is lexically earlier than pixel layout but semantically a used-box
+/// clamp: all three properties share the same border/content box basis.
+fn positionForHeightProjection(style: cascade.Style) bool {
+    return (style.position orelse .static) != .static or
+        (style.display != null and style.display != .block) or
+        preferredAspectRatio(style) != null or style.hasColumns() or
+        (style.float orelse .none) != .none or (style.clear orelse .none) != .none or hasTranslation(style);
+}
+
+fn projectBlockHeight(tentative: f64, min_height: ?cascade.Height, max_height: ?cascade.Height) !u32 {
+    const minimum: u32 = if (min_height) |min| switch (min) {
+        .px => |px| px,
+        .auto => 0,
+        else => return error.UnsupportedFractionalGeometry,
+    } else 0;
+    const maximum: ?u32 = if (max_height) |max| switch (max) {
+        .px => |px| px,
+        .none => null,
+        else => return error.UnsupportedFractionalGeometry,
+    } else null;
+    if (maximum) |high| {
+        if (tentative >= @as(f64, @floatFromInt(high))) return @max(minimum, high);
+    }
+    if (tentative <= @as(f64, @floatFromInt(minimum))) return minimum;
+    return error.UnsupportedFractionalGeometry;
 }
 
 fn fixedHeight(height: ?cascade.Height) ?u32 {
@@ -1785,6 +1853,7 @@ const BodyFlow = struct {
     height_bounds: layout.HeightBounds,
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
+        if (style.height != null and style.height.? == .fractional_px) return error.UnsupportedFractionalGeometry;
         if (style.hasColumns() or (style.column_span orelse .none) == .all) return error.UnsupportedMulticolScope;
         if ((style.float orelse .none) != .none or (style.clear orelse .none) != .none) return error.UnsupportedFloatScope;
         if (preferredAspectRatio(style) != null) return error.UnsupportedAspectRatio;
@@ -1896,6 +1965,7 @@ const BodyFlow = struct {
         var scroll_end: i64 = flow_height_64;
         if (result.visible_child_overflow_end_64) |end| {
             const shifted = @as(i64, end) + @as(i64, y) * scale;
+            if (shifted > layout.max_document_height * scale) return error.UnsupportedBodyGeometry;
             result.visible_child_overflow_end_64 = @intCast(shifted);
             scroll_end = @max(scroll_end, shifted);
         }
@@ -2473,6 +2543,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                 }
                 if (!state.hidden) {
+                    if (style.height != null and style.height.? == .fractional_px) {
+                        if (!standards_body or flex_item or state.within_flex_item or
+                            positionForHeightProjection(style) or !(normalBlockTag(tag) or dom.eq(tag, "p"))) return error.UnsupportedFractionalGeometry;
+                        const used_height = try projectBlockHeight(style.height.?.fractional_px, style.min_height, style.max_height);
+                        style.height = .{ .px = used_height };
+                    }
                     if (style.text_decoration_line == .underline and (!trusted or !standards_body or
                         !isAny(tag, &.{ "p", "div", "h1", "h2", "h3", "h4", "h5", "h6" })))
                         return error.UnsupportedTextDecorationScope;
@@ -2498,6 +2574,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const is_flow_root = style.display == .flow_root or hidden_bfc;
                     const is_float = (style.float orelse .none) != .none;
                     const clear = (style.clear orelse .none) != .none;
+                    if (clear and !is_float and !is_flow_root and state.owner == null and trusted and standards_body and
+                        !generated.active() and generated.first_letter == null and generated_scope_count == 0)
+                        state.owner = try materializeClearAncestors(&plans, &count, doc, i, body_index, states);
                     if (is_float or clear or is_flow_root) {
                         if (!standards_body or !trusted or unproved_direction or button or horizontal_rule or flex_item or is_flex or is_multicol or
                             position != .static or opacity != 1 or style.hasCornerPaint() or hasTranslation(style) or
@@ -3091,6 +3170,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .left => .left,
                 .right => .right,
             },
+            .neutral_float_flow = text.len == 0 and !plan.block and plan.navigation_href == null and
+                !plan.generated and !plan.anonymous_body and plan.first_letter == null and
+                (plan.style.position orelse .static) == .static and (plan.style.opacity orelse 1) == 1 and
+                !hasTranslation(plan.style) and !plan.style.hasCornerPaint() and !hasPhysicalBorder(plan.style) and
+                (if (plan.style.background_color) |paint| paint.a == 0 else true),
             .clear_float = switch (plan.style.clear orelse .none) {
                 .none => .none,
                 .left => .left,
@@ -3196,9 +3280,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         break :eligible true;
     } else false;
-    if (simple_overflow_scope) for (blocks[0..count]) |*block| {
-        block.allow_visible_child_overflow = block.content_height != null and block.text.len == 0 and
+    if (simple_overflow_scope) for (blocks[0..count], 0..) |*block, i| {
+        block.allow_visible_child_overflow = (block.content_height != null or block.max_height != null) and block.text.len == 0 and
             block.aspect_ratio == null and block.flex_overflow == .visible;
+        block.allow_visible_text_overflow = i + 1 == count and block.kind == .text and block.text.len != 0 and
+            block.aspect_ratio == null and block.flex_overflow == .visible and !plans[i].style.hasCornerPaint() and
+            block.font != null;
     };
     next.result = if (body_flow) |flow|
         try flow.applyPositioned(blocks[0..count], placements[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
@@ -4391,10 +4478,14 @@ test "minimum block height stops sibling margins from collapsing through an empt
     try buildWithPreferences(a, css, body_fixture_options, body_fixture_preferences, null, null, &frame);
     try std.testing.expectEqual(layout.Rect{ .x = 0, .y = 18, .width = 128, .height = 2 }, frame.boxes[1].geometry.rect);
     try std.testing.expectEqual(@as(u32, 34), frame.boxes[2].geometry.rect.y);
-    const previous = frame.boxes[2].geometry.rect;
-    const unsupported = "<!doctype html><style>body{margin:0}.parent{max-height:10px;padding:2px}.child{height:30px}</style><div class=parent><div class=child></div></div>";
+    const capped = "<!doctype html><style>body{margin:0}.parent{max-height:10px;padding:2px}.child{height:30px}</style><div class=parent><div class=child></div></div>";
+    try buildWithPreferences(a, capped, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 14), frame.boxes[0].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 32), frame.result.document_height);
+    const previous = frame.result;
+    const unsupported = "<!doctype html><style>body{margin:0}.parent{max-height:0}.child{height:30px}</style><div class=parent><div class=child></div></div>";
     try std.testing.expectError(error.UnsupportedNestedFlow, buildWithPreferences(a, unsupported, body_fixture_options, body_fixture_preferences, null, null, &frame));
-    try std.testing.expectEqual(previous, frame.boxes[2].geometry.rect);
+    try std.testing.expectEqualDeep(previous, frame.result);
 }
 
 test "nested collapsing whitespace does not create anonymous lines between blocks" {
@@ -4633,4 +4724,81 @@ test "negative nested sibling margins cancel before enforcing the local cursor b
         &frame,
     ));
     try std.testing.expectEqual(@as(u32, 20), frame.boxes[2].geometry.rect.y);
+}
+
+test "visible text overflow retains lines without moving the normal-flow cursor" {
+    const head = "<!doctype html><style>body{margin:0;font-family:'Owned Fixture';font-weight:700;font-size:12px}" ++
+        "main{width:25px;height:0;line-height:16px;background:red}";
+    const leaf = "</style><main>ZZZZ ZZZZ ZZZZ</main>";
+    var frame: Frame = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = test_metrics_provider;
+    var options = body_fixture_options;
+    options.height = 20;
+    options.scroll_y = 17;
+    try buildWithPreferences(a, head ++ leaf, options, prefs, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 0), frame.body_geometry.?.height);
+    try std.testing.expectEqual(@as(u32, 0), frame.boxes[0].geometry.rect.height);
+    try std.testing.expectEqual(@as(?layout.Rect, null), frame.boxes[0].geometry.visible);
+    try std.testing.expect(frame.boxes[0].geometry.visible_text_overflow);
+    try std.testing.expect(!frame.boxes[0].geometry.actionable);
+    try std.testing.expectEqual(@as(usize, 3), frame.result.lines_written);
+    try std.testing.expectEqual(@as(u32, 48), frame.result.document_height);
+    try std.testing.expectEqual(@as(?u32, 48 * layout.subpixels_per_px), frame.result.visible_child_overflow_end_64);
+    const previous = frame.result;
+    try std.testing.expectError(error.InvalidMetrics, buildWithPreferences(a, head ++ leaf ++ "<div style='height:16px;background:blue'></div>", options, prefs, null, null, &frame));
+    try std.testing.expectEqualDeep(previous, frame.result);
+    try std.testing.expectError(error.UnsupportedFloatBfcClipping, buildWithPreferences(a, head ++ "main{overflow:hidden}" ++ leaf, options, prefs, null, null, &frame));
+    try std.testing.expectEqualDeep(previous, frame.result);
+}
+
+test "binding positive max-height stops the trailing margin but preserves child visual overflow" {
+    const css = "<!doctype html><style>body{margin:0}main{width:100px;background:green}" ++
+        "div{height:51px;width:100px;background:green;margin-bottom:10px}" ++
+        "footer{height:5px;width:100px;background:green;margin-top:3px}</style>";
+    var frame: Frame = .{};
+    var opts = body_fixture_options;
+    opts.height = 30;
+    for ([_]struct { max: []const u8, height: u32, next_y: u32, body_height: u32, scroll: u32 }{
+        .{ .max = "1px", .height = 1, .next_y = 4, .body_height = 9, .scroll = 51 },
+        .{ .max = "50px", .height = 50, .next_y = 53, .body_height = 58, .scroll = 58 },
+        .{ .max = "51px", .height = 51, .next_y = 61, .body_height = 66, .scroll = 66 },
+        .{ .max = "70px", .height = 51, .next_y = 61, .body_height = 66, .scroll = 66 },
+    }) |example| {
+        const markup = try std.mem.concat(a, u8, &.{ css, "<main style='max-height:", example.max, "'><div></div></main><footer></footer>" });
+        defer a.free(markup);
+        try buildWithPreferences(a, markup, opts, body_fixture_preferences, null, null, &frame);
+        try std.testing.expectEqual(example.height, frame.boxes[0].geometry.rect.height);
+        try std.testing.expectEqual(@as(u32, 51), frame.boxes[1].geometry.rect.height);
+        try std.testing.expectEqual(example.next_y, frame.boxes[2].geometry.rect.y);
+        try std.testing.expectEqual(example.body_height, frame.body_geometry.?.height);
+        try std.testing.expectEqual(example.scroll, frame.result.document_height);
+    }
+}
+
+test "fractional preferred heights preserve exact integer used clamps without rounding" {
+    const head = "<!doctype html><style>body{margin:0}section{width:50px;background:green}</style>";
+    var frame: Frame = .{};
+    for ([_]struct { css: []const u8, height: u32 }{
+        .{ .css = "height:40.5px;max-height:30px", .height = 30 },
+        .{ .css = "height:5.25px;min-height:18px;box-sizing:border-box;padding:2px", .height = 18 },
+        .{ .css = "height:50.25px;min-height:25px;max-height:10px", .height = 25 },
+        .{ .css = "height:1cm;max-height:0", .height = 0 },
+    }) |example| {
+        const markup = try std.mem.concat(a, u8, &.{ head, "<section style='", example.css, "'></section>" });
+        defer a.free(markup);
+        try buildWithPreferences(a, markup, body_fixture_options, body_fixture_preferences, null, null, &frame);
+        try std.testing.expectEqual(example.height, frame.boxes[0].geometry.rect.height);
+    }
+    const before = frame.result;
+    for ([_][]const u8{
+        "<section style='height:40.5px;max-height:50px'></section>",
+        "<section style='height:40.5px;max-height:10%'></section>",
+        "<section style='height:40.5px;max-height:30px;position:absolute'></section>",
+    }) |markup| {
+        const input = try std.mem.concat(a, u8, &.{ head, markup });
+        defer a.free(input);
+        try std.testing.expectError(error.UnsupportedFractionalGeometry, buildWithPreferences(a, input, body_fixture_options, body_fixture_preferences, null, null, &frame));
+        try std.testing.expectEqualDeep(before, frame.result);
+    }
 }

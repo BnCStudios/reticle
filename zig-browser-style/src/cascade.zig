@@ -85,7 +85,7 @@ pub const Borders = struct {
 };
 
 pub const Width = union(enum) { px: u32, percent: u32, min_content, max_content, fit_content };
-pub const Height = union(enum) { px: u32, percent: u32, auto, none };
+pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, auto, none };
 
 pub const GeneratedTarget = enum { before, after, first_letter };
 pub const directPunctuation = @import("unicode_punctuation.zig").directPunctuation;
@@ -1829,7 +1829,9 @@ fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     const physical = font.parsePhysical(value);
     const length = physical orelse font.parse(value) orelse return null;
-    if (T != f64 and physical == null and length.unit != .em and length.unit != .rem) return null;
+    const preferred_absolute_height = comptime std.mem.eql(u8, field, "height");
+    if (T != f64 and physical == null and length.unit != .em and length.unit != .rem and
+        !(preferred_absolute_height and length.unit == .px)) return null;
     if (T != i32 and T != MarginLength and length.magnitude < 0) return null;
     return length;
 }
@@ -1841,7 +1843,10 @@ fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBa
     if (T == f64) return px;
     const integral = @round(px);
     // Only eliminate insignificant binary64 noise, not actual subpixel lengths.
-    if (@abs(px - integral) > 1e-9) return error.UnsupportedFractionalGeometry;
+    if (@abs(px - integral) > 1e-9) {
+        if (comptime std.mem.eql(u8, field, "height")) return .{ .fractional_px = px };
+        return error.UnsupportedFractionalGeometry;
+    }
     return switch (T) {
         Width, Height, MarginLength, Columns.Width, Columns.Gap => .{ .px = @intFromFloat(integral) },
         i32, u32 => @intFromFloat(integral),
@@ -4662,4 +4667,11 @@ test "invalid literal sizes never displace an earlier cascade winner or claim fe
     try std.testing.expect(supportsDeclaration("height:var(--computed)"));
     try std.testing.expect(supportsDeclaration("padding:1px 0"));
     try std.testing.expectError(error.UnsupportedValue, parse("p{padding:-2invalid}"));
+}
+
+test "fractional preferred height stays exact through the cascade rather than becoming a rounded box" {
+    const style = try (try parse("div{height:100pt;max-height:0}")).compute(.{ .tag = "div" });
+    try std.testing.expect(style.height.? == .fractional_px);
+    try std.testing.expectApproxEqAbs(@as(f64, 400.0 / 3.0), style.height.?.fractional_px, 1e-9);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 0 }), style.max_height);
 }

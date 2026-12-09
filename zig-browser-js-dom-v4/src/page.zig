@@ -429,7 +429,8 @@ pub const Page = struct {
         var count: usize = 0;
         for (self.frame.boxes[0..self.frame.result.boxes_written]) |item| {
             const box = item.geometry;
-            const rect = box.visible orelse continue;
+            if (box.visible == null and !box.visible_text_overflow) continue;
+            const rect: layout.Rect = box.visible orelse .{ .x = 0, .y = 0, .width = 0, .height = 0 };
             const text = self.frame.label(box.id).?;
             if (item.control) try svg.writer.print("<rect x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"{s}\"/>", .{
                 rect.x, rect.y, rect.width, rect.height, if (item.disabled) "#687285" else "#143f73",

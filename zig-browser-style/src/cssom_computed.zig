@@ -466,6 +466,8 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             // line-height to derive a length; these witnesses are safe here.
             if (same(prop.name, "text-fit") and same(d.property, "line-height") and
                 (same(d.value, "normal") or (number(d.value) orelse -1) >= 0)) continue;
+            if (values.isFilterProperty(prop.name) and path.nodeFor(d.selector).? + 1 < path.count and
+                (same(d.property, "width") or same(d.property, "container-type"))) continue;
             if (Extra.needsContainingInline(prop.name) and word(d.property, "width will-change position") != null) continue;
             if (same(prop.name, "z-index") and same(d.property, "position") and word(d.value, "static relative absolute fixed sticky") != null) continue;
             return error.Unsupported;
@@ -476,6 +478,10 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     var parent_font = try one(font.initial);
     var root_font: f64 = 16;
     var vertical_writing = false;
+    var current_color = try one("rgb(0, 0, 0)");
+    const scheme_prop = property("color-scheme").?;
+    var inherited_scheme = try one(scheme_prop.initial);
+    var filter_container_width: ?f64 = null;
     for (0..path.count) |node| {
         const px = parent_font.slice();
         const em = number(px[0 .. px.len - 2]) orelse return error.Unsupported;
@@ -495,6 +501,36 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
         if (node == 0) {
             root_font = lengths.em;
             lengths.rem = root_font;
+        }
+        if (values.isFilterProperty(prop.name)) {
+            inherited_scheme = try cascadeValue(scheme_prop, winning(ctx, path, node, "color-scheme", null), inherited_scheme, lengths);
+            const scheme_value = Scheme.parse(inherited_scheme.slice()) catch return error.Unsupported;
+            const active_scheme = Scheme.choose(&scheme_value, .{ .preferred = ctx.preferred_color_scheme }).scheme;
+            if (node == 0) current_color = try concreteColor("CanvasText", null, lengths.em, active_scheme);
+            lengths.filter_color_scheme = active_scheme;
+            if (winning(ctx, path, node, "color", null)) |decl| {
+                const value = input(decl);
+                if (lookupWide(value)) |kw| {
+                    if (same(kw, "initial")) current_color = try concreteColor("CanvasText", null, lengths.em, active_scheme);
+                } else current_color = try concreteColor(value, current_color.slice(), lengths.em, active_scheme);
+            }
+            lengths.current_color = current_color.slice();
+            lengths.container_width = filter_container_width;
+            // Only eligible horizontal query containers with positive,
+            // definite pixel content widths are measured in this profile.
+            // An unsupported closer eligible box shadows a farther box.
+            if (winning(ctx, path, node, "container-type", null)) |container_type| {
+                if (word(input(container_type), "inline-size size") != null) {
+                    filter_container_width = null;
+                    if (winning(ctx, path, node, "width", null)) |width| {
+                        const w = input(width);
+                        if (w.len > 2 and same(w[w.len - 2 ..], "px")) {
+                            const v = number(w[0 .. w.len - 2]);
+                            if (v != null and v.? >= 0 and v.? < 1e7) filter_container_width = v;
+                        }
+                    }
+                } else if (!same(input(container_type), "normal")) return error.Unsupported;
+            }
         }
         const chosen = winning(ctx, path, node, prop.name, raw);
         if (node + 1 == path.count and Extra.needsContainingInline(prop.name) and lookupWide(input(raw)) == null) {
@@ -838,4 +874,16 @@ test "emphasis default and spacing are computed only from the target context" {
     try check("letter-spacing", "0px", .{}, "normal");
     try check("word-spacing", "calc(10px - (5% + 10%)", .{}, "calc(-15% + 10px)");
     try check("position-try", "normal --Option", .{}, "--Option");
+}
+
+test "filter computed values inherit current color and use nearest explicit content width" {
+    const context: Context = .{ .target_parent = "wrapper", .target_ancestry = &.{ "container", "wrapper" }, .setup = &.{
+        .{ .selector = "#container", .property = "color", .value = "purple" },
+        .{ .selector = "#container", .property = "container-type", .value = "size" },
+        .{ .selector = "#container", .property = "width", .value = "180px" },
+        .{ .selector = "#wrapper", .property = "container-type", .value = "inline-size" },
+        .{ .selector = "#wrapper", .property = "width", .value = "50px" },
+    } };
+    try check("filter", "blur(calc(50px + (10px * sign(10cqw - 7px)))) drop-shadow(0 1px)", context, "blur(40px) drop-shadow(rgb(128, 0, 128) 0px 1px 0px)");
+    try check("backdrop-filter", "hue-rotate(1turn) sepia(400%) saturate(250%)", .{}, "hue-rotate(360deg) sepia(1) saturate(2.5)");
 }

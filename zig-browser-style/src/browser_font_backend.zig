@@ -16,7 +16,31 @@ const ahem_sha = "b719ecb31c5b21fc573c03f6421c74ac63c271a5a3ff841e34f9705fb94b84
 
 pub const ahem_face_id: u32 = 3;
 pub const punctuation_math_id: u32 = 4;
-pub const max_face_id: u32 = punctuation_math_id;
+pub const punctuation_symbols_id: u32 = 5;
+pub const max_face_id: u32 = punctuation_symbols_id;
+const punctuation_symbols_sha = "876598db5f1e3bef2bc77c4d94c5b0d5d2c1620be4878a06f18fb5434e331688";
+
+const RegisteredPunctuation = struct {
+    face: Face,
+    id: u32,
+
+    fn parse(bytes: []const u8) !RegisteredPunctuation {
+        // Recognize exactly two authorized font byte identities, never an ambient fallback.
+        if (Face.parse(bytes, punctuation_math_sha)) |face| {
+            return .{ .face = face, .id = punctuation_math_id };
+        } else |err| {
+            if (err != error.TrustedFontIdentityMismatch) return err;
+        }
+        return .{ .face = try Face.parse(bytes, punctuation_symbols_sha), .id = punctuation_symbols_id };
+    }
+
+    fn supports(self: RegisteredPunctuation, cp: u21) bool {
+        // Symbols 2 has only mark/mkmk GPOS and ccmp ligatures. Admit
+        // this audited odd-scalar bracket family, with no applicable
+        // lookup for a lone glyph in an isolated default LTR face run.
+        return self.id == punctuation_math_id or (cp >= 0x2769 and cp <= 0x2775 and cp & 1 == 1);
+    }
+};
 const punctuation_math_sha = "8242bd1e55368b27e32455260754cf9aa58f3ad7ea80664b66c21f1b09910d6c";
 
 pub const Face = struct {
@@ -74,7 +98,7 @@ pub const FontSet = struct {
     regular: Face,
     bold: ?Face,
     ahem: ?Face = null,
-    punctuation_math: ?Face = null,
+    punctuation_fallback: ?RegisteredPunctuation = null,
 
     pub fn init(regular: []const u8, bold: ?[]const u8) !FontSet {
         return initWithAhem(regular, bold, null);
@@ -86,12 +110,12 @@ pub const FontSet = struct {
         return initWithFallback(regular, bold, ahem, null);
     }
 
-    pub fn initWithFallback(regular: []const u8, bold: ?[]const u8, ahem: ?[]const u8, punctuation_math: ?[]const u8) !FontSet {
+    pub fn initWithFallback(regular: []const u8, bold: ?[]const u8, ahem: ?[]const u8, punctuation_fallback: ?[]const u8) !FontSet {
         return .{
             .regular = try Face.parse(regular, regular_sha),
             .bold = if (bold) |b| try Face.parse(b, bold_sha) else null,
             .ahem = if (ahem) |a| try Face.parse(a, ahem_sha) else null,
-            .punctuation_math = if (punctuation_math) |f| try Face.parse(f, punctuation_math_sha) else null,
+            .punctuation_fallback = if (punctuation_fallback) |f| try RegisteredPunctuation.parse(f) else null,
         };
     }
 
@@ -100,7 +124,7 @@ pub const FontSet = struct {
             1 => &self.regular,
             2 => if (self.bold) |*b| b else null,
             ahem_face_id => if (self.ahem) |*a| a else null,
-            punctuation_math_id => if (self.punctuation_math) |*f| f else null,
+            punctuation_math_id, punctuation_symbols_id => if (self.punctuation_fallback) |*f| (if (f.id == id) &f.face else null) else null,
             else => null,
         };
     }
@@ -174,7 +198,7 @@ pub const FontSet = struct {
     }
 
     pub fn provider(self: *const FontSet) intake.TextMetricsProvider {
-        return .{ .ctx = self, .resolve = resolve, .punctuation_fallback = self.punctuation_math != null };
+        return .{ .ctx = self, .resolve = resolve, .punctuation_fallback = self.punctuation_fallback != null };
     }
 
     /// Scoped to an explicit-line-height regular-weight LTR punctuation
@@ -184,7 +208,8 @@ pub const FontSet = struct {
     /// has mark/mkmk GPOS but no pair positioning; combining marks are excluded.
     /// Its alternate, full-width and RTL substitutions are not active here.
     fn resolvePunctuationFallback(self: *const FontSet, req: intake.FontRequest, primary: *const Face, out: *intake.FaceMetrics) bool {
-        const fallback = self.faceAt(punctuation_math_id) orelse return false;
+        const registered = if (self.punctuation_fallback) |*f| f else return false;
+        const fallback = &registered.face;
         const allowed = req.punctuation orelse return false;
         if (!req.allow_punctuation_fallback or out.face_id != 1 or req.weight != 400) return false;
         const Prior = struct { id: u32, glyph: u16, punctuation: bool };
@@ -200,9 +225,9 @@ pub const FontSet = struct {
             if (!(cp >= ' ' and cp <= '~') and !is_punct) return false;
             const primary_glyph = primary.metrics.glyphForCodepoint(cp);
             const uses_fallback = primary_glyph == null or primary_glyph.? == 0;
-            if (uses_fallback and !is_punct) return false;
+            if (uses_fallback and (!is_punct or !registered.supports(cp))) return false;
             const face = if (uses_fallback) fallback else primary;
-            const face_id = if (uses_fallback) punctuation_math_id else out.face_id;
+            const face_id = if (uses_fallback) registered.id else out.face_id;
             const glyph = if (uses_fallback) (face.metrics.glyphForCodepoint(cp) orelse return false) else primary_glyph.?;
             if (glyph == 0) return false;
             const advance = face.metrics.advanceForGlyph(glyph) orelse return false;

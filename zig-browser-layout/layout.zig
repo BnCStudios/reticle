@@ -273,6 +273,8 @@ pub const Block = struct {
     floating: ?floats.Side = null,
     flow_root: bool = false,
     clear_float: floats.Clear = .none,
+    /// Only an empty leaf or carrier whose visual/style scope is proved by intake.
+    neutral_float_flow: bool = false,
     break_before: multicol.Break = .auto,
     break_after: multicol.Break = .auto,
     avoid_inner_break: bool = false,
@@ -283,6 +285,7 @@ pub const Block = struct {
     /// overlapping action/stacking contexts. Only fixed-height block parents
     /// with decorative overflowing leaves participate.
     allow_visible_child_overflow: bool = false,
+    allow_visible_text_overflow: bool = false,
     /// This static block subtree has no clearance, anonymous leading
     /// inline lines, positioned boxes or independent formatting context.
     allow_nested_leading_margin: bool = false,
@@ -459,6 +462,7 @@ pub const Box = struct {
     first_line: usize,
     line_count: usize,
     actionable: bool,
+    visible_text_overflow: bool = false,
     continuations: ?FragmentSequence = null,
     column_decoration: ?ColumnDecoration = null,
     precise: ?VerticalGeometry = null,
@@ -583,6 +587,7 @@ pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) 
             .first_line = first,
             .line_count = next_line - first,
             .actionable = block.kind != .text and !block.disabled and visible != null and placed.continuations == null,
+            .visible_text_overflow = placed.text_overflow_edge_64 != null,
             .continuations = placed.continuations,
             .column_decoration = placed.column_decoration,
             .precise = vertical.optional(),
@@ -605,7 +610,11 @@ pub fn measure(blocks: []const Block, opt: Options) LayoutError!Result {
     return measureInto(blocks, opt, &prepared);
 }
 
+const DeferredClear = struct { clearer: usize, floating_child: usize };
+
 const Prepared = struct {
+    deferred_root: ?DeferredClear = null,
+    deferred_member: bool = false,
     model: BoxModel,
     x: u32 = 0,
     y_64: u32 = 0,
@@ -622,6 +631,7 @@ const Prepared = struct {
     used_after: MarginStrut = .{},
     propagated_before: bool = false,
     extends_parent: bool = false,
+    text_overflow_edge_64: ?u32 = null,
     parent: ?usize = null,
 
     fn lineModel(self: Prepared) BoxModel {
@@ -1166,7 +1176,15 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             count += 1;
         };
         const line_height_64 = lineHeight64(block, opt);
-        if (columns == null and !model.ratio_auto_min) if (model.content_height) |n| {
+        // Bound this first visible-line lane to the last certified
+        // normal-flow text leaf. Otherwise a later block background can
+        // intersect earlier inline ink, which needs phased paint ordering.
+        const allow_text_overflow = block.allow_visible_text_overflow and
+            i + 1 == blocks.len and block.kind == .text and block.text.len != 0 and block.font != null and
+            columns == null and !model.ratio_auto_min and block.floating == null and block.clear_float == .none and
+            !block.flow_root and !block.flex_item and block.flex_row == null and block.grid_template == null and
+            block.flex_overflow == .visible and opt.margin_collapse != null;
+        if (columns == null and !model.ratio_auto_min and !allow_text_overflow) if (model.content_height) |n| {
             if (@as(u64, n) * subpixels_per_px < content_64) return error.InvalidMetrics;
         };
         const column_lines = if (columns) |geometry| try multicol.planLines(
@@ -1177,7 +1195,10 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             if (model.content_height) |height| height * subpixels_per_px else null,
         ) else null;
         if (column_lines) |column| content_64 = column.height_64;
-        var box_height_64 = try model.boxHeight64(content_64);
+        const inset_height = model.content_inset.vertical() * subpixels_per_px;
+        const box_height_without_overflow = model.height_bounds.clamp(model.content_height, content_64) + inset_height;
+        const text_overflows = allow_text_overflow and box_height_without_overflow - inset_height < content_64;
+        var box_height_64 = if (text_overflows) box_height_without_overflow else try model.boxHeight64(content_64);
         if (block.grid_template) |template| {
             var end = i + 1;
             while (end < blocks.len and blocks[end].flex_item) : (end += 1) {}
@@ -1187,6 +1208,10 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             .model = model,
             .height_64 = box_height_64,
             .line_count = count,
+            .text_overflow_edge_64 = if (text_overflows)
+                model.content_inset.top * subpixels_per_px + content_64
+            else
+                null,
             .flex_inline = flex_inline,
             .columns = columns,
             .column_lines = column_lines,
@@ -1214,13 +1239,20 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         }
     }
     if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, blocks.len, blocks, prepared, opt);
+    try stageDeferredClearedFloats(blocks, opt, prepared);
     try measureNestedFlow(blocks, opt, prepared);
     var flow = try MarginFlow.init(blocks, opt, prepared);
     var floating: floats.Flow = .{ .width = opt.width - 2 * opt.outer };
     var flow_count: usize = 0;
     for (blocks, 0..) |block, i| {
         const item = &prepared[i];
-        if (item.parent orelse block.flow_parent) |parent| {
+        if (item.deferred_root) |deferred| {
+            try resolveDeferredClearedFloat(&flow, &floating, blocks, prepared, opt, i, deferred);
+            flow_count += 1;
+        } else if (item.deferred_member) {
+            // Its formatting-context coordinates were assigned together
+            // with the carrier, before any caller-owned output is changed.
+        } else if (item.parent orelse block.flow_parent) |parent| {
             item.x += prepared[parent].x;
             item.y_64 += prepared[parent].y_64;
         } else {
@@ -1249,12 +1281,100 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     result.boxes_written = blocks.len;
     for (prepared[0..blocks.len]) |item| {
         result.lines_written += item.line_count;
+        if (item.text_overflow_edge_64) |offset| {
+            const edge = @as(u64, item.y_64) + offset;
+            if (edge > max_document_height * subpixels_per_px) return error.InputLimit;
+            result.visible_child_overflow_end_64 = @max(result.visible_child_overflow_end_64 orelse 0, @as(u32, @intCast(edge)));
+        }
         if (item.extends_parent) {
             const edge = item.y_64 + item.height_64;
             result.visible_child_overflow_end_64 = @max(result.visible_child_overflow_end_64 orelse 0, edge);
         }
     }
     return result;
+}
+
+fn emptyFloatCarrier(block: Block, item: *const Prepared, width: u32) bool {
+    return block.neutral_float_flow and item.height_64 == 0 and
+        item.model.content_inset.horizontal() == 0 and item.model.content_inset.vertical() == 0 and
+        item.model.content_width == width and block.content_width == null and block.relative_width == null and
+        block.intrinsic_width == null and block.min_width == null and block.max_width == null and
+        block.content_height == null and block.relative_height == null and block.min_height == null and block.max_height == null and
+        block.floating == null and !block.flow_root and !block.flex_item and block.flex_row == null and block.grid_template == null and
+        block.columns == null and block.aspect_ratio == null and block.kind == .text and block.text.len == 0 and
+        !block.auto_margin.left and !block.auto_margin.right and
+        item.used_margin.left == 0 and item.used_margin.right == 0 and item.used_margin.bottom == 0 and item.used_margin.top >= 0;
+}
+
+/// Recognize the same-BFC chain before local nested layout tries to
+/// finalize it. Nothing is moved out of the source tree. Only the initial
+/// placement of this narrowly proven geometric dependency is deferred.
+fn stageDeferredClearedFloats(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!void {
+    if (opt.margin_collapse == null) return;
+    var child_count: [max_blocks]usize = @splat(0);
+    var only_child: [max_blocks]usize = undefined;
+    for (blocks, 0..) |block, index| if (block.flow_parent) |parent| {
+        child_count[parent] += 1;
+        only_child[parent] = index;
+    };
+    const width = opt.width - 2 * opt.outer;
+    for (blocks, 0..) |block, clearer| {
+        if (block.clear_float == .none or child_count[clearer] != 1 or
+            !emptyFloatCarrier(block, &prepared[clearer], width))
+            continue;
+        const floating_child = only_child[clearer];
+        const leaf = blocks[floating_child];
+        if (leaf.floating == null or child_count[floating_child] != 0 or floating_child != clearer + 1 or
+            leaf.clear_float != .none or leaf.flow_root or prepared[floating_child].height_64 == 0 or
+            !std.meta.eql(prepared[floating_child].used_margin, Margins{}))
+            continue;
+        var root = clearer;
+        while (blocks[root].flow_parent) |parent| {
+            if (parent + 1 != root or child_count[parent] != 1 or
+                !emptyFloatCarrier(blocks[parent], &prepared[parent], width) or
+                blocks[parent].clear_float != .none or prepared[root].used_margin.top != 0)
+                break;
+            root = parent;
+        }
+        if (blocks[root].flow_parent != null) continue;
+        _ = try floatOuterWidth(leaf, &prepared[floating_child]);
+        prepared[root].deferred_root = .{ .clearer = clearer, .floating_child = floating_child };
+        for (prepared[root + 1 .. floating_child + 1]) |*member| member.deferred_member = true;
+    }
+}
+
+fn resolveDeferredClearedFloat(flow: *MarginFlow, floating: *floats.Flow, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options, root: usize, deferred: DeferredClear) LayoutError!void {
+    // Prior normal flow supplies a non-collapsing anchor. Leading parent
+    // margin feedback is a different CSS dependency, not covered here.
+    if (flow.all_empty or root < flow.leading_count or flow.pending.negative != 0)
+        return error.UnsupportedFloatScope;
+    const base = &prepared[root];
+    const m = base.used_margin;
+    const hypothetical = flow.y + @as(i64, flow.pending.include(m.top).value()) * subpixels_per_px;
+    if (hypothetical < 0 or hypothetical > max_document_height * subpixels_per_px)
+        return error.UnsupportedFloatScope;
+    const normal_top: u32 = @intCast(hypothetical);
+    const cleared_top = @max(normal_top, floating.clearance(blocks[deferred.clearer].clear_float));
+    if (cleared_top > normal_top) {
+        // Intervening clearance prevents the cleared margin strut from
+        // reaching and collapsing with an ancestor's bottom margin.
+        flow.y = cleared_top;
+        flow.pending = .{};
+        flow.all_empty = false;
+    } else {
+        _ = try flow.place(root, blocks[root], m, base.used_before, base.used_after, 0);
+    }
+    for (prepared[root .. deferred.clearer + 1], root..) |*carrier, index| {
+        carrier.x = opt.outer;
+        carrier.y_64 = if (index == deferred.clearer) cleared_top else normal_top;
+        carrier.height_64 = if (index == deferred.clearer) 0 else cleared_top - normal_top;
+    }
+    const leaf = blocks[deferred.floating_child];
+    const projected = &prepared[deferred.floating_child];
+    const area = try floating.place(leaf.floating.?, try floatOuterWidth(leaf, projected), projected.height_64, cleared_top, .none);
+    projected.x = area.x + opt.outer;
+    projected.y_64 = area.y_64;
+    projected.extends_parent = projected.model.content_width + projected.model.content_inset.horizontal() != 0;
 }
 
 fn floatOuterWidth(block: Block, item: *const Prepared) LayoutError!u32 {
@@ -1306,6 +1426,16 @@ fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize,
         requested = floor;
     }
     if (requested < float_bottom) {
+        if (!block.flow_root and block.neutral_float_flow and !item.owns_children and
+            block.clear_float == .none and block.kind == .text and block.text.len == 0 and
+            item.model.content_inset.vertical() == 0 and item.model.content_inset.horizontal() == 0)
+        {
+            // CSS2 ordinary blocks flow as if the float were not there.
+            // An empty unpainted leaf cannot require inline shortening or
+            // float-vs-block paint reordering.
+            item.y_64 = try flow.place(index, block, effective, item.used_before, item.used_after, item.height_64);
+            return true;
+        }
         if (!block.flow_root) return error.UnsupportedFloatScope;
         if (block.content_width != null) {
             _ = try floatOuterWidth(block, item);
@@ -1347,6 +1477,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
         p -= 1;
         if (!parents[p]) continue;
         const owner = &prepared[p];
+        if (owner.deferred_root != null or owner.deferred_member) continue;
         owner.owns_children = true;
         if (owner.columns != null) {
             try placeColumnChildren(blocks, p, prepared, &parents);
@@ -1401,10 +1532,15 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
         // bottom strut. A binding min-height separates that edge: a positive
         // trailing strut does not propagate below the parent and doesn't
         // change the min-height used size. Child boxes still must fit.
+        const bounds = owner.model.height_bounds;
+        const can_cap = !flow_root and floating.count == 0 and blocks[p].allow_visible_child_overflow and
+            owner.model.content_height == null and bounds.max != null and bounds.max.? != 0 and !owner.model.ratio_auto_min;
+        const capped_height = if (can_cap) @max(bounds.min, bounds.max.?) * subpixels_per_px else null;
+        const capped = if (capped_height) |value| children_height > value else false;
         const traps_bottom = owner.model.content_height == null and
-            owner.model.height_bounds.min * subpixels_per_px > children_height;
+            (capped or bounds.min * subpixels_per_px > children_height);
         if (used.collapsed_after.value() != 0 and !traps_bottom) {
-            if (owner.model.height_bounds.max != null) return error.UnsupportedNestedFlow;
+            if (bounds.max != null and !can_cap) return error.UnsupportedNestedFlow;
             owner.used_after = owner.used_after.merge(used.collapsed_after);
         }
         if (owner.model.raisesRatioMinimum(children_height)) {
@@ -1421,13 +1557,13 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                     return error.UnsupportedAspectRatio;
             }
         }
-        const allow_overflow = !flow_root and floating.count == 0 and blocks[p].allow_visible_child_overflow and (owner.model.content_height orelse 0) > 0 and
-            !owner.model.ratio_auto_min;
+        const allow_overflow = !flow_root and floating.count == 0 and blocks[p].allow_visible_child_overflow and
+            ((owner.model.content_height orelse 0) > 0 or capped) and !owner.model.ratio_auto_min;
         if (allow_overflow) {
             // Used block height is definite, independently of the measured
             // descendant cursor. Let safe leaves contribute visual overflow
             // without expanding the parent's box or moving its next sibling.
-            owner.height_64 = (owner.model.content_height.? + inset.vertical()) * subpixels_per_px;
+            owner.height_64 = (if (capped) capped_height.? else owner.model.content_height.? * subpixels_per_px) + inset.vertical() * subpixels_per_px;
         } else {
             owner.height_64 = owner.model.boxHeight64(children_height) catch |err| switch (err) {
                 error.UnsupportedHeightOverflow => return error.UnsupportedNestedFlow,
@@ -1667,9 +1803,13 @@ pub const HeightBounds = struct {
         return @max(self.min, @min(self.max orelse value, value));
     }
 
-    pub fn used(self: HeightBounds, height: ?u32, content_64: u32) LayoutError!u32 {
+    fn clamp(self: HeightBounds, height: ?u32, content_64: u32) u32 {
         const tentative = if (height) |px| px * subpixels_per_px else content_64;
-        const result = @max(self.min * subpixels_per_px, @min(if (self.max) |px| px * subpixels_per_px else tentative, tentative));
+        return @max(self.min * subpixels_per_px, @min(if (self.max) |px| px * subpixels_per_px else tentative, tentative));
+    }
+
+    pub fn used(self: HeightBounds, height: ?u32, content_64: u32) LayoutError!u32 {
+        const result = self.clamp(height, content_64);
         if (result < content_64) return error.UnsupportedHeightOverflow;
         return result;
     }
@@ -2824,4 +2964,46 @@ test "a flow root contains its own float; an ordinary block cannot hide an escap
     unsupported[0].flow_root = false;
     try std.testing.expectError(error.UnsupportedFloatScope, layout(&unsupported, options, &boxes, &lines));
     try std.testing.expectEqualDeep(published, boxes);
+}
+
+test "cleared empty carrier resolves same-context descendants after the outer float and margin are known" {
+    const options: Options = .{ .width = 220, .height = 170, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var lines: [0]Line = .{};
+    const trials = [_]struct {
+        margin: i32,
+        side: floats.Clear,
+        wrapper_y: u32,
+        wrapper_height: u32,
+        clearer_y: u32,
+        floated_x: u32,
+        tail_y: u32,
+    }{
+        .{ .margin = 20, .side = .left, .wrapper_y = 21, .wrapper_height = 29, .clearer_y = 50, .floated_x = 0, .tail_y = 100 },
+        .{ .margin = 70, .side = .left, .wrapper_y = 71, .wrapper_height = 0, .clearer_y = 71, .floated_x = 0, .tail_y = 121 },
+        .{ .margin = 20, .side = .right, .wrapper_y = 21, .wrapper_height = 0, .clearer_y = 21, .floated_x = 100, .tail_y = 71 },
+    };
+    for (trials) |trial| {
+        var blocks = [_]Block{
+            .{ .id = 1, .text = "", .floating = .left, .content_width = 100, .content_height = 50 },
+            .{ .id = 2, .text = "", .content_height = 1, .neutral_float_flow = true },
+            .{ .id = 3, .text = "", .neutral_float_flow = true, .margin = .{ .top = trial.margin } },
+            .{ .id = 4, .text = "", .neutral_float_flow = true, .flow_parent = 2 },
+            .{ .id = 5, .text = "", .neutral_float_flow = true, .flow_parent = 3, .clear_float = trial.side },
+            .{ .id = 6, .text = "", .flow_parent = 4, .floating = .left, .content_width = 100, .content_height = 50 },
+            .{ .id = 7, .text = "", .clear_float = .both, .content_height = 5 },
+        };
+        var boxes: [blocks.len]Box = undefined;
+        _ = try layout(&blocks, options, &boxes, &lines);
+        const wrapper: Rect = .{ .x = 0, .y = trial.wrapper_y, .width = 220, .height = trial.wrapper_height };
+        try std.testing.expectEqualDeep(wrapper, boxes[2].rect);
+        try std.testing.expectEqualDeep(wrapper, boxes[3].rect);
+        try std.testing.expectEqualDeep(Rect{ .x = 0, .y = trial.clearer_y, .width = 220, .height = 0 }, boxes[4].rect);
+        try std.testing.expectEqualDeep(Rect{ .x = trial.floated_x, .y = trial.clearer_y, .width = 100, .height = 50 }, boxes[5].rect);
+        try std.testing.expectEqualDeep(Rect{ .x = 0, .y = trial.tail_y, .width = 220, .height = 5 }, boxes[6].rect);
+        try std.testing.expectEqual(@as(u32, 6), boxes[5].id);
+        const snapshot = boxes;
+        blocks[1].neutral_float_flow = false;
+        try std.testing.expectError(error.UnsupportedFloatScope, layout(&blocks, options, &boxes, &lines));
+        try std.testing.expectEqualDeep(snapshot, boxes);
+    }
 }

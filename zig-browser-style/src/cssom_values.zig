@@ -45,6 +45,7 @@ const Kind = enum {
     dynamic_range_limit,
     position_try,
     css_image,
+    filter_list,
     sorted_flags,
     overflow_clip_margin,
     corner_radius,
@@ -252,6 +253,8 @@ const properties = [_]Property{
     .{ .name = "transform-origin", .kind = .position },
     .{ .name = "background-clip", .kind = .graphics_layer },
     .{ .name = "background-origin", .kind = .graphics_layer },
+    .{ .name = "filter", .kind = .filter_list },
+    .{ .name = "backdrop-filter", .kind = .filter_list },
     .{ .name = "background-image", .kind = .css_image },
     .{ .name = "background-size", .kind = .graphics_layer },
     .{ .name = "background-repeat", .kind = .graphics_layer },
@@ -5266,10 +5269,187 @@ pub fn computedImage(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
     return gradient(f, body, ctx);
 }
 
+pub fn isFilterProperty(name: []const u8) bool {
+    return same(name, "filter") or same(name, "backdrop-filter");
+}
+
+fn filterLength(raw: []const u8, ctx: ?LengthContext, nonnegative: bool) Fault!Serial {
+    try noPercent(raw);
+    return if (ctx) |c| resolveLength(raw, c, nonnegative, null) else length(raw, !nonnegative, "");
+}
+
+fn filterAmount(raw: []const u8, ctx: ?LengthContext, capped: bool) Fault!Serial {
+    if (raw.len == 0) return one(if (ctx != null) "1" else "");
+    var out: Serial = .{};
+    if (try calc(raw)) |e| {
+        var percent = e.tag == .length_percent and e.had_percent and (e.used_units & ~(@as(u64, 1) << @backingInt(Unit.percent))) == 0;
+        for (e.symbols[0..e.symbol_count]) |part| if (part.unit != .percent) {
+            percent = false;
+        };
+        if (e.tag != .number and !percent) return error.Invalid;
+        if (ctx) |c| {
+            const n = if (percent) (try resolveExpr(e, c, 1, 0)).px else try resolveNumber(e, c, null, 0);
+            try out.num(if (capped) std.math.clamp(n, 0, 1) else @max(n, 0));
+        } else try e.emit(&out, true);
+        return out;
+    }
+    const percent = std.mem.endsWith(u8, raw, "%");
+    const n = number(if (percent) raw[0 .. raw.len - 1] else raw) orelse return if (deferred(raw)) error.Unsupported else error.Invalid;
+    if (n < 0) return error.Invalid;
+    const unit_max: f64 = if (percent) 100 else 1;
+    const amount = if (capped) @min(n, unit_max) else n;
+    try out.num(if (ctx != null and percent) amount / 100 else amount);
+    if (ctx == null and percent) try out.add("%");
+    return out;
+}
+
+// Serialize simple URI references, never fetch or resolve a filter resource.
+// Computed relative references require a document base, not supplied here.
+fn filterUrl(raw: []const u8, computed: bool) Fault!Serial {
+    if (raw.len == 0) return error.Unsupported;
+    const quoted = raw[0] == '\'' or raw[0] == '"';
+    if (quoted and (raw.len < 2 or raw[raw.len - 1] != raw[0])) return error.Invalid;
+    const url = if (quoted) raw[1 .. raw.len - 1] else raw;
+    for (url) |ch| {
+        if (ch == '\\' or ch == '"' or ch == '\'' or ch < 32) return error.Unsupported;
+        if (!quoted and (std.ascii.isWhitespace(ch) or ch == '(' or ch == ')')) return error.Invalid;
+    }
+    if (computed and !std.mem.startsWith(u8, url, "#")) {
+        // Without invoking a URL engine, accept only an already canonical
+        // HTTP(S) reference (no credentials, port, escapes or dot segments).
+        const scheme = if (std.mem.startsWith(u8, url, "https://")) @as(usize, 8) else if (std.mem.startsWith(u8, url, "http://")) @as(usize, 7) else return error.Unsupported;
+        const slash = std.mem.indexOfScalarPos(u8, url, scheme, '/') orelse return error.Unsupported;
+        const host = url[scheme..slash];
+        if (host.len == 0 or !std.ascii.isLower(host[host.len - 1]) or std.mem.indexOfScalar(u8, host, '.') == null) return error.Unsupported;
+        var labels = std.mem.splitScalar(u8, host, '.');
+        while (labels.next()) |label| {
+            if (label.len == 0 or label[0] == '-' or label[label.len - 1] == '-') return error.Unsupported;
+            for (label) |ch| if (!std.ascii.isLower(ch) and !std.ascii.isDigit(ch) and ch != '-') return error.Unsupported;
+        }
+        const path = url[slash..];
+        const fragment = std.mem.indexOfScalar(u8, path, '#') orelse path.len;
+        var segments = std.mem.splitScalar(u8, path[0..fragment], '/');
+        while (segments.next()) |segment| if (same(segment, ".") or same(segment, "..")) return error.Unsupported;
+        for (path) |ch| if (!std.ascii.isAlphanumeric(ch) and std.mem.indexOfScalar(u8, "-_/.~#", ch) == null) return error.Unsupported;
+    }
+    var out = try one("\"");
+    try out.add(url);
+    try out.add("\"");
+    return out;
+}
+
+fn filterShadow(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    var storage: [4][]const u8 = undefined;
+    var t = try valueTokens(raw, &storage);
+    if (t.len < 2) return error.Invalid;
+    const Color = @import("color_cssom.zig");
+    var picked: ?Serial = null;
+    if (t.len >= 3) {
+        for ([_]usize{ 0, t.len - 1 }) |i| {
+            if (atom(t[i]) != null or std.ascii.startsWithIgnoreCase(t[i], "calc(")) continue;
+            const r = if (ctx) |c| Color.computed(t[i], .{ .current = c.current_color, .font_px = c.em, .scheme = c.filter_color_scheme }) else Color.specified(t[i]);
+            switch (r) {
+                .valid => |v| {
+                    picked = try one(v.slice());
+                    t = if (i == 0) t[1..] else t[0..i];
+                    break;
+                },
+                .unsupported => return error.Unsupported,
+                .invalid => {},
+            }
+        }
+    }
+    if (t.len < 2 or t.len > 3) return error.Invalid;
+    var out: Serial = .{};
+    if (picked == null and ctx != null) picked = try one(ctx.?.current_color orelse "rgb(0, 0, 0)");
+    if (picked) |c| {
+        try out.add(c.slice());
+        try out.add(" ");
+    }
+    for (t, 0..) |x, i| {
+        if (i > 0) try out.add(" ");
+        const px = try filterLength(x, ctx, i == 2);
+        try out.add(px.slice());
+    }
+    if (ctx != null and t.len == 2) try out.add(" 0px");
+    return out;
+}
+
+fn filterFunctionToken(input: *[]const u8) Fault!?[]const u8 {
+    while (true) {
+        input.* = std.mem.trimStart(u8, input.*, css_space);
+        if (!std.mem.startsWith(u8, input.*, "/*")) break;
+        const close = std.mem.indexOfPos(u8, input.*, 2, "*/") orelse return error.Unsupported;
+        input.* = input.*[close + 2 ..];
+    }
+    const raw = input.*;
+    if (raw.len == 0) return null;
+    var i: usize = 0;
+    while (i < raw.len and (std.ascii.isAlphabetic(raw[i]) or raw[i] == '-')) i += 1;
+    if (i == 0 or i == raw.len or raw[i] != '(') return if (std.mem.indexOfScalar(u8, raw, '\\') != null) error.Unsupported else error.Invalid;
+    var depth: u8 = 1;
+    var quote: ?u8 = null;
+    i += 1;
+    while (i < raw.len) : (i += 1) {
+        const ch = raw[i];
+        if (ch == '\\') return error.Unsupported;
+        if (quote) |q| {
+            if (ch == q) quote = null;
+            continue;
+        }
+        if (ch == '"' or ch == '\'') {
+            quote = ch;
+        } else if (ch == '/' and std.mem.startsWith(u8, raw[i..], "/*")) {
+            const close = std.mem.indexOfPos(u8, raw, i + 2, "*/") orelse return error.Unsupported;
+            i = close + 1;
+        } else if (ch == '(') {
+            if (depth == 8) return error.Unsupported;
+            depth += 1;
+        } else if (ch == ')') {
+            depth -= 1;
+            if (depth == 0) {
+                input.* = raw[i + 1 ..];
+                return raw[0 .. i + 1];
+            }
+        }
+    }
+    return error.Unsupported;
+}
+
+pub fn filterValue(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (raw.len > max_input) return error.Unsupported;
+    if (word(raw, "none")) |w| return one(w);
+    var remaining = raw;
+    var out: Serial = .{};
+    for (0..32) |i| {
+        const piece = (try filterFunctionToken(&remaining)) orelse return if (i == 0) error.Invalid else out;
+        const start = std.mem.indexOfScalar(u8, piece, '(') orelse return error.Invalid;
+        const name = word(piece[0..start], "url blur hue-rotate drop-shadow brightness contrast saturate grayscale invert opacity sepia") orelse return error.Invalid;
+        const body = std.mem.trim(u8, trackFunction(piece, name) orelse return error.Invalid, css_space);
+        const value = if (same(name, "url"))
+            try filterUrl(body, ctx != null)
+        else if (same(name, "drop-shadow"))
+            try filterShadow(body, ctx)
+        else if (same(name, "blur"))
+            (if (body.len == 0) try one(if (ctx != null) "0px" else "") else try filterLength(body, ctx, true))
+        else if (same(name, "hue-rotate"))
+            (if (body.len == 0) try one(if (ctx != null) "0deg" else "") else if (number(body) == 0) try one("0deg") else try cssAngleExpression(body, ctx))
+        else
+            try filterAmount(body, ctx, word(name, "grayscale invert opacity sepia") != null);
+        if (i > 0) try out.add(" ");
+        try out.add(name);
+        try out.add("(");
+        try out.add(value.slice());
+        try out.add(")");
+    }
+    return if ((try filterFunctionToken(&remaining)) == null) out else error.Unsupported;
+}
+
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
     if (prop.kind == .counter_value) return counterValue(prop.name, input, null);
     if (prop.kind == .dynamic_range_limit) return dynamicRangeLimit(input, null);
+    if (prop.kind == .filter_list) return filterValue(input, null);
     if (prop.kind == .css_image or (same(prop.name, "shape-outside") and isColorImage(input))) return computedImage(input, null);
     if (prop.kind == .position_try) return positionTryValue(prop.name, input);
     if (prop.kind == .timeline_shorthand) return timelineShorthand(prop.name, input);
@@ -5544,6 +5724,9 @@ pub const LengthContext = struct {
     viewport_width: f64 = 1280,
     viewport_height: f64 = 720,
     vertical_writing: bool = false,
+    current_color: ?[]const u8 = null,
+    filter_color_scheme: ?@import("color_scheme.zig").Scheme = null,
+    container_width: ?f64 = null,
     sibling_index: ?u32 = null,
     sibling_count: ?u32 = null,
 };
@@ -5562,6 +5745,7 @@ fn pxUnit(unit: Unit, ctx: LengthContext) Fault!f64 {
         .em => ctx.em,
         .rem => ctx.rem,
         .vw => ctx.viewport_width / 100,
+        .cqw => (ctx.container_width orelse return error.Unsupported) / 100,
         .vh => ctx.viewport_height / 100,
         .vmin => @min(ctx.viewport_width, ctx.viewport_height) / 100,
         .vmax => @max(ctx.viewport_width, ctx.viewport_height) / 100,
@@ -5936,4 +6120,14 @@ test "angular percentage hint applies to conic stops, not angles or ordinary len
     try expect("background-image", "conic-gradient(red, calc(100% - 45deg), blue)", "conic-gradient(red, calc(100% - 45deg), blue)");
     try std.testing.expect(specified("background-image", "conic-gradient(from calc(50% + 30deg), red, blue)") == .invalid);
     try std.testing.expect(specified("background-image", "linear-gradient(red calc(50% + 30deg), blue)") == .invalid);
+}
+
+test "filter lists keep CSS token order and refuse unresolved URI computation" {
+    try expect("filter", "BLUR(0)/*gap*/opacity(260%)brightness(3)", "blur(0px) opacity(100%) brightness(3)");
+    try expect("backdrop-filter", "url('#local')drop-shadow(0 1px red)", "url(\"#local\") drop-shadow(red 0px 1px)");
+    try std.testing.expect(specified("filter", "blur(-1px)") == .invalid);
+    try std.testing.expect(specified("filter", "drop-shadow(0 0 -2px)") == .invalid);
+    try std.testing.expect(specified("filter", "none blur(0)") == .invalid);
+    try std.testing.expectError(error.Unsupported, filterValue("url(shadow.svg#local)", .{}));
+    try std.testing.expectError(error.Unsupported, filterValue("url(https://example.com/../asset.svg#local)", .{}));
 }

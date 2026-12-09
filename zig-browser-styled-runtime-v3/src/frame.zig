@@ -101,7 +101,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
     var drew_latin = false;
     var drew_canonical_ahem = false;
     var drew_direct_punctuation = false;
-    var drew_punctuation_fallback = false;
+    var drew_punctuation_fallback: ?u32 = null;
     // The viewport canvas is exported separately. Paint the clipped body
     // backdrop before descendants, without inventing a DOM/action identity.
     if (page.body_paint) |body| {
@@ -142,8 +142,9 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             }
             continue;
         }
-        const rect = box.visible orelse continue;
+        if (box.visible == null and !box.visible_text_overflow) continue;
         const label = page.label(box.id) orelse return error.InconsistentLayout;
+        const rect: layout.Rect = box.visible orelse .{ .x = 0, .y = 0, .width = 0, .height = 0 };
         const hit_y = if (box.visible_precise) |v| (v.y_64 + 63) / 64 else rect.y;
         const has_hit_y = if (box.visible_precise) |v| @as(u64, hit_y) * 64 < @as(u64, v.y_64) + v.height_64 else true;
         if (box.actionable and has_hit_y) {
@@ -163,11 +164,11 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         }
         const control = item.control;
         decorated = decorated or box.visible_precise != null;
-        if (!cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box)) {
+        if (box.visible != null and (!cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
             if (control or box.actionable) return error.UnsupportedCornerPaintScope;
             const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y);
             decorated = decorated or painted_corners;
-        } else {
+        } else if (box.visible != null) {
             if (item.background_color) |rgb| {
                 decorated = decorated or rgb.a != 255;
                 try instances.pushVerticalRect(rect, box.visible_precise, colorOf(rgb), box.id);
@@ -243,7 +244,9 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                         if (font.face_id != native_text.ahem_face_id) return error.InvalidTrustedUnicodeSpan;
                         drew_canonical_ahem = true;
                     };
-                    drew_punctuation_fallback = drew_punctuation_fallback or (direct != null and direct.?.fallback_face_id != null);
+                    if (direct) |glyph| {
+                        if (glyph.fallback_face_id) |id| drew_punctuation_fallback = id;
+                    }
                     if (direct != null and direct.?.source == .scalar) {
                         const cp = std.unicode.utf8Decode(line_text[offset..cursor]) catch return error.InvalidTrustedUnicodeSpan;
                         drew_direct_punctuation = drew_direct_punctuation or cascade.directPunctuation(cp) != null;
@@ -320,7 +323,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         .generation = generation,
         .viewport = .{ .width = options.width, .height = options.height },
         .body_geometry = page.body_geometry,
-        .typography = @as(?[]const u8, if (drew_canonical_ahem) "trusted-ahem-canonical-cluster-unhinted/1" else if (drew_punctuation_fallback) "trusted-noto-math-punctuation-fallback-unhinted/1" else if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
+        .typography = @as(?[]const u8, if (drew_canonical_ahem) "trusted-ahem-canonical-cluster-unhinted/1" else if (drew_punctuation_fallback) |face_id| (if (face_id == native_text.punctuation_symbols_id) "trusted-noto-symbols2-punctuation-fallback-unhinted/1" else "trusted-noto-math-punctuation-fallback-unhinted/1") else if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
         .compositing = @as(?[]const u8, if (decorated) "ordered-border-and-leaf-opacity/1" else null),
         .actions = actions[0..action_count],
         .certificate = certificate,
