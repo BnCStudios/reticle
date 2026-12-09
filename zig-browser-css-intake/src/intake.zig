@@ -46,6 +46,10 @@ pub const Preferences = struct {
     /// One stateless certified initial frame only. The host guarantees no
     /// initial pointer target and never reuses this for pointer updates.
     initial_pointer_outside: bool = false,
+    /// Fresh top-level frame with scripting disabled, no restored history,
+    /// fragment navigation, active UI, input, or externally focused target.
+    /// The document must separately prove no possible autofocus candidate.
+    initial_focus: enum { unproved, fresh_scripts_off } = .unproved,
     body_geometry: BodyGeometryProfile = .legacy,
     text_metrics: ?TextMetricsProvider = null,
     /// Expose authored same-origin path candidates for the certified static
@@ -1554,7 +1558,7 @@ fn certifiedDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
 }
 
 fn certifiedStockChromiumDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
-    if (cascade.deferredBackdropFilterQuery(raw)) return .supported;
+    if (cascade.deferredComparisonQuery(raw)) return .supported;
     return certifiedDeclarationSupport(raw);
 }
 
@@ -1906,6 +1910,10 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
     if (prefs.initial_pointer_outside and
         (receipt == null or prefs.scroll_behavior != .static_fixed_offset or options.scroll_y != 0))
         return error.UnsupportedInitialPointerScope;
+    if (prefs.initial_focus != .unproved and
+        (receipt == null or !prefs.initial_pointer_outside or prefs.navigation_links or
+            prefs.scroll_behavior != .static_fixed_offset or options.scroll_y != 0))
+        return error.UnsupportedInitialFocusScope;
     const standards_body = prefs.body_geometry == .standards_block_fixture;
     if (prefs.navigation_links and (receipt == null or !standards_body or prefs.text_metrics == null))
         return error.UnsupportedNavigationLinkScope;
@@ -1951,7 +1959,7 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
 /// Only the certified read-only browser parser projection uses this API.
 /// Text and attributes are DOM values; original source stays bound to its receipt.
 pub fn buildCertifiedRecoveredTree(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: []const TreeAttrs, options: layout.Options, prefs: Preferences, receipt: *Certification, out: *Frame) !void {
-    if (prefs.recovered_static_html == prefs.recovered_static_xhtml or prefs.navigation_links or prefs.initial_pointer_outside or
+    if (prefs.recovered_static_html == prefs.recovered_static_xhtml or prefs.navigation_links or prefs.initial_pointer_outside or prefs.initial_focus != .unproved or
         prefs.scroll_behavior != .reject or prefs.body_geometry != .standards_block_fixture or
         options.outer != 0 or options.padding != 0 or options.gap != 0 or options.scroll_y != 0 or
         doc.nodes.len == 0 or doc.nodes.len > max_snapshot_nodes or attrs.len != doc.nodes.len)
@@ -2626,6 +2634,17 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
     };
 }
 
+fn initialFocusAbsent(prefs: Preferences, source: []const u8) bool {
+    if (prefs.initial_focus != .fresh_scripts_off) return false;
+    // Scan the original validated bytes, not the projected tree. HTML
+    // attribute names cannot be escaped or entity-decoded to hide this
+    // ASCII token. Hits in comments, values and inert fragments disable
+    // the optimization rather than becoming unsafe absence witnesses.
+    for ([_][]const u8{ "autofocus", "http-equiv", "<iframe", "<frame", "<fencedframe", "<portal", "<object", "<embed" }) |candidate|
+        if (std.ascii.findIgnoreCase(source, candidate) != null) return false;
+    return true;
+}
+
 fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
     var inline_css: [cascade.max_source]u8 = undefined;
     // Linked bytes can already have passed a larger, explicit source
@@ -2752,6 +2771,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .contains = Presence.contains,
             .containsExactAttribute = Presence.containsExactAttribute,
             .initial_pointer_outside = prefs.initial_pointer_outside,
+            .initial_focus_absent = initialFocusAbsent(prefs, source),
         }, trace, if (layer_plan.count != 0) &layered_proof else null);
     } else css[0..css_len];
     const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
@@ -6225,4 +6245,59 @@ test "pinned stock query knows deferred backdrop grammar but still certifies rea
     receipt = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, active, test_options, prefs, null, &receipt, &frame));
     try std.testing.expectEqualDeep(committed, frame.result);
+}
+
+test "grid shorthand deferred query does not supply grid layout or unknown grammar" {
+    const Feature = viewport_media.FeatureState;
+    for ([_][]const u8{
+        "grid:var(--tw)",
+        "GRID:Var(--pending,none)",
+        "grid:var(--tw) unchecked-until-substitution",
+        "grid:var(--tw,)",
+    }) |decl| {
+        try std.testing.expectEqual(Feature.unproven, certifiedDeclarationSupport(decl));
+        try std.testing.expectEqual(Feature.supported, certifiedStockChromiumDeclarationSupport(decl));
+    }
+    for ([_][]const u8{
+        "grid:var(no-custom-property)",
+        "grid:var(--tw",
+        "grid-zig:var(--tw)",
+    }) |decl| try std.testing.expectEqual(Feature.unproven, certifiedStockChromiumDeclarationSupport(decl));
+
+    const query = "@supports (grid:var(--tw))";
+    const html = "<!doctype html><style>p{color:red}" ++ query ++ "{p{color:green}}</style><p>Candidate</p>";
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    const prefs: Preferences = .{ .reference_runtime = .chromium_158_linux_headless_stock };
+    try buildWithPreferences(a, html, test_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
+    const committed = frame.result;
+    const active = "<!doctype html><style>" ++ query ++ "{p{grid:1fr / 1fr}}</style><p>Not painted</p>";
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, active, test_options, prefs, null, &receipt, &frame));
+    try std.testing.expectEqualDeep(committed, frame.result);
+}
+
+test "certified fresh focus is positive-subject only and possible autofocus retains frame" {
+    const css = "<!doctype html><style>body{margin:0}p{margin:0;height:10px;background:green}" ++
+        "p:focus:not(:focus-visible){background:red}</style>";
+    const initial: Preferences = .{
+        .body_geometry = .standards_block_fixture,
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+    };
+    var trace: Certification = .{};
+    var frame: Frame = .{};
+    try buildWithPreferences(a, css ++ "<p tabindex=0></p>", body_fixture_options, initial, null, &trace, &frame);
+    try std.testing.expectEqual(@as(usize, 1), trace.rules_requiring_initial_focus_absence);
+    try std.testing.expectEqual(@as(usize, 0), trace.rules_requiring_initial_pointer_absence);
+    const before = frame.boxes[0];
+    const before_result = frame.result;
+    var rejected: Certification = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, css ++ "<p tabindex=0 AuToFoCuS=''></p>", body_fixture_options, initial, null, &rejected, &frame));
+    try std.testing.expect(!rejected.initial_focus_absent);
+    try std.testing.expectEqualDeep(before, frame.boxes[0]);
+    try std.testing.expectEqualDeep(before_result, frame.result);
+    try std.testing.expectError(error.UnsupportedInitialFocusScope, buildWithPreferences(a, css ++ "<p></p>", body_fixture_options, .{ .initial_focus = .fresh_scripts_off }, null, null, &frame));
 }

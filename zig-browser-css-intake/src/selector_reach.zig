@@ -19,6 +19,8 @@ pub const Index = struct {
     containsExactAttribute: ?*const fn (*const anyopaque, []const u8, []const u8) bool = null,
     /// Only a stateless first frame whose host guarantees no pointer target.
     initial_pointer_outside: bool = false,
+    /// Fresh, scripts-off top-level document; no host/input or autofocus target.
+    initial_focus_absent: bool = false,
 };
 
 /// Static HTML type absence is allowed only for local names that are never
@@ -111,26 +113,30 @@ const max_bytes = 4096;
 const max_depth = 12;
 
 pub fn definitelyAbsent(selector: []const u8, index: Index) bool {
-    return check(selector, index, true, index.initial_pointer_outside);
+    return check(selector, index, true, index.initial_pointer_outside, index.initial_focus_absent);
 }
 
 /// Report whether the pre-existing non-type proof alone was sufficient.
 pub fn definitelyAbsentWithoutType(selector: []const u8, index: Index) bool {
-    return check(selector, index, false, index.initial_pointer_outside);
+    return check(selector, index, false, index.initial_pointer_outside, index.initial_focus_absent);
 }
 
 pub fn definitelyAbsentWithoutPointer(selector: []const u8, index: Index) bool {
-    return check(selector, index, true, false);
+    return check(selector, index, true, false, index.initial_focus_absent);
 }
 
-fn check(selector: []const u8, index: Index, type_anchors: bool, pointer_anchors: bool) bool {
+pub fn definitelyAbsentWithoutFocus(selector: []const u8, index: Index) bool {
+    return check(selector, index, true, index.initial_pointer_outside, false);
+}
+
+fn check(selector: []const u8, index: Index, type_anchors: bool, pointer_anchors: bool, focus_anchors: bool) bool {
     if (selector.len == 0 or selector.len > max_bytes) return false;
     // Escapes and comments can alter token boundaries. Do not claim absence
     // for syntax outside the scanner (even when an apparent anchor is absent).
     for (selector) |ch| if (ch >= 0x80 or ch == 0 or ch == '\\') return false;
     if (std.mem.indexOf(u8, selector, "/*") != null) return false;
 
-    var parser: Parser = .{ .source = selector, .index = index, .type_anchors = type_anchors, .pointer_anchors = pointer_anchors };
+    var parser: Parser = .{ .source = selector, .index = index, .type_anchors = type_anchors, .pointer_anchors = pointer_anchors, .focus_anchors = focus_anchors };
     parser.skipSpace();
     while (true) {
         if (!(parser.branch() orelse return false)) return false;
@@ -241,6 +247,8 @@ const Parser = struct {
     pos: usize = 0,
     type_anchors: bool = true,
     pointer_anchors: bool = false,
+    focus_anchors: bool = false,
+    subject_focus_positive: bool = false,
 
     fn peek(self: *const Parser) u8 {
         return if (self.pos < self.source.len) self.source[self.pos] else 0;
@@ -330,6 +338,7 @@ const Parser = struct {
     }
 
     fn compound(self: *Parser) ?bool {
+        self.subject_focus_positive = false;
         const start = self.pos;
         var absent = false;
         if (self.peek() == '*') {
@@ -361,6 +370,7 @@ const Parser = struct {
                         // pseudo-elements is still required to match this
                         // compound and its left-hand anchors. No other pseudo
                         // can borrow this proof (e.g. selector-bearing slotted).
+                        self.subject_focus_positive = false;
                         self.skipSpace();
                         return switch (self.peek()) {
                             0, ',' => absent,
@@ -370,7 +380,13 @@ const Parser = struct {
                     if (double_colon) return null;
                     if (std.ascii.eqlIgnoreCase(name, "host") or std.ascii.eqlIgnoreCase(name, "host-context"))
                         return null;
-                    if (self.peek() == '(' and !self.skipOpaque()) return null;
+                    if (self.peek() == '(') {
+                        if (!self.skipOpaque()) return null;
+                    } else if (std.ascii.eqlIgnoreCase(name, "focus") or std.ascii.eqlIgnoreCase(name, "focus-visible")) {
+                        // Only a direct positive, non-functional test on
+                        // the ultimate selector subject can use the proof.
+                        self.subject_focus_positive = true;
+                    }
                 },
                 else => break,
             }
@@ -413,7 +429,7 @@ const Parser = struct {
             const before_space = self.pos;
             self.skipSpace();
             switch (self.peek()) {
-                0, ',' => return absent or (self.pointer_anchors and single_compound and
+                0, ',' => return absent or (self.focus_anchors and self.subject_focus_positive) or (self.pointer_anchors and single_compound and
                     self.simplePositiveHover(self.source[start..self.pos])),
                 '>', '+', '~' => {
                     self.pos += 1;

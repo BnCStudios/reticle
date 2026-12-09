@@ -275,6 +275,9 @@ fn run(init: std.process.Init) !void {
             .color = color orelse .light,
             .scroll_behavior = if (fixed_first_frame) .static_fixed_offset else .reject,
             .initial_pointer_outside = fixed_first_frame,
+            // This CLI branch never restores history, accepts a fragment,
+            // dispatches input, or runs page scripts.
+            .initial_focus = if (fixed_first_frame) .fresh_scripts_off else .unproved,
             .body_geometry = if (standards_body_flow) .standards_block_fixture else .legacy,
             .recovered_static_html = recover_static_html,
             .recovered_static_xhtml = use_static_xhtml,

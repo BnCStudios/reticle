@@ -1,6 +1,6 @@
-# Checkpoint 71: parent alignment and deferred backdrop queries
+# Checkpoint 72: certified initial focus and deferred grid queries
 
-[Same ten URLs and real table control images](visuals/checkpoint-71/README.md).
+[Same ten live-origin capture URLs and exact replay evidence](visuals/checkpoint-72/README.md).
 
 | Pinned suite | Verified |
 | --- | ---: |
@@ -8,19 +8,18 @@
 | JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) |
 | WPT inert HTML tree records | 1,810 / 1,973 (91.74%) |
 
-The supported parent-alignment path resolves logical start and end against
-the parent's direction and preserves explicit physical alignment. The
-limited native standards table path distinguishes header defaults from
-explicit inheritance and the prefixed value. It does not enable unsupported
-RTL paint. All 12 authored captures match exactly, and four reject
-unsupported cases without output.
+The certified host can assert a narrowly scoped fresh scripts-off, no-input
+document. The proof also rejects source that could contain autofocus,
+automatic metadata navigation or nested contexts. It can then exclude an
+entire selector list only when each branch directly requires focus on its
+subject. Negative, nested, ancestor-only and mixed live cases are not
+silently ignored. Five authored paint comparisons match Chromium and
+seven unsupported controls refuse without output.
 
-The pinned stock CSS capability profile recognizes deferred unprefixed
-backdrop-filter grammar without enabling filter paint. A matched but
-unsupported backdrop declaration still refuses. All 2,467 previously
-passing original CSS tests replayed. No new original WPT credit.
+The pinned stock comparison capability uses real deferred var syntax
+for the CSS grid shorthand without declaring grid rendering implemented.
+All 2,467 prior original CSS results were reverified; no increase in count.
+Native ReleaseSafe intake 164/164. Renderer SHA-256
+`53707c91cd26bc808189ea64a20bed7d5b0303cd8ddd0acb8a4e2ef5db7e6cbf`.
 
-Native ReleaseSafe 162 intake and 160 cascade. Renderer SHA-256
-`9feba31a58f7cf23aaa80297977dec7a6279a0cbc41505384e94b970af1410c3`.
-
-[CSS ledger](zig-browser-compliance-v5/standards/goal-css71/release-css-progress.json)
+[CSS ledger](zig-browser-compliance-v5/standards/goal-css72/release-css-progress.json)

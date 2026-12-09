@@ -1,0 +1,121 @@
+{
+  "baseline_sha256": "9feba31a58f7cf23aaa80297977dec7a6279a0cbc41505384e94b970af1410c3",
+  "candidate_sha256": "53707c91cd26bc808189ea64a20bed7d5b0303cd8ddd0acb8a4e2ef5db7e6cbf",
+  "html_sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+  "assets": [
+    [
+      "/_next/static/chunks/017r-ibrf-le-.css",
+      "tailwind-a.css",
+      "c4870da5ca1efe37273ba6a706c47825413c72bc2c9c553623f6f7e56027a40e"
+    ],
+    [
+      "/_next/static/chunks/0n9_1tq74i09x.css",
+      "tailwind-b.css",
+      "4381b1c970af2bb270f5e22caab62bb88f1c6fe88af3b7f3d8890afee6e21133"
+    ]
+  ],
+  "controls": {
+    "old": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "painted_green": false,
+      "stderr": "CSS admission refused: normalized rule 0, byte 0: FeatureQueryUnproven\nzig-styled-browser: UncertifiedStylesheet\n",
+      "requests": [
+        [
+          "/",
+          200
+        ]
+      ]
+    },
+    "stock": {
+      "exit": 0,
+      "stdout_bytes": 1171,
+      "painted_green": true,
+      "stderr": "",
+      "requests": [
+        [
+          "/",
+          200
+        ]
+      ]
+    },
+    "active": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "painted_green": false,
+      "stderr": "CSS admission refused: normalized rule 2, byte 42: UnsupportedProperty\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "requests": [
+        [
+          "/",
+          200
+        ]
+      ]
+    },
+    "unspecified": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "painted_green": false,
+      "stderr": "CSS admission refused: normalized rule 0, byte 0: FeatureQueryUnproven\nzig-styled-browser: UncertifiedStylesheet\n",
+      "requests": [
+        [
+          "/",
+          200
+        ]
+      ]
+    },
+    "unknown": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "painted_green": false,
+      "stderr": "CSS admission refused: normalized rule 0, byte 0: FeatureQueryUnproven\nzig-styled-browser: UncertifiedStylesheet\n",
+      "requests": [
+        [
+          "/",
+          200
+        ]
+      ]
+    }
+  },
+  "replay": {
+    "baseline": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "painted_green": false,
+      "stderr": "CSS admission refused: normalized rule 0, byte 0: FeatureQueryUnproven\nzig-styled-browser: UncertifiedStylesheet\n",
+      "requests": [
+        [
+          "/docs/installation/using-vite",
+          200
+        ],
+        [
+          "/_next/static/chunks/017r-ibrf-le-.css",
+          200
+        ],
+        [
+          "/_next/static/chunks/0n9_1tq74i09x.css",
+          200
+        ]
+      ]
+    },
+    "candidate": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "painted_green": false,
+      "stderr": "CSS admission did not certify the frame: UnsupportedMedia\nzig-styled-browser: UnsupportedMedia\n",
+      "requests": [
+        [
+          "/docs/installation/using-vite",
+          200
+        ],
+        [
+          "/_next/static/chunks/017r-ibrf-le-.css",
+          200
+        ],
+        [
+          "/_next/static/chunks/0n9_1tq74i09x.css",
+          200
+        ]
+      ]
+    }
+  }
+}

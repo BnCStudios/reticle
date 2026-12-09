@@ -20,6 +20,8 @@ pub const Receipt = struct {
     rules_requiring_initial_pointer_absence: usize = 0,
     selector_branches_pruned_for_initial_pointer: usize = 0,
     initial_pointer_outside: bool = false,
+    initial_focus_absent: bool = false,
+    rules_requiring_initial_focus_absence: usize = 0,
     pinned_ahem_loaded: bool = false,
     rules_admitted: usize = 0,
     exact_compact_rules: usize = 0,
@@ -68,6 +70,7 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     receipt.source_sha256 = std.fmt.bytesToHex(digest, .lower);
     receipt.initial_pointer_outside = index.initial_pointer_outside;
+    receipt.initial_focus_absent = index.initial_focus_absent;
 
     // Include the full normalized stylesheet (all rule values, including
     // custom property references) and every inline style, not just winners.
@@ -140,6 +143,7 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
             receipt.rules_proven_absent += 1;
             if (!reach.definitelyAbsentWithoutType(selector, index)) receipt.rules_requiring_type_absence += 1;
             if (!reach.definitelyAbsentWithoutPointer(selector, index)) receipt.rules_requiring_initial_pointer_absence += 1;
+            if (!reach.definitelyAbsentWithoutFocus(selector, index)) receipt.rules_requiring_initial_focus_absence += 1;
             if (receipt.absent_count < receipt.absent.len) {
                 receipt.absent[receipt.absent_count] = trace;
                 receipt.absent_count += 1;

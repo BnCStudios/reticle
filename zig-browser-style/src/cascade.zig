@@ -1756,12 +1756,14 @@ fn fieldIndex(comptime want: []const u8) usize {
 
 pub const DeclarationEvidence = enum { supported, rejected, unproven };
 
-/// The registered unprefixed filter grammar defers validation when a
-/// syntactically valid var() is present. This proves only a query operand;
-/// it must not add the property to parsed/painted declarations.
-pub fn deferredBackdropFilterQuery(raw: []const u8) bool {
+/// These registered grammars defer value validation when a syntactically
+/// valid var() is present. Grid expansion, filter evaluation, and concrete
+/// value grammar are not supplied by this comparison-only query evidence.
+pub fn deferredComparisonQuery(raw: []const u8) bool {
     const colon = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
-    if (!std.ascii.eqlIgnoreCase(trim(raw[0..colon]), "backdrop-filter")) return false;
+    const property = trim(raw[0..colon]);
+    if (!std.ascii.eqlIgnoreCase(property, "backdrop-filter") and
+        !std.ascii.eqlIgnoreCase(property, "grid")) return false;
     const inspected = @import("conditional_value.zig").inspect(trim(raw[colon + 1 ..])) catch return false;
     return inspected.has_var;
 }
