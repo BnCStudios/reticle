@@ -459,7 +459,8 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     for (ctx.setup) |d| {
         if (path.nodeFor(d.selector) == null or d.value.len > values.max_input) return error.Unsupported;
         if (!same(d.property, prop.name) and !same(d.property, "font-size") and !same(d.property, "color") and !same(d.property, "color-scheme")) {
-            if (same(d.property, "writing-mode") and same(d.value, "horizontal-tb")) continue;
+            if (same(d.property, "writing-mode") and (same(d.value, "horizontal-tb") or
+                (same(prop.name, "text-emphasis-style") and word(d.value, "vertical-lr vertical-rl") != null))) continue;
             if (same(d.property, "direction") and same(d.value, "ltr")) continue;
             // text-fit serialization preserves percentages and never uses the
             // line-height to derive a length; these witnesses are safe here.
@@ -474,10 +475,15 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     var parent_style = try one(prop.initial);
     var parent_font = try one(font.initial);
     var root_font: f64 = 16;
+    var vertical_writing = false;
     for (0..path.count) |node| {
         const px = parent_font.slice();
         const em = number(px[0 .. px.len - 2]) orelse return error.Unsupported;
         var lengths: values.LengthContext = .{ .em = em, .rem = root_font, .viewport_width = @floatFromInt(ctx.viewport_width), .viewport_height = @floatFromInt(ctx.viewport_height) };
+        if (same(prop.name, "text-emphasis-style")) {
+            if (winning(ctx, path, node, "writing-mode", null)) |wm| vertical_writing = !same(wm, "horizontal-tb");
+            lengths.vertical_writing = vertical_writing;
+        }
         if (node + 1 == path.count) {
             lengths.sibling_index = ctx.target_sibling_index;
             lengths.sibling_count = ctx.target_sibling_count;
@@ -822,4 +828,14 @@ test "computed text size adjustment requires resolved target tree metadata" {
     try check("text-size-adjust", "none", .{}, "100%");
     try check("text-size-adjust", "calc(10% * sibling-index())", .{ .target_sibling_index = 4 }, "40%");
     try std.testing.expectEqual(Status.unsupported, computed("text-size-adjust", "calc(10% * sibling-index())", .{}).status);
+}
+
+test "emphasis default and spacing are computed only from the target context" {
+    const vertical: Context = .{ .setup = &.{.{ .selector = "#target", .property = "writing-mode", .value = "vertical-rl" }} };
+    try check("text-emphasis-style", "open", vertical, "open sesame");
+    try check("text-emphasis-style", "open circle", vertical, "open circle");
+    try check("text-emphasis-style", "open", .{}, "open circle");
+    try check("letter-spacing", "0px", .{}, "normal");
+    try check("word-spacing", "calc(10px - (5% + 10%)", .{}, "calc(-15% + 10px)");
+    try check("position-try", "normal --Option", .{}, "--Option");
 }

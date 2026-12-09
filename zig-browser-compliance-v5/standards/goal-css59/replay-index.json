@@ -1,0 +1,37 @@
+{
+  "score": false,
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "denominator": 40514,
+  "native_sha256": "80ea3e250d246575c0b20f44995a4a1591b1175022ef4453e57ea66dcab68bd9",
+  "lanes": [
+    "baseline-discovery",
+    "color-endpoint",
+    "flowroot",
+    "leading",
+    "negative-sizing",
+    "whitespace"
+  ],
+  "plan_sha256": "46dc52057aa3d2bc01b955ff8a0d1a31d746c0d953124b30bf2dae4b07e2b15b",
+  "profile_runs": {
+    "ahem-role-bold": {
+      "attempted": 2,
+      "proof_sha256": "c177802632e05b5053a976e4ee43d1aff184a10e3fde1ba24906fec4f2cb2b0f",
+      "cohort_ids_sha256": "92a9dde7e445442590130679646f67f0c4f7f9b281da17d673c6f56c6b13789a"
+    },
+    "none": {
+      "attempted": 8,
+      "proof_sha256": "9d218fd30b7f6373460d49407e85d3945be399e08190125055ff8f4325f44d94",
+      "cohort_ids_sha256": "10eefe83a0f380eb59c724ab27f9e7901d7bf82c0c20e82c377a7292d3ebcb78"
+    },
+    "plain-and-ahem-bold": {
+      "attempted": 25,
+      "proof_sha256": "2c79af000c9384192f1df2b9df925296e3bf1e6b53af109f75a156cfb9ed3ccc",
+      "cohort_ids_sha256": "2549a0fae08934bc18d8edd6f9c579b4aa4306d8b7d7e822670ee5f4f23cd566"
+    },
+    "plain-bold": {
+      "attempted": 12,
+      "proof_sha256": "7f5dd855df583131f1e56c4760ab378ef4e87f797543fdaed3914a6f770f959f",
+      "cohort_ids_sha256": "66bfcc3ad5216d18b9d6190b73e16977f0bce845e4cd19fa8a3332305b4e1678"
+    }
+  }
+}

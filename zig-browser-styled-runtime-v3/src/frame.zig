@@ -76,8 +76,9 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
     // The named standards fixture models a browser's opaque default canvas,
     // not the legacy prototype's tinted paper. Explicit and propagated ink
     // from intake wins; author paint on a hidden root has already been removed.
-    if (prefs.body_geometry == .standards_block_fixture and page.canvas_color == null) {
-        page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
+    if (prefs.body_geometry == .standards_block_fixture) {
+        if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
+        page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
     }
     return paintPreparedFrame(allocator, page, options, if (prefs.navigation_links) null else 1, null, fonts, output);
 }
@@ -98,7 +99,9 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
     defer events.deinit(allocator);
     var decorated = false;
     var drew_latin = false;
+    var drew_canonical_ahem = false;
     var drew_direct_punctuation = false;
+    var drew_punctuation_fallback = false;
     // The viewport canvas is exported separately. Paint the clipped body
     // backdrop before descendants, without inventing a DOM/action identity.
     if (page.body_paint) |body| {
@@ -217,31 +220,36 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 const font = line.font orelse return error.UnboundTextDecoration;
                 const registered = fonts orelse return error.UnboundTextDecoration;
                 const underline_color = item.color orelse return error.UnsupportedTextDecorationColor;
-                try addUnderline(&events, allocator, instances.count, registered, font, line_text, options.scroll_y, colorOf(underline_color));
+                if (underline_color.a != 0)
+                    try addUnderline(&events, allocator, instances.count, registered, font, line_text, options.scroll_y, colorOf(underline_color));
                 decorated = true;
             }
             var cursor: usize = 0;
             while (cursor < line_text.len) {
                 const offset = cursor;
                 const byte = line_text[cursor];
-                const direct: ?intake.UnicodeGlyph = if (byte >= 0x80)
-                    page.unicodeGlyphAt(box_index, line.byte_start + offset) orelse return error.UnboundTrustedUnicodeGlyph
-                else
-                    null;
+                const direct = page.unicodeGlyphAt(box_index, line.byte_start + offset);
+                if (byte >= 0x80 and direct == null) return error.UnboundTrustedUnicodeGlyph;
                 const size = if (direct) |d| d.byte_len else 1;
                 if (size == 0 or size > line_text.len - cursor) return error.InvalidTrustedUnicodeSpan;
                 cursor += size;
                 if (byte == ' ') continue;
-                const color = if (page.textColorAt(box_index, line.byte_start + offset)) |rgb| colorOf(rgb) else if (control) white else ink;
+                const color = if (page.textColorAt(box_index, line.byte_start + offset)) |rgb| colorOf(rgb) else if (control) white else if (page.fallback_text_color) |rgb| colorOf(rgb) else ink;
+                if (color[3] == 0) continue;
                 if (line.font) |font| {
                     if (fonts == null) return error.TrustedFontBindingMissing;
                     drew_latin = drew_latin or direct != null;
-                    if (direct != null) {
+                    if (direct) |glyph| if (glyph.source == .ascii_base_mark_pair) {
+                        if (font.face_id != native_text.ahem_face_id) return error.InvalidTrustedUnicodeSpan;
+                        drew_canonical_ahem = true;
+                    };
+                    drew_punctuation_fallback = drew_punctuation_fallback or (direct != null and direct.?.fallback_face_id != null);
+                    if (direct != null and direct.?.source == .scalar) {
                         const cp = std.unicode.utf8Decode(line_text[offset..cursor]) catch return error.InvalidTrustedUnicodeSpan;
                         drew_direct_punctuation = drew_direct_punctuation or cascade.directPunctuation(cp) != null;
                     }
                     try addEvent(&events, allocator, instances.count, .{ .glyph = .{
-                        .face_id = page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id),
+                        .face_id = if (direct) |glyph| glyph.fallback_face_id orelse page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id) else page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id),
                         .font_px = page.inlineGlyphSize(box_index, line.byte_start + offset, font.font_px),
                         .x_64 = page.glyphX64(box_index, line.byte_start + offset),
                         .y_64 = font.baseline_64 - @as(i64, options.scroll_y) * 64,
@@ -312,7 +320,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         .generation = generation,
         .viewport = .{ .width = options.width, .height = options.height },
         .body_geometry = page.body_geometry,
-        .typography = @as(?[]const u8, if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
+        .typography = @as(?[]const u8, if (drew_canonical_ahem) "trusted-ahem-canonical-cluster-unhinted/1" else if (drew_punctuation_fallback) "trusted-noto-math-punctuation-fallback-unhinted/1" else if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
         .compositing = @as(?[]const u8, if (decorated) "ordered-border-and-leaf-opacity/1" else null),
         .actions = actions[0..action_count],
         .certificate = certificate,

@@ -114,6 +114,10 @@ const enums = [_]Entry{
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
 pub fn descriptor(name: []const u8) ?Descriptor {
+    if (eq(name, "background-image")) return .{ .initial = "none" };
+    if (eq(name, "dynamic-range-limit")) return .{ .initial = "no-limit", .inherited = true };
+    if (word(name, "position-try position-try-fallbacks") != null) return .{ .initial = "none" };
+    if (eq(name, "initial-letter")) return .{ .initial = "normal" };
     if (word(name, "grid-auto-columns grid-auto-rows") != null) return .{ .initial = "auto" };
     if (eq(name, "border-spacing")) return .{ .initial = "0px", .inherited = true };
     if (eq(name, "text-size-adjust")) return .{ .initial = "auto", .inherited = true };
@@ -389,7 +393,7 @@ const Span = struct {
     }
 };
 fn decimalInteger(raw: []const u8, c: V.LengthContext) F!f64 {
-    if (std.mem.startsWith(u8, raw, "calc(") or std.mem.startsWith(u8, raw, "CALC(")) return @floor(try V.numeric(raw, c) + 0.5);
+    if (std.mem.indexOfScalar(u8, raw, '(') != null) return @floor(try V.integerMath(raw, c) + 0.5);
     if (raw.len == 0 or std.mem.indexOfAny(u8, raw, ".eE") != null) return error.Invalid;
     const n = number(raw) orelse return error.Unsupported;
     if (@trunc(n) != n) return error.Invalid;
@@ -600,7 +604,7 @@ fn hyphenChars(raw: []const u8, c: V.LengthContext) F!S {
     if (!eq(second.slice(), third.slice())) try append(&out, third.slice(), " ");
     return out;
 }
-fn emphasis(raw: []const u8, position: bool) F!S {
+fn emphasis(raw: []const u8, position: bool, vertical_writing: bool) F!S {
     if (position) {
         if (eq(raw, "auto")) return V.one("auto");
         const parsed = try words(raw);
@@ -637,9 +641,7 @@ fn emphasis(raw: []const u8, position: bool) F!S {
             mark = w;
         } else return error.Invalid;
     }
-    // Shape omission depends on writing mode; this entry point uses the
-    // horizontal writing-mode profile (vertical setup is fenced by caller).
-    const shape = mark orelse "circle";
+    const shape = mark orelse if (vertical_writing) "sesame" else "circle";
     var s: S = .{};
     if (fill) |f| if (eq(f, "open")) try s.add("open ");
     try s.add(shape);
@@ -714,7 +716,27 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);
     if (eq(name, "border-spacing")) return V.computedTableSpacing(raw, c);
     if (eq(name, "text-fit")) return V.computedTextFit(raw, c);
+    if (eq(name, "initial-letter")) {
+        if (eq(raw, "normal")) return V.one("normal");
+        const parsed = try words(raw);
+        const t = parsed.slice();
+        if (t.len > 2) return error.Invalid;
+        const height = try V.numeric(t[0], c);
+        if (height < 1 and !std.ascii.startsWithIgnoreCase(t[0], "calc(")) return error.Invalid;
+        var out = try numberSerial(@max(height, 1));
+        if (t.len == 2) {
+            try out.add(" ");
+            if (word(t[1], "drop raise")) |w| {
+                try out.add(w);
+            } else {
+                const sink = try intValue(t[1], c, "", 1);
+                try out.add(sink.slice());
+            }
+        }
+        return out;
+    }
     if (eq(name, "text-size-adjust")) return V.textSizeAdjust(raw, c);
+    if (eq(name, "background-image") or (eq(name, "shape-outside") and V.isColorImage(raw))) return V.computedImage(raw, c);
     if (word(name, "clip-path shape-outside") != null) return V.computedBasicShape(name, raw, c);
     if (word(name, "offset-anchor offset-rotate offset-position offset-distance offset-path") != null) return V.computedMotion(name, raw, c);
     if (word(name, "counter-reset counter-set counter-increment") != null) return V.counterValue(name, raw, c);
@@ -809,8 +831,9 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (eq(name, "will-change")) return plainList(raw, "auto scroll-position contents", true, "auto");
     if (eq(name, "view-transition-name") or eq(name, "view-transition-class")) return classNames(raw, eq(name, "view-transition-name"));
     if (eq(name, "animation-range-start") or eq(name, "animation-range-end")) return rangeList(raw, c, eq(name, "animation-range-end"));
-    if (eq(name, "word-spacing")) return if (eq(raw, "normal")) V.one("0px") else len(raw, c, false, true, null);
-    if (eq(name, "letter-spacing")) return if (eq(raw, "normal")) V.one("normal") else len(raw, c, false, false, null);
+    if (word(name, "word-spacing letter-spacing") != null) return V.computedSpacing(raw, c, eq(name, "letter-spacing"));
+    if (word(name, "position-try position-try-fallbacks") != null) return V.positionTryValue(name, raw);
+    if (eq(name, "dynamic-range-limit")) return V.dynamicRangeLimit(raw, c);
     if (eq(name, "aspect-ratio")) return ratio(raw, c);
     if (eq(name, "zoom")) {
         if (eq(raw, "normal")) return V.one("1");
@@ -829,7 +852,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
         if (tok.len == 2 and !eq(tok[1], "auto-phrase")) return error.Invalid;
         return if (tok.len == 1) V.one(first) else pair(try V.one(first), try V.one("auto-phrase"));
     }
-    if (eq(name, "text-emphasis-position") or eq(name, "text-emphasis-style")) return emphasis(raw, eq(name, "text-emphasis-position"));
+    if (eq(name, "text-emphasis-position") or eq(name, "text-emphasis-style")) return emphasis(raw, eq(name, "text-emphasis-position"), c.vertical_writing);
     if (eq(name, "font-language-override")) return language(raw);
     if (eq(name, "font-palette")) {
         if (word(raw, "normal light dark")) |w| return V.one(w);

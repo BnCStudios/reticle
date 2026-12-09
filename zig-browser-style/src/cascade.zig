@@ -54,7 +54,7 @@ pub const ParseError = error{
 pub const Float = enum { none, left, right };
 pub const Clear = enum { none, left, right, both };
 
-pub const Display = enum { block, inline_box, inline_block, none, flex, grid };
+pub const Display = enum { block, inline_box, inline_block, none, flex, grid, flow_root };
 pub const Grid = @import("grid_values.zig");
 const Flex = @import("flex_values.zig");
 pub const FlexDirection = Flex.Direction;
@@ -63,7 +63,7 @@ pub const JustifyContent = Flex.Justify;
 pub const AlignItems = Flex.Align;
 pub const AlignSelf = Flex.SelfAlignment;
 pub const FlexBasis = Flex.Basis;
-pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap };
+pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spaces };
 pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
@@ -529,19 +529,25 @@ const field_count = style_fields.len;
 // explicit inheritance. Source slices are owned by the immutable revision.
 const ColorPaint = struct { raw: []const u8, scheme: ColorScheme.Scheme, font_px: f64 };
 
+fn invisibleText(value: []const u8, ctx: ColorCSSOM.Context) ?Color {
+    const c = ColorCSSOM.invisibleText(value, ctx) orelse return null;
+    return .{ .r = c[0], .g = c[1], .b = c[2], .a = 0 };
+}
+
 fn resolvePaintColor(paint: ColorPaint, current: Color) ParseError!Color {
-    var color_buffer: [8]u8 = undefined;
-    const rgb = @as(u32, current.r) << 16 | @as(u32, current.g) << 8 | @as(u32, current.b);
-    const text = std.fmt.bufPrint(&color_buffer, "#{x:0>6}", .{rgb}) catch unreachable;
-    const c = ColorCSSOM.paintFunctionWithContext(paint.raw, .{ .current = text, .scheme = paint.scheme, .font_px = paint.font_px }) orelse return error.UncertifiedComputedValue;
+    var color_buffer: [10]u8 = undefined;
+    const rgba = @as(u32, current.r) << 24 | @as(u32, current.g) << 16 | @as(u32, current.b) << 8 | @as(u32, current.a);
+    const text = std.fmt.bufPrint(&color_buffer, "#{x:0>8}", .{rgba}) catch unreachable;
+    const ctx: ColorCSSOM.Context = .{ .current = text, .scheme = paint.scheme, .font_px = paint.font_px };
+    const c = ColorCSSOM.paintFunctionWithContext(paint.raw, ctx) orelse return invisibleText(paint.raw, ctx) orelse error.UncertifiedComputedValue;
     return .{ .r = c[0], .g = c[1], .b = c[2] };
 }
 
 fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
-    var color_buffer: [8]u8 = undefined;
+    var color_buffer: [10]u8 = undefined;
     const text = if (current) |c| blk: {
-        const rgb = @as(u32, c.r) << 16 | @as(u32, c.g) << 8 | @as(u32, c.b);
-        break :blk std.fmt.bufPrint(&color_buffer, "#{x:0>6}", .{rgb}) catch unreachable;
+        const rgba = @as(u32, c.r) << 24 | @as(u32, c.g) << 16 | @as(u32, c.b) << 8 | @as(u32, c.a);
+        break :blk std.fmt.bufPrint(&color_buffer, "#{x:0>8}", .{rgba}) catch unreachable;
     } else null;
     const c = ColorCSSOM.paintSolidBackground(paint.raw, .{ .current = text, .scheme = paint.scheme, .font_px = paint.font_px }) orelse return error.UncertifiedComputedValue;
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
@@ -1486,6 +1492,42 @@ fn spacing(value: []const u8) ParseError![4][]const u8 {
     };
 }
 
+fn isKnownNegativeLength(value: []const u8) bool {
+    if (font.parse(value)) |length| return length.magnitude < 0;
+    // We don't need the environment basis to reject a negative length.
+    // Still require numeric CSS syntax and a known distance unit, so an
+    // unsupported token or a math expression doesn't become a no-op.
+    for ([_][]const u8{
+        "ex",    "rex",   "cap",   "rcap",  "ch",   "rch",  "ic",    "ric",   "lh",    "rlh",
+        "vw",    "vh",    "vi",    "vb",    "vmin", "vmax", "svw",   "svh",   "svi",   "svb",
+        "svmin", "svmax", "lvw",   "lvh",   "lvi",  "lvb",  "lvmin", "lvmax", "dvw",   "dvh",
+        "dvi",   "dvb",   "dvmin", "dvmax", "cqw",  "cqh",  "cqi",   "cqb",   "cqmin", "cqmax",
+    }) |unit| {
+        if (value.len <= unit.len or !std.ascii.eqlIgnoreCase(value[value.len - unit.len ..], unit)) continue;
+        if (font.number(value[0 .. value.len - unit.len])) |n| return n < 0;
+    }
+    return false;
+}
+
+fn definitelyInvalidBoxSize(name: []const u8, value: []const u8) ParseError!bool {
+    if (std.ascii.eqlIgnoreCase(name, "padding")) {
+        if (isLineHeightWide(value)) return false;
+        for (try spacing(value)) |part| {
+            if (isKnownNegativeLength(part)) return true;
+        }
+        return false;
+    }
+    for ([_][]const u8{
+        "width",       "height",        "min-width",      "min-height",   "max-width", "max-height",
+        "padding-top", "padding-right", "padding-bottom", "padding-left",
+    }) |candidate| {
+        if (!std.ascii.eqlIgnoreCase(name, candidate)) continue;
+        const single = LineHeight.singleToken(value) catch return false;
+        return isKnownNegativeLength(single);
+    }
+    return false;
+}
+
 fn canonicalProperty(name: []const u8) []const u8 {
     return if (std.ascii.eqlIgnoreCase(name, "word-wrap")) "overflow-wrap" else name;
 }
@@ -1539,6 +1581,7 @@ pub fn supportsDeclaration(raw: []const u8) bool {
     }
     const syntax = @import("conditional_value.zig").inspect(raw[sep + 1 ..]) catch return false;
     if (vars.isName(name)) return true;
+    if (!syntax.has_var and (definitelyInvalidBoxSize(name, trim(raw[sep + 1 ..])) catch return false)) return false;
     if (staticIdentity(name) != null) return false; // No general touch or text-inflation capability.
     if (syntax.has_var) {
         if (Visual.property(name) != null or std.ascii.eqlIgnoreCase(name, "text-decoration") or
@@ -1677,19 +1720,21 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             .{ .px = try signedPixels(value) },
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
         Display => try keyword(value, Display, &.{
-            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "grid", .grid },
+            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "grid", .grid }, .{ "flow-root", .flow_root },
         }),
         OverflowWrap => try keyword(value, OverflowWrap, &.{
             .{ "normal", .normal }, .{ "anywhere", .anywhere }, .{ "break-word", .break_word },
         }),
         WhiteSpace => try keyword(value, WhiteSpace, &.{
-            .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap },
+            .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap }, .{ "pre-line", .pre_line }, .{ "break-spaces", .break_spaces },
         }),
         Color => if (comptime std.mem.eql(u8, field, "background_color")) blk: {
             if (parseColor(value)) |old| break :blk old else |err| {
                 const c = ColorCSSOM.paintSolidBackground(value, .{}) orelse return err;
                 break :blk .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
             }
+        } else if (comptime std.mem.eql(u8, field, "color")) blk: {
+            if (parseColor(value)) |old| break :blk old else |err| break :blk invisibleText(value, .{}) orelse return err;
         } else try parseColor(value),
         ColorScheme.Scheme, LineHeight.Computed, FontFamily.Computed, TextAlign, TextDecorationLine => unreachable,
         Grid.List => try Grid.List.parse(value),
@@ -1930,6 +1975,13 @@ fn parseBorderColor(raw: []const u8) ParseError!BorderDraftColor {
     return .{ .color = .{ .rgb = try parseColor(raw) } };
 }
 
+fn parseBorderEndpoint(raw: []const u8) ParseError!BorderDraftColor {
+    return parseBorderColor(raw) catch |err| {
+        _ = invisibleText(raw, .{}) orelse return err;
+        return .{ .color = .transparent };
+    };
+}
+
 fn parseBorder(property: Visual.Property, raw: []const u8) ParseError!BorderValue {
     var tokens: Visual.Tokens = .{ .raw = raw };
     const first = (try tokens.next()) orelse return error.UnsupportedValue;
@@ -1959,7 +2011,7 @@ fn parseBorder(property: Visual.Property, raw: []const u8) ParseError!BorderValu
             } else {
                 if (color_seen) return error.UnsupportedValue;
                 color_seen = true;
-                draft.color = try parseBorderColor(part);
+                draft.color = try parseBorderEndpoint(part);
             }
         }
         return .{ .edges = @splat(draft) };
@@ -1972,7 +2024,7 @@ fn parseBorder(property: Visual.Property, raw: []const u8) ParseError!BorderValu
         switch (property.group) {
             .width => source[count].width = Visual.borderWidth(part) orelse return error.UnsupportedValue,
             .style => source[count].style = Visual.borderStyle(part) orelse return error.UnsupportedValue,
-            .color => source[count].color = try parseBorderColor(part),
+            .color => source[count].color = try parseBorderEndpoint(part),
             .full => unreachable,
         }
         count += 1;
@@ -2840,6 +2892,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input)
         if (value.len == 0) return error.InvalidSyntax;
         if (contains_var and value.len > vars.max_tokens) return error.VariableLimit;
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
+        if (!deferred and try definitelyInvalidBoxSize(name, value)) continue;
         const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
         if (std.ascii.eqlIgnoreCase(name, "font")) {
             if (deferred) return error.UnsupportedValue;
@@ -3336,7 +3389,7 @@ test "16 named RGB colors and shortened hex are case-insensitive opaque colors" 
         .background_color = .{ .r = 0, .g = 0, .b = 0xff },
         .border_color = .{ .r = 0x11, .g = 0xaa, .b = 0xff },
     }, try prog.compute(.{ .tag = "p" }));
-    try std.testing.expectError(error.UnsupportedValue, parse("p{color:transparent}"));
+    try std.testing.expectEqual(Color{ .r = 0, .g = 0, .b = 0, .a = 0 }, (try (try parse("p{color:transparent}")).compute(.{ .tag = "p" })).color.?);
 }
 
 test "top-level comments can contain punctuation without creating or splitting rules" {
@@ -3371,7 +3424,8 @@ test "relative and absolute widths share a declaration slot and cascade normally
     const computed = try sheet.computeWithContext(elem, &.{}, "width:50%;min-width:0");
     try std.testing.expectEqual(Style{ .width = .{ .px = 90 }, .min_width = .{ .px = 0 }, .max_width = .{ .percent = 75 } }, computed);
     try std.testing.expectError(error.UnsupportedValue, parse("button{width:12.5%}"));
-    try std.testing.expectError(error.UnsupportedValue, parse("button{min-width:-10%}"));
+    try std.testing.expectEqual(@as(?Width, null), (try (try parse("button{min-width:-10%}")).compute(elem)).min_width);
+    try std.testing.expect(!supportsDeclaration("min-width:-10%"));
 }
 
 test "color-only background shorthand has the longhand's cascade slot and importance" {
@@ -3480,7 +3534,7 @@ test "relative overflow and subpixel errors apply only to cascade winners" {
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.computeWithContext(e, &.{}, "width:.1rem"));
     try std.testing.expectError(error.ComputedLengthLimit, sheet.computeWithContext(e, &.{}, "width:1e99em"));
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.computeWithContext(e, &.{}, "--n:.1em;width:var(--n)"));
-    try std.testing.expectError(error.UnsupportedValue, parse("p{padding:-2em}"));
+    try std.testing.expectEqual(@as(?u32, null), (try (try parse("p{padding:-2em}")).compute(e)).padding_top);
     try std.testing.expectEqual(@as(?MarginLength, .{ .px = -32 }), (try (try parse("p{margin:-2em 0}")).compute(e)).margin_top);
 }
 
@@ -4580,4 +4634,32 @@ test "solid CSS background alpha remains distinct from opaque text and borders" 
     try std.testing.expectEqual(Color{ .r = 0, .g = 128, .b = 0 }, computed.color.?);
     try std.testing.expect(supportsDeclaration("background-color:rgb(0 0 0 / .5)"));
     try std.testing.expect(!supportsDeclaration("color:rgb(0 0 0 / .5)"));
+}
+
+test "invisible foreground preserves currentcolor channels without admitting partial paint" {
+    const hidden = try parse("div{color:rgb(255 0 0 / 0);background-color:alpha(from currentcolor / 1);border-left:96px solid #1000}");
+    const used = try hidden.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(Color{ .r = 255, .g = 0, .b = 0, .a = 0 }, used.color.?);
+    try std.testing.expectEqual(Color{ .r = 255, .g = 0, .b = 0 }, used.background_color.?);
+    try std.testing.expectEqual(BorderEdge{ .width = 96, .style = .solid, .color = .transparent }, used.borders.?.get(.left));
+    try std.testing.expect(!supportsDeclaration("color:rgb(255 0 0 / .0001)"));
+    try std.testing.expect(!supportsDeclaration("border-left-color:rgb(255 0 0 / .0001)"));
+}
+
+test "invalid literal sizes never displace an earlier cascade winner or claim feature support" {
+    const sheet = try parse("p{width:70px;height:40px;min-width:20px;max-height:12px;padding:2px 4px}" ++
+        "p{width:-1% !important;height:-1in;min-width:-2em;max-height:-3pt !important;" ++
+        "padding:-8ex 22px!important;padding-right:-1rem}");
+    const style = try sheet.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(@as(?Width, .{ .px = 70 }), style.width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 40 }), style.height);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 20 }), style.min_width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 12 }), style.max_height);
+    try std.testing.expectEqual(@as(?u32, 2), style.padding_top);
+    try std.testing.expectEqual(@as(?u32, 4), style.padding_right);
+    try std.testing.expect(!supportsDeclaration("height:-1px"));
+    try std.testing.expect(!supportsDeclaration("padding:1px -1ex"));
+    try std.testing.expect(supportsDeclaration("height:var(--computed)"));
+    try std.testing.expect(supportsDeclaration("padding:1px 0"));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{padding:-2invalid}"));
 }

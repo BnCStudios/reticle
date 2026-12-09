@@ -26,7 +26,22 @@ pub const AspectRatio = struct { wide: u32, tall: u32, content_basis: bool = fal
 
 pub const BlockKind = enum { text, control, link };
 pub const BoxSizing = enum { content_box, border_box };
-pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap };
+pub const WhiteSpace = enum {
+    normal,
+    nowrap,
+    pre,
+    pre_wrap,
+    pre_line,
+    break_spaces,
+
+    fn collapsedSoftWrap(mode: WhiteSpace) bool {
+        return mode == .normal or mode == .pre_line;
+    }
+
+    fn segmentBreaks(mode: WhiteSpace) bool {
+        return mode == .pre or mode == .pre_wrap or mode == .pre_line or mode == .break_spaces;
+    }
+};
 pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const Insets = struct {
     top: u32 = 0,
@@ -106,10 +121,13 @@ pub const ascii_printable_count = 95;
 pub const subpixels_per_px = 64;
 pub const max_unicode_glyphs = 32;
 pub const UnicodeGlyph = struct {
+    source: enum { scalar, ascii_base_mark_pair } = .scalar,
     byte_start: usize,
     byte_len: u8,
     glyph_id: u16,
     advance_64: u32,
+    /// A fallback affects this glyph, not the block's line strut.
+    fallback_face_id: ?u32 = null,
 };
 pub const Cluster = struct { byte_len: u8, advance_64: u32 };
 pub const FaceMetrics = struct {
@@ -143,14 +161,22 @@ pub const FaceMetrics = struct {
 
     pub fn clusterAt(self: *const FaceMetrics, text: []const u8, start: usize) ?Cluster {
         if (start >= text.len) return null;
-        if (text[start] < 0x80) {
+        const g = self.unicodeAt(start) orelse {
             const advance_64 = self.advance(text[start]);
             return if (advance_64 == 0) null else .{ .byte_len = 1, .advance_64 = advance_64 };
-        }
-        const g = self.unicodeAt(start) orelse return null;
-        const n = std.unicode.utf8ByteSequenceLength(text[start]) catch return null;
-        if (n != g.byte_len or n > text.len - start or g.glyph_id == 0 or g.advance_64 == 0) return null;
-        _ = std.unicode.utf8Decode(text[start..][0..n]) catch return null;
+        };
+        if (g.byte_len == 0 or g.byte_len > text.len - start or g.glyph_id == 0 or g.advance_64 == 0) return null;
+        const original = text[start..][0..g.byte_len];
+        const skip: usize = switch (g.source) {
+            .scalar => 0,
+            .ascii_base_mark_pair => ahem: {
+                if (original.len < 3 or !std.ascii.isAlphabetic(original[0])) return null;
+                break :ahem 1;
+            },
+        };
+        const n = std.unicode.utf8ByteSequenceLength(original[skip]) catch return null;
+        if (n == 1 or skip + n != original.len) return null;
+        _ = std.unicode.utf8Decode(original[skip..]) catch return null;
         return .{ .byte_len = g.byte_len, .advance_64 = g.advance_64 };
     }
 };
@@ -245,6 +271,7 @@ pub const Block = struct {
     grid_item: ?grid.Item = null,
     columns: ?multicol.Columns = null,
     floating: ?floats.Side = null,
+    flow_root: bool = false,
     clear_float: floats.Clear = .none,
     break_before: multicol.Break = .auto,
     break_after: multicol.Break = .auto,
@@ -256,6 +283,9 @@ pub const Block = struct {
     /// overlapping action/stacking contexts. Only fixed-height block parents
     /// with decorative overflowing leaves participate.
     allow_visible_child_overflow: bool = false,
+    /// This static block subtree has no clearance, anonymous leading
+    /// inline lines, positioned boxes or independent formatting context.
+    allow_nested_leading_margin: bool = false,
 
     flex_row: ?FlexRow = null,
     flex_item: bool = false,
@@ -581,13 +611,16 @@ const Prepared = struct {
     y_64: u32 = 0,
     height_64: u32,
     line_count: usize = 0,
+    owns_children: bool = false,
     flex_inline: ?InlineIntrinsic = null,
     columns: ?multicol.Geometry = null,
     column_lines: ?multicol.Lines = null,
     continuations: ?FragmentSequence = null,
     column_decoration: ?ColumnDecoration = null,
     used_margin: Margins = .{},
+    used_before: MarginStrut = .{},
     used_after: MarginStrut = .{},
+    propagated_before: bool = false,
     extends_parent: bool = false,
     parent: ?usize = null,
 
@@ -963,7 +996,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             if (parent >= i or blocks[parent].intrinsic_width != null or block.flex_item or block.flex_row != null or
                 blocks[parent].flex_row != null or blocks[parent].grid_template != null or blocks[parent].flex_item or
                 blocks[parent].kind != .text or blocks[parent].text.len != 0 or
-                block.margin.top < 0 or block.margin.bottom < 0 or
+                (block.margin.top < 0 and !block.allow_nested_leading_margin) or block.margin.bottom < 0 or
                 opt.margin_collapse == null)
                 return error.UnsupportedNestedFlow;
             if (prepared[parent].columns) |geometry| {
@@ -1039,7 +1072,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             for (block.inline_metric_runs) |run| expected_glyphs += run.metrics.face.unicode_count;
             while (cursor < block.text.len) {
                 if (block.text[cursor] == '\n') {
-                    if (!block.forced_break and block.white_space != .pre and block.white_space != .pre_wrap) return error.UnsupportedText;
+                    if (!block.forced_break and !block.white_space.segmentBreaks()) return error.UnsupportedText;
                     cursor += 1;
                     continue;
                 }
@@ -1050,8 +1083,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             }
             if (glyphs != expected_glyphs) return error.UnsupportedText;
         } else {
-            if (block.text.len != 0 and block.white_space == .normal and block.overflow_wrap != .normal)
-                return error.UnsupportedTextWrapping;
+            if (block.text.len != 0 and (block.white_space == .pre_line or block.white_space == .break_spaces or
+                (block.white_space == .normal and block.overflow_wrap != .normal))) return error.UnsupportedTextWrapping;
             for (block.text) |byte| {
                 if (byte != '\n' and (byte < ' ' or byte > '~')) return error.UnsupportedText;
             }
@@ -1067,7 +1100,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             .bottom = try resolveMarginPercentage(block.margin.bottom, percent.bottom, basis),
             .left = try resolveMarginPercentage(block.margin.left, percent.left, basis),
         };
-        if (block.flow_parent != null and (block.margin.top < 0 or block.margin.bottom < 0))
+        if (block.flow_parent != null and (block.margin.bottom < 0 or
+            (block.margin.top < 0 and !block.allow_nested_leading_margin)))
             return error.UnsupportedNestedFlow;
         if (grid_area) |area| {
             if (block.content_height == null) {
@@ -1168,6 +1202,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 };
             } else null,
             .used_margin = block.margin,
+            .used_before = (MarginStrut{}).include(block.margin.top),
             .used_after = (MarginStrut{}).include(block.margin.bottom),
         };
         if (grid_area) |area| {
@@ -1188,36 +1223,13 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         if (item.parent orelse block.flow_parent) |parent| {
             item.x += prepared[parent].x;
             item.y_64 += prepared[parent].y_64;
-        } else if (block.floating) |side| {
-            if (opt.margin_collapse == null or block.relative_width != null or block.content_width == null or
-                block.kind != .text or block.columns != null or block.flex_item or block.flex_row != null or block.grid_template != null or
-                block.auto_margin.left or block.auto_margin.right or item.used_margin.top < 0 or item.used_margin.bottom < 0 or
-                item.used_margin.left < 0 or item.used_margin.right < 0)
-                return error.UnsupportedFloatScope;
-            const top = flow.y + @as(i64, flow.pending.value()) * subpixels_per_px;
-            if (top < 0 or top > max_document_height * subpixels_per_px) return error.UnsupportedFloatScope;
-            const m = item.used_margin;
-            const margin_width: u32 = @intCast(m.left + m.right);
-            const margin_height_64: u32 = @as(u32, @intCast(m.top + m.bottom)) * subpixels_per_px;
-            const outer_width = item.model.content_width + item.model.content_inset.horizontal() + margin_width;
-            const outer_height = item.height_64 + margin_height_64;
-            const area = try floating.place(side, outer_width, outer_height, @intCast(top), block.clear_float);
-            item.x = area.x + opt.outer + @as(u32, @intCast(m.left));
-            item.y_64 = area.y_64 + @as(u32, @intCast(m.top)) * subpixels_per_px;
         } else {
-            const floor = floating.clearance(block.clear_float);
-            const had_floats = floating.clearance(.both) > flow.y;
-            if (had_floats) {
-                // A normal-flow block that would intersect any float needs
-                // line-wrap exclusion or block shortening, not a fake wrap.
-                if (floor < floating.clearance(.both) or item.used_margin.top != 0 or flow.pending.value() != 0 or i < flow.leading_count)
-                    return error.UnsupportedFloatScope;
-                flow.y = floor;
-                flow.all_empty = false;
+            const previous_end = flow.y;
+            if (try placeBlockWithFloats(&flow, &floating, i, block, item, opt.outer, opt.margin_collapse != null)) {
+                if (item.propagated_before and i >= flow.leading_count and item.y_64 < previous_end)
+                    return error.UnsupportedNestedFlow;
+                flow_count += 1;
             }
-            item.x = item.model.x;
-            item.y_64 = try flow.place(i, block, item.used_margin, item.used_after, item.height_64);
-            flow_count += 1;
         }
         if (@as(u64, item.y_64) + item.height_64 > max_document_height * subpixels_per_px) return error.InputLimit;
         if (item.continuations) |fragments| {
@@ -1245,6 +1257,83 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     return result;
 }
 
+fn floatOuterWidth(block: Block, item: *const Prepared) LayoutError!u32 {
+    if (block.relative_width != null or block.content_width == null or block.intrinsic_width != null or
+        block.kind != .text or block.columns != null or block.flex_item or block.flex_row != null or block.grid_template != null or
+        block.auto_margin.left or block.auto_margin.right or item.used_margin.top < 0 or item.used_margin.bottom < 0 or
+        item.used_margin.left < 0 or item.used_margin.right < 0)
+        return error.UnsupportedFloatScope;
+    const horizontal_margin: u32 = @intCast(item.used_margin.left + item.used_margin.right);
+    return item.model.content_width + item.model.content_inset.horizontal() + horizontal_margin;
+}
+
+/// Shared root/nested flow. Only ordinary in-flow boxes return true.
+fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize, block: Block, item: *Prepared, outer: u32, collapsed: bool) LayoutError!bool {
+    const margin = item.used_margin;
+    if (block.floating) |side| {
+        if (!collapsed or block.flow_root) return error.UnsupportedFloatScope;
+        const width = try floatOuterWidth(block, item);
+        const top = flow.y + @as(i64, flow.pending.value()) * subpixels_per_px;
+        if (top < 0 or top > max_document_height * subpixels_per_px) return error.UnsupportedFloatScope;
+        const margin_height_64: u32 = @as(u32, @intCast(margin.top + margin.bottom)) * subpixels_per_px;
+        const area = try floating.place(side, width, item.height_64 + margin_height_64, @intCast(top), block.clear_float);
+        item.x = area.x + outer + @as(u32, @intCast(margin.left));
+        item.y_64 = area.y_64 + @as(u32, @intCast(margin.top)) * subpixels_per_px;
+        return false;
+    }
+    item.x = item.model.x;
+    const float_bottom = floating.clearance(.both);
+    if (float_bottom <= flow.y) {
+        item.y_64 = try flow.place(index, block, margin, item.used_before, item.used_after, item.height_64);
+        return true;
+    }
+    if (!collapsed or index < flow.leading_count or item.propagated_before or item.used_before.negative != 0) return error.UnsupportedFloatScope;
+    const top = flow.y + @as(i64, flow.pending.include(margin.top).value()) * subpixels_per_px;
+    if (top < 0 or top > max_document_height * subpixels_per_px) return error.UnsupportedFloatScope;
+    if (flow.opt.margin_collapse.?.before and flow.all_empty and margin.top != 0)
+        return error.UnsupportedFloatScope;
+    const floor = floating.clearance(block.clear_float);
+    var effective = margin;
+    var requested: u32 = @intCast(top);
+    if (floor > requested) {
+        // Clearance compensates the author's margin. Do not charge it twice.
+        if (item.height_64 == 0 or margin.top < 0 or flow.pending.value() < 0)
+            return error.UnsupportedFloatScope;
+        flow.y = floor;
+        flow.pending = .{};
+        flow.all_empty = false;
+        effective.top = 0;
+        requested = floor;
+    }
+    if (requested < float_bottom) {
+        if (!block.flow_root) return error.UnsupportedFloatScope;
+        if (block.content_width != null) {
+            _ = try floatOuterWidth(block, item);
+            const border_width = item.model.content_width + item.model.content_inset.horizontal();
+            const spot = try floating.avoid(border_width, requested, @intCast(margin.left), floating.width);
+            flow.y += spot.y_64 - requested;
+            item.x = spot.x + outer;
+        } else {
+            // An empty auto-width BFC may be remeasured against the actual
+            // band. Reject other cases without changing descendant widths.
+            if (item.owns_children or item.line_count != 0 or block.text.len != 0 or block.relative_width != null or
+                block.intrinsic_width != null or block.aspect_ratio != null or block.auto_margin.left or block.auto_margin.right or
+                margin.left < 0 or margin.right < 0 or isPercentage(block.min_width) or isPercentage(block.max_width))
+                return error.UnsupportedFloatScope;
+            const inset = item.model.content_inset.horizontal();
+            const minimum_content = if (block.min_width) |minimum| try widthBound(minimum, block.box_sizing, floating.width, inset) else 0;
+            const width_cap = std.math.sub(u32, floating.width, @intCast(margin.right)) catch return error.UnsupportedFloatGeometry;
+            const minimum_border = @max(1, minimum_content + inset);
+            const spot = try floating.avoid(minimum_border, requested, @intCast(margin.left), width_cap);
+            item.model.content_width = @min(item.model.content_width, spot.right - spot.x - inset);
+            flow.y += spot.y_64 - requested;
+            item.x = spot.x + outer;
+        }
+    }
+    item.y_64 = try flow.place(index, block, effective, (MarginStrut{}).include(effective.top), item.used_after, item.height_64);
+    return true;
+}
+
 /// Widths are prepared parent-first. Child heights are finalized
 /// leaf-first, then each box is translated to its parent's content origin.
 /// Still uses MarginFlow for the actual sibling-collapse rules.
@@ -1258,36 +1347,56 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
         p -= 1;
         if (!parents[p]) continue;
         const owner = &prepared[p];
+        owner.owns_children = true;
         if (owner.columns != null) {
             try placeColumnChildren(blocks, p, prepared, &parents);
             continue;
         }
         const inset = owner.model.content_inset;
         var local = opt;
+        const flow_root = blocks[p].flow_root;
+        if (blocks[p].floating != null) return error.UnsupportedFloatScope;
         local.margin_collapse = .{
-            .before = inset.top == 0,
-            .after = inset.bottom == 0 and owner.model.content_height == null,
+            .before = !flow_root and inset.top == 0,
+            .after = !flow_root and inset.bottom == 0 and owner.model.content_height == null,
         };
         var flow: MarginFlow = .{ .opt = local, .y = 0 };
+        var first_child: ?usize = null;
         if (local.margin_collapse.?.before) {
             for (blocks[p + 1 ..], p + 1..) |block, i| {
                 if (block.flow_parent != p) continue;
+                if (block.floating != null) break;
+                if (first_child == null) first_child = i;
                 flow.leading_count = i + 1;
-                flow.leading_margin = flow.leading_margin.include(prepared[i].used_margin.top);
-                if (prepared[i].height_64 != 0 or block.kind != .text or block.text.len != 0) break;
+                flow.leading_margin = flow.leading_margin.merge(prepared[i].used_before);
+                if (prepared[i].height_64 != 0 or block.kind != .text or block.text.len != 0 or block.flow_root) break;
                 flow.leading_margin = flow.leading_margin.merge(prepared[i].used_after);
             }
         }
+        var floating: floats.Flow = .{ .width = owner.model.content_width };
         for (blocks[p + 1 ..], p + 1..) |block, i| {
             if (block.flow_parent != p) continue;
             const child = &prepared[i];
-            const y = try flow.place(i, block, child.used_margin, child.used_after, child.height_64);
-            child.x = inset.left + child.model.x;
-            child.y_64 = inset.top * subpixels_per_px + y;
+            const previous_end = flow.y;
+            const in_flow = try placeBlockWithFloats(&flow, &floating, i, block, child, 0, true);
+            if (in_flow and i >= flow.leading_count and child.y_64 < previous_end and
+                (child.propagated_before or child.used_before.negative != 0)) return error.UnsupportedNestedFlow;
+            child.x += inset.left;
+            child.y_64 += inset.top * subpixels_per_px;
         }
         const used = try flow.finish(0);
-        const children_height = used.document_height_64 orelse used.document_height * subpixels_per_px;
-        if (used.collapsed_before.value() != 0) return error.UnsupportedNestedFlow;
+        const ordinary_height = used.document_height_64 orelse used.document_height * subpixels_per_px;
+        const float_extent = floating.clearance(.both);
+        const children_height = if (flow_root) @max(ordinary_height, float_extent) else ordinary_height;
+        // A net-zero strut still carries both signs. Merging its net
+        // value would discard a negative contribution when an outer
+        // sibling supplies a larger positive margin.
+        const escapes_before = used.collapsed_before.positive != 0 or used.collapsed_before.negative != 0;
+        if (escapes_before) {
+            const first = first_child orelse return error.UnsupportedNestedFlow;
+            if (!blocks[p].allow_nested_leading_margin or prepared[first].height_64 == 0)
+                return error.UnsupportedNestedFlow;
+        }
         // CSS2's tentative auto height excludes a last child's adjoining
         // bottom strut. A binding min-height separates that edge: a positive
         // trailing strut does not propagate below the parent and doesn't
@@ -1312,7 +1421,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                     return error.UnsupportedAspectRatio;
             }
         }
-        const allow_overflow = blocks[p].allow_visible_child_overflow and (owner.model.content_height orelse 0) > 0 and
+        const allow_overflow = !flow_root and floating.count == 0 and blocks[p].allow_visible_child_overflow and (owner.model.content_height orelse 0) > 0 and
             !owner.model.ratio_auto_min;
         if (allow_overflow) {
             // Used block height is definite, independently of the measured
@@ -1324,6 +1433,16 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                 error.UnsupportedHeightOverflow => return error.UnsupportedNestedFlow,
                 else => return err,
             };
+        }
+        // An ordinary block may not silently isolate an escaping float.
+        if (!flow_root and float_extent > owner.height_64 - inset.vertical() * subpixels_per_px)
+            return error.UnsupportedFloatScope;
+        if (escapes_before) {
+            // A zero-height owner can collapse through its own margins;
+            // retain that separately bounded lane rather than guessing.
+            if (owner.height_64 == 0) return error.UnsupportedNestedFlow;
+            owner.used_before = owner.used_before.merge(used.collapsed_before);
+            owner.propagated_before = true;
         }
         const content_end = owner.height_64 - inset.bottom * subpixels_per_px;
         for (blocks[p + 1 ..], p + 1..) |block, i| {
@@ -1444,26 +1563,26 @@ const MarginFlow = struct {
                 // deciding leading clearance for a following flow box.
                 break;
             }
-            result.leading_margin = result.leading_margin.include(prepared[index].used_margin.top);
+            result.leading_margin = result.leading_margin.merge(prepared[index].used_before);
             result.leading_count = index + 1;
-            if (block.kind != .text or block.text.len != 0 or block.flex_row != null or prepared[index].height_64 != 0) break;
+            if (block.kind != .text or block.text.len != 0 or block.flex_row != null or block.flow_root or prepared[index].height_64 != 0) break;
             result.leading_margin = result.leading_margin.merge(prepared[index].used_after);
         }
         return result;
     }
 
-    fn place(self: *MarginFlow, index: usize, block: Block, margin: Margins, after: MarginStrut, height_64: u32) LayoutError!u32 {
+    fn place(self: *MarginFlow, index: usize, block: Block, margin: Margins, before: MarginStrut, after: MarginStrut, height_64: u32) LayoutError!u32 {
         const collapsed = self.opt.margin_collapse != null;
-        const through = collapsed and block.kind == .text and block.text.len == 0 and block.flex_row == null and height_64 == 0;
+        const through = collapsed and block.kind == .text and block.text.len == 0 and block.flex_row == null and !block.flow_root and height_64 == 0;
         const leading = collapsed and index < self.leading_count;
         const y = if (!collapsed)
             self.y + @as(i64, margin.top) * subpixels_per_px
         else if (leading)
             self.y
         else
-            self.y + @as(i64, self.pending.include(margin.top).value()) * subpixels_per_px;
+            self.y + @as(i64, self.pending.merge(before).value()) * subpixels_per_px;
         if (through) {
-            if (!leading) self.pending = self.pending.include(margin.top).merge(after);
+            if (!leading) self.pending = self.pending.merge(before).merge(after);
         } else {
             self.all_empty = false;
             self.pending = after;
@@ -1688,7 +1807,7 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
         .width_64 = model.content_width * subpixels_per_px,
         .white_space = block.white_space,
         .overflow_wrap = block.overflow_wrap,
-        .simple_wrap = simpleWrap(block.text, block.forced_break),
+        .simple_wrap = simpleWrap(block.text, block.forced_break or block.white_space == .pre_line),
         .forced_break = block.forced_break,
         .inline_advances_64 = block.inline_advances_64,
         .inline_metric_runs = block.inline_metric_runs,
@@ -1697,7 +1816,7 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
         .text = block.text,
         .done = block.text.len == 0 and block.kind != .control,
         .columns = switch (block.white_space) {
-            .normal, .pre_wrap => model.content_width / opt.cell_width,
+            .normal, .pre_wrap, .pre_line, .break_spaces => model.content_width / opt.cell_width,
             .nowrap, .pre => max_text_bytes,
         },
         .wrap_at_spaces = block.white_space == .pre_wrap,
@@ -1736,6 +1855,13 @@ fn simpleWrap(text: []const u8, forced_break: bool) bool {
     return true;
 }
 
+fn simplePreserved(text: []const u8) bool {
+    for (text) |c| {
+        if (c != ' ' and c != '\n' and !std.ascii.isAlphanumeric(c)) return false;
+    }
+    return true;
+}
+
 /// Measure the same glyph advances and soft opportunities used by the
 /// trusted line layout. Nothing about enclosing Grid/Flex constraints is
 /// assumed, so their later content contributions can reuse this primitive.
@@ -1743,8 +1869,10 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
     if (block.text.len == 0) return .{ .min_64 = 0, .max_64 = 0 };
     const font = block.font orelse return error.UnsupportedIntrinsicInlineSize;
     if (!font.valid() or block.text.len > max_text_bytes) return error.UnsupportedIntrinsicInlineSize;
-    if (block.white_space == .pre_wrap) return error.UnsupportedIntrinsicInlineSize;
-    if (block.white_space == .normal and !simpleWrap(block.text, block.forced_break))
+    const preserved_opportunities = block.white_space == .pre_wrap or block.white_space == .break_spaces;
+    if (preserved_opportunities and (!simplePreserved(block.text) or block.overflow_wrap != .normal or block.inline_metric_runs.len != 0))
+        return error.UnsupportedIntrinsicInlineSize;
+    if (block.white_space.collapsedSoftWrap() and !simpleWrap(block.text, block.forced_break or block.white_space == .pre_line))
         return error.UnsupportedIntrinsicInlineSize;
     var cursor: usize = 0;
     var line: u32 = 0;
@@ -1752,7 +1880,7 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
     var result: InlineIntrinsic = .{ .min_64 = 0, .max_64 = 0 };
     while (cursor < block.text.len) {
         const c = block.text[cursor];
-        if ((block.white_space == .pre or block.forced_break) and c == '\n') {
+        if ((block.white_space.segmentBreaks() or block.forced_break) and c == '\n') {
             result.max_64 = @max(result.max_64, line);
             result.min_64 = @max(result.min_64, word);
             word = 0;
@@ -1762,7 +1890,13 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
         }
         const cluster = block.clusterAt(cursor) orelse return error.UnsupportedText;
         line = std.math.add(u32, line, cluster.advance_64) catch return error.InputLimit;
-        if (block.white_space == .normal) {
+        if (block.white_space == .break_spaces) {
+            word = std.math.add(u32, word, cluster.advance_64) catch return error.InputLimit;
+            if (c == ' ') {
+                result.min_64 = @max(result.min_64, word);
+                word = 0;
+            }
+        } else if (block.white_space.collapsedSoftWrap() or block.white_space == .pre_wrap) {
             if (c == ' ') {
                 result.min_64 = @max(result.min_64, word);
                 word = 0;
@@ -1777,7 +1911,7 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
         cursor += cluster.byte_len;
     }
     result.max_64 = @max(result.max_64, line);
-    result.min_64 = if (block.white_space == .normal) @max(result.min_64, word) else result.max_64;
+    result.min_64 = if (block.white_space.collapsedSoftWrap() or preserved_opportunities) @max(result.min_64, word) else result.max_64;
     return result;
 }
 
@@ -1795,7 +1929,10 @@ const TrustedSpans = struct {
 
     fn next(self: *TrustedSpans) LayoutError!?Span {
         if (self.offset == self.text.len) return null;
-        const preserve = self.white_space == .pre or self.white_space == .pre_wrap;
+        if (self.white_space == .pre_wrap and self.overflow_wrap == .normal and
+            self.inline_metric_runs.len == 0 and simplePreserved(self.text)) return try self.nextHanging();
+        const preserve = self.white_space.segmentBreaks();
+        const breaks_after_space = self.white_space == .break_spaces;
         const start = self.offset;
         var end = start;
         var width: u32 = 0;
@@ -1811,11 +1948,17 @@ const TrustedSpans = struct {
                 return .{ .start = start, .end = end, .advance_64 = width };
             }
             const cluster = clusterInRuns(self.font, self.text, self.inline_advances_64, self.inline_metric_runs, end) orelse return error.UnsupportedText;
-            if (ch == ' ' and end > start) {
+            if (!breaks_after_space and ch == ' ' and end > start) {
                 last_break = .{ .start = start, .end = end, .advance_64 = width };
             }
             if (cluster.advance_64 > self.width_64 - width) {
-                if (self.white_space != .normal) return error.UnsupportedTextWrapping;
+                if (breaks_after_space) {
+                    if (self.overflow_wrap != .normal or !simplePreserved(self.text)) return error.UnsupportedTextWrapping;
+                    const chosen = last_break orelse return error.UnsupportedTextWrapping;
+                    self.offset = chosen.end;
+                    return chosen;
+                }
+                if (!self.white_space.collapsedSoftWrap()) return error.UnsupportedTextWrapping;
                 // Prefer ordinary soft opportunities. Emergency splitting
                 // is only proven for the existing simple collapsed-word profile.
                 if (!self.simple_wrap) return error.UnsupportedTextWrapping;
@@ -1831,10 +1974,48 @@ const TrustedSpans = struct {
             }
             width += cluster.advance_64;
             end += cluster.byte_len;
+            if (breaks_after_space and ch == ' ')
+                last_break = .{ .start = start, .end = end, .advance_64 = width };
         }
         if (self.white_space == .pre_wrap and end > start and self.text[end - 1] == ' ')
             return error.UnsupportedTextWrapping;
         self.offset = end;
+        return .{ .start = start, .end = end, .advance_64 = width };
+    }
+
+    /// Preserve internal spaces and keep their advance while scanning the
+    /// next word. If the line ends at the opportunity after their run,
+    /// hanging spaces no longer contribute to alignment or painted extent.
+    fn nextHanging(self: *TrustedSpans) LayoutError!Span {
+        const start = self.offset;
+        var end = start;
+        var width: u32 = 0;
+        var hanging: ?struct { cut: Span, resume_at: usize } = null;
+        var edge: ?Span = null;
+        while (end < self.text.len and self.text[end] != '\n') {
+            const c = self.text[end];
+            const cluster = clusterInRuns(self.font, self.text, self.inline_advances_64, self.inline_metric_runs, end) orelse return error.UnsupportedText;
+            if (c == ' ') {
+                if (edge == null) edge = .{ .start = start, .end = end, .advance_64 = width };
+                width = std.math.add(u32, width, cluster.advance_64) catch return error.InputLimit;
+                end += cluster.byte_len;
+                hanging = .{ .cut = edge.?, .resume_at = end };
+            } else {
+                if (width > self.width_64 or cluster.advance_64 > self.width_64 - width) {
+                    const cut = hanging orelse return error.UnsupportedTextWrapping;
+                    // Leading hanging spaces must not alone force an extra
+                    // soft line; that profile needs richer break selection.
+                    if (cut.cut.end == start) return error.UnsupportedTextWrapping;
+                    self.offset = cut.resume_at;
+                    return cut.cut;
+                }
+                edge = null;
+                width += cluster.advance_64;
+                end += cluster.byte_len;
+            }
+        }
+        self.offset = end + @as(usize, @intFromBool(end < self.text.len));
+        if (edge) |cut| return cut;
         return .{ .start = start, .end = end, .advance_64 = width };
     }
 };
@@ -2396,7 +2577,9 @@ test "text intrinsic contributions share measured advances and soft line opportu
     block = .{ .id = 9, .text = "WW\nWWW\n", .font = &font, .white_space = .pre, .intrinsic_width = .min_content };
     try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 27 * w, .max_64 = 27 * w }, try intrinsicInlineSize(block));
     block.white_space = .pre_wrap;
-    try std.testing.expectError(error.UnsupportedIntrinsicInlineSize, intrinsicInlineSize(block));
+    try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 27 * w, .max_64 = 27 * w }, try intrinsicInlineSize(block));
+    block.text = "WW   ";
+    try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 18 * w, .max_64 = 24 * w }, try intrinsicInlineSize(block));
 }
 
 test "fit-content clamps available content without dropping border-box padding" {
@@ -2603,4 +2786,42 @@ test "mixed inline Unicode cluster uses its own font, contributes line ascent an
     invalid[0].inline_metric_runs = &.{.{ .start = 2, .end = 3, .metrics = &large }};
     try std.testing.expectError(error.InvalidMetrics, layout(&invalid, o, &boxes, &lines));
     try std.testing.expectEqual(prior, boxes[1].rect);
+}
+
+test "flow root avoids the float margin edge without charging the authored margin twice" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 100, .content_height = 60 },
+        .{ .id = 2, .text = "", .flow_parent = 0, .floating = .left, .content_width = 50, .content_height = 30 },
+        .{ .id = 3, .text = "", .flow_parent = 0, .flow_root = true, .content_width = 20, .content_height = 20, .margin = .{ .left = 10, .right = 40 } },
+    };
+    const options: Options = .{ .width = 150, .height = 100, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [0]Line = .{};
+    _ = try layout(&blocks, options, &boxes, &lines);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 50, .height = 30 }, boxes[1].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 50, .y = 0, .width = 20, .height = 20 }, boxes[2].rect);
+    const published = boxes;
+    var unsupported = blocks;
+    unsupported[2].flow_root = false;
+    try std.testing.expectError(error.UnsupportedFloatScope, layout(&unsupported, options, &boxes, &lines));
+    try std.testing.expectEqualDeep(published, boxes);
+}
+
+test "a flow root contains its own float; an ordinary block cannot hide an escaping float" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 100, .flow_root = true },
+        .{ .id = 2, .text = "", .flow_parent = 0, .floating = .left, .content_width = 50, .content_height = 30 },
+        .{ .id = 3, .text = "", .content_width = 20, .content_height = 20 },
+    };
+    const options: Options = .{ .width = 150, .height = 100, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [0]Line = .{};
+    _ = try layout(&blocks, options, &boxes, &lines);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 100, .height = 30 }, boxes[0].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 30, .width = 20, .height = 20 }, boxes[2].rect);
+    const published = boxes;
+    var unsupported = blocks;
+    unsupported[0].flow_root = false;
+    try std.testing.expectError(error.UnsupportedFloatScope, layout(&unsupported, options, &boxes, &lines));
+    try std.testing.expectEqualDeep(published, boxes);
 }

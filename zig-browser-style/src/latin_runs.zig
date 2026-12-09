@@ -84,6 +84,10 @@ fn decode(text: []const u8, pos: usize) ?Scalar {
     return .{ .scalar = cp, .end = end };
 }
 
+pub fn isDirectScalar(cp: u21) bool {
+    return classification(cp) == null;
+}
+
 fn classification(cp: u21) ?Reason {
     return switch (cp) {
         // Left-to-right letters and an explicit punctuation/space allowlist.

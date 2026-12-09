@@ -10,7 +10,7 @@ pub fn main(init: std.process.Init) u8 {
         var buffer: [256]u8 = undefined;
         var stderr = std.Io.File.stderr().writer(init.io, &buffer);
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--certify-static [--fixed-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -37,6 +37,7 @@ fn run(init: std.process.Init) !void {
     var use_static_xhtml = false;
     var font_regular: ?[]const u8 = null;
     var font_bold: ?[]const u8 = null;
+    var font_punctuation_fallback: ?[]const u8 = null;
     var ahem_css: ?[]const u8 = null;
     var ahem_font: ?[]const u8 = null;
     var fixture_block_flow = false;
@@ -103,6 +104,9 @@ fn run(init: std.process.Init) !void {
         } else if (std.mem.eql(u8, args[i], "--font-bold") and font_bold == null and i + 1 < args.len) {
             font_bold = args[i + 1];
             i += 2;
+        } else if (std.mem.eql(u8, args[i], "--font-punctuation-fallback") and font_punctuation_fallback == null and i + 1 < args.len) {
+            font_punctuation_fallback = args[i + 1];
+            i += 2;
         } else if (std.mem.eql(u8, args[i], "--wpt-ahem-css") and ahem_css == null and i + 1 < args.len) {
             ahem_css = args[i + 1];
             i += 2;
@@ -148,6 +152,9 @@ fn run(init: std.process.Init) !void {
         return error.InvalidViewportArgument;
     if ((font_regular != null and !standards_body_flow) or (font_bold != null and font_regular == null))
         return error.InvalidViewportArgument;
+    if (font_punctuation_fallback != null and (!std.mem.eql(u8, args[1], "snapshot") or !certify_static or
+        !standards_body_flow or fixed_first_frame or font_regular == null or (!recover_static_html and !use_static_xhtml) or ahem_font != null))
+        return error.InvalidViewportArgument;
     if ((ahem_css == null) != (ahem_font == null)) return error.InvalidViewportArgument;
     if (ahem_css != null and (!std.mem.eql(u8, args[1], "snapshot") or !certify_static or
         !standards_body_flow or fixed_first_frame or font_regular == null))
@@ -163,7 +170,9 @@ fn run(init: std.process.Init) !void {
     const ahem_bytes = if (ahem_font) |file| try std.Io.Dir.cwd().readFileAlloc(init.io, file, init.gpa, .limited(64 * 1024)) else null;
     defer if (ahem_bytes) |bytes| init.gpa.free(bytes);
     const ahem = if (css_bytes) |bytes| try paint.AhemRegistration.init(bytes, ahem_bytes.?) else null;
-    const fonts = if (regular_bytes) |bytes| try paint.TrustedFonts.initWithAhem(bytes, bold_bytes, ahem_bytes) else null;
+    const punctuation_bytes = if (font_punctuation_fallback) |file| try std.Io.Dir.cwd().readFileAlloc(init.io, file, init.gpa, .limited(4 * 1024 * 1024)) else null;
+    defer if (punctuation_bytes) |bytes| init.gpa.free(bytes);
+    const fonts = if (regular_bytes) |bytes| try paint.TrustedFonts.initWithFallback(bytes, bold_bytes, ahem_bytes, punctuation_bytes) else null;
     var owned: []u8 = undefined;
     const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
     if (port == null and document_path != null) return error.InvalidViewportArgument;

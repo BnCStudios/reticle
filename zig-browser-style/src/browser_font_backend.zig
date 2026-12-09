@@ -15,7 +15,9 @@ const bold_sha = "e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272a
 const ahem_sha = "b719ecb31c5b21fc573c03f6421c74ac63c271a5a3ff841e34f9705fb94b8448";
 
 pub const ahem_face_id: u32 = 3;
-pub const max_face_id: u32 = ahem_face_id;
+pub const punctuation_math_id: u32 = 4;
+pub const max_face_id: u32 = punctuation_math_id;
+const punctuation_math_sha = "8242bd1e55368b27e32455260754cf9aa58f3ad7ea80664b66c21f1b09910d6c";
 
 pub const Face = struct {
     metrics: metrics.Font,
@@ -72,6 +74,7 @@ pub const FontSet = struct {
     regular: Face,
     bold: ?Face,
     ahem: ?Face = null,
+    punctuation_math: ?Face = null,
 
     pub fn init(regular: []const u8, bold: ?[]const u8) !FontSet {
         return initWithAhem(regular, bold, null);
@@ -80,10 +83,15 @@ pub const FontSet = struct {
     /// All supplied byte slices are host-owned and must remain valid until
     /// the snapshot has committed. Ahem is opt-in and never a default face.
     pub fn initWithAhem(regular: []const u8, bold: ?[]const u8, ahem: ?[]const u8) !FontSet {
+        return initWithFallback(regular, bold, ahem, null);
+    }
+
+    pub fn initWithFallback(regular: []const u8, bold: ?[]const u8, ahem: ?[]const u8, punctuation_math: ?[]const u8) !FontSet {
         return .{
             .regular = try Face.parse(regular, regular_sha),
             .bold = if (bold) |b| try Face.parse(b, bold_sha) else null,
             .ahem = if (ahem) |a| try Face.parse(a, ahem_sha) else null,
+            .punctuation_math = if (punctuation_math) |f| try Face.parse(f, punctuation_math_sha) else null,
         };
     }
 
@@ -92,6 +100,7 @@ pub const FontSet = struct {
             1 => &self.regular,
             2 => if (self.bold) |*b| b else null,
             ahem_face_id => if (self.ahem) |*a| a else null,
+            punctuation_math_id => if (self.punctuation_math) |*f| f else null,
             else => null,
         };
     }
@@ -165,7 +174,119 @@ pub const FontSet = struct {
     }
 
     pub fn provider(self: *const FontSet) intake.TextMetricsProvider {
-        return .{ .ctx = self, .resolve = resolve };
+        return .{ .ctx = self, .resolve = resolve, .punctuation_fallback = self.punctuation_math != null };
+    }
+
+    /// Scoped to an explicit-line-height regular-weight LTR punctuation
+    /// run. Its strut is already populated from pinned Noto Sans. Each
+    /// missing scalar must be available in explicitly registered Noto Sans
+    /// Math, in its own isolated one-glyph fallback run. This pinned fallback
+    /// has mark/mkmk GPOS but no pair positioning; combining marks are excluded.
+    /// Its alternate, full-width and RTL substitutions are not active here.
+    fn resolvePunctuationFallback(self: *const FontSet, req: intake.FontRequest, primary: *const Face, out: *intake.FaceMetrics) bool {
+        const fallback = self.faceAt(punctuation_math_id) orelse return false;
+        const allowed = req.punctuation orelse return false;
+        if (!req.allow_punctuation_fallback or out.face_id != 1 or req.weight != 400) return false;
+        const Prior = struct { id: u32, glyph: u16, punctuation: bool };
+        var prior: ?Prior = null;
+        var saw_fallback = false;
+        var cursor: usize = 0;
+        var outline_scratch: [4096]Segment = undefined;
+        while (cursor < req.text.len) {
+            const len = std.unicode.utf8ByteSequenceLength(req.text[cursor]) catch return false;
+            if (len > req.text.len - cursor) return false;
+            const cp = std.unicode.utf8Decode(req.text[cursor..][0..len]) catch return false;
+            const is_punct = cp > 0x7f and allowed(cp);
+            if (!(cp >= ' ' and cp <= '~') and !is_punct) return false;
+            const primary_glyph = primary.metrics.glyphForCodepoint(cp);
+            const uses_fallback = primary_glyph == null or primary_glyph.? == 0;
+            if (uses_fallback and !is_punct) return false;
+            const face = if (uses_fallback) fallback else primary;
+            const face_id = if (uses_fallback) punctuation_math_id else out.face_id;
+            const glyph = if (uses_fallback) (face.metrics.glyphForCodepoint(cp) orelse return false) else primary_glyph.?;
+            if (glyph == 0) return false;
+            const advance = face.metrics.advanceForGlyph(glyph) orelse return false;
+            if (advance == 0) return false;
+            if (prior) |prev| {
+                // Multi-glyph fallback shaping not attested. Known positioning
+                // in an adjacent pair that stays in the primary face also
+                // remains a refusal.
+                if (uses_fallback and prev.id == face_id) return false;
+                if (!uses_fallback and prev.id == face_id and (prev.punctuation or is_punct) and
+                    @import("kern_guard.zig").rejects(face_id, prev.glyph, glyph)) return false;
+            }
+            if (uses_fallback and (face.outlines.glyphSegments(glyph, &outline_scratch) catch return false).len == 0) return false;
+            if (len > 1) {
+                if (out.unicode_count == out.unicode.len) return false;
+                const scale = req.font_px / @as(f64, @floatFromInt(face.metrics.units_per_em));
+                out.unicode[out.unicode_count] = .{
+                    .byte_start = cursor,
+                    .byte_len = len,
+                    .glyph_id = glyph,
+                    .advance_64 = fixed(scale * @as(f64, @floatFromInt(advance))),
+                    .fallback_face_id = if (uses_fallback) face_id else null,
+                };
+                out.unicode_count += 1;
+            }
+            saw_fallback = saw_fallback or uses_fallback;
+            prior = .{ .id = face_id, .glyph = glyph, .punctuation = is_punct };
+            cursor += len;
+        }
+        return saw_fallback;
+    }
+
+    /// SHA-pinned Ahem has no GPOS/GSUB. Accept a missing mark only
+    /// if an actual canonically equivalent precomposed glyph exists.
+    /// Selection and labels still refer to the immutable input bytes.
+    fn bindAhemCanonicalPairs(face: *const Face, req: intake.FontRequest, out: *intake.FaceMetrics) bool {
+        const pairs = @import("canonical_ahem_pairs.zig");
+        const scale = req.font_px / @as(f64, @floatFromInt(face.metrics.units_per_em));
+        var resolved = out.*;
+        var saw_pair = false;
+        var cursor: usize = 0;
+        var scalars: usize = 0;
+        var outline_scratch: [4096]Segment = undefined;
+        while (cursor < req.text.len) {
+            scalars += 1;
+            if (scalars > max_latin_clusters) return false;
+            const len = std.unicode.utf8ByteSequenceLength(req.text[cursor]) catch return false;
+            if (len > req.text.len - cursor) return false;
+            var cp = std.unicode.utf8Decode(req.text[cursor..][0..len]) catch return false;
+            var width: u8 = len;
+            var source: @FieldType(intake.UnicodeGlyph, "source") = .scalar;
+            if (cp < 128 and std.ascii.isAlphabetic(@intCast(cp)) and cursor + 1 < req.text.len and req.text[cursor + 1] >= 0x80) {
+                const mark_len = std.unicode.utf8ByteSequenceLength(req.text[cursor + 1]) catch return false;
+                if (mark_len > req.text.len - cursor - 1) return false;
+                const mark = std.unicode.utf8Decode(req.text[cursor + 1 ..][0..mark_len]) catch return false;
+                if (pairs.lookup(cp, mark)) |composed| {
+                    if (face.metrics.glyphForCodepoint(mark) != null or face.metrics.glyphForCodepoint(cp) == null) return false;
+                    cp = composed;
+                    width += mark_len;
+                    source = .ascii_base_mark_pair;
+                    saw_pair = true;
+                }
+            }
+            if (source == .scalar and !latin.isDirectScalar(cp)) return false;
+            const id = face.metrics.glyphForCodepoint(cp) orelse return false;
+            const advance = face.metrics.advanceForGlyph(id) orelse return false;
+            if (advance == 0) return false;
+            if (width > 1) {
+                if (resolved.unicode_count == resolved.unicode.len) return false;
+                _ = face.outlines.glyphSegments(id, &outline_scratch) catch return false;
+                resolved.unicode[resolved.unicode_count] = .{
+                    .byte_start = cursor,
+                    .byte_len = width,
+                    .glyph_id = id,
+                    .advance_64 = fixed(scale * @as(f64, @floatFromInt(advance))),
+                    .source = source,
+                };
+                resolved.unicode_count += 1;
+            }
+            cursor += width;
+        }
+        if (!saw_pair) return false;
+        out.* = resolved;
+        return true;
     }
 
     fn resolve(ctx: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
@@ -206,9 +327,14 @@ pub const FontSet = struct {
                 slot.* = fixed(scale * @as(f64, @floatFromInt(advance)));
         }
         if (req.allow_latin) {
+            if (id == ahem_face_id and bindAhemCanonicalPairs(face, req, &out)) return out;
             var storage: [max_latin_clusters]LatinPlacement = undefined;
             const run = switch (self.resolveLatinRun(req, &storage)) {
                 .run => |bound| bound,
+                .rejected => |why| if (why.reason == .missing_glyph and self.resolvePunctuationFallback(req, face, &out))
+                    return out
+                else
+                    return null,
                 else => return null,
             };
             for (run.placements) |glyph| {

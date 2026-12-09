@@ -1535,6 +1535,20 @@ pub fn paintFunctionWithContext(raw: []const u8, context: Context) ?[3]u8 {
     return .{ quantize(rgba[0]), quantize(rgba[1]), quantize(rgba[2]) };
 }
 
+/// Invisible foreground must have exact zero alpha before paint quantization.
+pub fn invisibleText(raw: []const u8, context: Context) ?[3]u8 {
+    const value = parseData(trim(raw), context, 0) catch return null;
+    if (value.value.a != 0) return null;
+    const samples = value.convert(.{ .rgb = .srgb }, false) catch return null;
+    var rgb: [3]u8 = undefined;
+    for (samples.value.channels, &rgb) |c, *out| {
+        const v = c orelse return null;
+        if (!std.math.isFinite(v) or v < -0.00005 or v > 1.00005) return null;
+        out.* = quantize(v);
+    }
+    return rgb;
+}
+
 fn quantize(v: f64) u8 {
     return @intFromFloat(@round(bound(v, 0, 1) * 255));
 }
