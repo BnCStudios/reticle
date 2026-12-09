@@ -49,8 +49,22 @@ def main():
         modes=["non_strict","strict"]
         details[path]=dict(blob=blob,sha256=digest,modes=modes,review=note)
         queue.extend(dict(path=path,id=f"{path}#{mode}",mode=mode,source=src,
-                          syntactic_host_assertions=src.count("assert.sameValue("),includes=[]) for mode in modes)
-    results=list(extra.d.paired(chrome,str(a.native.resolve()),queue,extra.d.helper_sources(extra.repo)))
+                          syntactic_host_assertions=src.count("assert.sameValue(")+src.count("assert.throws("),includes=[]) for mode in modes)
+    # Use the pinned official assert.throws implementation; the shared observer
+    # omitted it from assertion cardinality even when that exact helper ran it.
+    bridge=extra.d.array_compare
+    install=bridge.install_bridge
+    def count_throws(helpers):
+        scope,original=install(helpers)
+        old='["sameValue", "notSameValue", "compareArray"]'
+        js=scope["JAVASCRIPT"]
+        if js.count(old)!=1:raise ValueError("checked reference observer changed")
+        scope["JAVASCRIPT"]=js.replace(old,'["sameValue", "notSameValue", "compareArray", "throws"]',1)
+        return scope,original
+    bridge.install_bridge=count_throws
+    try:
+        results=list(extra.d.paired(chrome,str(a.native.resolve()),queue,extra.d.helper_sources(extra.repo)))
+    finally:bridge.install_bridge=install
     groups=collections.defaultdict(list)
     for r in results:groups[r["path"]].append(r)
     good={p for p,rs in groups.items() if {r["mode"] for r in rs}==set(details[p]["modes"]) and len(rs)==2 and

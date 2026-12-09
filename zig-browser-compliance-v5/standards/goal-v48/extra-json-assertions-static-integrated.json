@@ -1,0 +1,945 @@
+{
+  "admitted_details": {
+    "test/staging/sm/JSON/parse-arguments.js": {
+      "blob": "dbb66642ce73d46877428809e757f7c6c7fdbc4e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Omitted text argument throws SyntaxError",
+      "sha256": "89b71057c79bbdd0328f4c0887f25f852d4eb70d0a628dd28de545f3b0042ebe"
+    },
+    "test/staging/sm/JSON/parse-primitives.js": {
+      "blob": "fe5390beca24f20f50e8bb6d2ccd5b263ce5f08c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "JSON scalar parsing and ordinary object brand with literal inputs",
+      "sha256": "18e2d1616790cc1ddc2fda1c344edf3c6f9c0bd62a2d9b5ddd888b50b71dc486"
+    },
+    "test/staging/sm/JSON/parse-reviver.js": {
+      "blob": "cdc9df6ba9442cc888684f932a95c969c421339f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Primitive numeric transformation of small literal trees; no callback on parse failure",
+      "sha256": "d02b2f307e98acca91ed5e9c28bddac2b8abcd62d4f21ab9f5c2da8a8b0dae43"
+    },
+    "test/staging/sm/JSON/stringify-call-replacer-once.js": {
+      "blob": "64df1722c19a96085d6807a8d822965095fdd1ec",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Single bounded replacer with captured side-effect counter",
+      "sha256": "2328214f2ddfe4b65aa82e5df0e6fe856541570045a970bdb0300478c74ee5e4"
+    },
+    "test/staging/sm/JSON/stringify-call-toJSON-once.js": {
+      "blob": "c97d082b8b3b03f6bbc32d143a810a782fb3f52c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Nested callable toJSON, verifying it is invoked at most once per property visit",
+      "sha256": "d3c1b3d79e10139b7b40c82b4d2dab32b2f8d37346a64f20afa01462548b93bd"
+    },
+    "test/staging/sm/JSON/stringify-dropping-elements.js": {
+      "blob": "1bcd231710301c630f8fd819dabc311e542c81f5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Literal arrays and objects with empty local functions as own data",
+      "sha256": "95c1624d71d943901809d65f5cf7a0999c1bc1ec9387144c8e4a6a24aa519321"
+    },
+    "test/staging/sm/JSON/stringify-ignore-noncallable-toJSON.js": {
+      "blob": "666969678cf5d0e4461198c01675bdc9f6c98441",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Ordinary nested data records with noncallable toJSON",
+      "sha256": "4a40af2551c130bff4dc16f3a60c669f1c48e864d50a687709c38a30fcd3bbf6"
+    },
+    "test/staging/sm/JSON/stringify-missing-arguments.js": {
+      "blob": "7c44f94ab641d786785968e8b987056d023f332d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Omitted value returns undefined",
+      "sha256": "99f0f10e69930bda84a593483a9158b7a4e79cc70ab7c58a89ac891e77360e44"
+    },
+    "test/staging/sm/JSON/stringify-primitives.js": {
+      "blob": "7a905d02060e9f5533816010726a22bd7c961159",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Primitive and boxed values, empty local function, reference to JSON.stringify",
+      "sha256": "2f194a08d27a859bdad0079cb7d53f40b5157f32d0d24a7cd91ef11386aebd46"
+    },
+    "test/staging/sm/JSON/stringify-replacer-array-edgecase-jsid-elements.js": {
+      "blob": "dd1027af6230dbaa8485646ed433716701913a7f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Bounded own for-in keys from one literal object and numeric replacers",
+      "sha256": "b45c7c3f6c82ff103ab34cd9dfa9753940e98258ebfb128bf01ccd983c5d40f6"
+    },
+    "test/staging/sm/JSON/stringify-replacer-array-skipped-element.js": {
+      "blob": "82add871aa31ebbcc1c48c8cfc6e7bd42063cb24",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Literal replacer arrays, local constant-return toString function, primitive inputs",
+      "sha256": "d8b370a0ab859f2d4bcc64856c02471f54ae5609c74a7e89198840038fd15091"
+    },
+    "test/staging/sm/JSON/stringify-replacer-with-array-indexes.js": {
+      "blob": "6c05ab5018c3f33c0b0a1b0aaadcea7ac36b2096",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Five-element literal array with callback validating key, value, and actual receiver",
+      "sha256": "7bcc464e597a1aef8d456f9d8278c86753d6388c44e6a57b2526232e7d3cda17"
+    },
+    "test/staging/sm/JSON/stringify-replacer.js": {
+      "blob": "f37f5715ded7db29de4dbdcd3e78c7cdfa1286c9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Local pure bounded replacers and intentional ordinary JSON data cycles confirmed via TypeError",
+      "sha256": "832a2b9ad572b66152bc72b2b434fa8cdc6ad9b3619698675a8ff5b7b5e76bd1"
+    },
+    "test/staging/sm/JSON/stringify-special-escapes.js": {
+      "blob": "732dc5b87798ec88ea2473674f2196ba716928f5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "Only direct JSON.stringify of literal control characters and surrogate strings",
+      "sha256": "e463042ea2b95db1b86cf856d598f021ad27e494f89bb4f8d466b816473770e1"
+    },
+    "test/staging/sm/JSON/stringify-toJSON-arguments.js": {
+      "blob": "44ab531fbe47a7f1d17bb8f33eb9b9d6ab16ad62",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "review": "toJSON receives exactly the local property key",
+      "sha256": "e9364fe730d46aeeee14376f533a157f39e84c2c0f512e1a21fb59c68d9205db"
+    }
+  },
+  "attempted_modes": 30,
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "native_sha256": "2348b6de5e17b5ec7050b33a4f29e8e972f929ab124c538e2243fa61c4d91f20",
+  "new_ids": [
+    "test/staging/sm/JSON/parse-arguments.js",
+    "test/staging/sm/JSON/parse-primitives.js",
+    "test/staging/sm/JSON/parse-reviver.js",
+    "test/staging/sm/JSON/stringify-call-replacer-once.js",
+    "test/staging/sm/JSON/stringify-call-toJSON-once.js",
+    "test/staging/sm/JSON/stringify-dropping-elements.js",
+    "test/staging/sm/JSON/stringify-ignore-noncallable-toJSON.js",
+    "test/staging/sm/JSON/stringify-missing-arguments.js",
+    "test/staging/sm/JSON/stringify-replacer-with-array-indexes.js",
+    "test/staging/sm/JSON/stringify-toJSON-arguments.js"
+  ],
+  "pin": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "results": [
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/parse-arguments.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/staging/sm/JSON/parse-arguments.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/parse-arguments.js",
+      "syntactic_host_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/parse-arguments.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/staging/sm/JSON/parse-arguments.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/parse-arguments.js",
+      "syntactic_host_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 17,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/parse-primitives.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 17
+      },
+      "id": "test/staging/sm/JSON/parse-primitives.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/parse-primitives.js",
+      "syntactic_host_assertions": 17,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 17,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 17,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/parse-primitives.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 17
+      },
+      "id": "test/staging/sm/JSON/parse-primitives.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/parse-primitives.js",
+      "syntactic_host_assertions": 17,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 17,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/parse-reviver.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/staging/sm/JSON/parse-reviver.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/parse-reviver.js",
+      "syntactic_host_assertions": 10,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/parse-reviver.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/staging/sm/JSON/parse-reviver.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/parse-reviver.js",
+      "syntactic_host_assertions": 10,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-call-replacer-once.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/staging/sm/JSON/stringify-call-replacer-once.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-call-replacer-once.js",
+      "syntactic_host_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-call-replacer-once.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/staging/sm/JSON/stringify-call-replacer-once.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-call-replacer-once.js",
+      "syntactic_host_assertions": 2,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-call-toJSON-once.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/staging/sm/JSON/stringify-call-toJSON-once.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-call-toJSON-once.js",
+      "syntactic_host_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-call-toJSON-once.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/staging/sm/JSON/stringify-call-toJSON-once.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-call-toJSON-once.js",
+      "syntactic_host_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-dropping-elements.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/staging/sm/JSON/stringify-dropping-elements.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-dropping-elements.js",
+      "syntactic_host_assertions": 6,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-dropping-elements.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/staging/sm/JSON/stringify-dropping-elements.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-dropping-elements.js",
+      "syntactic_host_assertions": 6,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-ignore-noncallable-toJSON.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/staging/sm/JSON/stringify-ignore-noncallable-toJSON.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-ignore-noncallable-toJSON.js",
+      "syntactic_host_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-ignore-noncallable-toJSON.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/staging/sm/JSON/stringify-ignore-noncallable-toJSON.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-ignore-noncallable-toJSON.js",
+      "syntactic_host_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-missing-arguments.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/staging/sm/JSON/stringify-missing-arguments.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-missing-arguments.js",
+      "syntactic_host_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-missing-arguments.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/staging/sm/JSON/stringify-missing-arguments.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-missing-arguments.js",
+      "syntactic_host_assertions": 1,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 12,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-primitives.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 12
+      },
+      "id": "test/staging/sm/JSON/stringify-primitives.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-primitives.js",
+      "syntactic_host_assertions": 12,
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 11,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 12,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-primitives.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 12
+      },
+      "id": "test/staging/sm/JSON/stringify-primitives.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-primitives.js",
+      "syntactic_host_assertions": 12,
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 11,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 59,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-replacer-array-edgecase-jsid-elements.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 59
+      },
+      "id": "test/staging/sm/JSON/stringify-replacer-array-edgecase-jsid-elements.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-replacer-array-edgecase-jsid-elements.js",
+      "syntactic_host_assertions": 9,
+      "zig": "mismatch",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 29,
+        "error_name": "ObjectLimit",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 59,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-replacer-array-edgecase-jsid-elements.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 59
+      },
+      "id": "test/staging/sm/JSON/stringify-replacer-array-edgecase-jsid-elements.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-replacer-array-edgecase-jsid-elements.js",
+      "syntactic_host_assertions": 9,
+      "zig": "mismatch",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 29,
+        "error_name": "ObjectLimit",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 13,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-replacer-array-skipped-element.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 13
+      },
+      "id": "test/staging/sm/JSON/stringify-replacer-array-skipped-element.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-replacer-array-skipped-element.js",
+      "syntactic_host_assertions": 13,
+      "zig": "mismatch",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 11,
+        "error_name": "ObjectLimit",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 13,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-replacer-array-skipped-element.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 13
+      },
+      "id": "test/staging/sm/JSON/stringify-replacer-array-skipped-element.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-replacer-array-skipped-element.js",
+      "syntactic_host_assertions": 13,
+      "zig": "mismatch",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 11,
+        "error_name": "ObjectLimit",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-replacer-with-array-indexes.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 38
+      },
+      "id": "test/staging/sm/JSON/stringify-replacer-with-array-indexes.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-replacer-with-array-indexes.js",
+      "syntactic_host_assertions": 9,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-replacer-with-array-indexes.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 38
+      },
+      "id": "test/staging/sm/JSON/stringify-replacer-with-array-indexes.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-replacer-with-array-indexes.js",
+      "syntactic_host_assertions": 9,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 19,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-replacer.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 19
+      },
+      "id": "test/staging/sm/JSON/stringify-replacer.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-replacer.js",
+      "syntactic_host_assertions": 19,
+      "zig": "mismatch",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": "ObjectLimit",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 19,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-replacer.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 19
+      },
+      "id": "test/staging/sm/JSON/stringify-replacer.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-replacer.js",
+      "syntactic_host_assertions": 19,
+      "zig": "mismatch",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": "ObjectLimit",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 238,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-special-escapes.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 238
+      },
+      "id": "test/staging/sm/JSON/stringify-special-escapes.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-special-escapes.js",
+      "syntactic_host_assertions": 238,
+      "zig": "error",
+      "zig_observed": null
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 238,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-special-escapes.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 238
+      },
+      "id": "test/staging/sm/JSON/stringify-special-escapes.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-special-escapes.js",
+      "syntactic_host_assertions": 238,
+      "zig": "error",
+      "zig_observed": null
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-toJSON-arguments.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/staging/sm/JSON/stringify-toJSON-arguments.js#non_strict",
+      "includes": [],
+      "mode": "non_strict",
+      "path": "test/staging/sm/JSON/stringify-toJSON-arguments.js",
+      "syntactic_host_assertions": 3,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/JSON/stringify-toJSON-arguments.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/staging/sm/JSON/stringify-toJSON-arguments.js#strict",
+      "includes": [],
+      "mode": "strict",
+      "path": "test/staging/sm/JSON/stringify-toJSON-arguments.js",
+      "syntactic_host_assertions": 3,
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    }
+  ],
+  "standalone": 53832,
+  "unique_new_verified": 10,
+  "verified_all_required_modes": 10,
+  "verified_ids": [
+    "test/staging/sm/JSON/parse-arguments.js",
+    "test/staging/sm/JSON/parse-primitives.js",
+    "test/staging/sm/JSON/parse-reviver.js",
+    "test/staging/sm/JSON/stringify-call-replacer-once.js",
+    "test/staging/sm/JSON/stringify-call-toJSON-once.js",
+    "test/staging/sm/JSON/stringify-dropping-elements.js",
+    "test/staging/sm/JSON/stringify-ignore-noncallable-toJSON.js",
+    "test/staging/sm/JSON/stringify-missing-arguments.js",
+    "test/staging/sm/JSON/stringify-replacer-with-array-indexes.js",
+    "test/staging/sm/JSON/stringify-toJSON-arguments.js"
+  ]
+}

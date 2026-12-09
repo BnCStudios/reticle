@@ -3,6 +3,7 @@
 const std = @import("std");
 const values = @import("cssom_values.zig");
 const Tokens = @import("visual_values.zig").Tokens;
+const Extra = @import("computed_extra.zig");
 const Color = @import("color_cssom.zig");
 const Scheme = @import("color_scheme.zig");
 const S = values.Serial;
@@ -18,6 +19,7 @@ pub const Context = struct {
     target_parent: []const u8 = "body",
     target_ancestry: []const []const u8 = &.{},
     setup: []const Declaration = &.{},
+    inline_history: []const Extra.Inline = &.{},
     preferred_color_scheme: Scheme.Scheme = .light,
 };
 pub const Status = enum { valid, invalid, unsupported };
@@ -29,7 +31,7 @@ pub const Result = struct {
     computed_roundtrip: S = .{},
 };
 
-const Mode = enum { identity, justification, text_justify, wrap, length, gap, indent, font_size, font_weight, factor, opacity, integer, color_scheme, decor_line, underline_position, font_style, list_style_type, time_list };
+const Mode = enum { identity, justification, text_justify, wrap, length, gap, indent, font_size, font_weight, factor, opacity, integer, color_scheme, decor_line, underline_position, font_style, list_style_type, time_list, extra };
 const Property = struct { name: []const u8, initial: []const u8, inherited: bool = false, mode: Mode = .identity };
 const properties = [_]Property{
     .{ .name = "isolation", .initial = "auto" },
@@ -137,6 +139,9 @@ fn word(raw: []const u8, list: []const u8) ?[]const u8 {
     return null;
 }
 fn property(name: []const u8) ?Property {
+    // Explicit extra mappings supersede older incomplete identity spellings
+    // (for example normal word spacing resolves to 0px).
+    if (Extra.descriptor(name)) |p| return .{ .name = name, .initial = p.initial, .inherited = p.inherited, .mode = .extra };
     for (properties) |p| if (same(p.name, name)) return p;
     return null;
 }
@@ -269,9 +274,10 @@ fn contains(raw: []const u8, token: []const u8) bool {
 }
 
 fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
-    if (raw.len > values.max_input or std.mem.indexOfScalar(u8, raw, '\\') != null or contains(raw, "var(") or contains(raw, "env(")) return error.Unsupported;
+    if (raw.len > values.max_input or (p.mode != .extra and std.mem.indexOfScalar(u8, raw, '\\') != null) or contains(raw, "var(") or contains(raw, "env(")) return error.Unsupported;
     return switch (p.mode) {
         .time_list => computedTime(p, raw),
+        .extra => Extra.compute(p.name, raw, ctx, null),
         .identity => canonical(p, raw),
         .justification => alignment(p, raw),
         .wrap => wrap(raw),
@@ -371,7 +377,7 @@ fn matchRank(selector: []const u8, inline_style: bool) u8 {
 }
 fn makePath(ctx: Context) Fault!Path {
     if (ctx.viewport_width == 0 or ctx.viewport_height == 0 or ctx.viewport_width > 16384 or ctx.viewport_height > 16384) return error.Unsupported;
-    if (ctx.setup.len > 32 or ctx.target_ancestry.len > 7 or word(ctx.target_tag, "div span") == null) return error.Unsupported;
+    if (ctx.inline_history.len > 100 or ctx.setup.len > 32 or ctx.target_ancestry.len > 7 or word(ctx.target_tag, "div span") == null) return error.Unsupported;
     var path: Path = .{ .count = ctx.target_ancestry.len + 3 };
     path.names[0] = "html";
     path.names[1] = "body";
@@ -404,11 +410,62 @@ fn cascadeValue(p: Property, raw: ?[]const u8, parent: S, ctx: values.LengthCont
     if (try wide(declaration, p, parent)) |result| return result;
     return ordinary(p, declaration, ctx);
 }
+fn isAbsolute(value: []const u8) bool {
+    return word(input(value), "absolute fixed") != null;
+}
+/// Bounded box measurement for the simple profile only: a selected block
+/// containing block with definite content width and zero framing. Measuring
+/// against these source-backed constraints avoids inventing a viewport/parent
+/// width and handles a positioned descendant skipping static ancestors.
+fn containingInline(ctx: Context, path: Path, lengths: values.LengthContext) Fault!?f64 {
+    const target = path.count - 1;
+    const target_position = winning(ctx, path, target, "position", null) orelse return null;
+    if (!isAbsolute(target_position)) return null;
+    var index = target;
+    while (index > 1) {
+        index -= 1;
+        const hint = winning(ctx, path, index, "will-change", null) orelse "auto";
+        const position = winning(ctx, path, index, "position", null) orelse "static";
+        if (!same(hint, "auto") and !same(hint, "transform")) return error.Unsupported;
+        const positioned = word(position, "relative absolute fixed sticky") != null;
+        if (word(position, "relative absolute fixed sticky static") == null) return error.Unsupported;
+        if (!same(hint, "transform") and (!positioned or same(target_position, "fixed"))) continue;
+        const width = winning(ctx, path, index, "width", null) orelse return error.Unsupported;
+        // Parent-relative units need its actual font, not the tested target's.
+        // This tranche handles only explicitly definite pixel dimensions.
+        if (width.len < 3 or !same(width[width.len - 2 ..], "px")) return error.Unsupported;
+        const px = number(width[0 .. width.len - 2]) orelse return error.Unsupported;
+        if (px < 0 or px > 1e7) return error.Unsupported;
+        _ = lengths;
+        return px;
+    }
+    return null;
+}
 fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const path = try makePath(ctx);
+    // Each helper leaves a target inline declaration behind. An admitted family
+    // may ignore unrelated sides only when its own setter fully overwrites the
+    // queried components and there is no dependency on the previous sides.
+    if (ctx.inline_history.len > 0) {
+        const group = Extra.stateGroup(prop.name) orelse return error.Unsupported;
+        for (ctx.inline_history) |d| {
+            if (Extra.stateGroup(d.property) != group or d.value.len > values.max_input) return error.Unsupported;
+        }
+        if (group == .overflow and !same(prop.name, "overflow")) {
+            if (ctx.setup.len != 0 or lookupWide(input(raw)) != null) return error.Unsupported;
+            return Extra.overflowValue(prop.name, input(raw), try Extra.incomingOverflow(prop.name, ctx.inline_history));
+        }
+    }
+
     for (ctx.setup) |d| {
         if (path.nodeFor(d.selector) == null or d.value.len > values.max_input) return error.Unsupported;
-        if (!same(d.property, prop.name) and !same(d.property, "font-size") and !same(d.property, "color") and !same(d.property, "color-scheme")) return error.Unsupported;
+        if (!same(d.property, prop.name) and !same(d.property, "font-size") and !same(d.property, "color") and !same(d.property, "color-scheme")) {
+            if (same(d.property, "writing-mode") and same(d.value, "horizontal-tb")) continue;
+            if (same(d.property, "direction") and same(d.value, "ltr")) continue;
+            if (Extra.needsContainingInline(prop.name) and word(d.property, "width will-change position") != null) continue;
+            if (same(prop.name, "z-index") and same(d.property, "position") and word(d.value, "static relative absolute fixed sticky") != null) continue;
+            return error.Unsupported;
+        }
     }
     const font = property("font-size").?;
     var parent_style = try one(prop.initial);
@@ -427,6 +484,10 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             lengths.rem = root_font;
         }
         const chosen = winning(ctx, path, node, prop.name, raw);
+        if (node + 1 == path.count and Extra.needsContainingInline(prop.name) and lookupWide(input(raw)) == null) {
+            const basis = try containingInline(ctx, path, lengths);
+            return Extra.compute(prop.name, input(raw), lengths, basis);
+        }
         parent_style = if (prop.mode == .font_size) node_font else cascadeValue(prop, chosen, parent_style, lengths) catch |err| return if (node + 1 == path.count) err else error.Unsupported;
         parent_font = node_font;
     }
@@ -449,6 +510,7 @@ fn concreteColor(raw: []const u8, current: ?[]const u8, font: f64, scheme_used: 
     };
 }
 fn colorCore(name: []const u8, initial: []const u8, raw: []const u8, ctx: Context) Fault!S {
+    if (ctx.inline_history.len != 0) return error.Unsupported;
     const path = try makePath(ctx);
     for (ctx.setup) |d| {
         if (path.nodeFor(d.selector) == null or d.value.len > values.max_input) return error.Unsupported;
@@ -698,4 +760,25 @@ test "computed currentcolor resolves inherited for color and own color for paint
     try check("background-color", "currentcolor", c, "rgb(0, 255, 0)");
     try check("column-rule-color", "currentcolor", c, "rgb(0, 255, 0)");
     try check("transition-duration", "500ms", .{}, "0.5s");
+}
+
+test "ordered inline replay preserves adjacent dependencies and refuses unknown state" {
+    const yes: Context = .{ .inline_history = &.{.{ .property = "overflow-y", .value = "scroll" }} };
+    try check("overflow-x", "visible", yes, "auto");
+    const box: Context = .{ .inline_history = &.{.{ .property = "scroll-padding-inline", .value = "10px 20%" }} };
+    try check("scroll-padding-inline-end", "5%", box, "5%");
+    try std.testing.expectEqual(Status.unsupported, computed("scroll-padding-top", "1px", yes).status);
+}
+
+test "absolute containing block geometry skips an intermediate static block" {
+    const c: Context = .{ .target_parent = "parent", .target_ancestry = &.{ "container", "parent" }, .setup = &.{
+        .{ .selector = "#container", .property = "will-change", .value = "transform" },
+        .{ .selector = "#container", .property = "width", .value = "200px" },
+        .{ .selector = "#parent", .property = "width", .value = "0px" },
+        .{ .selector = "#target", .property = "position", .value = "absolute" },
+        .{ .selector = "#target", .property = "font-size", .value = "40px" },
+    } };
+    try check("padding", "10px 20% 30% 40px", c, "10px 40px 60px");
+    try check("margin-inline-start", "calc(50% - 1em)", c, "60px");
+    try std.testing.expectEqual(Status.unsupported, computed("margin-inline", "10%", .{}).status);
 }

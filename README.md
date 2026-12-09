@@ -1,53 +1,37 @@
-# Checkpoint 48: 10% of pinned Test262
+# Checkpoint 49: CSS clears 1.5%; JavaScript holds 10%
 
 | Suite | Verified whole originals | Full pinned inventory | Verified |
 |---|---:|---:|---:|
-| Test262 JavaScript | 5,386 | 53,832 standalone files | 10.0052% |
-| WPT CSS | 569 | 40,514 variants | 1.4045% |
+| Test262 JavaScript, excluding all harness self-tests | 5,384 | 53,832 standalone files | 10.0015% |
+| WPT CSS | 608 | 40,514 variants | 1.5007% |
 
-JavaScript is up **1,765** from the last published 3,621. The same
-ReleaseSafe harness reverified all 5,018 prior staged passes in 9,976
-required modes, plus another 368 distinct complete original files.
-It adds real class constructors, prototypes and static methods, parameter
-patterns and defaults, iteration/destructuring, collection operations,
-Object methods and JSON serialization/parsing with revivers. Four newly
-verified harness self-tests are not credited. Future or unsupported
-modes, distinct IDs with only partial mode results, and other unverified
-files are not counted as passes.
+JavaScript remains above 10% on the unchanged native Checkpoint 48
+source, even after excluding all 13 verified harness self-tests. The
+expanded pinned replay ledger has 5,397 verified files when those tests
+are included. The original all-mode observations, exclusion ledger,
+and native identifier are in `standards/goal-v48/release-js-progress-no-harness.json`
+under `zig-browser-compliance-v5`.
 
-CSS is up **141**, preserving the previous 428 IDs. The union contains
-191 previously verified render variants, 268 specified-value variants
-(+31), 89 additional computed-value variants, and 21 additional color
-variants (24 paired, of which 3 already qualify in the specified lane).
-The new CSS tests verify basic-shape serialization, real computed contexts,
-and color parsing, canonicalization and mix expressions. They do **not**
-claim that these capabilities are all wired into document styling and
-painting. 3,483 more verified CSS variants are needed to reach 10%.
-The HTML score is unchanged and was not rerun for this checkpoint.
+CSS grew by 39 distinct variants over Checkpoint 48, or 180 since
+Checkpoint 47. Its expanded, pure Zig computed-style implementation
+adds typed logical and physical shorthands, grid-line placement, border
+radii, scroll spacing, animation ranges, overflow axis coupling,
+and ordered declarations. The 24 standalone and 15 ordered-declaration
+fixtures ran complete and unchanged against Chromium. The ordered tests
+passed with both the preceding specified declarations and the official
+helper's real post-roundtrip state. The pinned native CSSOM build passed
+51 unit checks. The specified style replay also stayed at 268 complete
+whole variants.
 
-## Reproduce
+This adds measured computed-value coverage, not equivalent grid painting
+or arbitrary layout. A narrow containing-width branch requires explicit,
+supported containing-block geometry. It does not invent a reference
+width. The 191 prior render variants were not rerun; no paint changes
+are in this checkpoint. HTML remains unchanged. CSS still needs 3,444
+verified variants to hit 10%.
 
-Use Zig 0.17.1 and the pinned Chromium Headless Shell 158.0.8127.107
-(SHA-256 `b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614`).
-The test drivers use local checkouts of upstream source and local Chromium
-only. Test262 revision: `169bb1606b2fa39589677883e833eb5ebf210cd9`.
-CSS WPT revision: `87fa1c988337be8a0629c8f78d7a89c8d29d8c32`.
-The unchanged reference test source and official helpers are validated
-against the pinned Git blobs before running. Closed admission gates
-remain in force, and unsupported behavior stays out of the score.
-
-- From `zig-browser-compliance-v5/standards`, build the Test262 target
-  with `zig build -Doptimize=ReleaseSafe`; run the reports and union
-  in `goal-v48/`. `release-js-progress.json` indexes the counted
-  source reports, and `release-js-retention.json` documents the same-build
-  replay. Run the Zig native unit suite from the JS core using
-  `zig test src/vm.zig -OReleaseSafe` (154 passed).
-- From `zig-browser-style`, run
-  `zig build test-cssom test-cssom-computed test-cssom-color cssom-probe cssom-computed-probe cssom-color-probe -Doptimize=ReleaseSafe`
-  (66 native test invocations passed). The independent rendering lane is
-  unchanged. Exact CSS reporters in `goal-css47/` and `goal-css48/`
-  produce the files listed by `release-css-progress.json`, including
-  complete original Chromium fixture results and native serialization
-  round-trip checks.
-- The conformance tools are development-only. The production changes
-  introduce no C or other external runtime dependency.
+The pins, runtime toolchain and shell checksum are unchanged from
+[Checkpoint 48](CHECKPOINT_V48.md). Use the `cssom-computed-probe` and
+`test-cssom-computed` Zig targets. The exact ordered runner, both Chromium
+and native observations, and union verifier are in
+`zig-browser-compliance-v5/standards/goal-css49/`. No new runtime dependency.
