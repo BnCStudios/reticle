@@ -1377,15 +1377,32 @@ const Builder = struct {
             .rcdata => .rcdata,
             .rawtext, .script, .plaintext => .raw_text,
         };
+        if (t.mode == .data and std.mem.indexOfScalar(u8, t.value, 0) != null) {
+            // HTML in-body processing ignores a literal NUL character token.
+            // This includes text handled at an HTML integration boundary.
+            const without_nulls = try refs.decodeDataIgnoringNulls(self.a, t.value);
+            if (self.currentNs() == .html)
+                return self.addDecodedText(without_nulls, t.mode);
+
+            // The foreign rule inserts U+FFFD for a literal NUL but does not
+            // clear frameset-ok for it. Ordinary non-space characters, even
+            // a separately authored/decoded U+FFFD, still clear that flag.
+            const value = try refs.decode(self.a, t.value, mode);
+            return self.addDecodedTextWithFramesetStatus(value, t.mode, !whitespace(without_nulls));
+        }
         return self.addDecodedText(try refs.decode(self.a, t.value, mode), t.mode);
     }
 
     fn addDecodedText(self: *Builder, raw: []const u8, text_mode: token.Mode) !void {
+        return self.addDecodedTextWithFramesetStatus(raw, text_mode, null);
+    }
+
+    fn addDecodedTextWithFramesetStatus(self: *Builder, raw: []const u8, text_mode: token.Mode, nonspace_for_frameset: ?bool) !void {
         var value = raw;
         if (self.strip_initial_lf == self.current() and value.len > 0 and value[0] == '\n') value = value[1..];
         self.strip_initial_lf = null;
         if (value.len == 0) return;
-        if (self.phase == .body and text_mode == .data and !whitespace(value)) self.frameset_ok = false;
+        if (self.phase == .body and text_mode == .data and (nonspace_for_frameset orelse !whitespace(value))) self.frameset_ok = false;
         if (eq(self.kind(self.current()), "colgroup") and !whitespace(value)) {
             if (self.open.items.len == 1) return;
             _ = self.open.pop();
@@ -2291,4 +2308,30 @@ test "HTML image aliases void img but authored source and foreign image stay int
     try std.testing.expectEqualStrings("img", fragment[0].value);
     try std.testing.expectEqualStrings("span", fragment[1].value);
     try std.testing.expectEqual(@as(?Id, null), fragment[1].parent);
+}
+
+test "literal NUL character handling distinguishes HTML, foreign codepoints, and references" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const html = try parseDom(a, "<p>a\x00b &am\x00p; &#0;", .{});
+    try std.testing.expectEqualStrings("ab &amp; \xef\xbf\xbd", html[4].value);
+    const rcdata = try parseDom(a, "<textarea>a\x00b", .{});
+    try std.testing.expectEqualStrings("a\xef\xbf\xbdb", rcdata[4].value);
+    const foreign = try parseDom(a, "<svg>a\x00b", .{});
+    try std.testing.expectEqualStrings("a\xef\xbf\xbdb", foreign[4].value);
+    const integration = try parseDom(a, "<svg><foreignObject>a\x00b", .{});
+    try std.testing.expectEqualStrings("ab", integration[5].value);
+
+    const html_frames = try parseDom(a, "<html> \x00 <frameset>", .{});
+    try std.testing.expectEqualStrings("frameset", html_frames[2].value);
+    const frames = try parseDom(a, "<svg>\x00</svg><frameset>", .{});
+    try std.testing.expectEqualStrings("frameset", frames[2].value);
+    const nonspace = try parseDom(a, "<svg>\x00&#xFFFD;</svg><frameset>", .{});
+    try std.testing.expectEqualStrings("body", nonspace[2].value);
+    try std.testing.expectEqualStrings("\xef\xbf\xbd\xef\xbf\xbd", nonspace[4].value);
+
+    const fragment = try parseFragmentDom(a, "a\x00b", .{}, .{ .local_name = "ms", .namespace = .math });
+    try std.testing.expectEqualStrings("ab", fragment[0].value);
 }

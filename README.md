@@ -1,36 +1,34 @@
-# Checkpoint 62: CSS, JavaScript, and HTML together
+# Checkpoint 63: layout, collections, and HTML tokenizer correctness
 
 | Frozen reference suite | Verified | Change | Retained |
 | --- | ---: | ---: | ---: |
-| CSS WPT original variants | 2,408 / 40,514 (5.94%) | +33 | 2,375 / 2,375 |
-| JavaScript Test262 standalone files | 6,456 / 53,832 (11.99%) | +1,072 | 5,384 / 5,384 |
-| WPT inert HTML tree records | 1,763 / 1,973 (89.36%) | +437 | 1,326 / 1,326 |
+| CSS WPT original variants | 2,428 / 40,514 (5.99%) | +20 | 2,408 / 2,408 |
+| JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) | +628 | 6,456 / 6,456 |
+| WPT inert HTML tree records | 1,810 / 1,973 (91.74%) | +47 | 1,763 / 1,763 |
 
-Each denominator measures a distinct published scope, not total browser,
-JavaScript API, or full HTML conformance. No authored controls, harness self-tests,
-refusals, unrun variants, or reference disagreements count as passes.
+These are separate pinned test populations, not full browser, HTML, or Web API
+compliance. Authored controls, harness self-tests, refusals, unrun cases, and
+Chromium reference disagreements are not scored.
 
-* **CSS:** Correctly paints a bounded class of opaque predefined colors in SDR,
-  keeps scroll reach distinct from normal-flow height for overlapping empty
-  siblings, and parses forgiving `:is()` / `:where()` lists without silently
-  discarding valid but unsupported syntax. The 33 originals include 32 formerly
-  refused and one already admitted and newly measured. These are not HDR claims.
-  [CSS conformance ledger](zig-browser-compliance-v5/standards/goal-css62/release-css-progress.json).
-* **JavaScript:** Six URI and Annex B string codecs yield 99 new original passes;
-  973 supported originals were newly measured. The latter use stock
-  `sta.js`/`assert.js` in pinned Chromium and explicit required-mode native
-  assertions. Another 237 authored differential checks are not counted.
-  [Test262 ledger](zig-browser-compliance-v5/standards/goal-js62/release-js-progress.json).
-* **HTML:** The HTML start tag `image` now dispatches as void `img`, without
-  modifying SVG `image`. Two original parser fixes and 435 previously unmeasured
-  matches were verified. This is inert tree projection; do not treat active
-  document execution or all DOM behavior as verified.
-  [HTML census](zig-browser-compliance-v5/standards/goal-html62/release-html-census.json).
+* **CSS:** Bounded `stretch` keyword box sizing adds five original render passes.
+  Legacy line clamp, text-overflow parsing, and typed animation timing add five
+  real original CSSOM gains and ten newly measured ones. No claim of animation
+  playback, text-overflow painting, or general layout support.
+  [CSS evidence](zig-browser-compliance-v5/standards/goal-css63/release-css-progress.json).
+* **JavaScript:** Seven Set methods, live collection iteration, and Map insertion
+  methods add 89 original Test262 passes. Another 539 previously working
+  originals passed the expanded required-mode verifier, including the separately
+  bounded original data-descriptor helper cohort.
+  [Test262 evidence](zig-browser-compliance-v5/standards/goal-js63/release-js-progress.json).
+* **HTML:** Fixed literal NUL in HTML data and foreign-content states while
+  preserving character-reference and raw-text behavior. Added 23 actual fixes
+  and 24 previously unmeasured inert plaintext projections. Active contexts
+  remained denied.
+  [HTML evidence](zig-browser-compliance-v5/standards/goal-html63/release-html-plaintext.json).
 
-Pinned reference: Chromium Headless Shell `158.0.8127.107` (SHA-256
-`b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614`).
-WPT `87fa1c988337be8a0629c8f78d7a89c8d29d8c32`; Test262
+Pinned Chromium Headless Shell `158.0.8127.107`, WPT
+`87fa1c988337be8a0629c8f78d7a89c8d29d8c32`, Test262
 `169bb1606b2fa39589677883e833eb5ebf210cd9`. Integrated renderer SHA-256
-`2c9f97faf425c9d495d5ab8af65dafc1b2fd2ed4346c9774fccd00049625dcc5`.
-ReleaseSafe: 159 cascade, 135 intake, 57 layout, 158 JavaScript VM, and 47 HTML
-tree tests. No new native runtime dependencies.
+`1f7bd1e77f75a30f4d1e1d6438aa1596e918656afe16608eb4934d6238bb1041`.
+
+[Visual gut check on the same ten public sites](../visuals/checkpoint-63/README.md).

@@ -259,6 +259,27 @@ pub const PercentPadding = struct {
     }
 };
 
+/// Resolved against the formatting context's own definite available
+/// space, not treated as 100% of whichever box-sizing basis was selected.
+pub const StretchSizing = packed struct {
+    width: bool = false,
+    min_width: bool = false,
+    max_width: bool = false,
+    height: bool = false,
+    min_height: bool = false,
+    max_height: bool = false,
+
+    pub fn inlineAxis(value: StretchSizing) bool {
+        return value.width or value.min_width or value.max_width;
+    }
+    pub fn blockAxis(value: StretchSizing) bool {
+        return value.height or value.min_height or value.max_height;
+    }
+    pub fn any(value: StretchSizing) bool {
+        return value.inlineAxis() or value.blockAxis();
+    }
+};
+
 pub const Block = struct {
     id: u32,
     text: []const u8,
@@ -274,6 +295,7 @@ pub const Block = struct {
     aspect_ratio: ?AspectRatio = null,
     min_height: ?Width = null,
     max_height: ?Width = null,
+    stretch: StretchSizing = .{},
     padding: ?Insets = null,
     percent_padding: PercentPadding = .{},
     border_width: u32 = 0,
@@ -539,6 +561,7 @@ pub const LayoutError = error{
     UnsupportedFractionalMargin,
     UnsupportedFractionalPadding,
     UnsupportedNestedFlow,
+    UnsupportedStretchScope,
     UnsupportedHeightOverflow,
     InvalidViewport,
     InvalidMetrics,
@@ -1167,6 +1190,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             block.content_width = try fixedFlexMaxContent(block, blocks[i + 1 ..], local);
             block.intrinsic_width = null;
         }
+        if (block.stretch.any()) try resolveNormalStretch(blocks, prepared, i, local, &block);
         const model = try modelFor(local, block);
         const columns: ?multicol.Geometry = if (block.columns) |configuration| blk: {
             if (block.flex_item or block.flex_row != null or block.grid_template != null or block.kind != .text or
@@ -1592,7 +1616,22 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             child.y_64 += inset.top * subpixels_per_px;
         }
         const used = try flow.finish(0);
-        const ordinary_height = used.document_height_64 orelse used.document_height * subpixels_per_px;
+        var ordinary_height = used.document_height_64 orelse used.document_height * subpixels_per_px;
+        if (!flow_root and inset.bottom == 0) if (owner.model.content_height) |height| {
+            // The sole stretch-sized child may carry a trailing margin
+            // ignored by the sizing equation. Its used border box can
+            // fill this definite parent even when its hypothetical margin
+            // end extends below; no child paint crosses the parent's edge.
+            const limit = height * subpixels_per_px;
+            if (flow.y <= limit and ordinary_height > limit) {
+                for (blocks[p + 1 ..], p + 1..) |child_block, i| {
+                    if (child_block.flow_parent != p or !child_block.stretch.blockAxis() or
+                        prepared[i].used_after.value() <= 0) continue;
+                    ordinary_height = @intCast(flow.y);
+                    break;
+                }
+            }
+        };
         const float_extent = floating.clearance(.both);
         const children_height = if (flow_root) @max(ordinary_height, float_extent) else ordinary_height;
         // A net-zero strut still carries both signs. Merging its net
@@ -1669,6 +1708,60 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                 child.model.content_width + child.model.content_inset.horizontal() != 0;
         }
     }
+}
+
+/// Project a border-box fit into the authored basis so the shared min/max
+/// and preferred-size machinery still handles the final cascade constraints.
+pub fn stretchValue(available: u32, margin_before: i64, margin_after: i64, border_padding: u32, sizing: BoxSizing) LayoutError!u32 {
+    const fit = @max(border_padding, @as(i64, available) - margin_before - margin_after);
+    if (fit > max_viewport_axis) return error.UnsupportedStretchScope;
+    const border_size: u32 = @intCast(fit);
+    return if (sizing == .border_box) border_size else border_size - border_padding;
+}
+
+fn resolveNormalStretch(blocks: []const Block, prepared: *[max_blocks]Prepared, index: usize, local: Options, block: *Block) LayoutError!void {
+    if (local.margin_collapse == null or block.kind != .text or block.flex_item or block.flex_row != null or
+        block.grid_template != null or block.columns != null or block.floating != null or
+        block.clear_float != .none or block.flow_root or block.aspect_ratio != null)
+        return error.UnsupportedStretchScope;
+    for (blocks[index + 1 ..]) |other| {
+        if (other.flow_parent == index) return error.UnsupportedStretchScope;
+    }
+    const stretch = block.stretch;
+    const pad = block.padding orelse Insets.uniform(local.padding);
+    const border = block.border_edges orelse Insets.uniform(block.border_width);
+    if (stretch.inlineAxis()) {
+        const size = try stretchValue(local.width - 2 * local.outer, block.margin.left, block.margin.right, pad.horizontal() + border.horizontal(), block.box_sizing);
+        if (stretch.width) block.content_width = size;
+        if (stretch.min_width) block.min_width = .{ .px = size };
+        if (stretch.max_width) block.max_width = .{ .px = size };
+    }
+    if (stretch.blockAxis()) {
+        if (local.containing_height) |height| {
+            var top = block.margin.top;
+            var bottom = block.margin.bottom;
+            if (top != 0 or bottom != 0) {
+                const parent = block.flow_parent orelse return error.UnsupportedStretchScope;
+                if (blocks[parent].flow_root or top < 0 or bottom < 0) return error.UnsupportedStretchScope;
+                // Project adjoining edges only for an isolated in-flow
+                // child. Intervening siblings or BFC rules require the
+                // full margin-ignoring algorithm, not a guessed basis.
+                for (blocks[parent + 1 ..], parent + 1..) |other, j| {
+                    if (j != index and other.flow_parent == parent) return error.UnsupportedStretchScope;
+                }
+                const inset = prepared[parent].model.content_inset;
+                if (inset.top == 0) top = 0;
+                if (inset.bottom == 0) bottom = 0;
+            }
+            const size = try stretchValue(height, top, bottom, pad.vertical() + border.vertical(), block.box_sizing);
+            if (stretch.height) block.content_height = size;
+            if (stretch.min_height) block.min_height = .{ .px = size };
+            if (stretch.max_height) block.max_height = .{ .px = size };
+        }
+        // An indefinite basis supplies no length (preferred auto,
+        // unconstrained maximum, automatic minimum).
+    }
+    block.stretch = .{};
 }
 
 fn isPercentage(value: ?Width) bool {
@@ -3106,4 +3199,11 @@ test "normal cleared parent uses the actual float floor and preserves its child'
         try std.testing.expectEqual(case.y, boxes[3].rect.y);
         try std.testing.expectEqual(case.y + 30, boxes[4].rect.y);
     }
+}
+
+test "stretch targets the margin box independent of the authored sizing basis" {
+    try std.testing.expectEqual(@as(u32, 75), try stretchValue(100, 5, 8, 12, .content_box));
+    try std.testing.expectEqual(@as(u32, 87), try stretchValue(100, 5, 8, 12, .border_box));
+    try std.testing.expectEqual(@as(u32, 0), try stretchValue(10, 5, 8, 12, .content_box));
+    try std.testing.expectEqual(@as(u32, 12), try stretchValue(10, 5, 8, 12, .border_box));
 }

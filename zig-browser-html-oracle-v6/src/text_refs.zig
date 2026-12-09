@@ -7,6 +7,17 @@ const replacement = "\xef\xbf\xbd";
 /// Owns the returned bytes. Applies HTML newline normalization. Character
 /// references are interpreted in data, RCDATA, and attribute text, never raw text.
 pub fn decode(allocator: std.mem.Allocator, input: []const u8, mode: Mode) std.mem.Allocator.Error![]u8 {
+    return decodeImpl(allocator, input, mode, false);
+}
+
+/// Tree construction may ignore literal NUL character tokens in data.
+/// Do not remove bytes before scanning: that could join a split character
+/// reference and change its interpretation (e.g. &am<NUL>p;).
+pub fn decodeDataIgnoringNulls(allocator: std.mem.Allocator, input: []const u8) std.mem.Allocator.Error![]u8 {
+    return decodeImpl(allocator, input, .data, true);
+}
+
+fn decodeImpl(allocator: std.mem.Allocator, input: []const u8, mode: Mode, ignore_null: bool) std.mem.Allocator.Error![]u8 {
     var output: std.ArrayList(u8) = .empty;
     errdefer output.deinit(allocator);
     var i: usize = 0;
@@ -18,7 +29,7 @@ pub fn decode(allocator: std.mem.Allocator, input: []const u8, mode: Mode) std.m
                 if (i < input.len and input[i] == '\n') i += 1;
             },
             0 => {
-                try output.appendSlice(allocator, replacement);
+                if (!ignore_null) try output.appendSlice(allocator, replacement);
                 i += 1;
             },
             '&' => {

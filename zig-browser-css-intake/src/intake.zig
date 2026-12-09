@@ -1179,18 +1179,29 @@ fn mapColumnBreak(value: ?cascade.Columns.Break) layout.multicol.Break {
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
+    return (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or stretchFor(style).blockAxis() or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasPhysicalBorder(style) or
         (style.borders == null and (style.border_color != null or style.border_width != null));
 }
 
+fn stretchFor(style: cascade.Style) layout.StretchSizing {
+    return .{
+        .width = style.width != null and style.width.? == .stretch,
+        .min_width = style.min_width != null and style.min_width.? == .stretch,
+        .max_width = style.max_width != null and style.max_width.? == .stretch,
+        .height = style.height != null and style.height.? == .stretch,
+        .min_height = style.min_height != null and style.min_height.? == .stretch,
+        .max_height = style.max_height != null and style.max_height.? == .stretch,
+    };
+}
+
 fn heightBound(height: ?cascade.Height) ?layout.Width {
     return switch (height orelse return null) {
         .px => |n| .{ .px = n },
         .percent => |n| .{ .percent = n },
-        .auto, .none, .fractional_px => null,
+        .auto, .none, .fractional_px, .stretch => null,
     };
 }
 
@@ -1238,7 +1249,7 @@ fn percentHeight(height: ?cascade.Height) ?u32 {
 }
 
 fn requiresHeightFlow(style: cascade.Style) bool {
-    return percentHeight(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null;
+    return stretchFor(style).blockAxis() or percentHeight(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null;
 }
 
 fn widthBound(width: ?cascade.Width) !?layout.Width {
@@ -1246,6 +1257,7 @@ fn widthBound(width: ?cascade.Width) !?layout.Width {
         .px => |n| .{ .px = n },
         .percent => |n| .{ .percent = n },
         .min_content, .max_content, .fit_content => error.UnsupportedIntrinsicInlineSize,
+        .stretch => null,
     };
 }
 
@@ -1884,6 +1896,7 @@ const BodyFlow = struct {
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
         if (style.height != null and style.height.? == .fractional_px) return error.UnsupportedFractionalGeometry;
+        if (stretchFor(style).any()) return error.UnsupportedBodyGeometry;
         if (style.hasColumns() or (style.column_span orelse .none) == .all) return error.UnsupportedMulticolScope;
         if ((style.float orelse .none) != .none or (style.clear orelse .none) != .none) return error.UnsupportedFloatScope;
         if (preferredAspectRatio(style) != null) return error.UnsupportedAspectRatio;
@@ -1921,7 +1934,7 @@ const BodyFlow = struct {
                 std.math.sub(u32, px, extra_width) catch return error.UnsupportedBodyGeometry
             else
                 px,
-            .min_content, .max_content, .fit_content => return error.UnsupportedBodyGeometry,
+            .min_content, .max_content, .fit_content, .stretch => return error.UnsupportedBodyGeometry,
         } else @as(u32, @intCast(available));
         if (width == 0 or width > available) return error.UnsupportedBodyGeometry;
         const auto: layout.AutoMargins = .{ .left = marginIsAuto(style.margin_left), .right = marginIsAuto(style.margin_right) };
@@ -2568,6 +2581,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                 }
                 if (!state.hidden) {
+                    if (stretchFor(style).any() and (!standards_body or flex_item or state.within_flex_item or
+                        !(normalBlockTag(tag) or dom.eq(tag, "p")) or
+                        (style.display != null and style.display != .block) or
+                        (style.position orelse .static) == .relative or
+                        (style.float orelse .none) != .none or (style.clear orelse .none) != .none or
+                        preferredAspectRatio(style) != null or style.hasColumns() or hasTranslation(style)))
+                        return error.UnsupportedStretchScope;
                     if (style.height != null and style.height.? == .fractional_px) {
                         if (!standards_body or flex_item or state.within_flex_item or
                             positionForHeightProjection(style) or !(normalBlockTag(tag) or dom.eq(tag, "p"))) return error.UnsupportedFractionalGeometry;
@@ -2946,9 +2966,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var geometry: [layout.max_blocks]layout.Box = undefined;
     var spans: [layout.max_blocks]Span = @splat(.{});
     var nested_owner: [layout.max_blocks]bool = @splat(false);
-    for (plans[0..count]) |plan| if (plan.flow_parent) |parent| {
-        nested_owner[parent] = true;
-    };
+    var detached_owner: [layout.max_blocks]bool = @splat(false);
+    for (plans[0..count]) |plan| {
+        if (plan.flow_parent) |parent| nested_owner[parent] = true;
+        if (plan.style.position == .absolute) if (plan.positioned_parent) |parent| {
+            detached_owner[parent] = true;
+        };
+    }
     // A zero entry means the strut's own face/weight. Absolute byte
     // indexing preserves the single normalized run shared by layout and paint.
     var inline_weights: ?[]f64 = null;
@@ -2963,7 +2987,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         // Whitespace-only anonymous runs between child block boxes don't
         // generate a line in collapsing modes. Skip them before advancing
         // the owner cursor; significant or preserved text still fails closed.
-        if (nested_owner[owner] and !line_break and
+        if ((nested_owner[owner] or (detached_owner[owner] and spans[owner].len == 0)) and !line_break and
             (plans[owner].white_space == .normal or plans[owner].white_space == .nowrap))
         {
             for (node.value) |ch| {
@@ -3073,7 +3097,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .min_content => .min_content,
             .max_content => .max_content,
             .fit_content => .fit_content,
-            .px, .percent => null,
+            .px, .percent, .stretch => null,
         } else null;
         if (intrinsic != null) {
             if (!standards_body or plan.block or plan.flex_item or plan.grid_template != null or
@@ -3226,11 +3250,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .disabled = plan.disabled,
             .content_width = if (plan.style.width) |w| switch (w) {
                 .px => |n| n,
-                .percent, .min_content, .max_content, .fit_content => null,
+                .percent, .min_content, .max_content, .fit_content, .stretch => null,
             } else null,
             .relative_width = if (plan.style.width) |w| switch (w) {
                 .percent => |n| n,
-                .px, .min_content, .max_content, .fit_content => null,
+                .px, .min_content, .max_content, .fit_content, .stretch => null,
             } else null,
             .intrinsic_width = intrinsic,
             .min_width = try widthBound(plan.style.min_width),
@@ -3240,6 +3264,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .aspect_ratio = preferredAspectRatio(plan.style),
             .min_height = heightBound(plan.style.min_height),
             .max_height = heightBound(plan.style.max_height),
+            .stretch = stretchFor(plan.style),
             .padding = paddingFor(plan.style, options.padding),
             .percent_padding = percentagePaddingFor(plan.style),
             .margin = .{
@@ -4908,4 +4933,20 @@ test "percentage padding uses each containing inline width across both axes" {
     const fractional = "<!doctype html><style>body{margin:0}section{padding-top:1.3%;height:10px}</style><section></section>";
     try std.testing.expectError(error.UnsupportedFractionalPadding, buildWithPreferences(a, fractional, options, body_fixture_preferences, null, null, &frame));
     try std.testing.expectEqualDeep(previous, frame.result);
+}
+
+test "definite stretch margins fill ordinary and positioned used boxes" {
+    var frame: Frame = .{};
+    const flow = "<!doctype html><style>body{margin:0}.p{width:100px;height:60px}.c{display:block;min-width:stretch;width:20px;min-height:stretch;margin:0 5px 15px;padding-left:7px;background:green}</style>" ++
+        "<div class=p><div class=c></div></div>";
+    try buildWithPreferences(a, flow, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 90), frame.boxes[1].geometry.rect.width);
+    try std.testing.expectEqual(@as(u32, 60), frame.boxes[1].geometry.rect.height);
+    const absolute = "<!doctype html><style>body{margin:0}.p{position:relative;width:100px;height:60px}" ++
+        ".c{position:absolute;left:10px;right:20px;bottom:10px;width:stretch;height:stretch;background:green}</style>" ++
+        "<div class=p> \n<div class=c></div> \n</div>";
+    try buildWithPreferences(a, absolute, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 70), frame.boxes[1].geometry.rect.width);
+    try std.testing.expectEqual(@as(u32, 50), frame.boxes[1].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 10), frame.boxes[1].geometry.rect.x);
 }

@@ -97,7 +97,28 @@ pub fn sizeAbsolute(block: layout.Block, fallback_padding: u32, containing: layo
     var detached = block;
     detached.margin = .{};
     detached.auto_margin = .{};
-    if (block.relative_width == null and block.content_width == null) {
+    const stretch = block.stretch;
+    if (stretch.any()) {
+        if (block.kind != .text or block.flex_row != null or block.flex_item or
+            block.grid_template != null or block.aspect_ratio != null or block.percent_padding.any())
+            return error.UnsupportedStretchScope;
+        if (stretch.inlineAxis()) {
+            const available = try x.available(containing.width, margin.left, margin.right);
+            const value = try layout.stretchValue(available, 0, 0, inline_edge, block.box_sizing);
+            if (stretch.width) detached.content_width = value;
+            if (stretch.min_width) detached.min_width = .{ .px = value };
+            if (stretch.max_width) detached.max_width = .{ .px = value };
+        }
+        if (stretch.blockAxis()) {
+            const available = try y.available(containing.height, margin.top, margin.bottom);
+            const value = try layout.stretchValue(available, 0, 0, block_edge, block.box_sizing);
+            if (stretch.height) detached.content_height = value;
+            if (stretch.min_height) detached.min_height = .{ .px = value };
+            if (stretch.max_height) detached.max_height = .{ .px = value };
+        }
+        detached.stretch = .{};
+    }
+    if (block.relative_width == null and detached.content_width == null) {
         const available = try x.available(containing.width, margin.left, margin.right);
         if (auto_x) {
             const contribution = try layout.intrinsicInlineSize(block);
@@ -110,7 +131,7 @@ pub fn sizeAbsolute(block: layout.Block, fallback_padding: u32, containing: layo
             detached.content_width = if (block.box_sizing == .border_box) available else available -| inline_edge;
         }
     }
-    if (block.content_height == null and block.relative_height == null and !auto_y) {
+    if (detached.content_height == null and block.relative_height == null and !auto_y) {
         const available = try y.available(containing.height, margin.top, margin.bottom);
         detached.content_height = if (block.box_sizing == .border_box) available else available -| block_edge;
     }

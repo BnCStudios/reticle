@@ -211,6 +211,30 @@ const CollectionOp = enum {
     setDelete,
     setClear,
     setForEach,
+    setDifference,
+    setIntersection,
+    setDisjoint,
+    setSubset,
+    setSuperset,
+    setSymmetricDifference,
+    setUnion,
+    setValues,
+    setEntries,
+    mapKeys,
+    mapValues,
+    mapEntries,
+    mapGetOrInsert,
+    mapGetOrInsertComputed,
+    setIteratorNext,
+    mapIteratorNext,
+};
+
+const CollectionIteration = enum { key, value, map_pair, set_pair };
+const CollectionCursor = struct {
+    owner: heap.Ref,
+    kind: CollectionIteration,
+    serial: u64 = 0,
+    finished: bool = false,
 };
 const collection_capacity = 64;
 const CollectionEntry = struct { owner: heap.Ref, serial: u64, key: Value, value: Value };
@@ -231,6 +255,9 @@ pub const State = struct {
     reflect_functions: [@typeInfo(Parser.ReflectOperation).@"enum".field_names.len]?heap.Ref = @splat(null),
     uri_functions: [@typeInfo(uri.Operation).@"enum".field_names.len]?heap.Ref = @splat(null),
     collection_prototypes: [2]?heap.Ref = @splat(null),
+    collection_iterator_prototypes: [2]?heap.Ref = @splat(null),
+    collection_iterators: [heap.max_objects]?CollectionCursor = @splat(null),
+    collection_function_properties: [@typeInfo(CollectionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     collections: [heap.max_objects]?CollectionState = @splat(null),
     collection_entries: [collection_capacity]?CollectionEntry = @splat(null),
     collection_serial: u64 = 0,
@@ -1732,6 +1759,7 @@ const Parser = struct {
         empty,
         array: struct { ref: heap.Ref, index: u32 = 0 },
         scalars: std.unicode.Wtf8Iterator,
+        collection: CollectionCursor,
         properties: struct {
             next: ?heap.Ref,
             current: ?heap.Ref = null,
@@ -1763,6 +1791,11 @@ const Parser = struct {
         } else if (value.* == .object) {
             if ((try self.state.objects.kind(value.object)) == .array and (try self.actualPrototypeRoots(value.object)).array)
                 return .{ .array = .{ .ref = value.object } };
+            if (self.state.collections[value.object.slot]) |col| {
+                const proto = try self.collectionPrototype(col.brand);
+                if (!(try self.objectIntrinsic(.isPrototypeOf, .{ .object = proto }, &.{value.*})).truthy()) return self.raiseNativeException(.TypeError);
+                return .{ .collection = .{ .owner = value.object, .kind = if (col.brand == .Set) .key else .map_pair } };
+            }
             const inner = try self.state.objects.boxedPrimitive(value.object) orelse return self.raiseNativeException(.TypeError);
             if (inner != .string or try self.state.objects.prototype(value.object) != .standard)
                 return self.raiseNativeException(.TypeError);
@@ -1798,6 +1831,7 @@ const Parser = struct {
                 const slice = scalars.nextCodepointSlice() orelse return null;
                 return .{ .string = try String.fromCanonical(slice) };
             },
+            .collection => |*it| return self.collectionIteratorStep(it),
             .properties => |*walk| {
                 while (true) {
                     try self.charge(true);
@@ -3041,6 +3075,7 @@ const Parser = struct {
         const constructor_kind = boxedConstructor(known.bytes);
         const error_class = std.meta.stringToEnum(heap.ErrorClass, known.bytes);
         const array = std.mem.eql(u8, known.bytes, "Array");
+        const collection = std.meta.stringToEnum(CollectionKind, known.bytes);
         if (self.tok.kind == .dot or self.tok.kind == .lbracket or self.tok.kind == .lparen or
             self.tok.kind == .inc or self.tok.kind == .dec or precedence(self.tok.kind) > precedence(.instanceof))
             return error.UnsupportedSyntax;
@@ -3053,7 +3088,11 @@ const Parser = struct {
             return self.objectIntrinsic(.isPrototypeOf, .{ .object = prototype }, &.{candidate});
         }
         if (self.declarations.findFunction(known.bytes) != null) return error.UnsupportedSyntax;
-        if (constructor_kind == null and error_class == null and !array) return error.UnsupportedSyntax;
+        if (constructor_kind == null and error_class == null and !array and collection == null) return error.UnsupportedSyntax;
+        if (collection) |kind| {
+            if (candidate != .object) return .{ .boolean = false };
+            return self.objectIntrinsic(.isPrototypeOf, .{ .object = try self.collectionPrototype(kind) }, &.{candidate});
+        }
         if (error_class) |class| {
             if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
             if (candidate != .object) return .{ .boolean = false };
@@ -3268,9 +3307,17 @@ const Parser = struct {
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("constructor"), collectionIntrinsic(if (kind == .Map) .Map else .Set));
         const Method = struct { []const u8, CollectionOp };
         const methods: []const Method = if (kind == .Map)
-            &.{ .{ "get", .mapGet }, .{ "set", .mapSet }, .{ "has", .mapHas }, .{ "delete", .mapDelete }, .{ "clear", .mapClear }, .{ "forEach", .mapForEach } }
+            &.{
+                .{ "get", .mapGet },         .{ "set", .mapSet },                 .{ "has", .mapHas },                                 .{ "delete", .mapDelete },
+                .{ "clear", .mapClear },     .{ "forEach", .mapForEach },         .{ "keys", .mapKeys },                               .{ "values", .mapValues },
+                .{ "entries", .mapEntries }, .{ "getOrInsert", .mapGetOrInsert }, .{ "getOrInsertComputed", .mapGetOrInsertComputed },
+            }
         else
-            &.{ .{ "add", .setAdd }, .{ "has", .setHas }, .{ "delete", .setDelete }, .{ "clear", .setClear }, .{ "forEach", .setForEach } };
+            &.{
+                .{ "add", .setAdd },                 .{ "has", .setHas },           .{ "delete", .setDelete },         .{ "clear", .setClear },                             .{ "forEach", .setForEach },
+                .{ "keys", .setValues },             .{ "values", .setValues },     .{ "entries", .setEntries },       .{ "difference", .setDifference },                   .{ "intersection", .setIntersection },
+                .{ "isDisjointFrom", .setDisjoint }, .{ "isSubsetOf", .setSubset }, .{ "isSupersetOf", .setSuperset }, .{ "symmetricDifference", .setSymmetricDifference }, .{ "union", .setUnion },
+            };
         for (methods) |method|
             try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(method[0]), collectionIntrinsic(method[1]));
         self.state.collection_prototypes[index] = ref;
@@ -3319,17 +3366,10 @@ const Parser = struct {
         if (input == .undefined or input == .null) return receiver;
         const adder = try self.propertyGet(.{ .object = instance, .key = try heap.Key.fromAscii(if (kind == .Map) "set" else "add") });
         if (adder != .callable) return self.raiseNative(.TypeError);
-        // Built-in Array iteration only; Symbol and custom iterators are outside the profile.
-        if (input == .string) return error.UnsupportedSyntax;
-        if (input != .object) return self.raiseNative(.TypeError);
-        if (try self.state.objects.kind(input.object) != .array) {
-            if (self.state.collections[input.object.slot] != null) return error.UnsupportedSyntax;
-            return self.raiseNative(.TypeError);
-        }
-        var i: u32 = 0;
-        while (i < try self.state.objects.length(input.object)) : (i += 1) {
-            try self.charge(true);
-            const item = (try self.arrayElement(input.object, i)) orelse .undefined;
+        // Real bounded Array, String, Set and Map built-in iteration.
+        var text: String = undefined;
+        var walk = try self.makeEnumeration(&input, .values, &text);
+        while (try self.nextEnumeration(&walk)) |item| {
             if (kind == .Set) {
                 _ = try self.callFunction(adder.callable, &.{item}, receiver);
             } else {
@@ -3342,11 +3382,233 @@ const Parser = struct {
         return receiver;
     }
 
+    fn collectionMetadata(op: CollectionOp) struct { name: []const u8, length: f64 } {
+        return .{ .name = switch (op) {
+            .Map => "Map",
+            .Set => "Set",
+            .mapGet => "get",
+            .mapSet => "set",
+            .setAdd => "add",
+            .mapHas, .setHas => "has",
+            .mapDelete, .setDelete => "delete",
+            .mapClear, .setClear => "clear",
+            .mapForEach, .setForEach => "forEach",
+            .setDifference => "difference",
+            .setIntersection => "intersection",
+            .setDisjoint => "isDisjointFrom",
+            .setSubset => "isSubsetOf",
+            .setSuperset => "isSupersetOf",
+            .setSymmetricDifference => "symmetricDifference",
+            .setUnion => "union",
+            .mapKeys => "keys",
+            .setValues, .mapValues => "values",
+            .setEntries, .mapEntries => "entries",
+            .mapGetOrInsert => "getOrInsert",
+            .mapGetOrInsertComputed => "getOrInsertComputed",
+            .setIteratorNext, .mapIteratorNext => "next",
+        }, .length = switch (op) {
+            .Map, .Set, .mapClear, .setClear, .mapKeys, .mapValues, .mapEntries, .setValues, .setEntries, .setIteratorNext, .mapIteratorNext => 0,
+            .mapSet, .mapGetOrInsert, .mapGetOrInsertComputed => 2,
+            else => 1,
+        } };
+    }
+
+    fn collectionNext(self: *Parser, owner: heap.Ref, serial: u64) Error!?CollectionEntry {
+        try self.charge(true);
+        var next: ?CollectionEntry = null;
+        for (self.state.collection_entries) |slot| if (slot) |entry| {
+            if (entry.owner.identity(owner) and entry.serial > serial and (next == null or entry.serial < next.?.serial))
+                next = entry;
+        };
+        return next;
+    }
+
+    fn makeCollectionIterator(self: *Parser, owner: heap.Ref, kind: CollectionIteration) Error!Value {
+        const ref = try self.state.objects.create(.ordinary);
+        const brand = self.state.collections[owner.slot].?.brand;
+        const index = @backingInt(brand);
+        const parent = self.state.collection_iterator_prototypes[index] orelse blk: {
+            const proto = try self.state.objects.create(.ordinary);
+            try self.state.objects.seedIntrinsic(proto, try heap.Key.fromAscii("next"), collectionIntrinsic(if (brand == .Set) .setIteratorNext else .mapIteratorNext));
+            self.state.collection_iterator_prototypes[index] = proto;
+            break :blk proto;
+        };
+        try self.state.objects.setPrototype(ref, .{ .object = parent });
+        self.state.collection_iterators[ref.slot] = .{ .owner = owner, .kind = kind };
+        return .{ .object = ref };
+    }
+
+    fn collectionIteratorStep(self: *Parser, cursor: *CollectionCursor) Error!?Value {
+        if (cursor.finished) return null;
+        const next = (try self.collectionNext(cursor.owner, cursor.serial)) orelse {
+            cursor.finished = true;
+            return null;
+        };
+        cursor.serial = next.serial;
+        return switch (cursor.kind) {
+            .key => next.key,
+            .value => next.value,
+            .map_pair => try self.makeArray(&.{ next.key, next.value }, false),
+            .set_pair => try self.makeArray(&.{ next.key, next.key }, false),
+        };
+    }
+
+    fn collectionNextResult(self: *Parser, brand: CollectionKind, receiver: Value) Error!Value {
+        if (receiver != .object) return self.raiseNative(.TypeError);
+        const slot = &self.state.collection_iterators[receiver.object.slot];
+        if (slot.* == null or self.state.collections[slot.*.?.owner.slot].?.brand != brand) return self.raiseNative(.TypeError);
+        const next = try self.collectionIteratorStep(&slot.*.?);
+        const result = try self.state.objects.create(.ordinary);
+        try self.putOwn(result, try heap.Key.fromAscii("value"), next orelse .undefined);
+        try self.putOwn(result, try heap.Key.fromAscii("done"), .{ .boolean = next == null });
+        return .{ .object = result };
+    }
+
+    const SetRecord = struct {
+        object: Value,
+        size: f64,
+        has: CallableRef,
+        keys: CallableRef,
+    };
+    const IteratorRecord = struct { iterator: Value, next: Value };
+
+    fn setRecord(self: *Parser, other: Value) Error!SetRecord {
+        if (other == .callable) return error.UnsupportedSyntax;
+        if (other != .object) return self.raiseNativeException(.TypeError);
+        const raw = try self.propertyGet(.{ .object = other.object, .key = try heap.Key.fromAscii("size") });
+        if (raw == .callable) return error.UnsupportedSyntax;
+        const primitive = try self.hostedOrdinaryPrimitive(raw, .number);
+        if (primitive == .bigint) return self.raiseNativeException(.TypeError);
+        const number = toNumber(primitive);
+        if (std.math.isNan(number)) return self.raiseNativeException(.TypeError);
+        const size = @trunc(number);
+        if (size < 0) return self.raiseNativeException(.RangeError);
+        const has = try self.propertyGet(.{ .object = other.object, .key = try heap.Key.fromAscii("has") });
+        if (has != .callable) return self.raiseNativeException(.TypeError);
+        const keys = try self.propertyGet(.{ .object = other.object, .key = try heap.Key.fromAscii("keys") });
+        if (keys != .callable) return self.raiseNativeException(.TypeError);
+        return .{ .object = other, .size = size, .has = has.callable, .keys = keys.callable };
+    }
+
+    fn setKeysIterator(self: *Parser, other: SetRecord) Error!IteratorRecord {
+        const iterator = try self.callFunction(other.keys, &.{}, other.object);
+        if (iterator == .callable) return error.UnsupportedSyntax;
+        if (iterator != .object) return self.raiseNativeException(.TypeError);
+        const next = try self.propertyGet(.{ .object = iterator.object, .key = try heap.Key.fromAscii("next") });
+        return .{ .iterator = iterator, .next = next };
+    }
+
+    fn setKeysStep(self: *Parser, record: IteratorRecord) Error!?Value {
+        try self.charge(true);
+        const receiver = record.iterator.object;
+        if (record.next != .callable) return self.raiseNativeException(.TypeError);
+        if (self.state.collection_iterators[receiver.slot]) |native| {
+            const brand = self.state.collections[native.owner.slot].?.brand;
+            const op: CollectionOp = if (brand == .Set) .setIteratorNext else .mapIteratorNext;
+            if (record.next.callable.methodAs(CollectionOp, CallableRef.collection_native_base) == op) {
+                // Genuine native iterator result has own unobservable data
+                // properties; only the abstract value/done pair is consumed here.
+                return self.collectionIteratorStep(&self.state.collection_iterators[receiver.slot].?);
+            }
+        }
+        const item = try self.callFunction(record.next.callable, &.{}, record.iterator);
+        if (item == .callable) return error.UnsupportedSyntax;
+        if (item != .object) return self.raiseNativeException(.TypeError);
+        const done = try self.propertyGet(.{ .object = item.object, .key = try heap.Key.fromAscii("done") });
+        if (done.truthy()) return null;
+        return try self.propertyGet(.{ .object = item.object, .key = try heap.Key.fromAscii("value") });
+    }
+
+    fn setKeysClose(self: *Parser, record: IteratorRecord) Error!void {
+        const method = try self.propertyGet(.{ .object = record.iterator.object, .key = try heap.Key.fromAscii("return") });
+        if (method == .undefined or method == .null) return;
+        if (method != .callable) return self.raiseNativeException(.TypeError);
+        const result = try self.callFunction(method.callable, &.{}, record.iterator);
+        if (result != .object and result != .callable) return self.raiseNativeException(.TypeError);
+    }
+
+    fn collectionRemove(self: *Parser, owner: heap.Ref, key: Value) Error!void {
+        if (try self.collectionFind(owner, key)) |i| {
+            self.state.collection_entries[i] = null;
+            self.state.collections[owner.slot].?.len -= 1;
+        }
+    }
+
+    fn copySet(self: *Parser, from: heap.Ref, to: heap.Ref) Error!void {
+        var serial: u64 = 0;
+        while (try self.collectionNext(from, serial)) |entry| {
+            serial = entry.serial;
+            try self.collectionInsert(to, entry.key, .undefined);
+        }
+    }
+
+    fn setOperation(self: *Parser, operation: CollectionOp, owner: heap.Ref, other: Value) Error!Value {
+        const record = try self.setRecord(other);
+        // GetSetRecord can execute getters that mutate the receiver, so
+        // obtain its current size only after these ordered reads finish.
+        const size: f64 = @floatFromInt(self.state.collections[owner.slot].?.len);
+        const use_this = size <= record.size;
+        if (operation == .setSubset and !use_this) return .{ .boolean = false };
+        if (operation == .setSuperset and size < record.size) return .{ .boolean = false };
+        const relation = operation == .setSubset or operation == .setSuperset or operation == .setDisjoint;
+        const keys_first = operation == .setSymmetricDifference or operation == .setUnion;
+        // Union and symmetric difference call keys before snapshotting this.
+        const early_iterator: ?IteratorRecord = if (keys_first) try self.setKeysIterator(record) else null;
+        const result = if (relation) null else (try self.makeCollection(.Set, &.{})).object;
+        if (result) |r| {
+            if (operation != .setIntersection) try self.copySet(owner, r);
+        }
+        const iterate_this = operation == .setSubset or (use_this and
+            (operation == .setDifference or operation == .setIntersection or operation == .setDisjoint));
+        if (iterate_this) {
+            // Difference iterates the pre-call clone, not the live source.
+            // The other three walk the source's live insertion serials.
+            const subject = if (operation == .setDifference) result.? else owner;
+            var serial: u64 = 0;
+            while (try self.collectionNext(subject, serial)) |entry| {
+                serial = entry.serial;
+                const has = (try self.callFunction(record.has, &.{entry.key}, record.object)).truthy();
+                switch (operation) {
+                    .setSubset => if (!has) return .{ .boolean = false },
+                    .setDisjoint => if (has) return .{ .boolean = false },
+                    .setDifference => if (has) try self.collectionRemove(result.?, entry.key),
+                    .setIntersection => if (has) try self.collectionInsert(result.?, entry.key, .undefined),
+                    else => unreachable,
+                }
+            }
+        } else {
+            const iterator = early_iterator orelse try self.setKeysIterator(record);
+            while (try self.setKeysStep(iterator)) |value| {
+                switch (operation) {
+                    .setSuperset, .setDisjoint => {
+                        const present = (try self.collectionFind(owner, value)) != null;
+                        if (present == (operation == .setDisjoint)) {
+                            try self.setKeysClose(iterator);
+                            return .{ .boolean = false };
+                        }
+                    },
+                    .setDifference => try self.collectionRemove(result.?, value),
+                    .setIntersection => if ((try self.collectionFind(owner, value)) != null)
+                        try self.collectionInsert(result.?, value, .undefined),
+                    .setUnion => try self.collectionInsert(result.?, value, .undefined),
+                    .setSymmetricDifference => if ((try self.collectionFind(owner, value)) != null)
+                        try self.collectionRemove(result.?, value)
+                    else
+                        try self.collectionInsert(result.?, value, .undefined),
+                    else => unreachable,
+                }
+            }
+        }
+        return if (result) |r| .{ .object = r } else .{ .boolean = true };
+    }
+
     fn collectionCall(self: *Parser, op: CollectionOp, receiver: Value, args: []const Value) Error!Value {
         try self.charge(true);
         const brand: CollectionKind = switch (op) {
             .Map, .Set => return self.raiseNative(.TypeError),
-            .mapGet, .mapSet, .mapHas, .mapDelete, .mapClear, .mapForEach => .Map,
+            .setIteratorNext => return self.collectionNextResult(.Set, receiver),
+            .mapIteratorNext => return self.collectionNextResult(.Map, receiver),
+            .mapGet, .mapSet, .mapHas, .mapDelete, .mapClear, .mapForEach, .mapKeys, .mapValues, .mapEntries, .mapGetOrInsert, .mapGetOrInsertComputed => .Map,
             else => .Set,
         };
         if (receiver != .object) return self.raiseNative(.TypeError);
@@ -3356,6 +3618,22 @@ const Parser = struct {
         const first = if (args.len > 0) args[0] else .undefined;
         const second = if (args.len > 1) args[1] else .undefined;
         switch (op) {
+            .setDifference, .setIntersection, .setDisjoint, .setSubset, .setSuperset, .setSymmetricDifference, .setUnion => return self.setOperation(op, owner, first),
+            .mapKeys, .setValues => return self.makeCollectionIterator(owner, .key),
+            .mapValues => return self.makeCollectionIterator(owner, .value),
+            .mapEntries => return self.makeCollectionIterator(owner, .map_pair),
+            .setEntries => return self.makeCollectionIterator(owner, .set_pair),
+            .mapGetOrInsert, .mapGetOrInsertComputed => {
+                const computed = op == .mapGetOrInsertComputed;
+                if (computed and second != .callable) return self.raiseNative(.TypeError);
+                const key: Value = if (first == .number and first.number == 0) .{ .number = 0 } else first;
+                if (try self.collectionFind(owner, key)) |i| return self.state.collection_entries[i].?.value;
+                const value = if (computed) try self.callFunction(second.callable, &.{key}, .undefined) else second;
+                // Re-search after callback mutation: update in-place if the
+                // callback inserted this key, without changing insertion order.
+                try self.collectionInsert(owner, key, value);
+                return value;
+            },
             .mapSet, .setAdd => {
                 try self.collectionInsert(owner, first, if (brand == .Map) second else .undefined);
                 return receiver;
@@ -3473,7 +3751,7 @@ const Parser = struct {
     fn uriCall(self: *Parser, operation: uri.Operation, args: []const Value) Error!Value {
         try self.charge(true);
         const first: Value = if (args.len == 0) .undefined else args[0];
-        const primitive = try self.uriStringPrimitive(first);
+        const primitive = try self.hostedOrdinaryPrimitive(first, .string);
         const input = try self.jsString(primitive);
         var out: String = .{};
         out.len = uri.run(operation, input.slice(), &out.buf, &self.budget) catch |err| switch (err) {
@@ -3483,14 +3761,15 @@ const Parser = struct {
         return .{ .string = out };
     }
 
-    // OrdinaryToPrimitive with the string hint, including real inherited
-    // property reads and accessor/call side effects in the admitted heap.
-    fn uriStringPrimitive(self: *Parser, value: Value) Error!Value {
+    // OrdinaryToPrimitive including real inherited property reads and
+    // accessor/call side effects in the admitted heap.
+    fn hostedOrdinaryPrimitive(self: *Parser, value: Value, hint: CoercionHint) Error!Value {
         if (value != .object) return value;
         const ref = value.object;
         const roots = try self.actualPrototypeRoots(ref);
         const boxed = try self.state.objects.boxedPrimitive(ref);
-        for ([_][]const u8{ "toString", "valueOf" }, 0..) |name, index| {
+        const order = if (hint == .string) [_][]const u8{ "toString", "valueOf" } else [_][]const u8{ "valueOf", "toString" };
+        for (order) |name| {
             const p: Property = .{ .object = ref, .key = try heap.Key.fromAscii(name) };
             if (try self.locateProperty(p, false)) |prop| {
                 const method = if (!prop.accessor) prop.value else if (prop.getter == .undefined) .undefined else try self.callFunction(prop.getter.callable, &.{}, value);
@@ -3500,7 +3779,7 @@ const Parser = struct {
                 continue;
             }
             if (!roots.object) continue;
-            if (index == 1) {
+            if (std.mem.eql(u8, name, "valueOf")) {
                 if (boxed) |primitive| return primitive;
                 continue;
             }
@@ -4663,6 +4942,19 @@ const Parser = struct {
             self.state.uri_functions[index] = obj;
             return obj;
         }
+        if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |native| {
+            // Constructors have existing separate prototype resolution.
+            if (native != .Map and native != .Set) {
+                const i: usize = @backingInt(native);
+                if (self.state.collection_function_properties[i]) |obj| return obj;
+                const obj = try self.state.objects.create(.ordinary);
+                const meta = collectionMetadata(native);
+                try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("length"), .{ .value = .{ .number = meta.length }, .configurable = true });
+                try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("name"), .{ .value = .{ .string = try String.init(meta.name) }, .configurable = true });
+                self.state.collection_function_properties[i] = obj;
+                return obj;
+            }
+        }
         const id = ref.methodAs(ReflectOperation, CallableRef.reflect_native_base) orelse return null;
         const n: usize = @backingInt(id);
         if (self.state.reflect_functions[n]) |obj| return obj;
@@ -4692,6 +4984,9 @@ const Parser = struct {
             if (target != .callable or new_target != .callable or list != .object) return self.raiseNative(.TypeError);
             if (target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
                 new_target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null) return self.raiseNative(.TypeError);
+            for ([_]CallableRef{ target.callable, new_target.callable }) |ref| if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op| {
+                if (op != .Map and op != .Set) return self.raiseNative(.TypeError);
+            };
             if (!isClassCallable(target.callable) or !isClassCallable(new_target.callable)) return error.UnsupportedSyntax;
             var storage: [max_args]Value = undefined;
             return self.instantiateClass(target.callable, try self.applyArguments(list, &storage), new_target.callable);
@@ -6194,25 +6489,11 @@ const Parser = struct {
                         continue;
                     }
                     if (receiver.callable.methodAs(CollectionOp, CallableRef.collection_native_base)) |native| {
-                        const name = switch (native) {
-                            .Map => "Map",
-                            .Set => "Set",
-                            .mapGet => "get",
-                            .mapSet => "set",
-                            .setAdd => "add",
-                            .mapHas, .setHas => "has",
-                            .mapDelete, .setDelete => "delete",
-                            .mapClear, .setClear => "clear",
-                            .mapForEach, .setForEach => "forEach",
-                        };
+                        const meta = collectionMetadata(native);
                         if (key.isLength()) {
-                            receiver = .{ .number = switch (native) {
-                                .Map, .Set, .mapClear, .setClear => 0,
-                                .mapSet => 2,
-                                else => 1,
-                            } };
+                            receiver = .{ .number = meta.length };
                         } else if (std.mem.eql(u8, key.name.slice(), "name")) {
-                            receiver = .{ .string = try String.init(name) };
+                            receiver = .{ .string = try String.init(meta.name) };
                         } else if (std.mem.eql(u8, key.name.slice(), "prototype") and (native == .Map or native == .Set)) {
                             receiver = .{ .object = try self.collectionPrototype(if (native == .Map) .Map else .Set) };
                         } else return error.UnsupportedSyntax;
@@ -9142,5 +9423,57 @@ test "URI coercion calls in hint order and observes catchable failures" {
         \\c === "%uD83D%uDC1D%uD800" && d === "🐝\uD800" && caught;
     ;
     const result = try state.run(source, null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "Set algebra preserves selected order, keyed equality and native collection iteration" {
+    var left: State = .{};
+    const first = try left.run(
+        \\const a = new Set([2,-0,NaN,1]); const b = new Set([1,NaN,5]);
+        \\const u = a.union(b), i = a.intersection(b), d = a.difference(b), x = a.symmetricDifference(b);
+        \\const order = [...i]; const all=[...u];
+        \\u instanceof Set && u.size === 5 && Object.is(all[1], 0) &&
+        \\order[0]===1 && Object.is(order[1],NaN) && [...d].join() === "2,0" &&
+        \\[...x].join() === "2,0,5" && a.isSupersetOf(i) && i.isSubsetOf(b) && !a.isDisjointFrom(b);
+    , null);
+    try std.testing.expect(first == .boolean and first.boolean);
+    var right: State = .{};
+    const second = try right.run(
+        \\const a = new Set([2,-0,NaN,1]);
+        \\const both = [...a.union(new Map([[7,'yes'],[1,'no']]))];
+        \\const aIt = a.keys(); aIt.next(); a.delete(0); a.add(8);
+        \\both[4] === 7 && Object.is(aIt.next().value,NaN);
+    , null);
+    try std.testing.expect(second == .boolean and second.boolean);
+}
+
+test "Set-like protocol normalizes sizes, captures getters and closes early iterators" {
+    var state: State = .{};
+    const result = try state.run(
+        \\let trace=""; const a=new Set([1,2]);
+        \\const other={has(){return false;}, keys(){trace+="k";return {
+        \\  next(){trace+="n";return {value:1,done:false};},"return":function(){trace+="c";return {};}
+        \\};}};
+        \\Object.defineProperty(other,"size",{get:function(){trace+="s";return {valueOf(){trace+="v";return 1;}};}});
+        \\const disjoint=a.isDisjointFrom(other);
+        \\let bad=false;try { a.union({size:-1, has(){}, keys(){}}); } catch(e){bad=e instanceof RangeError;}
+        \\disjoint === false && trace === "svknc" && bad;
+    , null);
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "Map insertion methods validate callback, normalize negative zero and respect re-entry" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const m=new Map();
+        \\const result=m.getOrInsertComputed(-0,k=>{
+        \\    if (!Object.is(k,+0)) throw new Error("wrong zero");
+        \\    m.set(0,10); m.set("later",20); return 30;
+        \\});
+        \\let bad=false;try{m.getOrInsertComputed(0,null);}catch(e){bad=e instanceof TypeError;}
+        \\const keys=[...m]; const stored=m.getOrInsert(0,99);
+        \\bad && result===30 && stored===30 && m.size===2 &&
+        \\Object.is(keys[0][0],0) && keys[0][1]===30 && keys[1][0]==="later";
+    , null);
     try std.testing.expect(result == .boolean and result.boolean);
 }

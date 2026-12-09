@@ -115,7 +115,9 @@ const properties = [_]Property{
     .{ .name = "animation-duration", .initial = "auto", .mode = .time_list },
     .{ .name = "animation-direction", .initial = "normal" },
     .{ .name = "animation-composition", .initial = "replace" },
-    .{ .name = "animation-iteration-count", .initial = "1" },
+    .{ .name = "animation-iteration-count", .initial = "1", .mode = .extra },
+    .{ .name = "-webkit-line-clamp", .initial = "none", .mode = .extra },
+    .{ .name = "text-overflow", .initial = "clip" },
     .{ .name = "transition-duration", .initial = "0s", .mode = .time_list },
     .{ .name = "transition-delay", .initial = "0s", .mode = .time_list },
     .{ .name = "transition-behavior", .initial = "normal" },
@@ -292,7 +294,7 @@ fn contains(raw: []const u8, token: []const u8) bool {
 fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
     if (raw.len > values.max_input or (p.mode != .extra and std.mem.indexOfScalar(u8, raw, '\\') != null) or contains(raw, "var(") or contains(raw, "env(")) return error.Unsupported;
     return switch (p.mode) {
-        .time_list => values.timeValue(raw, p.name, true),
+        .time_list => values.timeValueWithContext(raw, p.name, ctx),
         .clip_rect => values.computeClipRect(raw, ctx),
         .scroll_spacing => values.computedScrollSpacing(p.name, raw, ctx),
         .extra => Extra.compute(p.name, raw, ctx, null),
@@ -450,7 +452,8 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const path = try makePath(ctx);
     const transform = values.isTransformList(prop.name) or values.isTransformOrigin(prop.name);
     const active_filter = values.isFilterProperty(prop.name);
-    const query_basis = active_filter or transform or word(prop.name, "perspective -webkit-perspective") != null;
+    const contextual_timing = prop.mode == .time_list or same(prop.name, "animation-iteration-count");
+    const query_basis = active_filter or transform or contextual_timing or word(prop.name, "perspective -webkit-perspective") != null;
     // Each helper leaves a target inline declaration behind. An admitted family
     // may ignore unrelated sides only when its own setter fully overwrites the
     // queried components and there is no dependency on the previous sides.
@@ -931,4 +934,19 @@ test "resolved transform origins use a definite reference box and preserve the d
     try check("transform", "rotate(60deg)", .{}, "matrix(0.5, 0.866025, -0.866025, 0.5, 0, 0)");
     try check("transform", "matrix(0.0000123456789,0,0,1234567.123,0,0)", .{}, "matrix(1.23457e-05, 0, 0, 1.23457e+06, 0, 0)");
     try std.testing.expectEqual(Status.unsupported, computed("perspective-origin", "center", .{}).status);
+}
+
+test "animation timing lists retain fractions and resolve container-scoped signs" {
+    try check("animation-iteration-count", "0, infinite, 3.5", .{}, "0, infinite, 3.5");
+    try check("animation-iteration-count", "calc(3 - 5)", .{}, "0");
+    try check("animation-delay", "calc(10s - 5s), -500ms", .{}, "5s, -0.5s");
+    const ctx: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
+        .{ .selector = "#container", .property = "container-type", .value = "inline-size" },
+        .{ .selector = "#container", .property = "width", .value = "100px" },
+    } };
+    try check("animation-delay", "calc(10s + (sign(2cqw - 10px) * 5s))", ctx, "5s");
+    try check("animation-iteration-count", "calc(10 + (sign(2cqw - 10px) * 5))", ctx, "5");
+    try check("-webkit-line-clamp", "calc(2.5)", .{}, "3");
+    try check("-webkit-line-clamp", "none", .{}, "none");
+    try check("text-overflow", "ellipsis", .{}, "ellipsis");
 }

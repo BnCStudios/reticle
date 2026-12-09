@@ -84,9 +84,9 @@ pub const Borders = struct {
     }
 };
 
-pub const Width = union(enum) { px: u32, percent: u32, min_content, max_content, fit_content };
+pub const Width = union(enum) { px: u32, percent: u32, min_content, max_content, fit_content, stretch };
 pub const PaddingLength = union(enum) { px: u32, percent: f64 };
-pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, auto, none };
+pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, auto, none, stretch };
 
 pub const GeneratedTarget = enum { before, after, first_letter };
 pub const directPunctuation = @import("unicode_punctuation.zig").directPunctuation;
@@ -1921,6 +1921,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
         BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
         Width => blk: {
+            if (std.ascii.eqlIgnoreCase(value, "stretch")) break :blk .stretch;
             if (comptime std.mem.eql(u8, field, "width")) {
                 if (std.ascii.eqlIgnoreCase(value, "min-content")) break :blk .min_content;
                 if (std.ascii.eqlIgnoreCase(value, "max-content")) break :blk .max_content;
@@ -1930,6 +1931,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         },
         AspectRatio => @import("aspect_ratio.zig").parse(value) catch return error.UnsupportedValue,
         Height => blk: {
+            if (std.ascii.eqlIgnoreCase(value, "stretch")) break :blk .stretch;
             const max = comptime std.mem.eql(u8, field, "max_height");
             if (std.ascii.eqlIgnoreCase(value, "auto")) {
                 if (max) return error.UnsupportedValue;
@@ -1942,7 +1944,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             break :blk switch (try widthValue(value)) {
                 .px => |px| .{ .px = px },
                 .percent => |percent| .{ .percent = percent },
-                .min_content, .max_content, .fit_content => unreachable,
+                .min_content, .max_content, .fit_content, .stretch => unreachable,
             };
         },
         FlexBasis => try Flex.basisValue(value),

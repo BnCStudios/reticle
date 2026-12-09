@@ -713,6 +713,8 @@ fn classNames(raw: []const u8, single: bool) F!S {
 
 pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing_inline_px: ?f64) F!S {
     if (std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "animation-name grid-template-areas hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings") == null) return error.Unsupported;
+    if (eq(name, "animation-iteration-count")) return V.animationIterationCount(raw, c);
+    if (eq(name, "-webkit-line-clamp")) return intValue(raw, c, "none", 1);
     if (word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);
     if (eq(name, "border-spacing")) return V.computedTableSpacing(raw, c);
     if (eq(name, "text-fit")) return V.computedTextFit(raw, c);

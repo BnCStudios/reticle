@@ -1,0 +1,253 @@
+{
+  "candidate_sha256": "1f7bd1e77f75a30f4d1e1d6438aa1596e918656afe16608eb4934d6238bb1041",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "viewport": [
+    1280,
+    800
+  ],
+  "sites": [
+    {
+      "site": "Mozilla",
+      "url": "https://www.mozilla.org/en-US/",
+      "html_sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+      "chromium_archived_png_sha256": "28fa8afdcae02955fce22515b75a812e4eaf3780c820b70943692695dba64fc9",
+      "chromium_offline_png_sha256": "055d49236eeb4b1106e844d45c19249db03f6526712d8e3e80e863f37759a1ed",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "InvalidStylesheetReference"
+      }
+    },
+    {
+      "site": "React",
+      "url": "https://react.dev/",
+      "html_sha256": "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e",
+      "chromium_archived_png_sha256": "553a2a304df84aed43a96bd66c92bbe03bc15716c1a65a56f3d18bb39996291f",
+      "chromium_offline_png_sha256": "c8d68b1a7b126f258720fb038d6f919cb01434c0c220f688c181bacc3d9702f9",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "UncertifiedStylesheet"
+      }
+    },
+    {
+      "site": "MDN",
+      "url": "https://developer.mozilla.org/en-US/",
+      "html_sha256": "01f989dc03188167dc7a811964a4bd9342dfb33c28e2e8763d56f1fada50f442",
+      "chromium_archived_png_sha256": "65df661d4f5d09461ed8d9cebc48e9baadcf11bf53f9dde6deae6c32f3bca2c2",
+      "chromium_offline_png_sha256": "24aff241ee3eea4fbbf0f9723ad9119906822006e558f520851a62289f9e2150",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "UncertifiedStylesheet"
+      }
+    },
+    {
+      "site": "GitHub",
+      "url": "https://github.com/",
+      "html_sha256": "742250f946bef387f4fe06b772ffa602ca51d1c641d9a40050d7efddf37a3a8e",
+      "chromium_archived_png_sha256": "a084ab7a32f75da2173818f597c2c8994d71e8572a0a520612350030c1902501",
+      "chromium_offline_png_sha256": "97f3a4165884947c5894133a258c42d6fddcb72584ea339a79e6e202b8e8e3d8",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "UncertifiedStylesheet"
+      }
+    },
+    {
+      "site": "Tailwind CSS",
+      "url": "https://tailwindcss.com/docs",
+      "html_sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+      "chromium_archived_png_sha256": "a18f77e0d7d1c4a920d347daf95c30bd5f6124972d7efc2968970ba77c401cd2",
+      "chromium_offline_png_sha256": "575b898b125febcb8b546e9ccdc23051f10f982e67ac09329c7a5b025bfbea39",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "UnexpectedStatus"
+      }
+    },
+    {
+      "site": "Bootstrap Dashboard",
+      "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+      "html_sha256": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+      "chromium_archived_png_sha256": "52d940a3e372bf5676ae4a0566d2d1efbdfda5274303a19e8f7e68447f116f7f",
+      "chromium_offline_png_sha256": "fa04d410d14785ee54ea38fc1fec0c1de1b00179d51de3a83968f8a3b419933f",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "UnexpectedStatus"
+      }
+    },
+    {
+      "site": "Three.js WebGL Demo",
+      "url": "https://threejs.org/examples/webgl_geometry_cube.html",
+      "html_sha256": "022a3727ba58f70020ab9a48ac27d510e4881426f75db6d5838f044e1ed18430",
+      "chromium_archived_png_sha256": "fce2026b56bec4e208455f7d7eaeecd866bc4ed8d1e30a088f5d58767a3b6580",
+      "chromium_offline_png_sha256": "3eab349ebf404dae5a2a20d041325042a032d46aeab4b9730d8f8962686fb9b0",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "UnexpectedStatus"
+      }
+    },
+    {
+      "site": "OpenStreetMap",
+      "url": "https://www.openstreetmap.org/#map=11/37.76/-122.44",
+      "html_sha256": "5aac89459614f1cac1754d702971e230a34b3eb2ba3f2ac3fdcab681f38b2f0d",
+      "chromium_archived_png_sha256": "f69667e143d0852b7222fe8c8b1bb96d74543c0166a3026a5f2abb673087b52d",
+      "chromium_offline_png_sha256": "8f70040072b9fa5f502fcdade3f7b03337ae71d7baba2ed8b55f7fe946b4491a",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "UncertifiedStylesheet"
+      }
+    },
+    {
+      "site": "web.dev",
+      "url": "https://web.dev/blog",
+      "html_sha256": "9069e91374473447984109eeb7a15acc0ada22a1914cf75311c2f54694bbc3a5",
+      "chromium_archived_png_sha256": "7bfb79bde7f7958a0a6385f02bc5efe262b4a0c7268610ecdfe0b5d656b0bb64",
+      "chromium_offline_png_sha256": "a944ec167c98c87390dacca81ee908c1518fb021111fc63032c9ad07f38e9e36",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "UncertifiedStylesheet"
+      }
+    },
+    {
+      "site": "Vercel",
+      "url": "https://vercel.com/",
+      "html_sha256": "a0ac46ffef8e41d8355951f6e13a9f72487b7faf4a2969838579cdd2d2624851",
+      "chromium_archived_png_sha256": "82a599f5ed72dd6096f3f216f499192bfefc26061b10de17fc19dfb3454e7be9",
+      "chromium_offline_png_sha256": "dbff7f658e24c5da55534adf0df64afb2e30a1bf83cbfc3b02bea4f96cdf7150",
+      "zig_raw": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet"
+      },
+      "zig_offline": {
+        "status": "refused",
+        "reason": "UncertifiedStylesheet"
+      }
+    }
+  ],
+  "bootstrap_held": {
+    "resources": {
+      "/docs/5.3/examples/dashboard/": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+      "/docs/5.3/dist/css/bootstrap.min.css": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+      "/docs/5.3/examples/dashboard/dashboard.css": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d"
+    },
+    "profiles": [
+      {
+        "mode": "strict",
+        "motion": "no-preference",
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "exit": 1,
+        "stdout_bytes": 0,
+        "first_diagnostic": "CSS admission refused: normalized rule 4, byte 5463: UnsupportedProperty"
+      },
+      {
+        "mode": "strict",
+        "motion": "reduce",
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "exit": 1,
+        "stdout_bytes": 0,
+        "first_diagnostic": "CSS admission refused: normalized rule 33, byte 7136: UnsupportedSelector"
+      },
+      {
+        "mode": "fixed-first-frame",
+        "motion": "no-preference",
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "exit": 1,
+        "stdout_bytes": 0,
+        "first_diagnostic": "CSS admission refused: normalized rule 44, byte 7803: UnsupportedProperty"
+      },
+      {
+        "mode": "fixed-first-frame",
+        "motion": "reduce",
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "exit": 1,
+        "stdout_bytes": 0,
+        "first_diagnostic": "CSS admission refused: normalized rule 43, byte 7774: UnsupportedProperty"
+      },
+      {
+        "mode": "standards-body-flow",
+        "motion": "no-preference",
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "exit": 1,
+        "stdout_bytes": 0,
+        "first_diagnostic": "CSS admission refused: normalized rule 44, byte 7803: UnsupportedProperty"
+      },
+      {
+        "mode": "trusted-font-page",
+        "motion": "no-preference",
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "exit": 1,
+        "stdout_bytes": 0,
+        "first_diagnostic": "CSS admission refused: normalized rule 44, byte 7803: UnsupportedProperty"
+      },
+      {
+        "mode": "trusted-font-page",
+        "motion": "reduce",
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "exit": 1,
+        "stdout_bytes": 0,
+        "first_diagnostic": "CSS admission refused: normalized rule 43, byte 7774: UnsupportedProperty"
+      }
+    ]
+  }
+}

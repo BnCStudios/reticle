@@ -104,6 +104,8 @@ const Kind = enum {
     groups,
     time_list,
     scalar_list,
+    legacy_line_clamp,
+    text_overflow,
     opacity,
     snap_type,
     snap_align,
@@ -180,6 +182,8 @@ const properties = [_]Property{
     .{ .name = "animation-timing-function", .kind = .easing_list },
     .{ .name = "transition-timing-function", .kind = .easing_list },
     .{ .name = "overflow-clip-margin", .kind = .overflow_clip_margin },
+    .{ .name = "-webkit-line-clamp", .kind = .legacy_line_clamp },
+    .{ .name = "text-overflow", .kind = .text_overflow },
     .{ .name = "position-visibility", .kind = .sorted_flags, .words = "anchor-valid anchor-visible no-overflow" },
     .{ .name = "white-space-trim", .kind = .sorted_flags, .words = "discard-before discard-after discard-inner" },
     .{ .name = "grid-template-areas", .kind = .template_areas },
@@ -915,7 +919,6 @@ const Calc = struct {
         if (p.raw.len - p.pos >= 5 and same(p.raw[p.pos..][0..5], "sign(")) {
             p.pos += 5;
             const outer = p.dimensional;
-            if (outer == .time) return error.Unsupported;
             p.dimensional = .ordinary;
             defer p.dimensional = outer;
             const input = try p.grouped();
@@ -1523,6 +1526,11 @@ fn singleScalar(raw: []const u8, prop: Property) Fault!Serial {
 /// Computed time lists convert all terms to seconds before serialization.
 /// Negative math in a duration is clamped at computed-value time only.
 pub fn timeValue(input: []const u8, name: []const u8, computed: bool) Fault!Serial {
+    return timeValueWithContext(input, name, if (computed) .{} else null);
+}
+
+pub fn timeValueWithContext(input: []const u8, name: []const u8, ctx: ?LengthContext) Fault!Serial {
+    const computed = ctx != null;
     if (word(std.mem.trim(u8, input, css_space), common_keywords)) |wide| return one(wide);
     const duration = std.mem.endsWith(u8, name, "duration");
     var list: CssList = .{ .rest = input };
@@ -1536,7 +1544,11 @@ pub fn timeValue(input: []const u8, name: []const u8, computed: bool) Fault!Seri
             if (e.tag != .time) return error.Invalid;
             if (computed) {
                 var secs = e.coeff[@backingInt(Unit.s)];
-                if (e.symbol_count != 0) return error.Unsupported;
+                for (e.symbols[0..e.symbol_count]) |part| {
+                    if (part.unit != .s) return error.Invalid;
+                    if (part.coefficient != 0) secs += part.coefficient * try resolveSymbol(part, ctx.?, null, 0);
+                }
+                if (!std.math.isFinite(secs)) return error.Unsupported;
                 secs = if (secs == 0) 0 else secs;
                 try out.num(if (duration) @max(0, secs) else secs);
                 try out.add("s");
@@ -1555,6 +1567,47 @@ pub fn timeValue(input: []const u8, name: []const u8, computed: bool) Fault!Seri
         }
     }
     return if (list.exhausted) out else error.Unsupported;
+}
+
+/// Animation counts are a comma-separated list of nonnegative numbers or
+/// infinite; unlike integer-valued CSS properties, fractions are retained.
+pub fn animationIterationCount(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords)) |wide| return one(wide);
+    var list: CssList = .{ .rest = raw };
+    var out: Serial = .{};
+    for (0..16) |i| {
+        const term = (try list.next()) orelse return out;
+        if (i != 0) try out.add(", ");
+        if (same(term, "infinite")) {
+            try out.add("infinite");
+        } else if (try calc(term)) |e| {
+            if (e.tag != .number) return error.Invalid;
+            if (ctx) |context| {
+                const value = try resolveNumber(e, context, null, 0);
+                if (!std.math.isFinite(value)) return error.Unsupported;
+                try out.num(@max(0, value));
+            } else try e.emit(&out, true);
+        } else {
+            if (deferred(term)) return error.Unsupported;
+            const value = number(term) orelse return error.Invalid;
+            if (value < 0) return error.Invalid;
+            try out.num(value);
+        }
+    }
+    return if (list.exhausted) out else error.Unsupported;
+}
+
+fn textOverflow(tokens: []const []const u8) Fault!Serial {
+    if (tokens.len == 0 or tokens.len > 2) return error.Invalid;
+    for (tokens) |token| {
+        if (word(token, "clip ellipsis") != null) continue;
+        if (token.len >= 2 and (token[0] == '"' or token[0] == '\'') and token[token.len - 1] == token[0])
+            continue;
+        if (deferred(token) or same(token, "fade") or trackFunction(token, "fade") != null) return error.Unsupported;
+        return error.Invalid;
+    }
+    if (tokens.len != 1) return error.Unsupported;
+    return one(word(tokens[0], "clip ellipsis") orelse return error.Unsupported);
 }
 
 fn scalarList(input: []const u8, prop: Property) Fault!Serial {
@@ -5817,6 +5870,7 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (prop.kind == .shadow) return shadows(input, same(prop.name, "box-shadow"));
     if (prop.kind == .basic_shape) return shapeProperty(prop, input);
     if (prop.kind == .time_list) return timeValue(input, prop.name, false);
+    if (same(prop.name, "animation-iteration-count")) return animationIterationCount(input, null);
     if (prop.kind == .scalar_list) return scalarList(input, prop);
     if (prop.kind == .keyword_list and std.mem.indexOfScalar(u8, input, ',') != null) return commaList(input, prop.words);
     var it: Tokens = .{ .raw = input };
@@ -5942,6 +5996,8 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
         .flex_direction => one(word(first, "row row-reverse column column-reverse") orelse return error.Invalid),
         .flex_factor => factor(first),
         .flex_basis => basis(first),
+        .legacy_line_clamp => if (same(first, "none")) one("none") else integerRangeToken(first, 1),
+        .text_overflow => textOverflow(tokens),
         .integer, .integer_auto => integer(first, prop.kind == .integer_auto),
         .positive_integer => if (word(first, prop.words)) |w| one(w) else positiveInteger(first, false),
         .column_length => if (word(prop.name, "perspective -webkit-perspective") != null) perspectiveValue(first, null, same(prop.name, "-webkit-perspective")) else columnLength(first, null),
