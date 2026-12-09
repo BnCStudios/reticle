@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "mode": "html-attributes",
+  "strict": false,
+  "lanes": {
+    "html_attributes": {
+      "status": "pass",
+      "counts": {
+        "pass": 20,
+        "fail": 0,
+        "not_run": 0
+      },
+      "scope": "HTML DOM tree/ordered attributes and namespaces; separate byte source span validators",
+      "report": "html-attributes.json"
+    }
+  },
+  "status": "pass"
+}

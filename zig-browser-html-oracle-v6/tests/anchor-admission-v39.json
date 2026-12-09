@@ -1,0 +1,1213 @@
+{
+  "schema": 1,
+  "chromium": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "scope": "Authored detached URL/anchor observations only; no click, navigation, resource fetch, or upstream script. Refusals are policy choices and do not imply Chromium also refuses.",
+  "admitted": 15,
+  "refused": 33,
+  "verified": 48,
+  "rows": [
+    {
+      "id": "absolute-root",
+      "status": "pass",
+      "expected": "/guide",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 17
+        },
+        "href_name": {
+          "start": 3,
+          "end": 7
+        },
+        "href_value": {
+          "start": 9,
+          "end": 15
+        },
+        "href": "/guide",
+        "path": "/guide",
+        "source_sha256": "e2a444b40a01fbc61186174fae177de2c9fce32bf83d07a46409e95fadec5622"
+      },
+      "chromium_observation": {
+        "id": "absolute-root",
+        "authored_href": "/guide",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/guide"
+      }
+    },
+    {
+      "id": "root-path",
+      "status": "pass",
+      "expected": "/",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 10
+        },
+        "href_name": {
+          "start": 3,
+          "end": 7
+        },
+        "href_value": {
+          "start": 8,
+          "end": 9
+        },
+        "href": "/",
+        "path": "/",
+        "source_sha256": "36fb9d95d0cdc14b28b0af68e8488c707daf29a418341895e2e4345c449ec554"
+      },
+      "chromium_observation": {
+        "id": "root-path",
+        "authored_href": "/",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/"
+      }
+    },
+    {
+      "id": "relative-sibling",
+      "status": "pass",
+      "expected": "/docs/next",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 13
+        },
+        "href_name": {
+          "start": 3,
+          "end": 7
+        },
+        "href_value": {
+          "start": 8,
+          "end": 12
+        },
+        "href": "next",
+        "path": "/docs/next",
+        "source_sha256": "f2c3a6868e40ddbcc2b82f0fc0aec3126b26241162952e3e871ff8c70b648501"
+      },
+      "chromium_observation": {
+        "id": "relative-sibling",
+        "authored_href": "next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "relative-subdirectory",
+      "status": "pass",
+      "expected": "/docs/guide/start.html",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 25
+        },
+        "href_name": {
+          "start": 3,
+          "end": 7
+        },
+        "href_value": {
+          "start": 8,
+          "end": 24
+        },
+        "href": "guide/start.html",
+        "path": "/docs/guide/start.html",
+        "source_sha256": "53983d69c3dfbeb9d585e0226519600a1379a4cf3ab1419440265a942795f9ea"
+      },
+      "chromium_observation": {
+        "id": "relative-subdirectory",
+        "authored_href": "guide/start.html",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/guide/start.html"
+      }
+    },
+    {
+      "id": "relative-trailing-slash",
+      "status": "pass",
+      "expected": "/docs/next/",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 14
+        },
+        "href_name": {
+          "start": 3,
+          "end": 7
+        },
+        "href_value": {
+          "start": 8,
+          "end": 13
+        },
+        "href": "next/",
+        "path": "/docs/next/",
+        "source_sha256": "b59c396fbe79322014210fa18666583ab7890bbb66136d48f506a7229c4556f0"
+      },
+      "chromium_observation": {
+        "id": "relative-trailing-slash",
+        "authored_href": "next/",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next/"
+      }
+    },
+    {
+      "id": "root-trailing-slash",
+      "status": "pass",
+      "expected": "/docs/next/",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 20
+        },
+        "href_name": {
+          "start": 3,
+          "end": 7
+        },
+        "href_value": {
+          "start": 8,
+          "end": 19
+        },
+        "href": "/docs/next/",
+        "path": "/docs/next/",
+        "source_sha256": "6df2fffa7a966760916a012ac277cda74ed0e0bf8fda7541aa02d64de3627db2"
+      },
+      "chromium_observation": {
+        "id": "root-trailing-slash",
+        "authored_href": "/docs/next/",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next/"
+      }
+    },
+    {
+      "id": "encoded-slash",
+      "status": "pass",
+      "expected": "/guide/start",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 28
+        },
+        "href_name": {
+          "start": 3,
+          "end": 7
+        },
+        "href_value": {
+          "start": 9,
+          "end": 26
+        },
+        "href": "/guide/start",
+        "path": "/guide/start",
+        "source_sha256": "80d393175780ee730535955e8c106bef839d463b606ab5a85983377db7f53942"
+      },
+      "chromium_observation": {
+        "id": "encoded-slash",
+        "authored_href": "/guide/start",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/guide/start"
+      }
+    },
+    {
+      "id": "case-insensitive-self",
+      "status": "pass",
+      "expected": "/welcome",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 34
+        },
+        "href_name": {
+          "start": 3,
+          "end": 7
+        },
+        "href_value": {
+          "start": 9,
+          "end": 17
+        },
+        "href": "/welcome",
+        "path": "/welcome",
+        "source_sha256": "7abc258ee38ace65c07730b8f9af6fa715ebc63f282a6b6045cc5b676f66574d"
+      },
+      "chromium_observation": {
+        "id": "case-insensitive-self",
+        "authored_href": "/welcome",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": "_SeLf",
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/welcome"
+      }
+    },
+    {
+      "id": "empty-target-defaults-self",
+      "status": "pass",
+      "expected": "/welcome",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 29
+        },
+        "href_name": {
+          "start": 13,
+          "end": 17
+        },
+        "href_value": {
+          "start": 19,
+          "end": 27
+        },
+        "href": "/welcome",
+        "path": "/welcome",
+        "source_sha256": "db9c27fbeb953e0a4faa316afa1eeaced416ed63d06106db3ded6d94483a5d68"
+      },
+      "chromium_observation": {
+        "id": "empty-target-defaults-self",
+        "authored_href": "/welcome",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": "",
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/welcome"
+      }
+    },
+    {
+      "id": "quote-greater-than",
+      "status": "pass",
+      "expected": "/docs/next",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 48
+        },
+        "href_name": {
+          "start": 36,
+          "end": 40
+        },
+        "href_value": {
+          "start": 42,
+          "end": 46
+        },
+        "href": "next",
+        "path": "/docs/next",
+        "source_sha256": "f0f460ce1d67c91bd231eb6927c4a85aeaead836026ae1e84804aa4289f410a2"
+      },
+      "chromium_observation": {
+        "id": "quote-greater-than",
+        "authored_href": "next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "non-ascii-title-irrelevant",
+      "status": "pass",
+      "expected": "/docs/next",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 26
+        },
+        "href_name": {
+          "start": 16,
+          "end": 20
+        },
+        "href_value": {
+          "start": 21,
+          "end": 25
+        },
+        "href": "next",
+        "path": "/docs/next",
+        "source_sha256": "53c74f3dae46a9e2dd449257b668817438d82872ac52de33d5bce424d65a15b2"
+      },
+      "chromium_observation": {
+        "id": "non-ascii-title-irrelevant",
+        "authored_href": "next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "non-ascii-prefix-span-bytes",
+      "status": "pass",
+      "expected": "/docs/next",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 5,
+          "end": 20
+        },
+        "href_name": {
+          "start": 8,
+          "end": 12
+        },
+        "href_value": {
+          "start": 14,
+          "end": 18
+        },
+        "href": "next",
+        "path": "/docs/next",
+        "source_sha256": "00a7ba8946c5a7ceec16cb94f266ce67d9c6e9aa236d9bd0d98bf912d7390481"
+      },
+      "chromium_observation": {
+        "id": "non-ascii-prefix-span-bytes",
+        "authored_href": "next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "dot-inside-safe-segment",
+      "status": "pass",
+      "expected": "/docs/a..b.html",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 0,
+          "end": 20
+        },
+        "href_name": {
+          "start": 3,
+          "end": 7
+        },
+        "href_value": {
+          "start": 9,
+          "end": 18
+        },
+        "href": "a..b.html",
+        "path": "/docs/a..b.html",
+        "source_sha256": "4853cc510732ba0b8b95304b1796f0a4ec3f95f12ac96357b244efc627e00121"
+      },
+      "chromium_observation": {
+        "id": "dot-inside-safe-segment",
+        "authored_href": "a..b.html",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/a..b.html"
+      }
+    },
+    {
+      "id": "comment-base-inactive",
+      "status": "pass",
+      "expected": "/docs/next",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 26,
+          "end": 39
+        },
+        "href_name": {
+          "start": 29,
+          "end": 33
+        },
+        "href_value": {
+          "start": 34,
+          "end": 38
+        },
+        "href": "next",
+        "path": "/docs/next",
+        "source_sha256": "49797ad4851ed184bc5f1ed5596e8ccd3306169ef43e1e5c78dad6b8cc726b13"
+      },
+      "chromium_observation": {
+        "id": "comment-base-inactive",
+        "authored_href": "next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "template-base-inactive",
+      "status": "pass",
+      "expected": "/docs/next",
+      "native": {
+        "schema": 1,
+        "status": "admitted",
+        "tag": {
+          "start": 40,
+          "end": 53
+        },
+        "href_name": {
+          "start": 43,
+          "end": 47
+        },
+        "href_value": {
+          "start": 48,
+          "end": 52
+        },
+        "href": "next",
+        "path": "/docs/next",
+        "source_sha256": "5413bb1e75da39d3f9c987207a68307776c370a5eae969989157739aa9430697"
+      },
+      "chromium_observation": {
+        "id": "template-base-inactive",
+        "authored_href": "next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "duplicate-first-is-safe",
+      "status": "pass",
+      "expected": "DuplicateAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "DuplicateAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "duplicate-first-is-safe",
+        "authored_href": "next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "duplicate-first-is-invalid",
+      "status": "pass",
+      "expected": "DuplicateAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "DuplicateAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "duplicate-first-is-invalid",
+        "authored_href": "javascript:noop",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "javascript:",
+        "origin": "null",
+        "pathname": "noop"
+      }
+    },
+    {
+      "id": "download-request",
+      "status": "pass",
+      "expected": "UnsupportedAnchorBehavior",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "UnsupportedAnchorBehavior"
+      },
+      "chromium_observation": {
+        "id": "download-request",
+        "authored_href": "/bundle",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": true,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/bundle"
+      }
+    },
+    {
+      "id": "ping-side-effect",
+      "status": "pass",
+      "expected": "UnsupportedAnchorBehavior",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "UnsupportedAnchorBehavior"
+      },
+      "chromium_observation": {
+        "id": "ping-side-effect",
+        "authored_href": "/next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/next"
+      }
+    },
+    {
+      "id": "default-handler-not-trusted",
+      "status": "pass",
+      "expected": "UnsupportedAnchorBehavior",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "UnsupportedAnchorBehavior"
+      },
+      "chromium_observation": {
+        "id": "default-handler-not-trusted",
+        "authored_href": "/next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/next"
+      }
+    },
+    {
+      "id": "inline-event-not-trusted",
+      "status": "pass",
+      "expected": "UnsupportedAnchorBehavior",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "UnsupportedAnchorBehavior"
+      },
+      "chromium_observation": {
+        "id": "inline-event-not-trusted",
+        "authored_href": "/next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/next"
+      }
+    },
+    {
+      "id": "alternative-window",
+      "status": "pass",
+      "expected": "UnsupportedAnchorTarget",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "UnsupportedAnchorTarget"
+      },
+      "chromium_observation": {
+        "id": "alternative-window",
+        "authored_href": "/next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": "_blank",
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/next"
+      }
+    },
+    {
+      "id": "trimming-target-not-whitelisted",
+      "status": "pass",
+      "expected": "UnsupportedAnchorTarget",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "UnsupportedAnchorTarget"
+      },
+      "chromium_observation": {
+        "id": "trimming-target-not-whitelisted",
+        "authored_href": "/next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": " _self ",
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/next"
+      }
+    },
+    {
+      "id": "duplicate-target-first-self",
+      "status": "pass",
+      "expected": "UnsupportedAnchorTarget",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "UnsupportedAnchorTarget"
+      },
+      "chromium_observation": {
+        "id": "duplicate-target-first-self",
+        "authored_href": "/x",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": "_self",
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/x"
+      }
+    },
+    {
+      "id": "empty-href",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "empty-href",
+        "authored_href": "",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/index"
+      }
+    },
+    {
+      "id": "missing-href",
+      "status": "pass",
+      "expected": "MissingAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "MissingAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "missing-href",
+        "authored_href": null,
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false
+      }
+    },
+    {
+      "id": "typed-javascript",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "typed-javascript",
+        "authored_href": "JaVaScRiPt:void(0)",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "javascript:",
+        "origin": "null",
+        "pathname": "void(0)"
+      }
+    },
+    {
+      "id": "authority-marker",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "authority-marker",
+        "authored_href": "//example.test/x",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://example.test",
+        "pathname": "/x"
+      }
+    },
+    {
+      "id": "absolute-only-loopback-not-implicitly-granted",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "absolute-only-loopback-not-implicitly-granted",
+        "authored_href": "http://127.0.0.1:9999/x",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:9999",
+        "pathname": "/x"
+      }
+    },
+    {
+      "id": "entity-disguised-authority",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "entity-disguised-authority",
+        "authored_href": "//example.test/x",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://example.test",
+        "pathname": "/x"
+      }
+    },
+    {
+      "id": "percent-escape",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "percent-escape",
+        "authored_href": "x%2Fy",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/x%2Fy"
+      }
+    },
+    {
+      "id": "escaped-backslash",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "escaped-backslash",
+        "authored_href": "/a\\b",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/a/b"
+      }
+    },
+    {
+      "id": "dot-segments",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "dot-segments",
+        "authored_href": "../parent",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/parent"
+      }
+    },
+    {
+      "id": "query-state",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "query-state",
+        "authored_href": "next?q=x",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "fragment-only",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "fragment-only",
+        "authored_href": "#main",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/index"
+      }
+    },
+    {
+      "id": "creeping-whitespace",
+      "status": "pass",
+      "expected": "InvalidAnchorHref",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorHref"
+      },
+      "chromium_observation": {
+        "id": "creeping-whitespace",
+        "authored_href": " next ",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "empty-live-base",
+      "status": "pass",
+      "expected": "AnchorBaseNotAllowed",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "AnchorBaseNotAllowed"
+      },
+      "chromium_observation": {
+        "id": "empty-live-base",
+        "authored_href": "next",
+        "has_base": true,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "earlier-live-base-href",
+      "status": "pass",
+      "expected": "AnchorBaseNotAllowed",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "AnchorBaseNotAllowed"
+      },
+      "chromium_observation": {
+        "id": "earlier-live-base-href",
+        "authored_href": "next",
+        "has_base": true,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/other/next"
+      }
+    },
+    {
+      "id": "later-live-base-target",
+      "status": "pass",
+      "expected": "AnchorBaseNotAllowed",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "AnchorBaseNotAllowed"
+      },
+      "chromium_observation": {
+        "id": "later-live-base-target",
+        "authored_href": "next",
+        "has_base": true,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "nested-approved-base-is-not-live",
+      "status": "pass",
+      "expected": "NotAuthoredAnchor",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "NotAuthoredAnchor"
+      },
+      "chromium_observation": {
+        "id": "nested-approved-base-is-not-live",
+        "authored_href": null,
+        "has_base": false,
+        "namespace": null,
+        "target": null,
+        "download": false
+      }
+    },
+    {
+      "id": "comment-fake-anchor",
+      "status": "pass",
+      "expected": "NotAuthoredAnchor",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "NotAuthoredAnchor"
+      },
+      "chromium_observation": {
+        "id": "comment-fake-anchor",
+        "authored_href": null,
+        "has_base": false,
+        "namespace": null,
+        "target": null,
+        "download": false
+      }
+    },
+    {
+      "id": "rawtext-fake-anchor",
+      "status": "pass",
+      "expected": "NotAuthoredAnchor",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "NotAuthoredAnchor"
+      },
+      "chromium_observation": {
+        "id": "rawtext-fake-anchor",
+        "authored_href": null,
+        "has_base": false,
+        "namespace": null,
+        "target": null,
+        "download": false
+      }
+    },
+    {
+      "id": "foreign-fake-anchor",
+      "status": "pass",
+      "expected": "NotAuthoredAnchor",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "NotAuthoredAnchor"
+      },
+      "chromium_observation": {
+        "id": "foreign-fake-anchor",
+        "authored_href": "next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/2000/svg",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/docs/next"
+      }
+    },
+    {
+      "id": "quoted-fake-anchor",
+      "status": "pass",
+      "expected": "NotAuthoredAnchor",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "NotAuthoredAnchor"
+      },
+      "chromium_observation": {
+        "id": "quoted-fake-anchor",
+        "authored_href": null,
+        "has_base": false,
+        "namespace": null,
+        "target": null,
+        "download": false
+      }
+    },
+    {
+      "id": "non-anchor-with-href",
+      "status": "pass",
+      "expected": "NotAuthoredAnchor",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "NotAuthoredAnchor"
+      },
+      "chromium_observation": {
+        "id": "non-anchor-with-href",
+        "authored_href": null,
+        "has_base": false,
+        "namespace": null,
+        "target": null,
+        "download": false
+      }
+    },
+    {
+      "id": "truncated-opening-span",
+      "status": "pass",
+      "expected": "NotAuthoredAnchor",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "NotAuthoredAnchor"
+      },
+      "chromium_observation": {
+        "id": "truncated-opening-span",
+        "authored_href": "/next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/next"
+      }
+    },
+    {
+      "id": "left-shifted-opening-span",
+      "status": "pass",
+      "expected": "NotAuthoredAnchor",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "NotAuthoredAnchor"
+      },
+      "chromium_observation": {
+        "id": "left-shifted-opening-span",
+        "authored_href": "/next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/next"
+      }
+    },
+    {
+      "id": "range-beyond-document",
+      "status": "pass",
+      "expected": "InvalidAnchorSourceSpan",
+      "native": {
+        "schema": 1,
+        "status": "refused",
+        "reason": "InvalidAnchorSourceSpan"
+      },
+      "chromium_observation": {
+        "id": "range-beyond-document",
+        "authored_href": "/next",
+        "has_base": false,
+        "namespace": "http://www.w3.org/1999/xhtml",
+        "target": null,
+        "download": false,
+        "protocol": "http:",
+        "origin": "http://127.0.0.1:17739",
+        "pathname": "/next"
+      }
+    }
+  ]
+}

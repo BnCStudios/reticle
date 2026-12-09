@@ -1,0 +1,18 @@
+...............
+----------------------------------------------------------------------
+Ran 15 tests in 0.139s
+
+OK
+Build Summary: 11/11 steps succeeded; 73/73 tests passed
+audit success
++- test success
+|  +- run test 73 pass (73 total) 10ms MaxRSS:2M
+|  |  +- compile test safe native success 29s MaxRSS:523M
+|  +- run python3 success 218ms
+|  |  +- compile exe zig-js-core safe native cached 7ms MaxRSS:41M
+|  +- test-bigint success
+|     +- run test cached
+|        +- compile test safe native cached 15ms MaxRSS:41M
++- compile obj js-core-freestanding safe aarch64-freestanding cached 11ms MaxRSS:40M
++- zig fmt --check success
+

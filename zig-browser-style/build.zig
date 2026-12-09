@@ -1,0 +1,56 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const source = b.path("src/cascade.zig");
+    const module = b.addModule("cascade", .{ .root_source_file = source, .target = target, .optimize = optimize });
+    const run = b.addRunArtifact(b.addTest(.{ .root_module = module }));
+    const tests = b.step("test-cascade", "Test CSS subset syntax, cascade, and enforced bounds");
+    tests.dependOn(&run.step);
+    const line_height = b.createModule(.{
+        .root_source_file = b.path("src/line_height.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const line_height_tests = b.addRunArtifact(b.addTest(.{ .root_module = line_height }));
+    b.step("test-line-height", "Test CSS line-height computation and inheritance").dependOn(&line_height_tests.step);
+    tests.dependOn(&line_height_tests.step);
+    const font_and_strut = b.step("test-font-metrics", "Check pure SFNT metrics and inline strut composition");
+    inline for (.{ "src/sfnt_metrics.zig", "src/sfnt_outline.zig", "src/inline_strut.zig", "src/latin_runs.zig" }) |file| {
+        const m = b.createModule(.{ .root_source_file = b.path(file), .target = target, .optimize = optimize });
+        const suite = b.addRunArtifact(b.addTest(.{ .root_module = m }));
+        font_and_strut.dependOn(&suite.step);
+    }
+    tests.dependOn(font_and_strut);
+    const metric_probe = b.addExecutable(.{
+        .name = "zig-text-metric-probe",
+        .root_module = b.createModule(.{ .root_source_file = b.path("src/text_metric_probe.zig"), .target = target, .optimize = optimize }),
+    });
+    b.step("metric-probe", "Build the local-only CSS and SFNT metrics probe").dependOn(&b.addInstallArtifact(metric_probe, .{}).step);
+    const outline_preview = b.addExecutable(.{
+        .name = "zig-outline-preview",
+        .root_module = b.createModule(.{ .root_source_file = b.path("src/outline_preview.zig"), .target = target, .optimize = optimize }),
+    });
+    b.step("outline-preview", "Build the trusted local font outline preview").dependOn(&b.addInstallArtifact(outline_preview, .{}).step);
+    b.step("test", "Run all tests").dependOn(tests);
+
+    const pure = b.createModule(.{
+        .root_source_file = b.path("src/freestanding.zig"),
+        .target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .freestanding }),
+        .optimize = .ReleaseSafe,
+    });
+    const object = b.addObject(.{ .name = "cascade-boundary", .root_module = pure });
+    const fmt = b.addFmt(.{ .paths = &.{ b.path("src"), b.path("build.zig") }, .check = true });
+    const boundaries = b.step("audit-boundaries", "Compile the freestanding CSS core and check Zig formatting");
+    boundaries.dependOn(&object.step);
+    boundaries.dependOn(&fmt.step);
+
+    const map = b.addSystemCommand(&.{ "node", "tools/audit-map.mjs" });
+    map.setCwd(b.path("."));
+    b.step("audit-map", "Map current Zig source files to verification steps").dependOn(&map.step);
+
+    const audit = b.step("audit", "Run bounded CSS cascade tests and verify the pure boundary");
+    audit.dependOn(tests);
+    audit.dependOn(boundaries);
+}

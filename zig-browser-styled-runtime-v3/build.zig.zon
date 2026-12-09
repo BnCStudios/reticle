@@ -1,0 +1,17 @@
+.{
+    .name = .zig_browser_styled_runtime,
+    .version = "0.1.0",
+    .fingerprint = 0xd890d3eeed6a625,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .burin = .{
+            .url = "git+https://github.com/William-BnCRocks/burin#6c8844d65dfdb3e0119be2ae7bfc3179a106b49d",
+            .hash = "burin-0.1.0-SQgOl5IXPwAJFl9gptP_DSIvB3D6qm1hUIs_OVZfPIu_",
+        },
+        .sluice = .{
+            .url = "git+https://github.com/William-BnCRocks/sluice#9486c19470e32bfa908fa3cef8dd0d85defb6fd9",
+            .hash = "sluice-0.3.0-ZuzMs51sLQAknYNyPCDjT5h8-wASocBR2aWwlb-6GkKd",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "demo", "README.md" },
+}

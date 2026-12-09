@@ -1,0 +1,360 @@
+{
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "cases": [
+    {
+      "case": "relative",
+      "chromium": {
+        "background": "#285a79",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "document_sha256": "8bc805b3e641281f28a1e194d9a1de4985bbdb3edf61cff475eb580a3bf2609d",
+      "expected_paths": [
+        "/a.css"
+      ],
+      "match": true,
+      "old_zig": {
+        "error": "zig-styled-browser: UnsupportedExternalStylesheet",
+        "exit": 1,
+        "has_frame": false
+      },
+      "viewport": [
+        500,
+        240
+      ],
+      "zig": {
+        "background": "#285a79",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "zig_requests": [
+        "/fixture",
+        "/a.css"
+      ]
+    },
+    {
+      "case": "root-relative",
+      "chromium": {
+        "background": "#285a79",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "document_sha256": "01ef432a23d2e9b8f0645a3f0a6d4c61142258b47a3722499f68e8ce6a1f983d",
+      "expected_paths": [
+        "/a.css"
+      ],
+      "match": true,
+      "old_zig": {
+        "error": "zig-styled-browser: UnsupportedExternalStylesheet",
+        "exit": 1,
+        "has_frame": false
+      },
+      "viewport": [
+        500,
+        240
+      ],
+      "zig": {
+        "background": "#285a79",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "zig_requests": [
+        "/fixture",
+        "/a.css"
+      ]
+    },
+    {
+      "case": "two-sheets",
+      "chromium": {
+        "background": "#9c3831",
+        "color": "#ffffff",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 158,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "document_sha256": "55a6e70882693cbc7e610c2ef0b6cf5168820f383f4b577f9efcc9e8280b5246",
+      "expected_paths": [
+        "/a.css",
+        "/b.css"
+      ],
+      "match": true,
+      "old_zig": {
+        "error": "zig-styled-browser: UnsupportedExternalStylesheet",
+        "exit": 1,
+        "has_frame": false
+      },
+      "viewport": [
+        500,
+        240
+      ],
+      "zig": {
+        "background": "#9c3831",
+        "color": "#ffffff",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 158,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "zig_requests": [
+        "/fixture",
+        "/a.css",
+        "/b.css"
+      ]
+    },
+    {
+      "case": "later-inline",
+      "chromium": {
+        "background": "#229966",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "document_sha256": "62a89e363c386e5184a263da4a8d01ac626661734a87614f130ffbfbf8b8caf5",
+      "expected_paths": [
+        "/a.css"
+      ],
+      "match": true,
+      "old_zig": {
+        "error": "zig-styled-browser: UnsupportedExternalStylesheet",
+        "exit": 1,
+        "has_frame": false
+      },
+      "viewport": [
+        500,
+        240
+      ],
+      "zig": {
+        "background": "#229966",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "zig_requests": [
+        "/fixture",
+        "/a.css"
+      ]
+    },
+    {
+      "case": "external-important",
+      "chromium": {
+        "background": "#285a79",
+        "color": "#fedcba",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "document_sha256": "47b0e2f27b9204da646780ff9b4aceb9e170976864694d22d2408bb9cb547822",
+      "expected_paths": [
+        "/important.css"
+      ],
+      "match": true,
+      "old_zig": {
+        "error": "zig-styled-browser: UnsupportedExternalStylesheet",
+        "exit": 1,
+        "has_frame": false
+      },
+      "viewport": [
+        500,
+        240
+      ],
+      "zig": {
+        "background": "#285a79",
+        "color": "#fedcba",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "zig_requests": [
+        "/fixture",
+        "/important.css"
+      ]
+    },
+    {
+      "case": "narrow-media",
+      "chromium": {
+        "background": "#285a79",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "document_sha256": "e5ecc3cc58695ce13aac49acb45de0c844124c82e68e0bf6fc4f63f06cb56274",
+      "expected_paths": [
+        "/a.css"
+      ],
+      "match": true,
+      "old_zig": {
+        "error": "zig-styled-browser: UnsupportedExternalStylesheet",
+        "exit": 1,
+        "has_frame": false
+      },
+      "viewport": [
+        350,
+        240
+      ],
+      "zig": {
+        "background": "#285a79",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "zig_requests": [
+        "/fixture",
+        "/a.css"
+      ]
+    },
+    {
+      "case": "wide-media",
+      "chromium": {
+        "background": "#9c3831",
+        "color": "#ffffff",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 158,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "document_sha256": "e5ecc3cc58695ce13aac49acb45de0c844124c82e68e0bf6fc4f63f06cb56274",
+      "expected_paths": [
+        "/a.css",
+        "/b.css"
+      ],
+      "match": true,
+      "old_zig": {
+        "error": "zig-styled-browser: UnsupportedExternalStylesheet",
+        "exit": 1,
+        "has_frame": false
+      },
+      "viewport": [
+        500,
+        240
+      ],
+      "zig": {
+        "background": "#9c3831",
+        "color": "#ffffff",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 158,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "zig_requests": [
+        "/fixture",
+        "/a.css",
+        "/b.css"
+      ]
+    },
+    {
+      "case": "disabled",
+      "chromium": {
+        "background": "#285a79",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "document_sha256": "dcc5bceb4f15f99f3b41c88ecd79d0c1530c22b8052c673c6c5a1a84ce71ceff",
+      "expected_paths": [
+        "/a.css"
+      ],
+      "match": true,
+      "old_zig": {
+        "error": "zig-styled-browser: UnsupportedExternalStylesheet",
+        "exit": 1,
+        "has_frame": false
+      },
+      "viewport": [
+        500,
+        240
+      ],
+      "zig": {
+        "background": "#285a79",
+        "color": "#eeeeee",
+        "name": "Join",
+        "rect": {
+          "height": 40,
+          "width": 132,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "zig_requests": [
+        "/fixture",
+        "/a.css"
+      ]
+    }
+  ],
+  "native_sha256": "5ded4c96bf5b0a1509a35fc8eefae75b84bd5edb422880b2269607dcdd36817b",
+  "passed": 8,
+  "previous_sha256": "55285e1d3b8fadab225623ed27bf089f5ecf9074808d60a5799ae99fbc276e37",
+  "scope": "Authored trustworthy same-origin localhost stylesheets, not upstream WPT or live-site CSS."
+}

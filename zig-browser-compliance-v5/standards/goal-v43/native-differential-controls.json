@@ -1,0 +1,189 @@
+{
+  "version": "158.0.8127.107",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "2b76120fb1b7e22f77fa32cef4d8d52f61b6cb4e33a7d586d131bd3f71193442",
+  "passed": 12,
+  "total": 12,
+  "results": [
+    {
+      "name": "branded-error-catch.sloppy",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "branded-error-catch.sloppy",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "name": "branded-error-catch.strict",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "branded-error-catch.strict",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "name": "primitive-error-message-and-cause.sloppy",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "primitive-error-message-and-cause.sloppy",
+        "assertions": 3,
+        "error": null
+      }
+    },
+    {
+      "name": "primitive-error-message-and-cause.strict",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "primitive-error-message-and-cause.strict",
+        "assertions": 3,
+        "error": null
+      }
+    },
+    {
+      "name": "sparse-search.sloppy",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 5,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "sparse-search.sloppy",
+        "assertions": 5,
+        "error": null
+      }
+    },
+    {
+      "name": "sparse-search.strict",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 5,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "sparse-search.strict",
+        "assertions": 5,
+        "error": null
+      }
+    },
+    {
+      "name": "borrowed-search-and-metadata.sloppy",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "borrowed-search-and-metadata.sloppy",
+        "assertions": 3,
+        "error": null
+      }
+    },
+    {
+      "name": "borrowed-search-and-metadata.strict",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "borrowed-search-and-metadata.strict",
+        "assertions": 3,
+        "error": null
+      }
+    },
+    {
+      "name": "copy-shape-and-reference.sloppy",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "copy-shape-and-reference.sloppy",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "name": "copy-shape-and-reference.strict",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "copy-shape-and-reference.strict",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "name": "in-place-order-and-holes.sloppy",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "in-place-order-and-holes.sloppy",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "name": "in-place-order-and-holes.strict",
+      "pass_": true,
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chrome": {
+        "id": "in-place-order-and-holes.strict",
+        "assertions": 4,
+        "error": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "probe_sha256": "124bb4410d51cf60402da4eac283cc2179d46212bed1818ba6245068356128d7",
+  "rows": [
+    {
+      "bytes": 539833,
+      "first_exhausted": "source-backed desktop HTML node pool",
+      "fixture": "github",
+      "layout_actions": "not reached",
+      "new_desktop": {
+        "error": "UnsupportedExternalStylesheet",
+        "status": "rejected"
+      },
+      "old_desktop": {
+        "error": "NodeLimit",
+        "status": "rejected"
+      },
+      "old_prefix": {
+        "byte": 246821,
+        "depth": 27,
+        "element": 723,
+        "nodes": 1024,
+        "text": 301,
+        "widest": 261
+      },
+      "sha256": "742250f946bef387f4fe06b772ffa602ca51d1c641d9a40050d7efddf37a3a8e",
+      "strict_structure": {
+        "depth": 28,
+        "kinds": {
+          "element": 2144,
+          "text": 655
+        },
+        "widest": 261
+      },
+      "stylesheet_link_inventory": {
+        "cross_origin": 23,
+        "crossorigin": 23,
+        "links": 37,
+        "media": 23,
+        "no_href": 14
+      }
+    },
+    {
+      "bytes": 252513,
+      "first_exhausted": "source-backed desktop HTML node pool",
+      "fixture": "react",
+      "layout_actions": "not reached",
+      "new_desktop": {
+        "error": "UnsupportedExternalStylesheet",
+        "status": "rejected"
+      },
+      "old_desktop": {
+        "error": "NodeLimit",
+        "status": "rejected"
+      },
+      "old_prefix": {
+        "byte": 66098,
+        "depth": 25,
+        "element": 644,
+        "nodes": 1024,
+        "text": 380,
+        "widest": 59
+      },
+      "sha256": "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e",
+      "strict_structure": {
+        "depth": 31,
+        "kinds": {
+          "element": 1776,
+          "text": 712
+        },
+        "widest": 59
+      },
+      "stylesheet_link_inventory": {
+        "links": 1,
+        "same_origin": 1
+      }
+    },
+    {
+      "bytes": 329738,
+      "first_exhausted": "source-backed desktop HTML node pool",
+      "fixture": "tailwind-css",
+      "layout_actions": "not reached",
+      "new_desktop": {
+        "error": "UnsupportedExternalStylesheet",
+        "status": "rejected"
+      },
+      "old_desktop": {
+        "error": "NodeLimit",
+        "status": "rejected"
+      },
+      "old_prefix": {
+        "byte": 140819,
+        "depth": 19,
+        "element": 729,
+        "nodes": 1024,
+        "text": 295,
+        "widest": 58
+      },
+      "sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+      "strict_structure": {
+        "depth": 19,
+        "kinds": {
+          "element": 1054,
+          "text": 416
+        },
+        "widest": 64
+      },
+      "stylesheet_link_inventory": {
+        "links": 2,
+        "same_origin": 2
+      }
+    },
+    {
+      "bytes": 608523,
+      "first_exhausted": "source-backed desktop HTML node pool",
+      "fixture": "vercel",
+      "layout_actions": "not reached",
+      "new_desktop": {
+        "error": "UnsupportedExternalStylesheet",
+        "status": "rejected"
+      },
+      "old_desktop": {
+        "error": "NodeLimit",
+        "status": "rejected"
+      },
+      "old_prefix": {
+        "byte": 209810,
+        "depth": 19,
+        "element": 835,
+        "nodes": 1024,
+        "text": 189,
+        "widest": 106
+      },
+      "sha256": "a0ac46ffef8e41d8355951f6e13a9f72487b7faf4a2969838579cdd2d2624851",
+      "strict_structure": {
+        "depth": 19,
+        "kinds": {
+          "element": 1169,
+          "text": 274
+        },
+        "widest": 119
+      },
+      "stylesheet_link_inventory": {
+        "links": 3,
+        "same_origin": 3
+      }
+    }
+  ],
+  "scope": "Four immutable saved inputs profiled offline; no live requests, script execution, spec scoring or screenshots."
+}

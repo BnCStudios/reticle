@@ -1,0 +1,111 @@
+{
+  "scope": "Authored compound variable substitution controls, separate from WPT.",
+  "chromium": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "native_sha256": "55285e1d3b8fadab225623ed27bf089f5ecf9074808d60a5799ae99fbc276e37",
+  "total": 9,
+  "passed": 9,
+  "results": {
+    "functional_components": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{--first:0;--middle:128;--last:0;color:rgb(var(--first),var(--middle),var(--last))}</style><p id='probe'>Ink</p>"
+    },
+    "adjacent_comma_tokens": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{--first:0,;--middle:128,;--last:0;color:rgb(var(--first)var(--middle)var(--last))}</style><p id='probe'>Ink</p>"
+    },
+    "empty_fallback_contributes_no_token": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red;color:var(--missing,) green}</style><p id='probe'>Ink</p>"
+    },
+    "composed_custom_property_is_computed_before_inheritance": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>body{--base:128;--ink:rgb(0,var(--base),0)}p{--base:0;color:var(--ink)}</style><p id='probe'>Ink</p>"
+    },
+    "literal_and_variable_identifiers_do_not_merge": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>body{color:green}p{--a:dark;color:var(--a)red}</style><p id='probe'>Ink</p>"
+    },
+    "multiple_references_may_not_resurrect_prior_winner": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>body{color:green}p{--a:orange;--b:red;color:crimson;color:var(--a)var(--b)}</style><p id='probe'>Ink</p>"
+    },
+    "missing_function_argument_declaration_falls_back_to_inherited": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>body{color:green}p{color:red;color:rgb(0,var(--missing),0)}</style><p id='probe'>Ink</p>"
+    },
+    "quoted_var_spelling_is_not_a_reference": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{--a:'var(--absent)';--base:green;color:var(--base,var(--a))}</style><p id='probe'>Ink</p>"
+    },
+    "compound_fallback_is_substituted": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{--component:128;color:var(--missing, rgb(0,var(--component),0))}</style><p id='probe'>Ink</p>"
+    }
+  }
+}

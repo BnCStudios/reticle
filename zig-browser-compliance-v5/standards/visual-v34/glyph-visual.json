@@ -1,0 +1,75 @@
+{
+  "scope": "Native outline paths; isolated trusted-face proof, not page text renderer. No outline hinting, shaping or composite support.",
+  "font_sha256": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_probe_sha256": "a9be2f59099ee9eabd2d1f2b7230db2ed5609ed089cfdab30d2afd6fc7c8ee0c",
+  "samples": [
+    {
+      "text": "Zig browser",
+      "size": 64,
+      "paths": 10,
+      "native_svg_sha256": "af17d3166f84a72c5270da658badf80c418bc14270801847e23f0c48862e6464",
+      "native_bounds": [
+        26,
+        43,
+        381,
+        108
+      ],
+      "chromium_bounds": [
+        26,
+        43,
+        381,
+        107
+      ],
+      "native_rgb_sha256": "1beff0471a445ceecd10157870d64bb3409c8c0116df375dc674ea393852e2aa",
+      "chromium_rgb_sha256": "5b6c6a9b1a3fe9ca829cb0866b0f07fa601cf35f2e32c9d8273869905912c980",
+      "ink_mask_overlap": 0.851258581235698,
+      "chromium_advance": 357
+    },
+    {
+      "text": "Outline proof",
+      "size": 48,
+      "paths": 12,
+      "native_svg_sha256": "9c851a4b44fe29cdfab940254668cf4eca77c04ae9bb2692bda9068e8f76328a",
+      "native_bounds": [
+        26,
+        38,
+        329,
+        87
+      ],
+      "chromium_bounds": [
+        26,
+        38,
+        328,
+        86
+      ],
+      "native_rgb_sha256": "3d9f2345beefcefcea430bf81fb014a40f3068108344863e26d4473991cdb4b5",
+      "chromium_rgb_sha256": "ee67ccc943f1da91b8604c7b04f112924404d4629d4f4e5212483c8bc0df29f4",
+      "ink_mask_overlap": 0.7342419080068143,
+      "chromium_advance": 302
+    },
+    {
+      "text": "Q S o g 2089",
+      "size": 40,
+      "paths": 8,
+      "native_svg_sha256": "b38b54cb55a81e72ec0172a2ca38ed94ee631bd30bbce30af3bc74effeaa86b2",
+      "native_bounds": [
+        26,
+        37,
+        258,
+        77
+      ],
+      "chromium_bounds": [
+        26,
+        38,
+        256,
+        77
+      ],
+      "native_rgb_sha256": "51572dd0ee463af1adb9a09d2c96765f0a6d511ff83eef4daa7c718d55ab6907",
+      "chromium_rgb_sha256": "62747b5d46c0a5c2e419529b1e9dc026b044295bae0432cd43b9f7d789c64047",
+      "ink_mask_overlap": 0.656986531986532,
+      "chromium_advance": 234
+    }
+  ],
+  "comparison_image_sha256": "daf0754a3a18437fc87e6f1153baf70d30a9a87523efbdc3eec0dca2f15c519d"
+}

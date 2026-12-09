@@ -1,0 +1,987 @@
+{
+  "suite": "Chromium-paired flat CSS sizing projections (not WPT)",
+  "scope": "Exact per-control x/y/width/height and authored paint fields, with explicit Chromium compositor or block reset",
+  "chromium": {
+    "version": "158.0.8127.107",
+    "launcher_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "counts": {
+    "before": {
+      "fail": 15
+    },
+    "after": {
+      "pass": 15
+    }
+  },
+  "cases": [
+    {
+      "id": "CSS-S001",
+      "feature": "percent against containing width",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:50%;height:26px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:50%;height:26px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 320,
+            "height": 34
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedValue",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 320,
+              "height": 34
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S002",
+      "feature": "percent independent of local margins and padding",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:25%;margin:2px 9px 0 11px;padding:4px 8px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:25%;margin:2px 9px 0 11px;padding:4px 8px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 19,
+            "y": 10,
+            "width": 172,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedValue",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 19,
+              "y": 10,
+              "width": 172,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S003",
+      "feature": "percentage border-box",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:75%;box-sizing:border-box;padding:3px 7px;border-width:2px;border-color:#008000}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:75%;box-sizing:border-box;padding:3px 7px;border-width:2px;border-color:#008000}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 468,
+            "height": 26
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 2,
+          "border_color": [
+            0,
+            128,
+            0
+          ]
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedValue",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 468,
+              "height": 26
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 2,
+            "border_color": [
+              0,
+              128,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S004",
+      "feature": "auto width with max-width",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{max-width:201px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{max-width:201px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 209,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedProperty",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 209,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S005",
+      "feature": "explicit width with min-width",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:60px;min-width:99px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:60px;min-width:99px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 107,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedProperty",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 107,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S006",
+      "feature": "explicit width with max-width",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:230px;max-width:99px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:230px;max-width:99px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 107,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedProperty",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 107,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S007",
+      "feature": "minimum overrides conflicting maximum",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:130px;min-width:140px;max-width:110px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:130px;min-width:140px;max-width:110px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 148,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedProperty",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 148,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S008",
+      "feature": "percentage maximum clamps absolute width",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:300px;max-width:25%}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:300px;max-width:25%}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 164,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedProperty",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 164,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S009",
+      "feature": "percentage minimum clamps absolute width",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:90px;min-width:50%}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:90px;min-width:50%}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 320,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedProperty",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 320,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S010",
+      "feature": "bound that does not clamp preferred width",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:99px;min-width:32px;max-width:250px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:99px;min-width:32px;max-width:250px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 107,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedProperty",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 107,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S011",
+      "feature": "border-box maximum includes padding and border",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:400px;max-width:220px;box-sizing:border-box;padding:3px 11px;border-width:3px;border-color:#008000}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:400px;max-width:220px;box-sizing:border-box;padding:3px 11px;border-width:3px;border-color:#008000}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 220,
+            "height": 28
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 3,
+          "border_color": [
+            0,
+            128,
+            0
+          ]
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedProperty",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 220,
+              "height": 28
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 3,
+            "border_color": [
+              0,
+              128,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S012",
+      "feature": "content-box maximum precedes padding and border",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:400px;max-width:220px;padding:3px 11px;border-width:3px;border-color:#008000}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:400px;max-width:220px;padding:3px 11px;border-width:3px;border-color:#008000}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 248,
+            "height": 28
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 3,
+          "border_color": [
+            0,
+            128,
+            0
+          ]
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedProperty",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 248,
+              "height": 28
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 3,
+            "border_color": [
+              0,
+              128,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S013",
+      "feature": "percentage and absolute widths share source-order slot",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:25%;width:143px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:25%;width:143px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 151,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedValue",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 151,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S014",
+      "feature": "important percentage overrides a later absolute width",
+      "mode": "compositor",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:50%!important;width:143px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbody{display:flex;flex-direction:column;gap:6px}button{flex:none}</style><style>button{color:#182634;background-color:#ddeeff}button{width:50%!important;width:143px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 320,
+            "height": 24
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedValue",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 320,
+              "height": 24
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "CSS-S015",
+      "feature": "flat ordinary flow, single block",
+      "mode": "block",
+      "native_source": "<style>button{color:#182634;background-color:#ddeeff}button{width:50%;max-width:210px;height:26px}</style><button>A</button>",
+      "chromium_source": "<!doctype html><meta charset=utf-8><style>html{overflow:hidden}body{margin:8px}\nbutton{appearance:none;display:block;box-sizing:content-box;min-width:0;\nfont:16px/16px monospace;margin:0;padding:4px;border:0 solid;\ntext-align:left;align-items:normal;}\nbutton{width:fit-content}</style><style>button{color:#182634;background-color:#ddeeff}button{width:50%;max-width:210px;height:26px}</style><button>A</button>",
+      "chromium": [
+        {
+          "text": "A",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "width": 218,
+            "height": 34
+          },
+          "color": [
+            24,
+            38,
+            52
+          ],
+          "background_color": [
+            221,
+            238,
+            255
+          ],
+          "border_width": 0,
+          "border_color": null
+        }
+      ],
+      "before": {
+        "status": "fail",
+        "observation": {
+          "rejected": "zig-css-intake: UnsupportedValue",
+          "exit": 1
+        }
+      },
+      "after": {
+        "status": "pass",
+        "observation": [
+          {
+            "text": "A",
+            "rect": {
+              "x": 8,
+              "y": 8,
+              "width": 218,
+              "height": 34
+            },
+            "color": [
+              24,
+              38,
+              52
+            ],
+            "background_color": [
+              221,
+              238,
+              255
+            ],
+            "border_width": 0,
+            "border_color": null
+          }
+        ]
+      }
+    }
+  ]
+}

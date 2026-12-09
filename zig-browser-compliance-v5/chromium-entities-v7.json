@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "chromium": {
+    "version": "158.0.8127.107",
+    "launcher_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "scope": "All vendored whole named spellings in data and quoted attribute contexts, plus 15 boundary inputs. Not complete tokenizer conformance.",
+  "whatwg_entities_source_sha256": "d741d877ac77c4194c4ad526b5b4a19aef8dfe411ab840a466891cdbb9f362e6",
+  "named_spellings": 2231,
+  "paired_observations": 4492,
+  "equal": 4488,
+  "different": 4,
+  "not_run": 0,
+  "differences": [
+    {
+      "input": "&notit;",
+      "context": "attribute",
+      "zig": "&notit;",
+      "chromium": "¬it;"
+    },
+    {
+      "input": "&notinn;",
+      "context": "attribute",
+      "zig": "&notinn;",
+      "chromium": "¬inn;"
+    },
+    {
+      "input": "&#x;",
+      "context": "data",
+      "zig": "&#x;",
+      "chromium": "�"
+    },
+    {
+      "input": "&#x;",
+      "context": "attribute",
+      "zig": "&#x;",
+      "chromium": "�"
+    }
+  ]
+}

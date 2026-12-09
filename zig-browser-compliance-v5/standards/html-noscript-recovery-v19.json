@@ -1,0 +1,501 @@
+{
+  "schema": 1,
+  "scope": "Separate scripting-disabled document element/text/tree/attribute projection; not combined with frozen document or fragment denominators.",
+  "fixture": {
+    "path": "html/syntax/parsing/resources/noscript01.dat",
+    "source_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+    "git_blob": "ec3496ce92fee5878f3455025978c09624cf693a",
+    "sha256": "e82449304a6371c14ed490384b6d814b7b1eeb1022dbc5caa2045fc8400655d7",
+    "inventory": 18
+  },
+  "chromium": {
+    "version": "158.0.8127.107",
+    "launcher_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "executables": {
+    "baseline_sha256": "ede6f9825a7e64e4642a945332e4bb7325fa4783f363786683cf9f431c031f5d",
+    "candidate_sha256": "31b53f724e41de269577e01491b97a287e9384a8ea8e5ce6657e62593af5f08a"
+  },
+  "summary": {
+    "pinned_fixture": {
+      "compared": 15,
+      "baseline_matches_chromium": 10,
+      "zig_matches_chromium": 15,
+      "baseline_matches_upstream": 10,
+      "zig_matches_upstream": 15,
+      "chromium_matches_upstream": 15
+    },
+    "authored_control": {
+      "compared": 6,
+      "baseline_matches_chromium": 2,
+      "zig_matches_chromium": 6
+    }
+  },
+  "exclusions": {
+    "excluded_resource_capable_or_outside_safe_grammar": 3
+  },
+  "rows": [
+    {
+      "id": "noscript01.dat:0001",
+      "sha256": "43cd6d4db80648975dfdc8acbbecd6573a4505afa61ba4445e4c1069265b003d",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0002",
+      "sha256": "ffd064f41c4d41db77b93395331411b0ed4069e866255e08ffa9cfb931063442",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0003",
+      "sha256": "1119d7481c972c6ff3fdb492a2e473e3fb78741c61dbc20f8ba3090ed69bcc6f",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0004",
+      "sha256": "0c14c8777cae01b3e62577fa9a85bb585401ed383604d02727690ee8d0f0cfac",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0005",
+      "sha256": "d586739e456fdeeddab53fecdec651a5def0dd2caf8bfcb3603be4f8a0cd4ac0",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0006",
+      "sha256": "08b0caa4c52d94772518d94e33825f6cc6f67231300e0d8027bd51c6ec1ad6c1",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0010",
+      "sha256": "0e4f1119fa33593db14d1440528ebeb86384013a0345a75195c413bf8b4f4e2a",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0011",
+      "sha256": "5a1a7bffc3a8908197012c7af8caf885619087a7131dbb88e709faba9734535f",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0012",
+      "sha256": "ea06958fe4063a6ef748257654b0c1d70a38bd5179bfa39cb75c351fdd72f0ac",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": false,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": false,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": {
+        "row": 3,
+        "expected": {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 2,
+          "value": "br",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0013",
+      "sha256": "1ac57c6c23291cc5d311b6b5e65ae3a0cb442258d6fb486ad0a6041ad5347105",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0014",
+      "sha256": "0c36c73de8fb1c802a28e4cad1e174e8d6e9bb94d114c11ebba515500ff17a56",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": false,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": false,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": {
+        "row": 3,
+        "expected": {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 2,
+          "value": "noscript",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "namespace": null,
+              "local_name": "class",
+              "value": "foo"
+            }
+          ]
+        }
+      },
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0015",
+      "sha256": "9f2feeceec6f45d5ad72db2aa4f5d02e952ab5060af6897f7da4e8078793eb5b",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": false,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": false,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": {
+        "row": 3,
+        "expected": {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0016",
+      "sha256": "175e7935719060f04cee7e1cb0bfa5db4b48579dcc6bbd0a5ba137cc7e8c9c8e",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": false,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": false,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": {
+        "row": 3,
+        "expected": {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0017",
+      "sha256": "ee4d912ecfa9c5da5bc44c233b8bf81c353edda3a866e1f000166827ab2694be",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": false,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": false,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": {
+        "row": 3,
+        "expected": {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        "actual": {
+          "kind": "text",
+          "parent": 2,
+          "value": "XXX",
+          "namespace": null,
+          "attributes": []
+        }
+      },
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0018",
+      "sha256": "77aaa55f5d6f580dd37bea2febb622a593eaf661d59c1865d24620709d88a83d",
+      "kind": "pinned_fixture",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": true,
+      "zig_matches_upstream": true,
+      "chromium_matches_upstream": true,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "decoded_space_then_body_text",
+      "sha256": "69f897b5a92d7b8dde103108d987ecd9719a78c32000de249fe8b4ddfa95380a",
+      "kind": "authored_control",
+      "status": "compared",
+      "baseline_matches_chromium": false,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": null,
+      "zig_matches_upstream": null,
+      "chromium_matches_upstream": null,
+      "baseline_to_chromium_first_difference": {
+        "row": 3,
+        "expected": {
+          "kind": "text",
+          "parent": 2,
+          "value": "  ",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "text",
+          "parent": 2,
+          "value": "  Text",
+          "namespace": null,
+          "attributes": []
+        }
+      },
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "encoded_markup_remains_text",
+      "sha256": "0579da163f6229784ae5715d1b828d13ea07537d3b332fa003d565c106c95aed",
+      "kind": "authored_control",
+      "status": "compared",
+      "baseline_matches_chromium": false,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": null,
+      "zig_matches_upstream": null,
+      "chromium_matches_upstream": null,
+      "baseline_to_chromium_first_difference": {
+        "row": 3,
+        "expected": {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        "actual": {
+          "kind": "text",
+          "parent": 2,
+          "value": "<em> Text",
+          "namespace": null,
+          "attributes": []
+        }
+      },
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "nested_noscript_ignored_only_in_head",
+      "sha256": "2ff146dc80c107559dcafec4b823c99ce490d44817774ae79eeabbd8504652f5",
+      "kind": "authored_control",
+      "status": "compared",
+      "baseline_matches_chromium": false,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": null,
+      "zig_matches_upstream": null,
+      "chromium_matches_upstream": null,
+      "baseline_to_chromium_first_difference": {
+        "row": 3,
+        "expected": {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 2,
+          "value": "noscript",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "body_noscript_keeps_content",
+      "sha256": "bf2371fd1ca9e41c23237f3acd60f55f43b64cc2a277b72c0b19d032b1f56107",
+      "kind": "authored_control",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": null,
+      "zig_matches_upstream": null,
+      "chromium_matches_upstream": null,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "head_text_comment_and_following_markup",
+      "sha256": "df2f342ef0e3521c127af412805c3fb1d9ea5f009169d2ebb331fb8fa69bd469",
+      "kind": "authored_control",
+      "status": "compared",
+      "baseline_matches_chromium": false,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": null,
+      "zig_matches_upstream": null,
+      "chromium_matches_upstream": null,
+      "baseline_to_chromium_first_difference": {
+        "row": 4,
+        "expected": {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "metadata_raw_text_unchanged",
+      "sha256": "0e4f1119fa33593db14d1440528ebeb86384013a0345a75195c413bf8b4f4e2a",
+      "kind": "authored_control",
+      "status": "compared",
+      "baseline_matches_chromium": true,
+      "zig_matches_chromium": true,
+      "baseline_matches_upstream": null,
+      "zig_matches_upstream": null,
+      "chromium_matches_upstream": null,
+      "baseline_to_chromium_first_difference": null,
+      "zig_to_chromium_first_difference": null,
+      "zig_to_upstream_first_difference": null
+    },
+    {
+      "id": "noscript01.dat:0007",
+      "sha256": "76f30ed8e96c719458b64831ea8d926b346fa50f8ca509711ea115c9961a0a76",
+      "kind": "pinned_fixture",
+      "status": "excluded_resource_capable_or_outside_safe_grammar"
+    },
+    {
+      "id": "noscript01.dat:0008",
+      "sha256": "e9bfe666e3779834d63a77cd0d822f73a8b9aac5d3884b13a9051490247921de",
+      "kind": "pinned_fixture",
+      "status": "excluded_resource_capable_or_outside_safe_grammar"
+    },
+    {
+      "id": "noscript01.dat:0009",
+      "sha256": "130d3da4fc855484def90bc75edf622a8957f8534adf090c9bc97aced88f12f6",
+      "kind": "pinned_fixture",
+      "status": "excluded_resource_capable_or_outside_safe_grammar"
+    }
+  ]
+}

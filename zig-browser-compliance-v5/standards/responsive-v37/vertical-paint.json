@@ -1,0 +1,312 @@
+{
+  "scope": "Owned responsive heading and following block; geometry and actual SVG, not pixels",
+  "source_sha256": "a3a1df6255852f793ac5f5acabc01aa99c91916b399814e65667cad20fae18b3",
+  "native_sha256": "36523d9f22b793fe1b36829330099cab6d4936c23888ac8311470d318a7c31d3",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cases": [
+    {
+      "width": 639,
+      "height": 56,
+      "chromium": {
+        "size": 31.585,
+        "head": 42.890625,
+        "marker": 42.890625
+      },
+      "native": {
+        "head_clipped_height": 42.890625,
+        "marker_y": 42.890625,
+        "bottom_edge_extent_px": [
+          39.890625,
+          42.890625
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "b382da880e636aa207743ee8f8a6ba7d7f1c5a46a29dd69c2739ab7722c4e895"
+    },
+    {
+      "width": 639,
+      "height": 96,
+      "chromium": {
+        "size": 31.585,
+        "head": 42.890625,
+        "marker": 42.890625
+      },
+      "native": {
+        "head_clipped_height": 42.890625,
+        "marker_y": 42.890625,
+        "bottom_edge_extent_px": [
+          39.890625,
+          42.890625
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "1441f5f9ce15d00d91d4db140404402d2cecd30f643ea0f20c0ba11101fe5fb6"
+    },
+    {
+      "width": 640,
+      "height": 56,
+      "chromium": {
+        "size": 31.6,
+        "head": 42.90625,
+        "marker": 42.90625
+      },
+      "native": {
+        "head_clipped_height": 42.90625,
+        "marker_y": 42.90625,
+        "bottom_edge_extent_px": [
+          39.90625,
+          42.90625
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "25e8838742be802369fc1dcb2753b13e27029270c6c6751f00a4bc4944c20a38"
+    },
+    {
+      "width": 640,
+      "height": 96,
+      "chromium": {
+        "size": 31.6,
+        "head": 42.90625,
+        "marker": 42.90625
+      },
+      "native": {
+        "head_clipped_height": 42.90625,
+        "marker_y": 42.90625,
+        "bottom_edge_extent_px": [
+          39.90625,
+          42.90625
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "1ffe4afa022e106da94ad5b1a137240b88e8a5e9bebc607f6da6ecae9463add9"
+    },
+    {
+      "width": 641,
+      "height": 56,
+      "chromium": {
+        "size": 31.615,
+        "head": 42.921875,
+        "marker": 42.921875
+      },
+      "native": {
+        "head_clipped_height": 42.921875,
+        "marker_y": 42.921875,
+        "bottom_edge_extent_px": [
+          39.921875,
+          42.921875
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "bac87836b12338cc62dd7dd260ed57d2b6a4a1e1daccbce7b346dbf9be0bb844"
+    },
+    {
+      "width": 641,
+      "height": 96,
+      "chromium": {
+        "size": 31.615,
+        "head": 42.921875,
+        "marker": 42.921875
+      },
+      "native": {
+        "head_clipped_height": 42.921875,
+        "marker_y": 42.921875,
+        "bottom_edge_extent_px": [
+          39.921875,
+          42.921875
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "cec7ffee4dc391737afdcb38fb0e6cf4d3df17c2762bc60dca0f9a7fcb7a3611"
+    },
+    {
+      "width": 642,
+      "height": 56,
+      "chromium": {
+        "size": 31.63,
+        "head": 42.9375,
+        "marker": 42.9375
+      },
+      "native": {
+        "head_clipped_height": 42.9375,
+        "marker_y": 42.9375,
+        "bottom_edge_extent_px": [
+          39.9375,
+          42.9375
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "5ffbaba742e71eaeca2c7f20eab6f8ed47b00226e391ee09a43ad35f546c983e"
+    },
+    {
+      "width": 642,
+      "height": 96,
+      "chromium": {
+        "size": 31.63,
+        "head": 42.9375,
+        "marker": 42.9375
+      },
+      "native": {
+        "head_clipped_height": 42.9375,
+        "marker_y": 42.9375,
+        "bottom_edge_extent_px": [
+          39.9375,
+          42.9375
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "45496afec02907aaef4241a147c184eb7594105b8171a593f13e3c0b490e99d1"
+    },
+    {
+      "width": 768,
+      "height": 56,
+      "chromium": {
+        "size": 33.52,
+        "head": 45.21875,
+        "marker": 45.21875
+      },
+      "native": {
+        "head_clipped_height": 45.21875,
+        "marker_y": 45.21875,
+        "bottom_edge_extent_px": [
+          42.21875,
+          45.21875
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "2c26b4dbf2db5db725998cfe74e08fc96fd45579749223c6f29a3615a4e45d93"
+    },
+    {
+      "width": 768,
+      "height": 96,
+      "chromium": {
+        "size": 33.52,
+        "head": 45.21875,
+        "marker": 45.21875
+      },
+      "native": {
+        "head_clipped_height": 45.21875,
+        "marker_y": 45.21875,
+        "bottom_edge_extent_px": [
+          42.21875,
+          45.21875
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "e802b7408b1adcb5f968640ad3d3c8f970c6a297db0cdcba9c1258679c3c739f"
+    },
+    {
+      "width": 1199,
+      "height": 56,
+      "chromium": {
+        "size": 39.985,
+        "head": 52.96875,
+        "marker": 52.96875
+      },
+      "native": {
+        "head_clipped_height": 52.96875,
+        "marker_y": 52.96875,
+        "bottom_edge_extent_px": [
+          49.96875,
+          52.96875
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "290ed2884323f0a0754161f8378aaab91e7f0b49c6a0dc53099da6574819c63d"
+    },
+    {
+      "width": 1199,
+      "height": 96,
+      "chromium": {
+        "size": 39.985,
+        "head": 52.96875,
+        "marker": 52.96875
+      },
+      "native": {
+        "head_clipped_height": 52.96875,
+        "marker_y": 52.96875,
+        "bottom_edge_extent_px": [
+          49.96875,
+          52.96875
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "573631616193b7ba00b105dbb06856604aa776837e27a12641a0e44fd2283583"
+    },
+    {
+      "width": 1200,
+      "height": 56,
+      "chromium": {
+        "size": 40,
+        "head": 53,
+        "marker": 53
+      },
+      "native": {
+        "head_clipped_height": 53.0,
+        "marker_y": 53.0,
+        "bottom_edge_extent_px": [
+          50.0,
+          53.0
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "49b997b20a229ad2c917bf5cdf696d450421a97c4bb99867a841c9d7146d7ad4"
+    },
+    {
+      "width": 1200,
+      "height": 96,
+      "chromium": {
+        "size": 40,
+        "head": 53,
+        "marker": 53
+      },
+      "native": {
+        "head_clipped_height": 53.0,
+        "marker_y": 53.0,
+        "bottom_edge_extent_px": [
+          50.0,
+          53.0
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "7d02fbf6b865af8e1e5ab4483a388d83ec5b97bf0d81a5ed1aeb41b2d8967164"
+    },
+    {
+      "width": 1440,
+      "height": 56,
+      "chromium": {
+        "size": 40,
+        "head": 53,
+        "marker": 53
+      },
+      "native": {
+        "head_clipped_height": 53.0,
+        "marker_y": 53.0,
+        "bottom_edge_extent_px": [
+          50.0,
+          53.0
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "51ffa3bdb5e79d6b81589967e4b037bfa8810ea2d91fc9372ff0e47502a9adde"
+    },
+    {
+      "width": 1440,
+      "height": 96,
+      "chromium": {
+        "size": 40,
+        "head": 53,
+        "marker": 53
+      },
+      "native": {
+        "head_clipped_height": 53.0,
+        "marker_y": 53.0,
+        "bottom_edge_extent_px": [
+          50.0,
+          53.0
+        ],
+        "font_face": 1
+      },
+      "svg_sha256": "74354c6029ca8ee89fb7437ad5673063c4edfcbf26e2a27c232132cbe40a8c0c"
+    }
+  ]
+}

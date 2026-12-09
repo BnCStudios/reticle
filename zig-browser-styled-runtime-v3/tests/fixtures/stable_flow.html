@@ -1,0 +1,13 @@
+<style>
+p{margin:0;padding:0}
+button{display:block;width:160px;height:24px;padding:0;border-width:0;color:#ffffff;background-color:#008000}
+#panel{display:block;width:240px;min-width:160px;height:32px;background-color:#224466}
+#panel[hidden]{display:none}
+</style>
+<p>Intro
+<div>
+<section id="panel" hidden>Panel now visible</section>
+<button id="open" data-on-click="dom.setHidden('panel',false);">Open</button>
+<button id="finish" data-on-click="dom.setText('finish','Done &amp; ready');">Finish</button>
+<button id="replace" data-on-click="dom.replaceButton('finish');">Replace</button>
+</div>

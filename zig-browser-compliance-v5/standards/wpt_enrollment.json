@@ -1,0 +1,8 @@
+{
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "exact_files_verified": 3,
+  "test": "css/css-cascade/all-prop-inherit-color.html",
+  "reference": "css/css-cascade/reference/ref-green-text.html",
+  "status": "not_run",
+  "reason": "No real browser reftest runner connected; no WPT result."
+}

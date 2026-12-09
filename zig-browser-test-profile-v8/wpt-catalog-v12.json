@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "source_manifest_sha256": "23694d9aff09428cb48cfcdd09f14d228eb2a2c117188c94aacaae13270775a9",
+  "manifest_version": 9,
+  "execution": "inventory_only",
+  "scope": "Generated whole-tree WPT manifest. Test variant source hashes are verified against Git. Listed variants are not executions; include manual and special-harness tests.",
+  "archive_tool_support_with_different_hash": [
+    "tools/third_party/attrs/.git_archival.txt",
+    "tools/third_party/websockets/docs/_static/favicon.ico",
+    "tools/third_party/websockets/docs/_static/tidelift.png",
+    "tools/third_party/websockets/docs/_static/websockets.svg",
+    "tools/third_party/websockets/example/tutorial/step1/connect4.css",
+    "tools/third_party/websockets/example/tutorial/step1/connect4.js",
+    "tools/third_party/websockets/example/tutorial/step1/connect4.py",
+    "tools/third_party/websockets/example/tutorial/step1/favicon.ico",
+    "tools/third_party/websockets/example/tutorial/step2/connect4.css",
+    "tools/third_party/websockets/example/tutorial/step2/connect4.js",
+    "tools/third_party/websockets/example/tutorial/step2/connect4.py",
+    "tools/third_party/websockets/example/tutorial/step2/favicon.ico",
+    "tools/third_party/websockets/example/tutorial/step3/connect4.css",
+    "tools/third_party/websockets/example/tutorial/step3/connect4.js",
+    "tools/third_party/websockets/example/tutorial/step3/connect4.py",
+    "tools/third_party/websockets/example/tutorial/step3/favicon.ico",
+    "tools/third_party/websockets/experiments/authentication/favicon.ico"
+  ],
+  "tracked_paths_not_in_manifest": [
+    "tools/.coveragerc",
+    "tools/third_party/html5lib/.coveragerc",
+    "tools/third_party/packaging/.coveragerc",
+    "tools/third_party/pluggy/.coveragerc",
+    "tools/third_party/pytest/.coveragerc",
+    "tools/wptserve/.coveragerc"
+  ],
+  "all_wpt": {
+    "tracked_blob_paths": 170202,
+    "manifest_paths": 170196,
+    "tracked_paths_not_in_manifest": 6,
+    "files_by_type": {
+      "aamtest": 301,
+      "crashtest": 2207,
+      "manual": 3047,
+      "print-reftest": 460,
+      "reftest": 29578,
+      "support": 43707,
+      "test262": 53891,
+      "testharness": 33588,
+      "visual": 2714,
+      "wdspec": 703
+    },
+    "listed_variants_by_type": {
+      "aamtest": 301,
+      "crashtest": 2207,
+      "manual": 3047,
+      "print-reftest": 460,
+      "reftest": 29952,
+      "test262": 53891,
+      "testharness": 41050,
+      "visual": 2714,
+      "wdspec": 703
+    },
+    "listed_variants_total": 134325
+  },
+  "focus_lanes": {
+    "css": {
+      "roots": [
+        "css",
+        "cssom"
+      ],
+      "tracked_blob_paths": 58836,
+      "manifest_paths": 58836,
+      "tracked_paths_not_in_manifest": 0,
+      "files_by_type": {
+        "crashtest": 1271,
+        "manual": 1150,
+        "print-reftest": 420,
+        "reftest": 26184,
+        "support": 18795,
+        "testharness": 8306,
+        "visual": 2710
+      },
+      "listed_variants_by_type": {
+        "crashtest": 1271,
+        "manual": 1150,
+        "print-reftest": 420,
+        "reftest": 26553,
+        "testharness": 8412,
+        "visual": 2710
+      },
+      "listed_variants_total": 40516
+    },
+    "html": {
+      "roots": [
+        "html"
+      ],
+      "tracked_blob_paths": 15378,
+      "manifest_paths": 15378,
+      "tracked_paths_not_in_manifest": 0,
+      "files_by_type": {
+        "crashtest": 220,
+        "manual": 358,
+        "print-reftest": 17,
+        "reftest": 1565,
+        "support": 4679,
+        "testharness": 8539
+      },
+      "listed_variants_by_type": {
+        "crashtest": 220,
+        "manual": 358,
+        "print-reftest": 17,
+        "reftest": 1565,
+        "testharness": 9293
+      },
+      "listed_variants_total": 11453
+    },
+    "dom_and_events": {
+      "roots": [
+        "dom",
+        "domparsing",
+        "domxpath",
+        "shadow-dom",
+        "custom-elements",
+        "uievents",
+        "pointerevents",
+        "touch-events",
+        "input-events",
+        "webidl"
+      ],
+      "tracked_blob_paths": 2324,
+      "manifest_paths": 2324,
+      "tracked_paths_not_in_manifest": 0,
+      "files_by_type": {
+        "crashtest": 112,
+        "manual": 15,
+        "print-reftest": 2,
+        "reftest": 35,
+        "support": 355,
+        "testharness": 1805
+      },
+      "listed_variants_by_type": {
+        "crashtest": 112,
+        "manual": 15,
+        "print-reftest": 2,
+        "reftest": 35,
+        "testharness": 1972
+      },
+      "listed_variants_total": 2136
+    },
+    "svg_mathml": {
+      "roots": [
+        "svg",
+        "mathml"
+      ],
+      "tracked_blob_paths": 3626,
+      "manifest_paths": 3626,
+      "tracked_paths_not_in_manifest": 0,
+      "files_by_type": {
+        "crashtest": 183,
+        "manual": 514,
+        "print-reftest": 8,
+        "reftest": 1003,
+        "support": 872,
+        "testharness": 1045,
+        "visual": 1
+      },
+      "listed_variants_by_type": {
+        "crashtest": 183,
+        "manual": 514,
+        "print-reftest": 8,
+        "reftest": 1003,
+        "testharness": 1051,
+        "visual": 1
+      },
+      "listed_variants_total": 2760
+    }
+  }
+}

@@ -1,0 +1,419 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "document_sha256": "3c17da638969163f549f0ef8ee2a60058de688804e130a58e49ee2aaf4ef95ca",
+  "fonts": {
+    "400": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d",
+    "700": "e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5"
+  },
+  "chromium": {
+    "r1": {
+      "text": "Café Noël",
+      "rect": {
+        "x": 38,
+        "y": 70,
+        "width": 464,
+        "height": 48
+      },
+      "weight": "400",
+      "size": "29.5px",
+      "used_face": "NotoSans-Regular"
+    },
+    "r2": {
+      "text": "Crème brûlée",
+      "rect": {
+        "x": 38,
+        "y": 118,
+        "width": 464,
+        "height": 48
+      },
+      "weight": "700",
+      "size": "32.25px",
+      "used_face": "NotoSans-Bold"
+    },
+    "r3": {
+      "text": "São Paulo",
+      "rect": {
+        "x": 38,
+        "y": 166,
+        "width": 464,
+        "height": 48
+      },
+      "weight": "400",
+      "size": "24px",
+      "used_face": "NotoSans-Regular"
+    }
+  },
+  "prior": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": [
+      "CSS admission did not certify the frame: UnsupportedText",
+      "CSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+      "zig-styled-browser: UnsupportedText"
+    ],
+    "binary_sha256": "8609ca81272617fed94ed593dc6dc702f11d811d3364abea9ba146825d44de2c"
+  },
+  "current": {
+    "exit": 0,
+    "stdout_bytes": 26622,
+    "stderr": [],
+    "certificate": {
+      "scope": "static-css-admission-v1/standards-body/trusted-typography",
+      "source_sha256": "789374b7c53f1756e821dce55d6848acde1067b00264167b8fb85268f4028486",
+      "document_sha256": "3c17da638969163f549f0ef8ee2a60058de688804e130a58e49ee2aaf4ef95ca",
+      "rules_examined": 7,
+      "rules_proven_absent": 0,
+      "rules_admitted": 7,
+      "exact_compact_rules": 0,
+      "custom_declarations_examined": 0,
+      "custom_declarations_retained": 0,
+      "absent_rule_numbers": [],
+      "absent_rule_offsets": [],
+      "absent_trace_truncated": false
+    },
+    "typography": "trusted-noto-latin-unhinted/1",
+    "binary_sha256": "709773afd836e16fd5bf45b0281903566bb5c04498a49042e22ca9b3810530de"
+  },
+  "native_glyphs": {
+    "r1": [
+      {
+        "character": "C",
+        "face": 1,
+        "glyph_id": 38,
+        "reference": "nt1-67",
+        "x": 38.0,
+        "baseline": 103.4375,
+        "scale": 0.01475
+      },
+      {
+        "character": "a",
+        "face": 1,
+        "glyph_id": 68,
+        "reference": "nt1-97",
+        "x": 56.64063,
+        "baseline": 103.4375,
+        "scale": 0.01475
+      },
+      {
+        "character": "f",
+        "face": 1,
+        "glyph_id": 73,
+        "reference": "nt1-102",
+        "x": 73.1875,
+        "baseline": 103.4375,
+        "scale": 0.01475
+      },
+      {
+        "character": "é",
+        "face": 1,
+        "glyph_id": 171,
+        "reference": "nu1-171",
+        "x": 83.32813,
+        "baseline": 103.4375,
+        "scale": 0.01475
+      },
+      {
+        "character": "N",
+        "face": 1,
+        "glyph_id": 49,
+        "reference": "nt1-78",
+        "x": 107.64063,
+        "baseline": 103.4375,
+        "scale": 0.01475
+      },
+      {
+        "character": "o",
+        "face": 1,
+        "glyph_id": 82,
+        "reference": "nt1-111",
+        "x": 130.0625,
+        "baseline": 103.4375,
+        "scale": 0.01475
+      },
+      {
+        "character": "ë",
+        "face": 1,
+        "glyph_id": 173,
+        "reference": "nu1-173",
+        "x": 147.90625,
+        "baseline": 103.4375,
+        "scale": 0.01475
+      },
+      {
+        "character": "l",
+        "face": 1,
+        "glyph_id": 79,
+        "reference": "nt1-108",
+        "x": 164.54688,
+        "baseline": 103.4375,
+        "scale": 0.01475
+      }
+    ],
+    "r2": [
+      {
+        "character": "C",
+        "face": 2,
+        "glyph_id": 38,
+        "reference": "nt2-67",
+        "x": 38.0,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "r",
+        "face": 2,
+        "glyph_id": 85,
+        "reference": "nt2-114",
+        "x": 58.54688,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "è",
+        "face": 2,
+        "glyph_id": 170,
+        "reference": "nu2-170",
+        "x": 73.1875,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "m",
+        "face": 2,
+        "glyph_id": 80,
+        "reference": "nt2-109",
+        "x": 92.25,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "e",
+        "face": 2,
+        "glyph_id": 72,
+        "reference": "nt2-101",
+        "x": 123.92188,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "b",
+        "face": 2,
+        "glyph_id": 69,
+        "reference": "nt2-98",
+        "x": 151.375,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "r",
+        "face": 2,
+        "glyph_id": 85,
+        "reference": "nt2-114",
+        "x": 171.79688,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "û",
+        "face": 2,
+        "glyph_id": 189,
+        "reference": "nu2-189",
+        "x": 186.4375,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "l",
+        "face": 2,
+        "glyph_id": 79,
+        "reference": "nt2-108",
+        "x": 207.625,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "é",
+        "face": 2,
+        "glyph_id": 171,
+        "reference": "nu2-171",
+        "x": 217.46875,
+        "baseline": 152.5,
+        "scale": 0.016125
+      },
+      {
+        "character": "e",
+        "face": 2,
+        "glyph_id": 72,
+        "reference": "nt2-101",
+        "x": 236.53125,
+        "baseline": 152.5,
+        "scale": 0.016125
+      }
+    ],
+    "r3": [
+      {
+        "character": "S",
+        "face": 1,
+        "glyph_id": 54,
+        "reference": "nt1-83",
+        "x": 38.0,
+        "baseline": 197.3125,
+        "scale": 0.012
+      },
+      {
+        "character": "ã",
+        "face": 1,
+        "glyph_id": 165,
+        "reference": "nu1-165",
+        "x": 51.17188,
+        "baseline": 197.3125,
+        "scale": 0.012
+      },
+      {
+        "character": "o",
+        "face": 1,
+        "glyph_id": 82,
+        "reference": "nt1-111",
+        "x": 64.64063,
+        "baseline": 197.3125,
+        "scale": 0.012
+      },
+      {
+        "character": "P",
+        "face": 1,
+        "glyph_id": 51,
+        "reference": "nt1-80",
+        "x": 85.39063,
+        "baseline": 197.3125,
+        "scale": 0.012
+      },
+      {
+        "character": "a",
+        "face": 1,
+        "glyph_id": 68,
+        "reference": "nt1-97",
+        "x": 99.90625,
+        "baseline": 197.3125,
+        "scale": 0.012
+      },
+      {
+        "character": "u",
+        "face": 1,
+        "glyph_id": 88,
+        "reference": "nt1-117",
+        "x": 113.375,
+        "baseline": 197.3125,
+        "scale": 0.012
+      },
+      {
+        "character": "l",
+        "face": 1,
+        "glyph_id": 79,
+        "reference": "nt1-108",
+        "x": 128.20313,
+        "baseline": 197.3125,
+        "scale": 0.012
+      },
+      {
+        "character": "o",
+        "face": 1,
+        "glyph_id": 82,
+        "reference": "nt1-111",
+        "x": 134.39063,
+        "baseline": 197.3125,
+        "scale": 0.012
+      }
+    ]
+  },
+  "ink_bounds": {
+    "r1": {
+      "chromium_bbox": [
+        40,
+        81,
+        171,
+        103
+      ],
+      "native_bbox": [
+        40,
+        81,
+        169,
+        104
+      ],
+      "native_minus_chromium": [
+        0,
+        0,
+        -2,
+        1
+      ]
+    },
+    "r2": {
+      "chromium_bbox": [
+        40,
+        127,
+        254,
+        152
+      ],
+      "native_bbox": [
+        40,
+        128,
+        254,
+        153
+      ],
+      "native_minus_chromium": [
+        0,
+        1,
+        0,
+        1
+      ]
+    },
+    "r3": {
+      "chromium_bbox": [
+        39,
+        179,
+        147,
+        197
+      ],
+      "native_bbox": [
+        39,
+        179,
+        147,
+        197
+      ],
+      "native_minus_chromium": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "guards": {
+    "decomposed": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission did not certify the frame: UnsupportedText",
+        "CSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UnsupportedText"
+      ]
+    },
+    "bidi": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission did not certify the frame: UnsupportedText",
+        "CSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UnsupportedText"
+      ]
+    },
+    "emoji": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission did not certify the frame: UnsupportedText",
+        "CSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UnsupportedText"
+      ]
+    }
+  }
+}

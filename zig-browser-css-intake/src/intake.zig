@@ -1,0 +1,2989 @@
+const std = @import("std");
+const dom = @import("dom");
+const cascade = @import("cascade");
+const layout = @import("layout");
+const viewport_media = @import("media.zig");
+const integrity = @import("integrity.zig");
+const certified = @import("certified.zig");
+pub const Certification = certified.Receipt;
+
+pub const MotionPreference = viewport_media.MotionPreference;
+pub const ColorPreference = viewport_media.ColorPreference;
+pub const ScrollBehaviorAdmission = enum {
+    reject,
+    /// Caller has disabled navigation, fragments, scrolling APIs and restoration.
+    /// The input scroll offset is a fixed compositor coordinate, never a destination.
+    static_fixed_offset,
+};
+pub const BodyGeometryProfile = enum { legacy, standards_block_fixture };
+pub const FaceMetrics = layout.FaceMetrics;
+pub const UnicodeGlyph = layout.UnicodeGlyph;
+pub const FontRequest = struct {
+    family: ?cascade.FontFamily.Computed,
+    font_px: f64,
+    weight: f64 = 400,
+    /// Borrowed normalized label for a single style run. Unicode remains
+    /// opt-in at the caller; the provider must attest the whole run.
+    text: []const u8,
+    allow_latin: bool = false,
+};
+pub const TextMetricsProvider = struct {
+    ctx: *const anyopaque,
+    resolve: *const fn (*const anyopaque, FontRequest) ?FaceMetrics,
+};
+pub const Preferences = struct {
+    motion: MotionPreference = .no_preference,
+    color: ColorPreference = .light,
+    scroll_behavior: ScrollBehaviorAdmission = .reject,
+    /// One stateless certified initial frame only. The host guarantees no
+    /// initial pointer target and never reuses this for pointer updates.
+    initial_pointer_outside: bool = false,
+    body_geometry: BodyGeometryProfile = .legacy,
+    text_metrics: ?TextMetricsProvider = null,
+    /// Expose authored same-origin path candidates for the certified static
+    /// journey host. No network operation is authorized by this field.
+    navigation_links: bool = false,
+};
+
+pub const max_input = dom.document_byte_limit;
+// Snapshot admission, staged tree and rendered runs are separate contracts.
+pub const max_snapshot_nodes: u16 = 4096;
+const max_staged_nodes = 1024;
+const max_text_color_runs = 1024;
+pub const max_inline = 1024;
+pub const max_lines = 4096;
+const max_navigation_href_bytes = 16 * 1024;
+const link_target = @import("link_target.zig");
+/// Aggregate admitted raw source. Compiled cascade has its independent bound.
+pub const stylesheet_byte_limit = cascade.max_linked_source;
+pub const max_linked_stylesheets = 4;
+
+/// An explicit host capability for linked CSS. The view is valid until the
+/// next callback, and is consumed before then. Pure callers need not supply it.
+pub const StylesheetLoader = struct {
+    ctx: *anyopaque,
+    load: *const fn (*anyopaque, []const u8, usize) anyerror![]const u8,
+};
+const max_attributes = 2048;
+
+pub const BorderEdge = struct { width: u32 = 0, color: ?cascade.Color = null };
+
+pub const BorderEdges = struct {
+    top: BorderEdge = .{},
+    right: BorderEdge = .{},
+    bottom: BorderEdge = .{},
+    left: BorderEdge = .{},
+
+    fn widths(self: BorderEdges) layout.Insets {
+        return .{ .top = self.top.width, .right = self.right.width, .bottom = self.bottom.width, .left = self.left.width };
+    }
+};
+
+pub const StyledBox = struct {
+    geometry: layout.Box,
+    color: ?cascade.Color,
+    source_node: u32,
+    control: bool,
+    disabled: bool,
+    background_color: ?cascade.Color = null,
+    border_color: ?cascade.Color = null,
+    border_width: u32 = 0,
+    border_edges: ?BorderEdges = null,
+    opacity: f64 = 1,
+    underline: bool = false,
+};
+const TextColorRun = struct { start: usize, end: usize, color: ?cascade.Color };
+const HrefSpan = struct { start: u16, len: u16 };
+const Span = struct {
+    start: usize = 0,
+    len: usize = 0,
+    pending: bool = false,
+};
+
+pub const BodyPaint = struct {
+    /// Viewport-local, clipped opaque fill. No node/action identity.
+    rect: layout.Rect,
+    color: cascade.Color,
+    precise: ?layout.VerticalGeometry = null,
+};
+
+/// Owns normalized text and geometry. No allocation or source slice survives build.
+pub const Frame = struct {
+    result: layout.Result = .{ .boxes_written = 0, .lines_written = 0, .document_height = 0 },
+    boxes: [layout.max_blocks]StyledBox = undefined,
+    lines: [max_lines]layout.Line = undefined,
+    labels: [layout.max_text_bytes]u8 = undefined,
+    spans: [layout.max_blocks]Span = undefined,
+    used: usize = 0,
+    text_color_runs: [max_text_color_runs]TextColorRun = undefined,
+    text_color_run_count: usize = 0,
+    certification: ?Certification = null,
+    canvas_color: ?cascade.Color = null,
+    /// Standards fixture body border box in document coordinates. It is
+    /// metadata, not a synthetic DOM node, action, or compositor leaf.
+    body_geometry: ?layout.Rect = null,
+    body_geometry_precision: ?layout.VerticalGeometry = null,
+    body_paint: ?BodyPaint = null,
+    glyph_origins_64: [layout.max_text_bytes]u32 = undefined,
+    unicode_glyphs: [512]UnicodeGlyph = undefined,
+    unicode_glyph_count: usize = 0,
+    navigation_href_bytes: [max_navigation_href_bytes]u8 = undefined,
+    navigation_href_used: usize = 0,
+    navigation_href_spans: [layout.max_blocks]?HrefSpan = @splat(null),
+
+    /// The authored path candidate, not an origin or permission to fetch.
+    /// This storage belongs to the frame and outlives the source document.
+    pub fn navigationHref(self: *const Frame, box_index: usize) ?[]const u8 {
+        if (box_index >= self.result.boxes_written) return null;
+        const span = self.navigation_href_spans[box_index] orelse return null;
+        return self.navigation_href_bytes[span.start..][0..span.len];
+    }
+
+    fn appendNavigationHref(self: *Frame, box_index: usize, href: []const u8) !void {
+        if (href.len > self.navigation_href_bytes.len - self.navigation_href_used) return error.NavigationHrefLimit;
+        self.navigation_href_spans[box_index] = .{ .start = @intCast(self.navigation_href_used), .len = @intCast(href.len) };
+        @memcpy(self.navigation_href_bytes[self.navigation_href_used..][0..href.len], href);
+        self.navigation_href_used += href.len;
+    }
+
+    /// Inline color overlays refer to normalized label byte offsets, not source
+    /// pointers. Geometry, block-level paint and accessible labels are unchanged.
+    pub fn textColorAt(self: *const Frame, box_index: usize, byte_index: usize) ?cascade.Color {
+        const index = self.spans[box_index].start + byte_index;
+        var low: usize = 0;
+        var high = self.text_color_run_count;
+        while (low < high) {
+            const mid = low + (high - low) / 2;
+            const run = self.text_color_runs[mid];
+            if (index < run.start) high = mid else if (index >= run.end) low = mid + 1 else return run.color;
+        }
+        return self.boxes[box_index].color;
+    }
+
+    fn appendTextColor(self: *Frame, start: usize, end: usize, color: ?cascade.Color) !void {
+        if (start == end) return;
+        if (self.text_color_run_count > 0) {
+            const prior = &self.text_color_runs[self.text_color_run_count - 1];
+            if (prior.end == start and std.meta.eql(prior.color, color)) {
+                prior.end = end;
+                return;
+            }
+        }
+        if (self.text_color_run_count == self.text_color_runs.len) return error.InputLimit;
+        self.text_color_runs[self.text_color_run_count] = .{ .start = start, .end = end, .color = color };
+        self.text_color_run_count += 1;
+    }
+
+    /// Absolute document x in 1/64px units. Only call for bytes in a
+    /// published Line with non-null font; skipped wrapping spaces have no glyph.
+    /// Byte offsets are relative to the normalized label. Only admitted
+    /// non-ASCII scalar starts have stored glyph IDs; never return a byte fallback.
+    pub fn unicodeGlyphAt(self: *const Frame, box_index: usize, byte_index: usize) ?UnicodeGlyph {
+        if (box_index >= self.result.boxes_written or byte_index >= self.spans[box_index].len) return null;
+        const start = self.spans[box_index].start + byte_index;
+        var lo: usize = 0;
+        var hi = self.unicode_glyph_count;
+        while (lo < hi) {
+            const mid = lo + (hi - lo) / 2;
+            var glyph = self.unicode_glyphs[mid];
+            if (start < glyph.byte_start) hi = mid else if (start > glyph.byte_start) lo = mid + 1 else {
+                glyph.byte_start = byte_index;
+                return glyph;
+            }
+        }
+        return null;
+    }
+
+    pub fn glyphX64(self: *const Frame, box_index: usize, byte_index: usize) u32 {
+        return self.glyph_origins_64[self.spans[box_index].start + byte_index];
+    }
+
+    /// IDs are local to this frame; they are not revision-stamped action tokens.
+    pub fn label(self: *const Frame, id: u32) ?[]const u8 {
+        for (self.boxes[0..self.result.boxes_written], self.spans[0..self.result.boxes_written]) |box, span| {
+            if (box.geometry.id == id) return self.labels[span.start..][0..span.len];
+        }
+        return null;
+    }
+
+    /// Hit testing operates only on published boxes and viewport coordinates.
+    pub fn hit(self: *const Frame, x: u32, y: u32) ?u32 {
+        for (self.boxes[0..self.result.boxes_written]) |box| {
+            if (box.geometry.actionable and box.geometry.containsVisible(x, y)) return box.geometry.id;
+        }
+        return null;
+    }
+};
+
+const Attrs = struct {
+    id: ?[]const u8 = null,
+    classes: ?[]const u8 = null,
+    style: ?[]const u8 = null,
+    media: ?[]const u8 = null,
+    kind: ?[]const u8 = null,
+    rel: ?[]const u8 = null,
+    href: ?[]const u8 = null,
+    duplicate_href: bool = false,
+    title: ?[]const u8 = null,
+    integrity: ?[]const u8 = null,
+    crossorigin: ?[]const u8 = null,
+    referrerpolicy: ?[]const u8 = null,
+    hidden: bool = false,
+    disabled: bool = false,
+};
+const Opening = struct { attrs: Attrs, after: usize };
+
+fn whitespace(c: u8) bool {
+    return switch (c) {
+        ' ', '\n', '\r', '\x0c', '\t' => true,
+        else => false,
+    };
+}
+
+fn isAny(name: []const u8, candidates: []const []const u8) bool {
+    for (candidates) |candidate| if (dom.eq(name, candidate)) return true;
+    return false;
+}
+
+const AttributeBuffer = struct {
+    storage: []cascade.Attribute,
+    used: usize = 0,
+    decoded: []u8,
+    decoded_used: usize = 0,
+
+    fn append(self: *AttributeBuffer, start: usize, key: []const u8, value: []const u8) !void {
+        for (self.storage[start..self.used]) |attribute| {
+            if (dom.eq(attribute.name, key)) return;
+        }
+        if (self.used == self.storage.len) return error.AttributeLimit;
+        self.storage[self.used] = .{ .name = key, .value = value };
+        self.used += 1;
+    }
+
+    fn decode(self: *AttributeBuffer, raw: []const u8) ![]const u8 {
+        if (std.mem.indexOfScalar(u8, raw, '&') == null) return raw;
+        const start = self.decoded_used;
+        var i: usize = 0;
+        while (i < raw.len) {
+            if (self.decoded_used == self.decoded.len) return error.AttributeLimit;
+            if (raw[i] == '&') {
+                if (asciiEntity(raw[i..]) catch null) |entity| {
+                    self.decoded[self.decoded_used] = entity.byte;
+                    self.decoded_used += 1;
+                    i += entity.consumed;
+                    continue;
+                }
+            }
+            self.decoded[self.decoded_used] = raw[i];
+            self.decoded_used += 1;
+            i += 1;
+        }
+        return self.decoded[start..self.decoded_used];
+    }
+};
+
+fn opening(source: []const u8, name: []const u8, sink: ?*AttributeBuffer) !Opening {
+    // DOM element name slices borrow directly from the original document.
+    var i = @intFromPtr(name.ptr) - @intFromPtr(source.ptr) + name.len;
+    var attrs: Attrs = .{};
+    const attr_start = if (sink) |buffer| buffer.used else 0;
+    while (i < source.len) {
+        if (whitespace(source[i]) or (source[i] == '/' and i + 1 < source.len and source[i + 1] == '>')) {
+            i += 1;
+            continue;
+        }
+        if (source[i] == '>') return .{ .attrs = attrs, .after = i + 1 };
+        const start = i;
+        while (i < source.len and !whitespace(source[i]) and std.mem.indexOfScalar(u8, "='\"<>/", source[i]) == null) : (i += 1) {}
+        if (i == start) return error.UnsupportedAttributeSyntax;
+        const key = source[start..i];
+        while (i < source.len and whitespace(source[i])) : (i += 1) {}
+        var value: []const u8 = "";
+        if (i < source.len and source[i] == '=') {
+            i += 1;
+            while (i < source.len and whitespace(source[i])) : (i += 1) {}
+            if (i == source.len or source[i] == '>') return error.UnsupportedAttributeSyntax;
+            const quote = source[i];
+            if (quote == '"' or quote == '\'') {
+                i += 1;
+                const end = std.mem.indexOfScalarPos(u8, source, i, quote) orelse return error.UnsupportedAttributeSyntax;
+                value = source[i..end];
+                i = end + 1;
+                if (i < source.len and !whitespace(source[i]) and source[i] != '>' and source[i] != '/') return error.UnsupportedAttributeSyntax;
+            } else {
+                const begin = i;
+                while (i < source.len and !whitespace(source[i]) and source[i] != '>') : (i += 1) {
+                    if (std.mem.indexOfScalar(u8, "='\"`<", source[i]) != null) return error.UnsupportedAttributeSyntax;
+                }
+                value = source[begin..i];
+            }
+        }
+        if (sink) |buffer| {
+            value = try buffer.decode(value);
+            try buffer.append(attr_start, key, value);
+        }
+        if (dom.eq(key, "hidden")) attrs.hidden = true;
+        if (dom.eq(key, "disabled")) attrs.disabled = true;
+        if (dom.eq(key, "href") and attrs.href != null) attrs.duplicate_href = true;
+        const slots = .{
+            .{ "id", &attrs.id },                   .{ "class", &attrs.classes },                 .{ "style", &attrs.style },
+            .{ "media", &attrs.media },             .{ "type", &attrs.kind },                     .{ "rel", &attrs.rel },
+            .{ "href", &attrs.href },               .{ "title", &attrs.title },                   .{ "integrity", &attrs.integrity },
+            .{ "crossorigin", &attrs.crossorigin }, .{ "referrerpolicy", &attrs.referrerpolicy },
+        };
+        inline for (slots) |slot| {
+            if (dom.eq(key, slot[0]) and slot[1].* == null) slot[1].* = value;
+        }
+    }
+    return error.UnsupportedAttributeSyntax;
+}
+
+fn rawStyle(source: []const u8, begin: usize) ![]const u8 {
+    var i = begin;
+    while (i + 7 <= source.len) : (i += 1) {
+        if (!dom.eq(source[i..][0..7], "</style")) continue;
+        var end = i + 7;
+        while (end < source.len and std.ascii.isWhitespace(source[end])) : (end += 1) {}
+        if (end < source.len and source[end] == '>') return source[begin..i];
+    }
+    return error.UnclosedElement;
+}
+
+fn inert(tag: []const u8) bool {
+    return isAny(tag, &.{ "template", "iframe", "object", "svg", "math", "noscript", "canvas", "script", "textarea", "title" });
+}
+
+const NodeInfo = struct {
+    attrs: Attrs = .{},
+    classes: [cascade.max_element_classes][]const u8 = undefined,
+    element: ?cascade.Element = null,
+    first_legend: ?usize = null,
+};
+
+/// Read-only attributes from the same tree revision as the nodes. These are
+/// already decoded by HTML parsing and must not be interpreted as source.
+pub const TreeAttrs = struct {
+    attributes: []const cascade.Attribute = &.{},
+    hidden_override: ?bool = null,
+};
+
+fn parsedAttrs(item: TreeAttrs, buffer: *AttributeBuffer) !Attrs {
+    const start = buffer.used;
+    var out: Attrs = .{};
+    for (item.attributes) |attr| {
+        if (item.hidden_override == false and dom.eq(attr.name, "hidden")) continue;
+        try buffer.append(start, attr.name, attr.value);
+        if (dom.eq(attr.name, "hidden")) out.hidden = true;
+        if (dom.eq(attr.name, "disabled")) out.disabled = true;
+        if (dom.eq(attr.name, "href") and out.href != null) out.duplicate_href = true;
+        const fields = .{
+            .{ "id", &out.id },                   .{ "class", &out.classes },                 .{ "style", &out.style },
+            .{ "media", &out.media },             .{ "type", &out.kind },                     .{ "rel", &out.rel },
+            .{ "href", &out.href },               .{ "title", &out.title },                   .{ "integrity", &out.integrity },
+            .{ "crossorigin", &out.crossorigin }, .{ "referrerpolicy", &out.referrerpolicy },
+        };
+        inline for (fields) |slot| if (dom.eq(attr.name, slot[0]) and slot[1].* == null) {
+            slot[1].* = attr.value;
+        };
+    }
+    if (item.hidden_override == true) {
+        out.hidden = true;
+        try buffer.append(start, "hidden", "");
+    }
+    return out;
+}
+
+fn indexElements(
+    source: []const u8,
+    tree_attrs: ?[]const TreeAttrs,
+    doc: dom.Document,
+    indexes: []NodeInfo,
+    attributes: *AttributeBuffer,
+    previous_element: []?usize,
+    implied_shell: ImpliedShell,
+) !void {
+    @memset(indexes, .{});
+    @memset(previous_element, null);
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind != .element) continue;
+        const info = &indexes[i];
+        const start = attributes.used;
+        info.attrs = if (tree_attrs) |rows| try parsedAttrs(rows[i], attributes) else (try opening(source, node.value, attributes)).attrs;
+        var n: usize = 0;
+        var tokens = std.mem.tokenizeAny(u8, info.attrs.classes orelse "", " \t\r\n\x0c");
+        while (tokens.next()) |token| {
+            if (n == info.classes.len) return error.ElementLimit;
+            info.classes[n] = token;
+            n += 1;
+        }
+        var first_child = true;
+        if (node.parent) |parent| {
+            if (previous_element[parent]) |previous| {
+                indexes[previous].element.?.last_child = false;
+                first_child = false;
+            }
+            previous_element[parent] = i;
+            if (dom.eq(node.value, "legend") and indexes[parent].first_legend == null)
+                indexes[parent].first_legend = i;
+        }
+        info.element = .{
+            .tag = node.value,
+            .id = info.attrs.id,
+            .classes = info.classes[0..n],
+            .attributes = attributes.storage[start..attributes.used],
+            .root = implied_shell == .none and (if (node.parent) |p| doc.nodes[p].kind != .element and first_child else true),
+            .first_child = first_child,
+            .last_child = true,
+        };
+    }
+    // Disabled fieldset inheritance is DOM state, not inherited CSS.
+    for (doc.nodes, 0..) |node, i| {
+        const item = if (indexes[i].element) |*e| e else continue;
+        const button = dom.eq(node.value, "button");
+        const fieldset = dom.eq(node.value, "fieldset");
+        if (!button and !fieldset) continue;
+        item.disabled = indexes[i].attrs.disabled;
+        var child = i;
+        var parent = node.parent;
+        while (parent) |p| : (parent = doc.nodes[p].parent) {
+            if (indexes[p].attrs.disabled and dom.eq(doc.nodes[p].value, "fieldset") and
+                (indexes[p].first_legend == null or indexes[p].first_legend.? != child))
+            {
+                item.disabled = true;
+                break;
+            }
+            child = p;
+        }
+        item.enabled = !item.disabled;
+    }
+}
+
+fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes) !cascade.Computed {
+    const inline_source = indexes[index].attrs.style;
+    if (inline_source) |source| {
+        if (source.len > max_inline) return error.InlineStyleLimit;
+        if (std.mem.indexOfAny(u8, source, "{}&") != null) return error.UnsupportedInlineSyntax;
+    }
+    var ancestors: [64]cascade.Element = undefined;
+    var count: usize = 0;
+    var parent = doc.nodes[index].parent;
+    while (parent) |p| : (parent = doc.nodes[p].parent) {
+        if (indexes[p].element) |value| {
+            if (count == ancestors.len) return error.ElementLimit;
+            ancestors[count] = value;
+            count += 1;
+        }
+    }
+    if (implied_shell == .html_and_body) {
+        if (count == ancestors.len) return error.ElementLimit;
+        ancestors[count] = fragment_body;
+        count += 1;
+    }
+    if (implied_shell != .none) {
+        if (count == ancestors.len) return error.ElementLimit;
+        ancestors[count] = fragment_html;
+        count += 1;
+    }
+    const element = indexes[index].element.?;
+    const parents = ancestors[0..count];
+    const resolved = try program.computeResolvedWithScratch(element, parents, inline_source, inherited, allocator, scratch_allocator);
+    if (!indexes[index].attrs.hidden and resolved.style.display != .none)
+        boxes.* = try observeGenerated(program, element, parents, resolved, scratch_allocator);
+    return resolved;
+}
+
+const GeneratedBoxes = struct {
+    before: ?cascade.Style = null,
+    after: ?cascade.Style = null,
+
+    fn active(self: GeneratedBoxes) bool {
+        return self.before != null or self.after != null;
+    }
+};
+
+/// Generated boxes have a separate cascade target; no synthetic DOM nodes.
+fn observeGenerated(program: *const cascade.Program, element: cascade.Element, ancestors: []const cascade.Element, origin: cascade.Computed, scratch_allocator: std.mem.Allocator) !GeneratedBoxes {
+    if (!program.has_generated) return .{};
+    var result: GeneratedBoxes = .{};
+    var storage: std.heap.ArenaAllocator = .init(scratch_allocator);
+    defer storage.deinit();
+    inline for (.{ .before, .after }) |target| {
+        const generated = try program.computeGeneratedWithScratch(target, element, ancestors, origin, storage.allocator(), scratch_allocator);
+        if (generated.style.display != .none) {
+            if (generated.style.content) |content| switch (content) {
+                .suppressed => {},
+                .empty => @field(result, @tagName(target)) = generated.style,
+                .unrepresented => return error.UnsupportedGeneratedBox,
+            };
+        }
+    }
+    return result;
+}
+
+const fragment_html: cascade.Element = .{ .tag = "html", .root = true };
+const fragment_body: cascade.Element = .{ .tag = "body" };
+
+/// The source-backed parser does not materialize implied ancestors. For
+/// standalone fragments, project their selectors/inherited context without
+/// changing authored node indices, compositor insets, or adding boxes.
+const ImpliedShell = enum { none, html_only, html_and_body };
+
+fn impliedShell(doc: dom.Document) ImpliedShell {
+    var shell: ImpliedShell = .html_and_body;
+    for (doc.nodes) |node| {
+        if (node.kind != .element or node.parent != null) continue;
+        if (dom.eq(node.value, "html")) return .none;
+        if (dom.eq(node.value, "body")) shell = .html_only;
+    }
+    return shell;
+}
+
+const State = struct {
+    computed: cascade.Computed = .{},
+    owner: ?usize = null,
+    color: ?cascade.Color = null,
+    // UA text defaults are only presentation, not authored cascade input.
+    ua_text_color: ?cascade.Color = null,
+    ws: ?cascade.WhiteSpace = null,
+    hidden: bool = false,
+    disabled: bool = false,
+    button: bool = false,
+    /// Only immediate children become flex items.
+    flex_parent: bool = false,
+    within_flex_item: bool = false,
+};
+
+const Plan = struct {
+    id: u32,
+    generated: bool = false,
+    color: ?cascade.Color,
+    block: bool,
+    disabled: bool,
+    white_space: layout.WhiteSpace,
+    style: cascade.Style,
+    border_edges: ?BorderEdges = null,
+    flex_row: ?layout.FlexRow = null,
+    flex_item: bool = false,
+    navigation_href: ?[]const u8 = null,
+};
+
+fn addPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, state: State, button: bool, style: cascade.Style) !usize {
+    if (count.* == plans.len) return error.InputLimit;
+    const slot = count.*;
+    plans[slot] = .{
+        .id = @intCast(index + 1),
+        .color = state.color orelse state.ua_text_color,
+        .block = button,
+        .disabled = button and state.disabled,
+        .white_space = switch (state.ws orelse .normal) {
+            .normal => .normal,
+            .nowrap => .nowrap,
+            .pre => .pre,
+            .pre_wrap => .pre_wrap,
+        },
+        .style = style,
+        .border_edges = if (style.borders) |borders| resolveBorderEdges(
+            borders,
+            state.color orelse state.ua_text_color orelse cascade.systemRgb(.canvas_text, .light),
+        ) else null,
+    };
+    count.* += 1;
+    return slot;
+}
+
+fn addGeneratedPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, after: bool, style: cascade.Style) !void {
+    if (count.* == plans.len) return error.InputLimit;
+    const width = style.width orelse return error.UnsupportedGeneratedBox;
+    if (width != .px or width.px == 0 or (style.height orelse 0) == 0 or style.background_color == null or style.display != .block)
+        return error.UnsupportedGeneratedBox;
+    // Do not accidentally give the generated box any unsupported effect.
+    var rest = style;
+    rest.width = null;
+    rest.height = null;
+    rest.background_color = null;
+    if (hasBoxStyle(rest) or (style.opacity orelse 1) != 1 or style.text_decoration_line == .underline)
+        return error.UnsupportedGeneratedBox;
+    const ordinal: u32 = @intCast(index + 1);
+    plans[count.*] = .{
+        .id = (@as(u32, 1) << 31) | (ordinal << 1) | @intFromBool(after),
+        .generated = true,
+        .color = null,
+        .block = false,
+        .disabled = false,
+        .white_space = .normal,
+        .style = style,
+    };
+    count.* += 1;
+}
+
+fn isDescendant(doc: dom.Document, index: usize, ancestor: usize) bool {
+    var parent = doc.nodes[index].parent;
+    while (parent) |p| : (parent = doc.nodes[p].parent) {
+        if (p == ancestor) return true;
+        if (p < ancestor) return false;
+    }
+    return false;
+}
+
+fn resolveBorderEdges(borders: cascade.Borders, current: cascade.Color) BorderEdges {
+    var result: BorderEdges = .{};
+    inline for (.{ .top, .right, .bottom, .left }) |side| {
+        const computed = borders.get(side);
+        if (computed.width > 0 and computed.style == .solid) {
+            @field(result, @tagName(side)) = .{
+                .width = computed.width,
+                .color = switch (computed.color) {
+                    .rgb => |color| color,
+                    .current_color => current,
+                    .transparent => null,
+                },
+            };
+        }
+    }
+    return result;
+}
+
+fn hasPhysicalBorder(style: cascade.Style) bool {
+    if (style.borders) |borders| return borders.get(.top).width != 0 or borders.get(.right).width != 0 or
+        borders.get(.bottom).width != 0 or borders.get(.left).width != 0;
+    return (style.border_width orelse 0) != 0;
+}
+
+fn mapFlexRow(style: cascade.Style) !layout.FlexRow {
+    if ((style.flex_direction orelse .row) != .row) return error.UnsupportedFlexDirection;
+    return .{
+        .wrap = switch (style.flex_wrap orelse .nowrap) {
+            .nowrap => false,
+            .wrap => true,
+            .wrap_reverse => return error.UnsupportedFlexDirection,
+        },
+        .column_gap = style.column_gap orelse 0,
+        .row_gap = style.row_gap orelse 0,
+        .justify = switch (style.justify_content orelse .normal) {
+            .normal, .start, .flex_start, .left, .stretch => .start,
+            .end, .flex_end, .right => .end,
+            .center => .center,
+            .space_between => .space_between,
+            .space_around => .space_around,
+            .space_evenly => .space_evenly,
+        },
+        .alignment = switch (style.align_items orelse .normal) {
+            .normal, .stretch => .stretch,
+            .start, .flex_start, .self_start => .start,
+            .end, .flex_end, .self_end => .end,
+            .center => .center,
+            .baseline => return error.UnsupportedFlexAlignment,
+        },
+    };
+}
+
+fn hasVerticalMargin(style: cascade.Style) bool {
+    return (style.margin_top orelse 0) != 0 or (style.margin_bottom orelse 0) != 0;
+}
+
+fn isDirectBodyChild(doc: dom.Document, i: usize, body_index: ?usize) bool {
+    const parent = doc.nodes[i].parent;
+    return if (body_index) |body| parent != null and parent.? == body else parent == null;
+}
+
+fn paragraphDefaults(style: *cascade.Style, computed: cascade.Computed) !void {
+    if (style.margin_top != null and style.margin_bottom != null) return;
+    if ((style.margin_top == null and computed.margin_top_authored) or
+        (style.margin_bottom == null and computed.margin_bottom_authored))
+        return error.UnsupportedBodyMarginCollapse;
+    if (computed.font_px < 0 or computed.font_px > layout.max_viewport_axis or @trunc(computed.font_px) != computed.font_px)
+        return error.UnsupportedBodyMarginCollapse;
+    const one_em: u32 = @intFromFloat(computed.font_px);
+    if (style.margin_top == null) style.margin_top = one_em;
+    if (style.margin_bottom == null) style.margin_bottom = one_em;
+}
+
+fn horizontalRuleDefaults(style: *cascade.Style, font_px: f64) !void {
+    const borders = style.borders orelse return error.UnsupportedHorizontalRuleBorder;
+    if (borders.style_explicit_mask != 0b1111) return error.UnsupportedHorizontalRuleBorder;
+    if (style.width != null and (style.margin_left == null or style.margin_right == null))
+        return error.UnsupportedHorizontalRuleAutomaticMargins;
+    if (style.margin_top == null or style.margin_bottom == null) {
+        const default_block_margin = font_px / 2;
+        if (default_block_margin > layout.max_metric or @trunc(default_block_margin) != default_block_margin)
+            return error.UnsupportedHorizontalRuleMargin;
+        const margin: u32 = @intFromFloat(default_block_margin);
+        if (style.margin_top == null) style.margin_top = margin;
+        if (style.margin_bottom == null) style.margin_bottom = margin;
+    }
+}
+
+fn hasBoxStyle(style: cascade.Style) bool {
+    // box-sizing alone cannot create an independently painted or sized
+    // leaf. Its selection is retained and used when dimensions are present.
+    return style.width != null or style.min_width != null or style.max_width != null or style.height != null or
+        style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
+        style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
+        style.background_color != null or hasPhysicalBorder(style) or
+        (style.borders == null and (style.border_color != null or style.border_width != null));
+}
+
+fn widthBound(width: ?cascade.Width) ?layout.Width {
+    return switch (width orelse return null) {
+        .px => |n| .{ .px = n },
+        .percent => |n| .{ .percent = n },
+    };
+}
+
+fn paddingFor(style: cascade.Style, default_padding: u32) ?layout.Insets {
+    if (style.padding_top == null and style.padding_right == null and style.padding_bottom == null and style.padding_left == null) return null;
+    // The compositor default is per side. A longhand only replaces its
+    // own side; an authored zero must still override the default.
+    return .{
+        .top = style.padding_top orelse default_padding,
+        .right = style.padding_right orelse default_padding,
+        .bottom = style.padding_bottom orelse default_padding,
+        .left = style.padding_left orelse default_padding,
+    };
+}
+
+fn emitByte(bytes: []u8, span: *Span, ch: u8) !void {
+    if (span.len == bytes.len) return error.InputLimit;
+    bytes[span.len] = ch;
+    span.len += 1;
+}
+
+fn normalize(bytes: []u8, span: *Span, raw: []const u8, mode: layout.WhiteSpace, decoded: bool) !void {
+    const preserve = mode == .pre or mode == .pre_wrap;
+    var i: usize = 0;
+    while (i < raw.len) {
+        var ch = raw[i];
+        if (ch == '&' and !decoded) {
+            if (try asciiEntity(raw[i..])) |entity| {
+                ch = entity.byte;
+                i += entity.consumed;
+            } else i += 1;
+        } else if (ch == '\r') {
+            i += if (i + 1 < raw.len and raw[i + 1] == '\n') @as(usize, 2) else 1;
+            ch = '\n';
+        } else i += 1;
+        if (preserve) {
+            if (ch == '\r' or ch == '\x0c') ch = '\n';
+            if (ch == '\t') return error.UnsupportedPreservedTab;
+            try emitByte(bytes, span, ch);
+            continue;
+        }
+        if (whitespace(ch)) {
+            if (span.len != 0 and bytes[span.len - 1] != '\n') span.pending = true;
+            continue;
+        }
+        if (span.pending) {
+            try emitByte(bytes, span, ' ');
+            span.pending = false;
+        }
+        try emitByte(bytes, span, ch);
+    }
+}
+
+fn asciiEntity(source: []const u8) !?struct { byte: u8, consumed: usize } {
+    if (source.len < 2 or !(std.ascii.isAlphabetic(source[1]) or source[1] == '#')) return null;
+    var end: usize = 2;
+    while (end < source.len and std.ascii.isAlphanumeric(source[end])) : (end += 1) {}
+    if (end == source.len or source[end] != ';') return error.UnsupportedTextEntity;
+    const token = source[1..end];
+    const byte: u8 = if (token[0] == '#') blk: {
+        const hex = token.len > 1 and (token[1] == 'x' or token[1] == 'X');
+        const digits = token[(if (hex) @as(usize, 2) else 1)..];
+        if (digits.len == 0) return error.UnsupportedTextEntity;
+        const value = std.fmt.parseInt(u8, digits, if (hex) 16 else 10) catch return error.UnsupportedTextEntity;
+        if (!whitespace(value) and (value < 0x20 or value >= 0x7f)) return error.UnsupportedTextEntity;
+        break :blk value;
+    } else found: {
+        for ([_]struct { []const u8, u8 }{ .{ "amp", '&' }, .{ "lt", '<' }, .{ "gt", '>' }, .{ "apos", '\'' }, .{ "quot", '"' } }) |entry| {
+            if (std.mem.eql(u8, token, entry[0])) break :found entry[1];
+        }
+        return error.UnsupportedTextEntity;
+    };
+    return .{ .byte = byte, .consumed = end + 1 };
+}
+
+fn styleTag(source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, index: usize) !Opening {
+    if (parsed) |nodes| return .{ .attrs = nodes[index].attrs, .after = 0 };
+    return opening(source, doc.nodes[index].value, null);
+}
+
+const css_spaces = " \t\r\n\x0c";
+
+fn scrollKeyword(raw: []const u8) bool {
+    return isAny(raw, &.{ "auto", "smooth", "initial", "inherit", "unset", "revert", "revert-layer" });
+}
+
+/// Preserve every non-target byte and all offsets. Only top-level literal
+/// declarations validated by the shared cascade scanner can be blanked.
+fn projectFixedScrollBody(body: []u8) !usize {
+    if (std.ascii.findIgnoreCase(body, "scroll-behavior") == null) return 0;
+    var rest = body;
+    var projected: usize = 0;
+    while (rest.len != 0) {
+        const end = try cascade.declarationEnd(rest);
+        const raw = rest[0..end];
+        rest = if (end < rest.len) rest[end + 1 ..] else rest[rest.len..];
+        const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
+        const key = std.mem.trim(u8, raw[0..colon], css_spaces);
+        if (!std.ascii.eqlIgnoreCase(key, "scroll-behavior")) continue;
+        var value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
+        if (try cascade.declarationImportantAt(value)) |bang| {
+            if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, value[bang + 1 ..], css_spaces), "important"))
+                return error.UnsupportedScrollBehaviorValue;
+            value = std.mem.trim(u8, value[0..bang], css_spaces);
+        }
+        if (!scrollKeyword(value)) return error.UnsupportedScrollBehaviorValue;
+        @memset(raw, ' ');
+        projected += 1;
+    }
+    return projected;
+}
+
+fn projectFixedScrollSheet(sheet: []u8) !usize {
+    if (std.ascii.findIgnoreCase(sheet, "scroll-behavior") == null) return 0;
+    var rest = sheet;
+    var projected: usize = 0;
+    while (true) {
+        rest = rest[rest.len - std.mem.trimStart(u8, rest, css_spaces).len ..];
+        if (rest.len == 0) return projected;
+        if (std.mem.startsWith(u8, rest, "/*")) {
+            const end = std.mem.indexOfPos(u8, rest, 2, "*/") orelse return error.InvalidSyntax;
+            rest = rest[end + 2 ..];
+            continue;
+        }
+        const rule = try cascade.findRule(rest);
+        projected += try projectFixedScrollBody(rest[rule.open + 1 .. rule.close]);
+        rest = rest[rule.close + 1 ..];
+    }
+}
+
+fn legacySupportsDeclaration(raw: []const u8) bool {
+    const colon = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
+    const key = std.mem.trim(u8, raw[0..colon], css_spaces);
+    const value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
+    // This site-facing query uses the actual profile capability, not just
+    // accepting a value that the legacy renderer would have to refuse.
+    if (isAny(key, &.{ "flex-direction", "flex-wrap", "flex-flow", "row-gap", "column-gap", "gap", "justify-content", "align-items" }) or
+        (dom.eq(key, "display") and std.ascii.findIgnoreCase(value, "flex") != null)) return false;
+    return cascade.supportsDeclaration(raw);
+}
+
+fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256) !usize {
+    std.debug.assert(ignored.len == doc.nodes.len);
+    var has_base = false;
+    for (doc.nodes, 0..) |node, i| {
+        ignored[i] = (if (node.parent) |p| ignored[p] else false) or (node.kind == .element and inert(node.value));
+        if (loader != null and !ignored[i] and node.kind == .element and dom.eq(node.value, "base")) {
+            if ((try styleTag(source, doc, parsed, i)).attrs.href != null) has_base = true;
+        }
+    }
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const scratch = arena.allocator();
+    var admitted: std.ArrayList([]const u8) = .empty;
+    // Pure snapshots retain the existing inline input bound.
+    const source_limit = if (loader != null) stylesheet_byte_limit else css.len;
+    var raw_len: usize = 0;
+    var imported: usize = 0;
+    for (doc.nodes, 0..) |node, i| {
+        if (ignored[i] or node.kind != .element or !isAny(node.value, &.{ "link", "style" })) continue;
+        const tag = try styleTag(source, doc, parsed, i);
+        const link = dom.eq(node.value, "link");
+        if (link) {
+            var rels = std.mem.tokenizeAny(u8, tag.attrs.rel orelse "", " \t\r\n\x0c");
+            var stylesheet = false;
+            var alternate = false;
+            while (rels.next()) |rel| {
+                stylesheet = stylesheet or dom.eq(rel, "stylesheet");
+                alternate = alternate or dom.eq(rel, "alternate");
+            }
+            if (!stylesheet) continue;
+            // For pure callers keep the established external-resource boundary.
+            if (loader == null) return error.UnsupportedExternalStylesheet;
+            if (tag.attrs.disabled) continue;
+            if (alternate or tag.attrs.title != null or
+                tag.attrs.crossorigin != null or tag.attrs.referrerpolicy != null or has_base)
+                return error.UnsupportedStylesheetPolicy;
+        }
+        if (tag.attrs.kind) |kind| {
+            if (dom.trim(kind).len != 0 and !dom.eq(dom.trim(kind), "text/css")) continue;
+        }
+        const matches = if (tag.attrs.media) |media| try viewport_media.matchesWithPreferences(media, options.width, options.height, prefs.motion, prefs.color) else true;
+        const remaining = source_limit - raw_len;
+        const body = body: {
+            if (link) {
+                // This slice loads only active sheets. It is not a network preload mechanism.
+                if (!matches) continue;
+                const metadata = if (tag.attrs.integrity) |declared| try integrity.Metadata.parse(declared) else null;
+                const href = dom.trim(tag.attrs.href orelse return error.InvalidStylesheetReference);
+                if (href.len == 0) return error.InvalidStylesheetReference;
+                if (imported == max_linked_stylesheets) return error.StylesheetLimit;
+                if (remaining == 0) return error.SourceLimit;
+                imported += 1;
+                const remote = try loader.?.load(loader.?.ctx, href, remaining);
+                if (remote.len > remaining) return error.StylesheetLimit;
+                if (metadata) |expected| {
+                    if (!expected.matches(remote)) return error.StylesheetIntegrityMismatch;
+                }
+                if (!std.unicode.utf8ValidateSlice(remote) or std.mem.indexOfScalar(u8, remote, 0) != null)
+                    return error.InvalidStylesheetEncoding;
+                // CSS UTF-8 preamble is not a cascade statement. Integrity
+                // above always used the full delivered response, preamble too.
+                break :body try scratch.dupe(u8, remote);
+            }
+            if (parsed == null) break :body try rawStyle(source, tag.after);
+            if (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i))) break :body "";
+            const child = doc.nodes[i + 1];
+            if (child.kind != .text or (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i)))) return error.InvalidStageTree;
+            break :body child.value;
+        };
+        if (body.len > remaining) return error.SourceLimit;
+        raw_len += body.len;
+        const utf8_preamble = "@charset \"UTF-8\";";
+        if (matches) try admitted.append(scratch, if (link and std.mem.startsWith(u8, body, utf8_preamble))
+            body[utf8_preamble.len..]
+        else
+            body);
+    }
+    // Resource admission is independent of the smaller supported cascade.
+    // No stylesheet can be applied before all admitted bytes are verified.
+    if (admitted.items.len == 0) return 0;
+    const parsed_sheet = if (receipt == null) try scratch.create(cascade.Program) else null;
+    const profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
+    var len: usize = 0;
+    for (admitted.items) |body| {
+        if (prefs.scroll_behavior == .static_fixed_offset and std.ascii.findIgnoreCase(body, "scroll-behavior") != null and
+            std.ascii.findIgnoreCase(body, "@supports") != null)
+        {
+            if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = "FeatureQueryUnproven" };
+            return error.UnsupportedScrollBehaviorFeatureQuery;
+        }
+        // This first proof lane does not reason about feature queries
+        // that might be true in a fuller browser and false in this one.
+        if (receipt) |trace| {
+            if (std.ascii.findIgnoreCase(body, "@supports") != null) {
+                trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = "FeatureQueryUnproven" };
+                return error.UncertifiedStylesheet;
+            }
+        }
+        const supports: *const fn ([]const u8) bool = if (prefs.body_geometry == .standards_block_fixture) cascade.supportsDeclaration else legacySupportsDeclaration;
+        const written = try viewport_media.flattenWithPreferences(body, options.width, options.height, css[len..], supports, prefs.motion, prefs.color);
+        // Each candidate sheet is independently parsed; its rules then join the
+        // shared cascade in document order, not in fetch completion order.
+        const part = css[len..][0..written];
+        if (prefs.scroll_behavior == .static_fixed_offset) {
+            if (receipt != null) source_hash.update(part);
+            const projected = projectFixedScrollSheet(part) catch |err| {
+                if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
+                return err;
+            };
+            if (receipt) |trace| trace.fixed_scroll_declarations += projected;
+        }
+        if (parsed_sheet) |sheet| try cascade.parseInto(part, profile, sheet);
+        len += written;
+    }
+    return len;
+}
+
+/// Strict fixture subset: explicit layout blocks and controls, normal ASCII
+/// layout, simple compound selectors, no script or external resources.
+/// Errors leave the existing frame untouched.
+pub fn build(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, out: *Frame) !void {
+    return buildWithStyles(allocator, source, options, null, out);
+}
+
+pub fn buildWithStyles(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, loader: ?StylesheetLoader, out: *Frame) !void {
+    return buildWithMotion(allocator, source, options, .no_preference, loader, out);
+}
+
+pub fn buildWithMotion(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, motion: MotionPreference, loader: ?StylesheetLoader, out: *Frame) !void {
+    return buildWithCertificate(allocator, source, options, motion, loader, null, out);
+}
+
+pub fn buildWithCertificate(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, motion: MotionPreference, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
+    return buildWithPreferences(allocator, source, options, .{ .motion = motion }, loader, receipt, out);
+}
+
+pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
+    if (prefs.initial_pointer_outside and
+        (receipt == null or prefs.scroll_behavior != .static_fixed_offset or options.scroll_y != 0))
+        return error.UnsupportedInitialPointerScope;
+    const standards_body = prefs.body_geometry == .standards_block_fixture;
+    if (prefs.navigation_links and (receipt == null or !standards_body or prefs.text_metrics == null))
+        return error.UnsupportedNavigationLinkScope;
+    if (prefs.text_metrics != null and !standards_body) return error.UnsupportedTrustedTypographyScope;
+    if (standards_body and (options.outer != 0 or options.padding != 0 or options.gap != 0))
+        return error.UnsupportedBodyGeometryOptions;
+    // Strict standards snapshot only. Quirks changes class/ID matching.
+    if (receipt) |trace| {
+        if (prefs.text_metrics != null)
+            trace.scope = if (prefs.scroll_behavior == .static_fixed_offset)
+                "static-css-admission-v1/standards-body/trusted-typography/fixed-scroll-offset"
+            else
+                "static-css-admission-v1/standards-body/trusted-typography"
+        else if (standards_body)
+            trace.scope = if (prefs.scroll_behavior == .static_fixed_offset)
+                "static-css-admission-v1/standards-body/fixed-scroll-offset"
+            else
+                "static-css-admission-v1/standards-body"
+        else if (prefs.scroll_behavior == .static_fixed_offset)
+            trace.scope = "static-css-admission-v1/fixed-scroll-offset";
+        const beginning = std.mem.trimStart(u8, source, " \t\r\n\x0c");
+        if (!std.ascii.startsWithIgnoreCase(beginning, "<!doctype html>")) {
+            trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "StandardsDoctypeRequired" };
+            return error.UncertifiedStylesheet;
+        }
+    }
+    if (standards_body and !std.ascii.startsWithIgnoreCase(std.mem.trimStart(u8, source, css_spaces), "<!doctype html>"))
+        return error.UnsupportedBodyGeometryDocument;
+    const doc = try dom.parse(allocator, source, .{ .bytes = max_input, .nodes = max_snapshot_nodes, .depth = 64 });
+    defer doc.deinit(allocator);
+    if (receipt) |trace| {
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+        trace.document_sha256 = std.fmt.bytesToHex(digest, .lower);
+        // Separate document/style scopes and scripts-off noscript recovery
+        // are outside the first single-document admission certificate.
+        for (doc.nodes) |node| if (node.kind == .element) {
+            if (isAny(node.value, &.{ "noscript", "template", "iframe", "object", "embed" })) {
+                trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "DocumentScopeUnproven" };
+                return error.UncertifiedStylesheet;
+            }
+        };
+    }
+    try buildDocument(allocator, source, doc, null, options, prefs, loader, receipt, out);
+}
+
+/// Lay out one caller-owned, validated projection without reading HTML bytes.
+/// The caller keeps slices alive during this call; Frame retains none of them.
+pub fn buildTree(allocator: std.mem.Allocator, doc: dom.Document, attrs: []const TreeAttrs, options: layout.Options, out: *Frame) !void {
+    return buildTreeWithStyles(allocator, doc, attrs, options, null, out);
+}
+
+pub fn buildTreeWithStyles(allocator: std.mem.Allocator, doc: dom.Document, attrs: []const TreeAttrs, options: layout.Options, loader: ?StylesheetLoader, out: *Frame) !void {
+    if (doc.nodes.len == 0 or doc.nodes.len > max_staged_nodes or attrs.len != doc.nodes.len) return error.InvalidStageTree;
+    for (doc.nodes, attrs, 0..) |node, props, i| {
+        if (node.parent) |parent| {
+            if (parent >= i or doc.nodes[parent].kind != .element) return error.InvalidStageTree;
+        }
+        if (node.kind == .text and (props.attributes.len != 0 or props.hidden_override != null)) return error.InvalidStageTree;
+    }
+    try buildDocument(allocator, "", doc, attrs, options, .{}, loader, null, out);
+}
+
+const Presence = struct {
+    nodes: []const NodeInfo,
+    tags: certified.TypeAnchors,
+    classes: std.StringHashMapUnmanaged(void) = .empty,
+    ids: std.StringHashMapUnmanaged(void) = .empty,
+    classes_unknown: bool = false,
+    ids_unknown: bool = false,
+
+    fn add(allocator: std.mem.Allocator, map: *std.StringHashMapUnmanaged(void), unknown: *bool, value: []const u8) !void {
+        if (unknown.* or value.len == 0) return;
+        if (std.mem.indexOfScalar(u8, value, '&') != null or map.count() >= 8192) {
+            // Unhandled character references and the budget ceiling can
+            // only prevent a proof. They cannot make an anchor absent.
+            unknown.* = true;
+            return;
+        }
+        try map.put(allocator, value, {});
+    }
+
+    fn init(allocator: std.mem.Allocator, nodes: []const NodeInfo, source: []const u8) !Presence {
+        var self: Presence = .{ .nodes = nodes, .tags = certified.TypeAnchors.fromStaticHtml(source) };
+        for (nodes) |node| {
+            const element = node.element orelse continue;
+            for (element.classes) |class| try add(allocator, &self.classes, &self.classes_unknown, class);
+            if (element.id) |id| try add(allocator, &self.ids, &self.ids_unknown, id);
+        }
+        return self;
+    }
+
+    fn containsExactAttribute(ptr: *const anyopaque, name: []const u8, value: []const u8) bool {
+        const self: *const Presence = @ptrCast(@alignCast(ptr));
+        for (self.nodes) |node| {
+            const element = node.element orelse continue;
+            for (element.attributes) |attribute| {
+                if (!std.ascii.eqlIgnoreCase(attribute.name, name)) continue;
+                // A character reference not understood by the source
+                // parser can only remove certainty, never prove absence.
+                if (std.mem.indexOfScalar(u8, attribute.value, '&') != null or std.mem.eql(u8, attribute.value, value)) return true;
+            }
+        }
+        return false;
+    }
+
+    fn contains(ptr: *const anyopaque, kind: certified.Kind, value: []const u8) bool {
+        const self: *const Presence = @ptrCast(@alignCast(ptr));
+        return switch (kind) {
+            .tag => self.tags.couldContain(value),
+            .class => self.classes_unknown or self.classes.contains(value),
+            .id => self.ids_unknown or self.ids.contains(value),
+        };
+    }
+};
+
+const dashboard_abbreviation_rule =
+    "abbr[title]{-webkit-text-decoration:underline dotted;text-decoration:underline dotted;" ++
+    "cursor:help;-webkit-text-decoration-skip-ink:none;text-decoration-skip-ink:none}";
+
+test "static certificate omits exact absent abbreviation rule and records type proof" {
+    const source = "<!doctype html><style>" ++ dashboard_abbreviation_rule ++
+        "p{color:red}</style><p>Ready</p>";
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithCertificate(std.testing.allocator, source, test_options, .no_preference, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 2), receipt.rules_examined);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_requiring_type_absence);
+    try std.testing.expectEqual(@as(usize, 1), receipt.absentTrace()[0].index);
+    try std.testing.expectEqual(cascade.Color{ .r = 255, .g = 0, .b = 0 }, frame.boxes[0].color.?);
+}
+
+test "static type proof retains a reachable or ambiguous abbreviation and leaves prior frame" {
+    var frame: Frame = .{};
+    try build(std.testing.allocator, "<p>Prior</p>", test_options, &frame);
+    const controls = [_][]const u8{
+        "<AbBr title='Included'>AB</AbBr>",
+        "<abbr hidden title='Hidden'>AB</abbr>",
+        "<!-- <abbr only a comment> --><p>Other</p>",
+        "<abbreviation>Other longer prefix</abbreviation>",
+        "<script>const witness = '<abbr raw text>';</script><p>Other</p>",
+    };
+    for (controls) |body| {
+        var buffer: [512]u8 = undefined;
+        const source = try std.fmt.bufPrint(&buffer, "<!doctype html><style>{s}</style>{s}", .{ dashboard_abbreviation_rule, body });
+        var receipt: Certification = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithCertificate(
+            std.testing.allocator,
+            source,
+            test_options,
+            .no_preference,
+            null,
+            &receipt,
+            &frame,
+        ));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_requiring_type_absence);
+        try std.testing.expectEqualStrings("UnsupportedProperty", receipt.blocked.?.reason);
+        try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    }
+}
+
+test "static type proof cannot omit implied parser tags or reachable selector list branches" {
+    const controls = [_][]const u8{
+        "<!doctype html><style>body{unknown-proof-property:red}</style><main></main>",
+        "<!doctype html><style>p{unknown-proof-property:red}</style><main></main>",
+        "<!doctype html><style>br{unknown-proof-property:red}</style><main></main>",
+        "<!doctype html><style>tbody{unknown-proof-property:red}</style><table><tr><td>Item</td></tr></table>",
+        "<!doctype html><style>img{unknown-proof-property:red}</style><image src=x></image>",
+        "<!doctype html><style>abbr[title],p{unknown-proof-property:red}</style><p>Reachable</p>",
+        "<!doctype html><style>widget{unknown-proof-property:red}</style><p>Unknown local name</p>",
+    };
+    var frame: Frame = .{};
+    for (controls) |source| {
+        var receipt: Certification = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithCertificate(std.testing.allocator, source, test_options, .no_preference, null, &receipt, &frame));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_requiring_type_absence);
+        try std.testing.expectEqualStrings("UnsupportedProperty", receipt.blocked.?.reason);
+    }
+}
+
+test "fixed certified first frame omits only the real positive Bootstrap hover selector" {
+    const css =
+        "<!doctype html><style>a{color:red}" ++
+        "a:hover{--bs-link-color-rgb:var(--bs-link-hover-color-rgb)}" ++
+        "</style><p><a>Ready</a></p>";
+    const base: Preferences = .{ .scroll_behavior = .static_fixed_offset };
+    var frame: Frame = .{};
+    var trace: Certification = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(std.testing.allocator, css, test_options, base, null, &trace, &frame));
+    try std.testing.expectEqualStrings("UnsupportedSelector", trace.blocked.?.reason);
+    try std.testing.expect(!trace.initial_pointer_outside);
+
+    const initial: Preferences = .{ .scroll_behavior = .static_fixed_offset, .initial_pointer_outside = true };
+    trace = .{};
+    try buildWithPreferences(std.testing.allocator, css, test_options, initial, null, &trace, &frame);
+    try std.testing.expect(trace.initial_pointer_outside);
+    try std.testing.expectEqual(@as(usize, 1), trace.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 1), trace.rules_requiring_initial_pointer_absence);
+    try std.testing.expectEqual(@as(usize, 0), trace.rules_requiring_type_absence);
+    try std.testing.expectEqual(@as(usize, 2), trace.absentTrace()[0].index);
+    try std.testing.expectEqualStrings("Ready", frame.label(frame.boxes[0].geometry.id).?);
+    var shifted = test_options;
+    shifted.scroll_y = 1;
+    try std.testing.expectError(error.UnsupportedInitialPointerScope, buildWithPreferences(std.testing.allocator, css, shifted, initial, null, &trace, &frame));
+    try std.testing.expectError(error.UnsupportedInitialPointerScope, buildWithPreferences(std.testing.allocator, css, test_options, initial, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedInitialPointerScope, buildWithPreferences(std.testing.allocator, css, test_options, .{ .initial_pointer_outside = true }, null, &trace, &frame));
+}
+
+test "fixed outside-pointer premise cannot omit negative, complex, or malformed hover branches" {
+    const cases = [_][]const u8{
+        "<!doctype html><style>a:not(:hover){color:blue}</style><p><a>Ready</a></p>",
+        "<!doctype html><style>a:hover,p{unknown-proof-property:blue}</style><p><a>Ready</a></p>",
+        "<!doctype html><style>a:not([href],[class]):hover,p{color:blue}</style><p><a>Ready</a></p>",
+        "<!doctype html><style>a:hover p{color:blue}</style><p><a>Ready</a></p>",
+    };
+    var frame: Frame = .{};
+    const prefs: Preferences = .{ .scroll_behavior = .static_fixed_offset, .initial_pointer_outside = true };
+    for (cases) |css| {
+        var trace: Certification = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(std.testing.allocator, css, test_options, prefs, null, &trace, &frame));
+        try std.testing.expectEqual(@as(usize, 0), trace.rules_requiring_initial_pointer_absence);
+        try std.testing.expectEqual(@as(usize, 0), trace.selector_branches_pruned_for_initial_pointer);
+        try std.testing.expectEqualStrings(if (std.mem.indexOf(u8, css, "unknown-proof-property") != null)
+            "UnsupportedProperty"
+        else
+            "UnsupportedSelector", trace.blocked.?.reason);
+    }
+}
+
+const BodyFlow = struct {
+    margin: layout.Insets,
+    padding: layout.Insets,
+    width: u32,
+    fixed_height: ?u32,
+
+    fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
+        if ((style.display != null and style.display != .block) or
+            style.min_width != null or style.max_width != null or hasPhysicalBorder(style) or
+            (style.borders == null and (style.border_width != null or style.border_color != null)))
+            return error.UnsupportedBodyGeometry;
+        if ((style.opacity orelse 1) != 1) return error.UnsupportedOpacityGroup;
+        if ((style.margin_left orelse 8) < 0 or (style.margin_right orelse 8) < 0)
+            return error.UnsupportedBodyGeometry;
+        const margin: layout.Insets = .{
+            .top = style.margin_top orelse 8,
+            .right = @intCast(style.margin_right orelse 8),
+            .bottom = style.margin_bottom orelse 8,
+            .left = @intCast(style.margin_left orelse 8),
+        };
+        const padding: layout.Insets = .{
+            .top = style.padding_top orelse 0,
+            .right = style.padding_right orelse 0,
+            .bottom = style.padding_bottom orelse 0,
+            .left = style.padding_left orelse 0,
+        };
+        inline for (.{ margin.top, margin.right, margin.bottom, margin.left, padding.top, padding.right, padding.bottom, padding.left }) |edge| {
+            if (edge > layout.max_viewport_axis) return error.UnsupportedBodyGeometry;
+        }
+        const extra_width = padding.left + padding.right;
+        const available = @as(i64, viewport_width) - margin.left - margin.right - extra_width;
+        if (available <= 0) return error.UnsupportedBodyGeometry;
+        const border_box = style.box_sizing == .border_box;
+        const width = if (style.width) |specified| switch (specified) {
+            .percent => return error.UnsupportedBodyGeometry,
+            .px => |px| if (border_box)
+                std.math.sub(u32, px, extra_width) catch return error.UnsupportedBodyGeometry
+            else
+                px,
+        } else @as(u32, @intCast(available));
+        if (width == 0 or width > available) return error.UnsupportedBodyGeometry;
+        const extra_height = padding.top + padding.bottom;
+        const fixed_height = if (style.height) |px|
+            if (border_box) std.math.sub(u32, px, extra_height) catch return error.UnsupportedBodyGeometry else px
+        else
+            null;
+        return .{ .margin = margin, .padding = padding, .width = width, .fixed_height = fixed_height };
+    }
+
+    fn apply(self: BodyFlow, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !layout.Result {
+        // A small fixed body must not hide a bad viewport width or scroll.
+        _ = try layout.measure(&.{}, opt);
+        var local = opt;
+        local.width = self.width;
+        local.scroll_y = 0;
+        local.margin_collapse = .{ .before = self.padding.top == 0, .after = self.padding.bottom == 0 and self.fixed_height == null };
+        var result = try layout.layout(blocks, local, boxes, lines);
+        const scale = layout.subpixels_per_px;
+        const used_content_64 = result.document_height_64 orelse result.document_height * scale;
+        const content_height_64 = if (self.fixed_height) |height| height * scale else used_content_64;
+        if (content_height_64 < used_content_64) return error.UnsupportedBodyGeometryOverflow;
+        const body_height_64 = @as(u64, content_height_64) + (self.padding.top + self.padding.bottom) * scale;
+        const margin_top = if (result.collapses_through)
+            @max(self.margin.top, self.margin.bottom, result.collapsed_before, result.collapsed_after)
+        else
+            @max(self.margin.top, result.collapsed_before);
+        const margin_bottom = if (result.collapses_through) 0 else @max(self.margin.bottom, result.collapsed_after);
+        const flow_height_64 = @as(u64, margin_top + margin_bottom) * scale + body_height_64;
+        if (flow_height_64 > layout.max_document_height * scale) return error.UnsupportedBodyGeometry;
+        const body_v: layout.VerticalGeometry = .{ .y_64 = margin_top * scale, .height_64 = @intCast(body_height_64) };
+        body.* = body_v.toRect(self.margin.left, self.width + self.padding.left + self.padding.right);
+        body_precise.* = body_v.optional();
+        const x = self.margin.left + self.padding.left;
+        const y = margin_top + self.padding.top;
+        for (boxes[0..result.boxes_written], blocks) |*box, block| {
+            var vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            if (@as(u64, vertical.y_64) + y * scale + vertical.height_64 > layout.max_document_height * scale)
+                return error.UnsupportedBodyGeometry;
+            vertical.y_64 += y * scale;
+            box.precise = vertical.optional();
+            box.rect = vertical.toRect(box.rect.x + x, box.rect.width);
+            const visible = layout.clipVertical(box.rect, box.precise, opt.height, opt.scroll_y);
+            box.visible = if (visible) |clip| clip.rect else null;
+            box.visible_precise = if (visible) |clip| clip.precise else null;
+            box.actionable = block.kind != .text and !block.disabled and visible != null;
+        }
+        for (lines[0..result.lines_written]) |*line| {
+            line.rect.x += x;
+            line.rect.y += y;
+            if (line.font) |*font| {
+                font.x_64 += x * scale;
+                font.top_64 += y * scale;
+                font.baseline_64 += @as(i64, y) * scale;
+            }
+        }
+        result.document_height = layout.ceilPx(@intCast(flow_height_64));
+        result.document_height_64 = if (flow_height_64 % scale != 0) @intCast(flow_height_64) else null;
+        return result;
+    }
+};
+
+fn standardsRootBackground(style: cascade.Style) !?cascade.Color {
+    if ((style.opacity orelse 1) != 1) return error.UnsupportedOpacityGroup;
+    var without_background = style;
+    without_background.background_color = null;
+    // In this scope the root layout box is unadorned and auto-sized.
+    // Explicit zero resets and box sizing alone do not change its geometry.
+    if (without_background.margin_top == 0) without_background.margin_top = null;
+    if (without_background.margin_right == 0) without_background.margin_right = null;
+    if (without_background.margin_bottom == 0) without_background.margin_bottom = null;
+    if (without_background.margin_left == 0) without_background.margin_left = null;
+    if (without_background.padding_top == 0) without_background.padding_top = null;
+    if (without_background.padding_right == 0) without_background.padding_right = null;
+    if (without_background.padding_bottom == 0) without_background.padding_bottom = null;
+    if (without_background.padding_left == 0) without_background.padding_left = null;
+    if (without_background.border_width == 0) {
+        without_background.border_width = null;
+        without_background.border_color = null;
+    }
+    without_background.box_sizing = null;
+    if (hasBoxStyle(without_background) or (style.display != null and style.display != .block and style.display != .none))
+        return error.UnsupportedBodyGeometryRoot;
+    return style.background_color;
+}
+
+fn requireTextMetrics(computed: cascade.Computed, opt: layout.Options) !void {
+    // A parsed family list is not a font resolver. Do not silently raster with
+    // the legacy fixed glyph font when an authored family can affect a line.
+    if (computed.style.font_family != null) return error.UnsupportedFontFamilyMetrics;
+    if ((computed.style.font_weight orelse 400) != 400) return error.UnsupportedFontWeightMetrics;
+    if (computed.style.text_align) |alignment| if (alignment != .start and alignment != .left) return error.UnsupportedTextAlignment;
+    if (computed.style.line_height) |value| {
+        const used = value.used(computed.font_px) catch return error.UnsupportedLineHeightMetrics;
+        // 'normal' uses this renderer's existing font-dependent default.
+        // An explicit used px value must be represented by the line grid.
+        if (used == .px and used.px != @as(f64, @floatFromInt(opt.line_height))) return error.UnsupportedLineHeightMetrics;
+    }
+}
+
+fn weightFor(computed: cascade.Computed) f64 {
+    return computed.style.font_weight orelse 400;
+}
+
+fn uniformTextRun(owner: cascade.Computed, descendant: cascade.Computed) !void {
+    if (owner.font_px != descendant.font_px or weightFor(owner) != weightFor(descendant) or
+        !std.meta.eql(owner.style.font_family, descendant.style.font_family) or
+        !std.meta.eql(owner.style.line_height, descendant.style.line_height))
+        return error.UnsupportedMixedFontRun;
+}
+
+fn resolveTrustedMetrics(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8) !layout.TextMetrics {
+    if (text.len == 0) return error.UnsupportedTrustedTypographyScope;
+    var has_latin = false;
+    for (text) |byte| {
+        if (byte < ' ' or byte == 0x7f) return error.UnsupportedText;
+        has_latin = has_latin or byte >= 0x80;
+    }
+    const metrics = provider.resolve(provider.ctx, .{
+        .family = computed.style.font_family,
+        .font_px = computed.font_px,
+        .weight = weightFor(computed),
+        .text = text,
+        .allow_latin = has_latin,
+    }) orelse return if (has_latin) error.UnsupportedText else error.UnsupportedFontFamilyMetrics;
+    const scale = layout.subpixels_per_px;
+    const authored_height_px: ?f64 = if (computed.style.line_height) |value| switch (value) {
+        .normal => null,
+        .px => |px| px,
+        // The computed unitless multiplier inherits unchanged. At layout,
+        // its element-font basis is the browser's quantized CSS size.
+        .number => |factor| @floor(computed.font_px * scale) * factor / scale,
+    } else null;
+    const height_64 = if (authored_height_px) |px| height: {
+        const units = @floor(px * scale);
+        if (!std.math.isFinite(units) or units < 1 or units > layout.max_metric * scale)
+            return error.UnsupportedLineHeightMetrics;
+        break :height @as(u32, @intFromFloat(units));
+    } else height: {
+        if (metrics.normal_line_height == 0 or metrics.normal_line_height > layout.max_metric) return error.UnsupportedLineHeightMetrics;
+        break :height metrics.normal_line_height * scale;
+    };
+    return .{
+        .face = metrics,
+        .font_px = computed.font_px,
+        .line_height = layout.ceilPx(height_64),
+        .line_height_64 = height_64,
+        .alignment = switch (computed.style.text_align orelse .start) {
+            .start, .left => .left,
+            .center => .center,
+            .end, .right => .right,
+        },
+    };
+}
+
+fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
+    var inline_css: [cascade.max_source]u8 = undefined;
+    // Linked bytes can already have passed a larger, explicit source
+    // admission bound. Keep that compiler scratch out of the call stack;
+    // do not grow the compiled cascade's independent shape limits.
+    const linked_css = if (loader != null) try allocator.alloc(u8, stylesheet_byte_limit) else null;
+    defer if (linked_css) |owned| allocator.free(owned);
+    const css = linked_css orelse &inline_css;
+    // DOM scratch scales with this document, not maximum admission.
+    const ignored = try allocator.alloc(bool, doc.nodes.len);
+    defer allocator.free(ignored);
+    // Preserve the legacy parser's CSS error precedence.
+    var original_css_hash: std.crypto.hash.sha2.Sha256 = .init(.{});
+    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash) else 0;
+    const indexes = try allocator.alloc(NodeInfo, doc.nodes.len);
+    defer allocator.free(indexes);
+    const attr_storage = try allocator.alloc(cascade.Attribute, if (attrs != null) max_attributes else @min(max_attributes, source.len));
+    defer allocator.free(attr_storage);
+    const decoded_attributes = try allocator.alloc(u8, source.len);
+    defer allocator.free(decoded_attributes);
+    var attribute_buffer: AttributeBuffer = .{ .storage = attr_storage, .decoded = decoded_attributes };
+    const implied_shell = if (attrs == null) impliedShell(doc) else .none;
+    const previous_element = try allocator.alloc(?usize, doc.nodes.len);
+    defer allocator.free(previous_element);
+    try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell);
+    if (prefs.navigation_links) {
+        for (indexes) |entry| if (entry.element) |element| {
+            if (dom.eq(element.tag, "base")) return error.UnsupportedNavigationBase;
+            for (element.attributes) |attribute| {
+                if (dom.eq(attribute.name, "inert")) return error.UnsupportedNavigationInert;
+            }
+        };
+    }
+    if (receipt) |trace| {
+        for (doc.nodes, indexes) |node, entry| {
+            if (node.kind != .element or !dom.eq(node.value, "meta")) continue;
+            for (entry.element.?.attributes) |attr| {
+                if (!dom.eq(attr.name, "name")) continue;
+                if (!dom.eq(attr.value, "color-scheme")) break;
+                trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "MetaColorSchemeUnproven" };
+                return error.UncertifiedStylesheet;
+            }
+        }
+    }
+    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash) else raw_len;
+    const sheet = try allocator.create(cascade.Program);
+    defer allocator.destroy(sheet);
+    var proof_storage: std.heap.ArenaAllocator = .init(allocator);
+    defer proof_storage.deinit();
+    if (prefs.scroll_behavior == .static_fixed_offset) {
+        if (receipt) |trace| {
+            const digest = original_css_hash.finalResult();
+            trace.source_sha256 = std.fmt.bytesToHex(digest, .lower);
+        }
+        for (indexes) |*entry| if (entry.attrs.style) |style| {
+            if (std.ascii.findIgnoreCase(style, "scroll-behavior") == null) continue;
+            if (style.len > max_inline) return error.InlineStyleLimit;
+            if (std.mem.indexOfAny(u8, style, "{}&") != null) return error.UnsupportedInlineSyntax;
+            const copy = try proof_storage.allocator().dupe(u8, style);
+            const projected = projectFixedScrollBody(copy) catch |err| {
+                if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
+                return err;
+            };
+            if (projected != 0) entry.attrs.style = copy;
+            if (receipt) |trace| trace.fixed_scroll_declarations += projected;
+        };
+    }
+    const compiler_source = if (receipt) |trace| proof: {
+        const original_digest = trace.source_sha256;
+        defer if (prefs.scroll_behavior == .static_fixed_offset) {
+            trace.source_sha256 = original_digest;
+        };
+        for (doc.nodes, 0..) |node, i| {
+            if (!ignored[i] or node.kind != .element or !isAny(node.value, &.{ "style", "link" })) continue;
+            trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "NestedStylesheetScopeUnproven" };
+            return error.UncertifiedStylesheet;
+        }
+        const proof_allocator = proof_storage.allocator();
+        const selector_index = try Presence.init(proof_allocator, indexes, source);
+        const styles = try proof_allocator.alloc([]const u8, indexes.len);
+        var count: usize = 0;
+        for (indexes) |entry| if (entry.attrs.style) |style_attr| {
+            styles[count] = style_attr;
+            count += 1;
+        };
+        break :proof try certified.project(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
+            .ctx = &selector_index,
+            .contains = Presence.contains,
+            .containsExactAttribute = Presence.containsExactAttribute,
+            .initial_pointer_outside = prefs.initial_pointer_outside,
+        }, trace);
+    } else css[0..css_len];
+    const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
+    if (receipt != null)
+        try cascade.parseCompactInto(compiler_source, source_profile, sheet, proof_storage.allocator())
+    else
+        try cascade.parseInto(compiler_source, source_profile, sheet);
+    sheet.certify_values = receipt != null;
+    sheet.font_viewport = .{ .width = options.width, .height = options.height };
+    sheet.color_scheme_options.preferred = switch (prefs.color) {
+        .light => .light,
+        .dark => .dark,
+    };
+    const trusted = prefs.text_metrics != null;
+    var unproved_direction = false;
+    if (prefs.body_geometry == .standards_block_fixture) {
+        // The trusted text path and row layout are both LTR only.
+        for (indexes) |entry| if (entry.element) |element| {
+            if (isAny(element.tag, &.{ "bdi", "bdo" })) unproved_direction = true;
+            for (element.attributes) |attr| {
+                if (dom.eq(attr.name, "dir") and !dom.eq(attr.value, "ltr")) unproved_direction = true;
+            }
+        };
+    }
+    if (trusted and unproved_direction) return error.UnsupportedTextDirection;
+    var variable_storage: std.heap.ArenaAllocator = .init(allocator);
+    defer variable_storage.deinit();
+
+    const next = try allocator.create(Frame);
+    defer allocator.destroy(next);
+    next.* = .{};
+    if (receipt) |trace| next.certification = trace.*;
+    var plans: [layout.max_blocks]Plan = undefined;
+    const states = try allocator.alloc(State, doc.nodes.len);
+    defer allocator.free(states);
+    const standards_body = prefs.body_geometry == .standards_block_fixture;
+    var body_flow: ?BodyFlow = null;
+    var body_index: ?usize = null;
+    var body_seen = implied_shell == .html_and_body;
+    var root_background: ?cascade.Color = null;
+    var body_background: ?cascade.Color = null;
+    var fragment_state: State = .{};
+    if (implied_shell != .none) {
+        const html_style = try sheet.computeResolvedWithScratch(fragment_html, &.{}, null, .{}, variable_storage.allocator(), allocator);
+        fragment_state.computed = if (implied_shell == .html_and_body)
+            try sheet.computeResolvedWithScratch(fragment_body, &.{fragment_html}, null, html_style, variable_storage.allocator(), allocator)
+        else
+            html_style;
+        if (html_style.style.display != .none) {
+            if ((try observeGenerated(sheet, fragment_html, &.{}, html_style, allocator)).active()) return error.UnsupportedGeneratedBox;
+            if (implied_shell == .html_and_body and fragment_state.computed.style.display != .none and
+                (try observeGenerated(sheet, fragment_body, &.{fragment_html}, fragment_state.computed, allocator)).active())
+                return error.UnsupportedGeneratedBox;
+        }
+        fragment_state.color = fragment_state.computed.style.color orelse html_style.style.color;
+        const live_root = !standards_body or html_style.style.display != .none;
+        if (live_root) if (html_style.style.color_scheme) |scheme| {
+            next.canvas_color = cascade.systemRgb(.canvas, scheme);
+        };
+        if (html_style.style.color_scheme) |scheme| fragment_state.ua_text_color = cascade.systemRgb(.canvas_text, scheme);
+        fragment_state.ws = fragment_state.computed.style.white_space orelse html_style.style.white_space;
+        fragment_state.hidden = html_style.style.display == .none or fragment_state.computed.style.display == .none;
+        if (!fragment_state.hidden and (html_style.style.text_decoration_line == .underline or fragment_state.computed.style.text_decoration_line == .underline))
+            return error.UnsupportedTextDecorationScope;
+        fragment_state.computed.style.color = fragment_state.color;
+        fragment_state.computed.style.white_space = fragment_state.ws;
+        if (standards_body) {
+            if (live_root) {
+                root_background = try standardsRootBackground(html_style.style);
+                if (root_background) |color| next.canvas_color = color;
+            }
+            if (implied_shell == .html_and_body and !fragment_state.hidden) {
+                body_flow = try BodyFlow.fromStyle(fragment_state.computed.style, options.width);
+                body_background = fragment_state.computed.style.background_color;
+            }
+        }
+    }
+    var count: usize = 0;
+    var generated_scopes: [cascade.max_ancestors]struct { index: usize, after: ?cascade.Style } = undefined;
+    var generated_scope_count: usize = 0;
+    for (doc.nodes, 0..) |node, i| {
+        while (generated_scope_count != 0) {
+            const scope = generated_scopes[generated_scope_count - 1];
+            if (isDescendant(doc, i, scope.index)) break;
+            if (scope.after) |style| try addGeneratedPlan(&plans, &count, scope.index, true, style);
+            generated_scope_count -= 1;
+        }
+        var state: State = if (node.parent) |p| states[p] else fragment_state;
+        const flex_item = state.flex_parent;
+        state.flex_parent = false;
+        if (standards_body and node.kind == .element and dom.eq(node.value, "body")) {
+            if (body_seen or (node.parent != null and !dom.eq(doc.nodes[node.parent.?].value, "html")))
+                return error.UnsupportedBodyGeometryDocument;
+            body_seen = true;
+            body_index = i;
+        }
+        if (!state.hidden and node.kind == .element) {
+            const tag = node.value;
+            if ((!dom.eq(tag, "svg") and inert(tag)) or isAny(tag, &.{ "head", "style" })) {
+                state.hidden = true;
+            } else {
+                const node_attrs = indexes[i].attrs;
+                var generated: GeneratedBoxes = .{};
+                const computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated);
+                const parent_ua_text = state.ua_text_color;
+                var style = computed.style;
+                // Head/body metadata participates in resource loading and
+                // selectors, but is not a UA-visible layout child. Refuse an
+                // authored attempt to display it rather than assuming no box.
+                if (isAny(tag, &.{ "link", "meta", "base" })) {
+                    if (style.display != null and style.display != .none) return error.UnsupportedMetadataDisplay;
+                    state.hidden = true;
+                    states[i] = state;
+                    continue;
+                }
+                const button = dom.eq(tag, "button");
+                const horizontal_rule = standards_body and dom.eq(tag, "hr");
+                state.hidden = node_attrs.hidden or style.display == .none;
+                if (style.color_scheme) |scheme| {
+                    if (dom.eq(tag, "html") and node.parent == null and (!standards_body or !state.hidden)) {
+                        next.canvas_color = cascade.systemRgb(.canvas, scheme);
+                        state.ua_text_color = cascade.systemRgb(.canvas_text, scheme);
+                    }
+                    if (button and style.background_color == null)
+                        style.background_color = cascade.systemRgb(.button_face, scheme);
+                }
+                if (standards_body and dom.eq(tag, "html")) {
+                    if (node.parent != null) return error.UnsupportedBodyGeometryDocument;
+                    if (!state.hidden) {
+                        root_background = try standardsRootBackground(style);
+                        if (root_background) |color| next.canvas_color = color;
+                    }
+                }
+                if (!state.hidden) {
+                    if (style.text_decoration_line == .underline and (!trusted or !standards_body or
+                        !isAny(tag, &.{ "p", "div", "h1", "h2", "h3", "h4", "h5", "h6" })))
+                        return error.UnsupportedTextDecorationScope;
+                    if (state.owner) |owner| {
+                        if (plans[owner].style.text_decoration_line == .underline or style.text_decoration_line == .underline)
+                            return error.UnsupportedTextDecorationScope;
+                    }
+                    const opacity = style.opacity orelse 1;
+                    const is_flex = style.display == .flex;
+                    if (is_flex and (!standards_body or flex_item or state.within_flex_item or
+                        state.owner != null or generated.active() or opacity != 1 or
+                        style.text_decoration_line == .underline or
+                        !isDirectBodyChild(doc, i, body_index) or
+                        !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
+                        return error.UnsupportedFlexContainer;
+                    if (state.within_flex_item and !isAny(tag, &.{ "span", "br" }))
+                        return error.UnsupportedFlexItem;
+                    if (opacity != 1 and (!standards_body or state.owner != null or generated.active()))
+                        return error.UnsupportedOpacityGroup;
+                    if (state.owner) |owner| {
+                        if ((plans[owner].style.opacity orelse 1) != 1 and !isAny(tag, &.{ "span", "br" }))
+                            return error.UnsupportedOpacityGroup;
+                    }
+                    if (generated.active()) {
+                        if (options.gap != 0 or options.padding != 0 or state.owner != null or hasBoxStyle(style) or
+                            !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer" }) or
+                            (style.display != null and style.display != .block) or generated_scope_count == generated_scopes.len)
+                            return error.UnsupportedGeneratedBox;
+                        if (generated.before) |before| try addGeneratedPlan(&plans, &count, i, false, before);
+                        generated_scopes[generated_scope_count] = .{ .index = i, .after = generated.after };
+                        generated_scope_count += 1;
+                    }
+                    if (dom.eq(tag, "svg")) return error.UnsupportedInlineSvg;
+                    if (isAny(tag, &.{ "select", "input", "img", "video", "audio", "table" })) return error.UnsupportedElement;
+                    if (style.display == .inline_box or style.display == .inline_block) return error.UnsupportedDisplay;
+                    if (style.color_scheme != null and button and indexes[i].element.?.disabled)
+                        return error.UnsupportedThemedDisabledButton;
+                    state.color = style.color orelse if (button and style.color_scheme != null)
+                        (if (computed.text_color_inherits_parent) state.color orelse parent_ua_text orelse cascade.systemRgb(.canvas_text, .light) else cascade.systemRgb(.button_text, style.color_scheme.?))
+                    else if (horizontal_rule and !computed.text_color_inherits_parent)
+                        cascade.Color{ .r = 128, .g = 128, .b = 128 }
+                    else
+                        state.color;
+                    const parent_ws = state.ws;
+                    state.ws = style.white_space orelse if (dom.eq(tag, "pre")) .pre else state.ws;
+                    state.computed = computed;
+                    state.computed.style.color = state.color;
+                    state.computed.style.white_space = state.ws;
+                    if (standards_body and dom.eq(tag, "p")) {
+                        try paragraphDefaults(&style, computed);
+                        state.computed.style.margin_top = style.margin_top;
+                        state.computed.style.margin_bottom = style.margin_bottom;
+                    }
+                    if (standards_body and dom.eq(tag, "body")) {
+                        body_flow = try BodyFlow.fromStyle(style, options.width);
+                        body_background = style.background_color;
+                        states[i] = state;
+                        continue;
+                    }
+                    if (standards_body and dom.eq(tag, "html")) {
+                        states[i] = state;
+                        continue;
+                    }
+                    if (standards_body and (body_flow == null or (body_index != null and !isDescendant(doc, i, body_index.?))))
+                        return error.UnsupportedBodyGeometryDocument;
+                    if (is_flex) {
+                        if (unproved_direction) return error.UnsupportedTextDirection;
+                        if ((style.margin_left orelse 0) < 0 or (style.margin_right orelse 0) < 0)
+                            return error.UnsupportedFlexContainer;
+                        const owner = try addPlan(&plans, &count, i, state, false, style);
+                        plans[owner].flex_row = try mapFlexRow(style);
+                        state.flex_parent = true;
+                        states[i] = state;
+                        continue;
+                    }
+                    if (flex_item and (style.width == null or (style.margin_left orelse 0) < 0 or (style.margin_right orelse 0) < 0 or
+                        !isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" })))
+                        return error.UnsupportedFlexItem;
+                    var href: ?[]const u8 = null;
+                    const local_anchor = prefs.navigation_links and dom.eq(tag, "a");
+                    if (local_anchor and node_attrs.href != null) {
+                        if (node_attrs.duplicate_href) return error.DuplicateAnchorHref;
+                        if (state.owner != null or (!flex_item and (style.display != .block or !isDirectBodyChild(doc, i, body_index))) or
+                            style.text_decoration_line != .none or style.color == null or generated.active())
+                            return error.UnsupportedNavigationLinkStyle;
+                        href = try link_target.admittedHref(indexes[i].element.?.attributes);
+                    }
+                    if (horizontal_rule) try horizontalRuleDefaults(&style, computed.font_px);
+                    const inline_break = dom.eq(tag, "br");
+                    // Headings have UA-local size and bold. Admit only when
+                    // their own authored style replaces both, not when values
+                    // are merely copied from an authored ancestor.
+                    const heading = isAny(tag, &.{ "h1", "h2", "h3", "h4", "h5", "h6" });
+                    if (trusted and heading and (style.font_size == null or !computed.font_weight_authored))
+                        return error.UnsupportedTrustedHeadingDefaults;
+                    // Other UA text effects (list markers, italics, decorations,
+                    // alternate baselines) do not yet participate in this path.
+                    if (trusted and !heading and !local_anchor and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                        return error.UnsupportedTrustedTypographyElement;
+                    if (button and (style.width == null or style.height == null)) {
+                        if (trusted) return error.UnsupportedTrustedControlTypography;
+                        if (style.font_family != null) return error.UnsupportedFontFamilyMetrics;
+                        if ((style.font_weight orelse 400) != 400) return error.UnsupportedFontWeightMetrics;
+                    }
+                    if (button and state.button) return error.NestedButton;
+                    if (inline_break) {
+                        if (state.owner == null or hasBoxStyle(style) or style.display == .block) return error.UnsupportedElement;
+                    } else if (button or horizontal_rule or flex_item or href != null or isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) or
+                        (state.owner == null and hasBoxStyle(style) and (style.display == .block or isAny(tag, &.{ "div", "section", "article", "main", "header", "footer" }))))
+                    {
+                        if (state.button or state.owner != null) return error.NestedLayoutBlock;
+                        // This compositor does not collapse adjacent vertical margins.
+                        // Require explicit zero for descendants with UA block margins.
+                        if (generated_scope_count != 0 and ((style.margin_top orelse 0) != 0 or (style.margin_bottom orelse 0) != 0 or
+                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and
+                                (style.margin_top == null or style.margin_bottom == null))))
+                            return error.UnsupportedGeneratedBox;
+                        if (standards_body and ((hasVerticalMargin(style) and !flex_item and (!isDirectBodyChild(doc, i, body_index) or
+                            (button and style.display != .block))) or
+                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and
+                                (style.margin_top == null or style.margin_bottom == null))))
+                            return error.UnsupportedBodyMarginCollapse;
+                        if (standards_body and ((style.margin_left orelse 0) < 0 or (style.margin_right orelse 0) < 0))
+                            return error.UnsupportedBodyGeometryOverflow;
+                        state.button = button;
+                        state.disabled = button and indexes[i].element.?.disabled;
+                        state.owner = try addPlan(&plans, &count, i, state, button, style);
+                        plans[state.owner.?].flex_item = flex_item;
+                        plans[state.owner.?].navigation_href = href;
+                        state.within_flex_item = flex_item;
+                    } else if (style.text_decoration_line == .underline) {
+                        return error.UnsupportedTextDecorationScope;
+                    } else if (opacity != 1) {
+                        return error.UnsupportedOpacityGroup;
+                    } else if (hasBoxStyle(style)) {
+                        return error.UnsupportedDimensionTarget;
+                    } else if (state.owner) |owner_index| {
+                        if (trusted) {
+                            try uniformTextRun(states[plans[owner_index].id - 1].computed, computed);
+                        } else {
+                            if (style.font_family != null) return error.UnsupportedFontFamilyMetrics;
+                            if ((style.font_weight orelse 400) != 400) return error.UnsupportedFontWeightMetrics;
+                        }
+                        if (style.display == .block or state.ws != parent_ws) return error.UnsupportedNestedStyle;
+                    }
+                }
+            }
+        } else if (!state.hidden and node.kind == .text and (dom.trim(node.value).len != 0 or state.ws == .pre or state.ws == .pre_wrap) and state.owner == null) {
+            if (generated_scope_count != 0) return error.UnsupportedGeneratedBox;
+            if (flex_item) return error.UnsupportedFlexAnonymousItem;
+            if (standards_body) return error.UnsupportedBodyAnonymousLine;
+            state.owner = try addPlan(&plans, &count, i, state, false, .{});
+        }
+        states[i] = state;
+    }
+
+    if (standards_body and !body_seen) return error.UnsupportedBodyGeometryDocument;
+    while (generated_scope_count != 0) {
+        generated_scope_count -= 1;
+        const scope = generated_scopes[generated_scope_count];
+        if (scope.after) |style| try addGeneratedPlan(&plans, &count, scope.index, true, style);
+    }
+
+    // Group source text by layout block in order. Supported HTML nesting
+    // guarantees ordered, contiguous owners; reject before crossing owners.
+    var blocks: [layout.max_blocks]layout.Block = undefined;
+    var geometry: [layout.max_blocks]layout.Box = undefined;
+    var spans: [layout.max_blocks]Span = @splat(.{});
+    var active: ?usize = null;
+    for (doc.nodes, 0..) |node, i| {
+        const state = states[i];
+        const line_break = node.kind == .element and dom.eq(node.value, "br");
+        if (state.hidden or (node.kind != .text and !line_break)) continue;
+        const owner = state.owner orelse continue;
+        if (active != owner) {
+            if (active) |prior| {
+                if (owner < prior) return error.NestedLayoutBlock;
+                next.used += spans[prior].len;
+            }
+            active = owner;
+            spans[owner].start = next.used;
+        }
+        // The owner contributes its own strut even when all text is inside
+        // a descendant that overrides line-height.
+        const owner_computed = states[plans[owner].id - 1].computed;
+        if (line_break) {
+            if (trusted) return error.UnsupportedTrustedLineBreak;
+            try requireTextMetrics(owner_computed, options);
+            try requireTextMetrics(state.computed, options);
+            spans[owner].pending = false;
+            try emitByte(next.labels[next.used..], &spans[owner], '\n');
+        } else {
+            const start = next.used + spans[owner].len;
+            try normalize(next.labels[next.used..], &spans[owner], node.value, plans[owner].white_space, attrs != null);
+            // The fixed glyph rasterizer has no authored font metrics. Do not
+            // return a convincing-looking but wrongly sized text frame.
+            if (start != next.used + spans[owner].len) {
+                if (trusted) {
+                    try uniformTextRun(owner_computed, state.computed);
+                } else {
+                    if (state.computed.font_px != cascade.initial_font_px) return error.UnsupportedFontMetrics;
+                    try requireTextMetrics(owner_computed, options);
+                    try requireTextMetrics(state.computed, options);
+                }
+            }
+            const text_color = state.color orelse state.ua_text_color;
+            if (!std.meta.eql(text_color, plans[owner].color)) {
+                try next.appendTextColor(start, next.used + spans[owner].len, text_color);
+            }
+        }
+    }
+    if (active) |last| next.used += spans[last].len;
+    if (standards_body) {
+        var any_vertical_margin = false;
+        var anonymous_control_sibling = false;
+        for (plans[0..count]) |plan| {
+            any_vertical_margin = any_vertical_margin or hasVerticalMargin(plan.style);
+            anonymous_control_sibling = anonymous_control_sibling or (plan.block and plan.style.display != .block);
+        }
+        if (any_vertical_margin and anonymous_control_sibling) return error.UnsupportedBodyMarginCollapse;
+    }
+    for (plans[0..count], spans[0..count], blocks[0..count]) |plan, span, *block| {
+        const text = next.labels[span.start..][0..span.len];
+        if (plan.navigation_href != null and text.len == 0) return error.EmptyNavigationLinkLabel;
+        if (plan.flex_item and text.len != 0 and !trusted) return error.UnsupportedFlexItemMetrics;
+        if ((plan.style.opacity orelse 1) != 1 and !trusted and text.len != 0)
+            return error.UnsupportedOpacityGroup;
+        const metrics = if (prefs.text_metrics) |provider| metrics: {
+            if (text.len == 0) break :metrics null;
+            if (plan.block) return error.UnsupportedTrustedControlTypography;
+            const stored = try variable_storage.allocator().create(layout.TextMetrics);
+            stored.* = try resolveTrustedMetrics(provider, states[plan.id - 1].computed, text);
+            break :metrics stored;
+        } else null;
+        block.* = .{
+            .id = plan.id,
+            .text = text,
+            .font = metrics,
+            .kind = if (plan.block) .control else if (plan.navigation_href != null) .link else .text,
+            .flex_row = plan.flex_row,
+            .flex_item = plan.flex_item,
+            .disabled = plan.disabled,
+            .content_width = if (plan.style.width) |w| switch (w) {
+                .px => |n| n,
+                .percent => null,
+            } else null,
+            .relative_width = if (plan.style.width) |w| switch (w) {
+                .percent => |n| n,
+                .px => null,
+            } else null,
+            .min_width = widthBound(plan.style.min_width),
+            .max_width = widthBound(plan.style.max_width),
+            .content_height = plan.style.height,
+            .padding = paddingFor(plan.style, options.padding),
+            .margin = .{
+                .top = plan.style.margin_top orelse 0,
+                .right = plan.style.margin_right orelse 0,
+                .bottom = plan.style.margin_bottom orelse 0,
+                .left = plan.style.margin_left orelse 0,
+            },
+            .box_sizing = if (plan.style.box_sizing == .border_box) .border_box else .content_box,
+            .border_width = plan.style.border_width orelse 0,
+            .border_edges = if (plan.border_edges) |edges| edges.widths() else null,
+            .white_space = plan.white_space,
+        };
+    }
+    next.result = if (body_flow) |flow|
+        try flow.apply(blocks[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
+    else
+        try layout.layout(blocks[0..count], options, geometry[0..count], &next.lines);
+    if (body_background) |color| {
+        // With a transparent root, the first body background is used as
+        // canvas background instead of being painted again on the body.
+        // An opaque root is the canvas and leaves the body paint local.
+        if (root_background == null) {
+            next.canvas_color = color;
+        } else if (next.body_geometry) |body_rect| {
+            if (layout.clipVertical(body_rect, next.body_geometry_precision, options.height, options.scroll_y)) |clip|
+                next.body_paint = .{ .rect = clip.rect, .color = color, .precise = clip.precise };
+        }
+    }
+    for (plans[0..count], geometry[0..count], blocks[0..count], 0..) |plan, box, block, i| {
+        if (block.font) |metrics| {
+            for (next.lines[box.first_line..][0..box.line_count]) |line| {
+                var x_64 = line.font.?.x_64;
+                var j = line.byte_start;
+                while (j < line.byte_end) {
+                    const cluster = metrics.face.clusterAt(block.text, j) orelse return error.UnsupportedText;
+                    const absolute = spans[i].start + j;
+                    next.glyph_origins_64[absolute] = x_64;
+                    if (cluster.byte_len > 1) {
+                        if (next.unicode_glyph_count == next.unicode_glyphs.len) return error.InputLimit;
+                        var glyph = metrics.face.unicodeAt(j) orelse return error.UnsupportedText;
+                        if (next.unicode_glyph_count > 0 and next.unicode_glyphs[next.unicode_glyph_count - 1].byte_start >= absolute)
+                            return error.UnsupportedText;
+                        glyph.byte_start = absolute;
+                        next.unicode_glyphs[next.unicode_glyph_count] = glyph;
+                        next.unicode_glyph_count += 1;
+                    }
+                    x_64 += cluster.advance_64;
+                    j += cluster.byte_len;
+                }
+            }
+        }
+        next.boxes[i] = .{
+            .geometry = box,
+            .color = plan.color,
+            .source_node = if (plan.generated) 0 else plan.id,
+            .control = plan.block,
+            .disabled = plan.disabled,
+            .background_color = plan.style.background_color,
+            .border_color = plan.style.border_color,
+            .border_width = plan.style.border_width orelse 0,
+            .border_edges = plan.border_edges,
+            .opacity = plan.style.opacity orelse 1,
+            .underline = plan.style.text_decoration_line == .underline,
+        };
+        next.spans[i] = spans[i];
+        if (plan.navigation_href) |href| try next.appendNavigationHref(i, href);
+    }
+    out.* = next.*;
+}
+
+const test_options: layout.Options = .{ .width = 128, .height = 192 };
+const a = std.testing.allocator;
+
+test "real HTML style blocks in source order, independent specificity and inline properties" {
+    var frame: Frame = .{};
+    try build(a,
+        \\<HTML><HEAD><STYLE data-x=">">#saved { color: #101010; } .later {color:#ffffff;}</STYLE>
+        \\<style>.later {color:#003344;display:none;}</style></HEAD><body>
+        \\<BUTTON ID=saved CLASS=later STYLE='display: block'>Save</BUTTON>
+        \\<button class=later>Hidden</button>
+        \\<button class=later style="display:block;color:#445566">Other</button>
+        \\<P class=later style="display:block">Text</P></body></HTML>
+    , test_options, &frame);
+    try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
+    try std.testing.expectEqual(cascade.Color{ .r = 0x10, .g = 0x10, .b = 0x10 }, frame.boxes[0].color.?);
+    try std.testing.expectEqual(cascade.Color{ .r = 0x44, .g = 0x55, .b = 0x66 }, frame.boxes[1].color.?);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0x33, .b = 0x44 }, frame.boxes[2].color.?);
+    try std.testing.expectEqualStrings("Save", frame.label(frame.boxes[0].geometry.id).?);
+    try std.testing.expectEqual(frame.boxes[0].geometry.id, frame.hit(8, 8).?);
+    try std.testing.expect(!frame.boxes[2].geometry.actionable);
+}
+
+test "a hidden subtree cannot bring back geometry or actions and disabled controls are painted" {
+    var frame: Frame = .{};
+    try build(a, "<style>.gone{display:none}</style><main class=gone><button style='display:block'>Lost</button></main><section hidden><button>Lost again</button></section><fieldset disabled><button>Inert</button></fieldset><button>Ready</button>", test_options, &frame);
+    try std.testing.expectEqual(@as(usize, 2), frame.result.boxes_written);
+    try std.testing.expectEqualStrings("Inert", frame.label(frame.boxes[0].geometry.id).?);
+    try std.testing.expect(frame.boxes[0].geometry.visible != null);
+    try std.testing.expect(!frame.boxes[0].geometry.actionable);
+    try std.testing.expect(frame.boxes[0].control and frame.boxes[0].disabled);
+    try std.testing.expect(frame.boxes[1].geometry.actionable);
+    try std.testing.expectEqual(@as(?u32, null), frame.hit(8, 8));
+}
+
+test "inherited color and normalized nested text survive source replacement" {
+    var frame: Frame = .{};
+    var bytes = "<section style='color:#abcdef'><p> Hello <span>world</span>    again </p></section>".*;
+    try build(a, &bytes, test_options, &frame);
+    @memset(&bytes, 0);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    const box = frame.boxes[0];
+    try std.testing.expectEqual(cascade.Color{ .r = 0xab, .g = 0xcd, .b = 0xef }, box.color.?);
+    try std.testing.expectEqualStrings("Hello world again", frame.label(box.geometry.id).?);
+    try std.testing.expectEqual(box.geometry.id, frame.lines[0].node_id);
+    try std.testing.expectEqual(@as(?[]const u8, null), frame.label(100));
+}
+
+test "duplicate attrs are first-wins, quoted > stays in its own attribute" {
+    var frame: Frame = .{};
+    try build(a, "<style>#on.a{display:block}button{display:none}</style><button data-x=' > color: red ' id=on id=off class='a b' CLASS=c>Chosen</button>", test_options, &frame);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqualStrings("Chosen", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "inert style lookalikes and non-CSS style types are not collected" {
+    var frame: Frame = .{};
+    try build(a, "<!--<style>p{display:none}</style>--><template><style>p{display:none}</style></template><style type='text/example'>invalid</style><script>const sample = '<style>p{display:none}</style>';</script><p>Kept</p>", test_options, &frame);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqualStrings("Kept", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "invalid stylesheet, media, nested styling and inline syntax preserve last frame" {
+    var frame: Frame = .{};
+    try build(a, "<button>Original</button>", test_options, &frame);
+    try std.testing.expectError(error.InvalidSyntax, build(a, "<style>p {</style><style>color:#000000}</style><p>new</p>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedMedia, build(a, "<style media=\"(min-width:4ch)\">p{display:none}</style><p>new</p>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedExternalStylesheet, build(a, "<link rel='alternate STYLESHEET' href='fixture.css'>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedNestedStyle, build(a, "<button><span style='white-space:pre'>new</span></button>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedInlineSyntax, build(a, "<button style='display:none}'>new</button>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedPreservedTab, build(a, "<section style='white-space:pre'><p>\tnew</p></section>", test_options, &frame));
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqualStrings("Original", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "global stylesheet, inline, and token capacities are enforced before commit" {
+    var frame: Frame = .{};
+    const inline_large = "<p style='" ++ @as([max_inline + 1]u8, @splat(32)) ++ "'>new</p>";
+    try std.testing.expectError(error.InlineStyleLimit, build(a, inline_large, test_options, &frame));
+    const sheet = "<style>" ++ @as([cascade.max_source / 2 + 1]u8, @splat(32)) ++ "</style>";
+    try std.testing.expectError(error.SourceLimit, build(a, sheet ++ sheet ++ "<p>new</p>", test_options, &frame));
+    const rule = "p{color:#000000}";
+    const half = "<style>" ++ repeat(rule, cascade.max_rules / 2 + 1) ++ "</style>";
+    try std.testing.expectError(error.RuleLimit, build(a, half ++ half ++ "<p>new</p>", test_options, &frame));
+    try std.testing.expectError(error.ElementLimit, build(a, "<p class='" ++ repeat("x ", cascade.max_element_classes + 1) ++ "'>new</p>", test_options, &frame));
+    try std.testing.expectEqual(@as(usize, 0), frame.result.boxes_written);
+}
+
+fn repeat(comptime token: []const u8, comptime n: usize) [token.len * n]u8 {
+    var out: [token.len * n]u8 = undefined;
+    for (0..n) |i| @memcpy(out[i * token.len ..][0..token.len], token);
+    return out;
+}
+
+test "HTML text entity decoding occurs before whitespace normalization and not as markup" {
+    var frame: Frame = .{};
+    try build(a, "<button>Tom &amp; Jerry &#x3c; safe &#32; text</button>", test_options, &frame);
+    try std.testing.expectEqualStrings("Tom & Jerry < safe text", frame.label(frame.boxes[0].geometry.id).?);
+    try std.testing.expectError(error.UnsupportedTextEntity, build(a, "<p>&nbsp;</p>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedTextEntity, build(a, "<p>&#0;</p>", test_options, &frame));
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+}
+
+test "scrolling changes visible hit coordinates without changing document geometry or IDs" {
+    var first: Frame = .{};
+    var second: Frame = .{};
+    const source = "<style>button{color:#010203}</style><p>Intro</p><button>Action</button>";
+    try build(a, source, .{ .width = 128, .height = 36 }, &first);
+    try build(a, source, .{ .width = 128, .height = 36, .scroll_y = 30 }, &second);
+    try std.testing.expectEqualDeep(first.boxes[1].geometry.rect, second.boxes[1].geometry.rect);
+    try std.testing.expectEqual(first.boxes[1].geometry.id, second.boxes[1].geometry.id);
+    try std.testing.expectEqual(@as(?u32, null), first.hit(8, 8));
+    try std.testing.expectEqual(second.boxes[1].geometry.id, second.hit(8, 8).?);
+}
+
+test "allocator exhaustion and unsupported element geometry leave a prior frame intact" {
+    var frame: Frame = .{};
+    try build(a, "<p>Prior</p>", test_options, &frame);
+    var tiny: [16]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&tiny);
+    try std.testing.expectError(error.OutOfMemory, build(fixed.allocator(), "<p>new</p>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedElement, build(a, "<p>First<img>Second</p>", test_options, &frame));
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "viewport-dependent style attributes feed the real cascade" {
+    const source = "<style media=print>not applied</style>" ++
+        "<style media='screen and (orientation:portrait)'>button{display:none}</style>" ++
+        "<style media='print,(min-width:128px)'>button{color:#102030}</style><button>Submit</button>";
+    var frame: Frame = .{};
+    try build(a, source, .{ .width = 128, .height = 64 }, &frame);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqual(cascade.Color{ .r = 0x10, .g = 0x20, .b = 0x30 }, frame.boxes[0].color.?);
+    try build(a, source, test_options, &frame);
+    try std.testing.expectEqual(@as(usize, 0), frame.result.boxes_written);
+}
+
+test "display block only structural ancestor does not acquire a leaf box" {
+    var frame: Frame = .{};
+    try build(a, "<style>.shown{display:block}</style><section class=shown><button>Kept</button></section>", test_options, &frame);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqualStrings("Kept", frame.label(frame.boxes[0].geometry.id).?);
+    try std.testing.expectError(error.NestedLayoutBlock, build(a, "<section style='margin:2px'><button>Cannot nest styled owned boxes</button></section>", test_options, &frame));
+    try std.testing.expectEqualStrings("Kept", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "an authored padding longhand only replaces its own compositor side" {
+    var frame: Frame = .{};
+    try build(a, "<button style='width:40px;padding-left:12px;padding-top:0'>Go</button>", .{ .width = 128, .height = 96, .padding = 7 }, &frame);
+    try std.testing.expectEqual(layout.Rect{ .x = 8, .y = 8, .width = 59, .height = 23 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqual(layout.Rect{ .x = 20, .y = 8, .width = 16, .height = 16 }, frame.lines[0].rect);
+}
+
+test "ancestor computed color and inline paint runs preserve text layout and action labels" {
+    var frame: Frame = .{};
+    try build(a, "<style>.owner{color:red}.accent{all:inherit;color:green}</style><button class=owner>red <span class=accent>green</span> red</button>", test_options, &frame);
+    const box = frame.boxes[0];
+    try std.testing.expect(box.control);
+    try std.testing.expectEqualStrings("red green red", frame.label(box.geometry.id).?);
+    try std.testing.expectEqual(@as(usize, 1), frame.text_color_run_count);
+    const red: cascade.Color = .{ .r = 255, .g = 0, .b = 0 };
+    const green: cascade.Color = .{ .r = 0, .g = 128, .b = 0 };
+    try std.testing.expectEqual(@as(?cascade.Color, red), frame.textColorAt(0, 0));
+    try std.testing.expectEqual(@as(?cascade.Color, green), frame.textColorAt(0, 4));
+    try std.testing.expectEqual(@as(?cascade.Color, green), frame.textColorAt(0, 8));
+    try std.testing.expectEqual(@as(?cascade.Color, red), frame.textColorAt(0, 10));
+}
+
+test "computed percentage and width constraints produce visible control geometry" {
+    var frame: Frame = undefined;
+    const source = "<style>button{width:75%;max-width:50%;box-sizing:border-box;padding:4px 6px}</style><button>Go</button>";
+    try build(a, source, .{ .width = 416, .height = 90 }, &frame);
+    try std.testing.expectEqual(layout.Rect{ .x = 8, .y = 8, .width = 200, .height = 24 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqual(layout.Rect{ .x = 14, .y = 12, .width = 16, .height = 16 }, frame.lines[0].rect);
+    try std.testing.expect(frame.boxes[0].geometry.actionable);
+}
+
+test "supports conditions use actual cascade capabilities and preserve declaration order" {
+    var frame: Frame = .{};
+    try build(a, "<style>p{background:red} /* conditional */ @supports (background:green) and (not (width:compute( 2px + 2px ))){p{background:green}} @supports (display:flex) or (height:unsupported){p{background:blue}}</style><p>Yes</p>", test_options, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].background_color.?);
+    try std.testing.expectError(error.UnsupportedSupports, build(a, "<style>@supports (background:green) and (height:2px) or (height:3px){p{color:red}}</style><p>Yes</p>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedSupports, build(a, "<style>@supports not selector(p){p{color:red}}</style><p>Yes</p>", test_options, &frame));
+}
+
+test "signed horizontal margins offset the box and retain its authored width" {
+    var frame: Frame = .{};
+    try build(a, "<style>button{width:80px;margin:0 -4px 0 -3px}</style><button>Go</button>", test_options, &frame);
+    try std.testing.expectEqual(@as(u32, 5), frame.boxes[0].geometry.rect.x);
+    try std.testing.expectEqual(@as(u32, 88), frame.boxes[0].geometry.rect.width);
+    try std.testing.expectError(error.InvalidMetrics, build(a, "<button style='width:80px;margin-left:-9px'>Go</button>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedValue, build(a, "<button style='width:80px;margin-top:-1px'>Go</button>", test_options, &frame));
+}
+
+test "nested declaration tokens and computed custom values reach layout and Burin paint metadata" {
+    var frame: Frame = .{};
+    try build(a, "<style>body{--seed:green;--shared:var(--seed)}p{--seed:red;--n:40px;color:var(--shared,(;));width:var(--n)} @supports (color:var(--seed,(;))){p{background:var(--shared)}} </style><p>A</p>", test_options, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].background_color.?);
+    try std.testing.expectEqual(@as(u32, 48), frame.boxes[0].geometry.rect.width);
+}
+
+fn expectScratchFailureAtomic(allocator: std.mem.Allocator, source: []const u8) !void {
+    var frame: Frame = .{};
+    try build(a, "<button>Prior</button>", test_options, &frame);
+    const prior = frame.boxes[0];
+    build(allocator, source, test_options, &frame) catch |err| {
+        try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+        try std.testing.expectEqualDeep(prior.geometry, frame.boxes[0].geometry);
+        try std.testing.expectEqualStrings("Prior", frame.label(prior.geometry.id).?);
+        return err;
+    };
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqualStrings("Next", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+fn wideFixture(allocator: std.mem.Allocator, count: usize) ![]u8 {
+    const start = "<div hidden>";
+    const child = "<span></span>";
+    const end = "</div><button>Next</button>";
+    const suffix = start.len + count * child.len;
+    const source = try allocator.alloc(u8, suffix + end.len);
+    @memcpy(source[0..start.len], start);
+    for (0..count) |i| @memcpy(source[start.len + i * child.len ..][0..child.len], child);
+    @memcpy(source[suffix..], end);
+    return source;
+}
+
+test "injected allocation failures preserve prior paint beyond old snapshot node limit" {
+    const source = try wideFixture(a, 1100);
+    defer a.free(source);
+    try std.testing.checkAllAllocationFailures(a, expectScratchFailureAtomic, .{@as([]const u8, source)});
+}
+
+test "a snapshot node above the independent cap preserves prior paint" {
+    var frame: Frame = .{};
+    try build(a, "<button>Prior</button>", test_options, &frame);
+    const source = try wideFixture(a, max_snapshot_nodes - 2);
+    defer a.free(source);
+    try std.testing.expectError(error.NodeLimit, build(a, source, test_options, &frame));
+    try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "visible inline SVG is a paint gap, not silently omitted" {
+    var frame: Frame = .{};
+    try std.testing.expectError(error.UnsupportedInlineSvg, build(a, "<svg><path d='M0 0'/></svg>", test_options, &frame));
+    try build(a, "<svg hidden><path d='M0 0'/></svg><p>Text</p>", test_options, &frame);
+    try std.testing.expectEqualStrings("Text", frame.labels[0..frame.used]);
+}
+
+test "failed linked integrity keeps the caller's previously committed frame" {
+    const Fixture = struct {
+        fn load(_: *anyopaque, _: []const u8, _: usize) anyerror![]const u8 {
+            return "p{color:#14568b}";
+        }
+    };
+    var frame: Frame = .{};
+    try build(a, "<p>Previously committed</p>", test_options, &frame);
+    var context: u8 = 0;
+    const loader: StylesheetLoader = .{ .ctx = &context, .load = Fixture.load };
+    const changed = "<link rel=stylesheet href=fixture.css integrity=sha384-6TIZFHaSUUmMQHvLKw1OikiO7kflRxDoG+YJJSqCBWDA/0N0GeRZS+VvQyDO6oYg><p>Must not publish</p>";
+    try std.testing.expectError(error.StylesheetIntegrityMismatch, buildWithStyles(a, changed, test_options, loader, &frame));
+    try std.testing.expectEqualStrings("Previously committed", frame.labels[0..frame.used]);
+}
+
+test "dormant before and after do not alter geometry labels or action IDs" {
+    var baseline: Frame = .{};
+    var observed: Frame = .{};
+    try build(a, "<style>button{color:red}</style><button>Ready</button>", test_options, &baseline);
+    try build(a, "<style>button{color:red}button::before{content:''}button::before{content:none}button::after{content:'text';display:none}p::before{content:''}</style><button>Ready</button>", test_options, &observed);
+    try std.testing.expectEqual(baseline.result.boxes_written, observed.result.boxes_written);
+    try std.testing.expectEqualDeep(baseline.boxes[0].geometry, observed.boxes[0].geometry);
+    try std.testing.expectEqualStrings("Ready", observed.label(observed.boxes[0].geometry.id).?);
+    try std.testing.expectEqual(baseline.hit(8, 8), observed.hit(8, 8));
+}
+
+test "visible generated boxes fail atomically, including empty content and implied shell" {
+    var frame: Frame = .{};
+    try build(a, "<button>Ready</button>", test_options, &frame);
+    const original = frame.boxes[0].geometry;
+    const cases = [_][]const u8{
+        "<style>button::before{content:''}</style><button>New</button>",
+        "<style>button::after{content:'text'}</style><button>New</button>",
+        "<style>body::before{content:''}</style><button>New</button>",
+        "<style>html::after{content:''}</style><body><button>New</button></body>",
+    };
+    for (cases) |source| {
+        try std.testing.expectError(error.UnsupportedGeneratedBox, build(a, source, test_options, &frame));
+        try std.testing.expectEqualDeep(original, frame.boxes[0].geometry);
+        try std.testing.expectEqualStrings("Ready", frame.label(original.id).?);
+    }
+}
+
+test "hidden origin and hidden enclosing subtree suppress generated boxes" {
+    var frame: Frame = .{};
+    try build(a, "<style>section::before,.off::after{content:''}.off{display:none}</style><section hidden><section>Hidden</section></section><button class=off>Also hidden</button><button>Ready</button>", test_options, &frame);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqualStrings("Ready", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "simple generated blocks paint in tree order without DOM action IDs" {
+    const opt: layout.Options = .{ .width = 128, .height = 192, .outer = 0, .padding = 0, .gap = 0 };
+    const source =
+        "<style>main::before{content:'';display:block;width:15px;height:6px;background:red}" ++
+        "main::after{content:var(--generated);display:block;width:20px;height:5px;background:green}" ++
+        "main{--generated:''}button{width:40px;height:20px;margin:0}</style>" ++
+        "<main><button>Ready</button></main>";
+    var frame: Frame = .{};
+    try build(a, source, opt, &frame);
+    try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
+    const before, const button, const after = .{ frame.boxes[0], frame.boxes[1], frame.boxes[2] };
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 0, .width = 15, .height = 6 }, before.geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 6, .width = 40, .height = 20 }, button.geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 26, .width = 20, .height = 5 }, after.geometry.rect);
+    try std.testing.expectEqual(cascade.Color{ .r = 255, .g = 0, .b = 0 }, before.background_color.?);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, after.background_color.?);
+    try std.testing.expect(before.source_node == 0 and after.source_node == 0);
+    try std.testing.expect(!before.geometry.actionable and !after.geometry.actionable and button.geometry.actionable);
+    try std.testing.expect(frame.hit(2, 2) == null and frame.hit(2, 27) == null);
+    try std.testing.expectEqual(button.geometry.id, frame.hit(2, 9).?);
+    try std.testing.expectEqualStrings("Ready", frame.label(button.geometry.id).?);
+    try std.testing.expectEqualStrings("", frame.label(before.geometry.id).?);
+}
+
+test "nested generated after boxes close inner before outer and before next sibling" {
+    const opt: layout.Options = .{ .width = 128, .height = 192, .outer = 0, .padding = 0, .gap = 0 };
+    const source =
+        "<style>div::after,main::after{content:'';display:block;width:10px;height:5px;background:red}" ++
+        "main::after{background:blue}</style><main><div></div></main><button>Next</button>";
+    var frame: Frame = .{};
+    try build(a, source, opt, &frame);
+    try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
+    try std.testing.expectEqual(@as(u32, 0), frame.boxes[0].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 5), frame.boxes[1].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 10), frame.boxes[2].geometry.rect.y);
+    try std.testing.expectEqual(cascade.Color{ .r = 255, .g = 0, .b = 0 }, frame.boxes[0].background_color.?);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0, .b = 255 }, frame.boxes[1].background_color.?);
+    try std.testing.expectEqualStrings("Next", frame.label(frame.boxes[2].geometry.id).?);
+}
+
+test "fixed-offset scroll behavior is opt-in and preserves actual styling and offset" {
+    const source = "<!doctype html><style>html{scroll-behavior:smooth!important}p{color:red;scroll-behavior:revert-layer}</style><p style='scroll-behavior:inherit; background:blue'>Test</p>";
+    var opt = test_options;
+    opt.scroll_y = 2;
+    var frame: Frame = .{};
+    try std.testing.expectError(error.UnsupportedProperty, build(a, source, opt, &frame));
+    var trace: Certification = .{};
+    try buildWithPreferences(a, source, opt, .{ .scroll_behavior = .static_fixed_offset }, null, &trace, &frame);
+    try std.testing.expectEqual(@as(usize, 3), trace.fixed_scroll_declarations);
+    try std.testing.expectEqualStrings("static-css-admission-v1/fixed-scroll-offset", trace.scope);
+    try std.testing.expectEqual(cascade.Color{ .r = 255, .g = 0, .b = 0 }, frame.boxes[0].color.?);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0, .b = 255 }, frame.boxes[0].background_color.?);
+    try std.testing.expectEqual(frame.boxes[0].geometry.rect.y - 2, frame.boxes[0].geometry.visible.?.y);
+    var other: Certification = .{};
+    const other_source = "<!doctype html><style>html{scroll-behavior:auto  !important}p{color:red;scroll-behavior:revert-layer}</style><p style='scroll-behavior:inherit; background:blue'>Test</p>";
+    try buildWithPreferences(a, other_source, opt, .{ .scroll_behavior = .static_fixed_offset }, null, &other, &frame);
+    try std.testing.expect(!std.mem.eql(u8, &trace.source_sha256, &other.source_sha256));
+}
+
+test "fixed-offset projection never touches nested tokens or other properties" {
+    var source = " p {--token:';scroll-behavior:bad;';scroll-BEHAVIOR:AuTo ! IMPORTANT;color:red}".*;
+    try std.testing.expectEqual(@as(usize, 1), try projectFixedScrollSheet(&source));
+    try std.testing.expect(std.mem.indexOf(u8, &source, "--token:';scroll-behavior:bad;'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, &source, "color:red") != null);
+    try std.testing.expect(std.mem.indexOf(u8, &source, "scroll-BEHAVIOR") == null);
+}
+
+test "fixed-offset snapshot refuses unhandled scroll behavior and retains prior frame" {
+    var frame: Frame = .{};
+    try build(a, "<p>Prior</p>", test_options, &frame);
+    const prior = frame.boxes[0].geometry.id;
+    const prefs: Preferences = .{ .scroll_behavior = .static_fixed_offset };
+    try std.testing.expectError(error.UnsupportedScrollBehaviorValue, buildWithPreferences(a, "<style>p{scroll-behavior:var(--motion)}</style><p>New</p>", test_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedScrollBehaviorValue, buildWithPreferences(a, "<p style='scroll-behavior:smooth extra'>New</p>", test_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedScrollBehaviorFeatureQuery, buildWithPreferences(a, "<style>@supports (scroll-behavior:smooth){p{color:red}}</style><p>New</p>", test_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedProperty, buildWithPreferences(a, "<style>p{scroll-behavior:auto;unknown-test:red}</style><p>New</p>", test_options, prefs, null, null, &frame));
+    try std.testing.expectEqualStrings("Prior", frame.label(prior).?);
+}
+
+const body_fixture_options: layout.Options = .{ .width = 128, .height = 64, .outer = 0, .padding = 0, .gap = 0 };
+const body_fixture_preferences: Preferences = .{ .body_geometry = .standards_block_fixture };
+
+test "standards body default margins apply to implied and explicit body without action" {
+    var frame: Frame = .{};
+    const cases = [_][]const u8{
+        "<!doctype html><style>main{height:10px;background:red}</style><main></main>",
+        "<!doctype html><style>main{height:10px;background:red}</style><body><main></main></body>",
+        "<!doctype html><html><head><style>main{height:10px;background:red}</style></head><body><main></main></body></html>",
+    };
+    for (cases) |source| {
+        try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+        try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 8, .width = 112, .height = 10 }, frame.body_geometry.?);
+        try std.testing.expectEqualDeep(frame.body_geometry.?, frame.boxes[0].geometry.rect);
+        try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+        try std.testing.expectEqual(@as(u32, 26), frame.result.document_height);
+        try std.testing.expect(frame.hit(8, 8) == null);
+    }
+}
+
+test "standards body asymmetric margins padding and fixed content dimensions translate child" {
+    const source = "<!doctype html><style>body{margin:1px 2px 3px 4px;padding:5px 6px 7px 8px;width:62px;height:32px;background:blue}main{height:10px;background:red}</style><main></main>";
+    var frame: Frame = .{};
+    var trace: Certification = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, &trace, &frame);
+    try std.testing.expectEqualStrings("static-css-admission-v1/standards-body", trace.scope);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 4, .y = 1, .width = 76, .height = 44 }, frame.body_geometry.?);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 12, .y = 6, .width = 62, .height = 10 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0, .b = 255 }, frame.canvas_color.?);
+    try std.testing.expectEqual(@as(u32, 48), frame.result.document_height);
+}
+
+test "standards body border-box subtracts padding and shrinks percentage child basis" {
+    const source = "<!doctype html><style>body{margin:0;padding:4px;width:80px;height:40px;box-sizing:border-box}main{width:50%;height:8px;background:red}</style><main></main>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 0, .width = 80, .height = 40 }, frame.body_geometry.?);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 4, .y = 4, .width = 36, .height = 8 }, frame.boxes[0].geometry.rect);
+}
+
+test "standards body fixed-offset clipping translates action but leaves stable ID" {
+    const source = "<!doctype html><style>body{margin:12px}button{width:48px;height:20px;margin:0}</style><button>Go</button>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    const id = frame.boxes[0].geometry.id;
+    var shifted = body_fixture_options;
+    shifted.scroll_y = 16;
+    try buildWithPreferences(a, source, shifted, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 12, .y = 0, .width = 48, .height = 16 }, frame.boxes[0].geometry.visible.?);
+    try std.testing.expectEqual(@as(?u32, id), frame.hit(12, 0));
+}
+
+test "standards body rejects flow overflow root geometry and unmodeled nested margins" {
+    var frame: Frame = .{};
+    const baseline = "<!doctype html><style>main{height:8px;background:red}</style><main></main>";
+    try buildWithPreferences(a, baseline, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    const prior = frame.body_geometry.?;
+    try std.testing.expectError(error.UnsupportedBodyGeometryOverflow, buildWithPreferences(a, "<!doctype html><style>body{height:1px}main{height:8px}</style><main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedBodyGeometryRoot, buildWithPreferences(a, "<!doctype html><style>html{margin:1px}</style><main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedBodyMarginCollapse, buildWithPreferences(a, "<!doctype html><style>main{height:8px;margin:1px}</style><section><main></main></section>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedBodyAnonymousLine, buildWithPreferences(a, "<!doctype html>Text", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectEqualDeep(prior, frame.body_geometry.?);
+}
+
+test "standards body options and syntax reject unsupported layouts while legacy stays opt-in" {
+    var frame: Frame = .{};
+    try std.testing.expectError(error.UnsupportedBodyGeometryOptions, buildWithPreferences(a, "<!doctype html><main></main>", test_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedBodyGeometryDocument, buildWithPreferences(a, "<main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedBodyGeometry, buildWithPreferences(a, "<!doctype html><style>body{width:50%}</style><main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try build(a, "<!doctype html><main></main>", body_fixture_options, &frame);
+    try std.testing.expect(frame.body_geometry == null);
+}
+
+test "line height layout refuses a different used value in both profiles" {
+    var frame: Frame = .{};
+    const source = "<!doctype html><style>body{line-height:1.25}p{margin:0}</style><p>Text</p>";
+    try std.testing.expectError(error.UnsupportedLineHeightMetrics, build(a, source, test_options, &frame));
+    try std.testing.expectError(error.UnsupportedLineHeightMetrics, buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame));
+    const exact = "<!doctype html><style>body{line-height:100%}p{margin:0}</style><p>Text</p>";
+    try buildWithPreferences(a, exact, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 16), frame.lines[0].rect.height);
+}
+
+test "explicit body inline declarations win and hidden body has no geometry" {
+    var frame: Frame = .{};
+    const visible = "<!doctype html><style>body{margin:7px}main{width:12px;height:4px}</style><body style='margin-left:1px'><main></main></body>";
+    try buildWithPreferences(a, visible, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 1, .y = 7, .width = 120, .height = 4 }, frame.body_geometry.?);
+    try buildWithPreferences(a, "<!doctype html><body hidden><button>Hidden</button></body>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expect(frame.body_geometry == null and frame.result.boxes_written == 0);
+}
+
+test "owner line-height strut cannot be hidden by descendant reset" {
+    var frame: Frame = .{};
+    try std.testing.expectError(error.UnsupportedLineHeightMetrics, build(a, "<p style='line-height:24px'><span style='line-height:16px'>Text</span></p>", test_options, &frame));
+}
+
+test "opaque root owns canvas and opaque body paints only clipped border box" {
+    const source = "<!doctype html><style>html{background:black}body{background:#808000;margin:8px;padding:4px;width:40px;height:20px}main{height:10px;background:lime}</style><main></main>";
+    var frame: Frame = .{};
+    var viewport = body_fixture_options;
+    viewport.scroll_y = 14;
+    try buildWithPreferences(a, source, viewport, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0, .b = 0 }, frame.canvas_color.?);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 8, .width = 48, .height = 28 }, frame.body_geometry.?);
+    try std.testing.expectEqualDeep(BodyPaint{ .rect = .{ .x = 8, .y = 0, .width = 48, .height = 22 }, .color = .{ .r = 128, .g = 128, .b = 0 } }, frame.body_paint.?);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expect(frame.hit(10, 2) == null);
+    viewport.scroll_y = 36;
+    try buildWithPreferences(a, source, viewport, body_fixture_preferences, null, null, &frame);
+    try std.testing.expect(frame.body_geometry != null and frame.body_paint == null);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0, .b = 0 }, frame.canvas_color.?);
+}
+
+test "body background propagation is decided by authored root background not UA canvas" {
+    const source = "<!doctype html><style>html{color-scheme:dark}body{background:white;width:40px;height:20px}</style><body></body>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 255, .g = 255, .b = 255 }, frame.canvas_color.?);
+    try std.testing.expect(frame.body_paint == null);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 8, .width = 40, .height = 20 }, frame.body_geometry.?);
+    try std.testing.expectEqual(@as(usize, 0), frame.result.boxes_written);
+}
+
+test "hidden body color neither propagates to canvas nor paints locally" {
+    const source = "<!doctype html><style>html{background:red}body{background:white}</style><body hidden><button>Hidden</button></body>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 255, .g = 0, .b = 0 }, frame.canvas_color.?);
+    try std.testing.expect(frame.body_geometry == null and frame.body_paint == null and frame.result.boxes_written == 0);
+}
+
+test "body backdrop respects independent CSS cascade and does not survive next frame" {
+    const source =
+        "<!doctype html><html><head><style>" ++
+        ":root{--root-paint:#000080;background:var(--root-paint)}" ++
+        "body{background:#008080;width:50px;height:30px}body.theme{background:red!important}" ++
+        "</style></head><body class=theme style='background:blue'></body></html>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 0, .b = 128 }, frame.canvas_color.?);
+    try std.testing.expectEqual(cascade.Color{ .r = 255, .g = 0, .b = 0 }, frame.body_paint.?.color);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 8, .width = 50, .height = 30 }, frame.body_paint.?.rect);
+    try buildWithPreferences(a, "<!doctype html><style>html{background:green}</style><main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.canvas_color.?);
+    try std.testing.expect(frame.body_paint == null);
+}
+
+test "hidden root suppresses authored canvas color and used color-scheme" {
+    var frame: Frame = .{};
+    const cases = [_][]const u8{
+        "<!doctype html><style>html{display:none;color-scheme:dark;background:red}body{background:blue}</style><body></body>",
+        "<!doctype html><html><head><style>html{display:none;color-scheme:dark;background:red}body{background:blue}</style></head><body></body></html>",
+    };
+    for (cases) |source| {
+        try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+        try std.testing.expect(frame.canvas_color == null and frame.body_paint == null and frame.body_geometry == null);
+    }
+}
+
+test "unregistered inherited family fails at text and preserves prior frame" {
+    var frame: Frame = .{};
+    try build(a, "<p>Prior</p>", test_options, &frame);
+    const old = frame.boxes[0].geometry.id;
+    try std.testing.expectError(error.UnsupportedFontFamilyMetrics, build(a, "<style>body{font-family:serif}</style><p>New</p>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedFontFamilyMetrics, build(a, "<p>Text<span style='font-family:serif'></span></p>", test_options, &frame));
+    try std.testing.expectError(error.UnsupportedFontFamilyMetrics, build(a, "<button style='font-family:serif'></button>", test_options, &frame));
+    try std.testing.expectEqualStrings("Prior", frame.label(old).?);
+}
+
+test "unregistered family is inert on hidden and explicit empty paint-only boxes" {
+    var frame: Frame = .{};
+    try buildWithPreferences(a, "<!doctype html><style>body{font-family:serif}main{width:30px;height:5px;background:red}</style><p hidden>Hidden</p><main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 0), frame.result.lines_written);
+    try std.testing.expectEqual(cascade.Color{ .r = 255, .g = 0, .b = 0 }, frame.boxes[0].background_color.?);
+}
+
+const test_face_context: u8 = 0;
+const test_metrics_provider: TextMetricsProvider = .{
+    .ctx = &test_face_context,
+    .resolve = fixtureMetricsProvider,
+};
+
+fn fixtureMetricsProvider(_: *const anyopaque, request: FontRequest) ?FaceMetrics {
+    if (request.font_px != 12 or request.weight != 700) return null;
+    const family = if (request.family) |stack| stack.at(0) orelse return null else return null;
+    if (family != .name or !std.mem.eql(u8, family.name, "Owned Fixture")) return null;
+    if (std.mem.indexOfScalar(u8, request.text, '?') != null) return null;
+    var advances: [layout.ascii_printable_count]u32 = @splat(5 * layout.subpixels_per_px);
+    advances['W' - ' '] = 9 * layout.subpixels_per_px;
+    advances['i' - ' '] = 3 * layout.subpixels_per_px + 32;
+    advances[' ' - ' '] = 2 * layout.subpixels_per_px;
+    return .{ .face_id = 71, .ascent_64 = 640, .descent_64 = 192, .normal_line_height = 14, .advances_64 = advances };
+}
+
+test "trusted fixture builds wrap baseline proportional glyph origins and child flow" {
+    const source =
+        "<!doctype html><style>body{font-family:'Owned Fixture';font-weight:700;font-size:12px}" ++
+        "p{margin:0;width:22px;line-height:16px;text-align:center}main{height:9px}</style>" ++
+        "<p>Wi <span>Wi</span></p><main></main>";
+    var frame: Frame = .{};
+    var trace: Certification = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = test_metrics_provider;
+    try buildWithPreferences(a, source, body_fixture_options, prefs, null, &trace, &frame);
+    try std.testing.expectEqualStrings("static-css-admission-v1/standards-body/trusted-typography", trace.scope);
+    try std.testing.expectEqual(@as(usize, 2), frame.result.lines_written);
+    try std.testing.expectEqual(@as(u32, 40), frame.boxes[1].geometry.rect.y);
+    const first, const second = .{ frame.lines[0], frame.lines[1] };
+    try std.testing.expectEqual(@as(u32, 71), first.font.?.face_id);
+    try std.testing.expectEqual(@as(f64, 12), first.font.?.font_px);
+    try std.testing.expectEqual(@as(i64, 1248), first.font.?.baseline_64);
+    try std.testing.expectEqual(@as(i64, 2272), second.font.?.baseline_64);
+    try std.testing.expectEqual(@as(u32, 816), frame.glyphX64(0, 0));
+    try std.testing.expectEqual(@as(u32, 1392), frame.glyphX64(0, 1));
+    try std.testing.expectEqual(@as(u32, 816), frame.glyphX64(0, 3));
+    try std.testing.expectEqual(@as(u32, 1392), frame.glyphX64(0, 4));
+    try std.testing.expectEqualStrings("Wi Wi", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "trusted typography requires an owned style and rejects unsupported text atomically" {
+    const style =
+        "<!doctype html><style>body{font-family:'Owned Fixture';font-weight:700;font-size:12px}" ++
+        "p{margin:0;width:24px;text-align:end} span{font-size:10px}</style>";
+    var frame: Frame = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = test_metrics_provider;
+    try buildWithPreferences(a, style ++ "<p>Wi</p>", body_fixture_options, prefs, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 14), frame.lines[0].rect.height);
+    try std.testing.expectEqual(@as(u32, 1248), frame.glyphX64(0, 0));
+    const prior = frame.lines[0];
+    try std.testing.expectError(error.UnsupportedFontFamilyMetrics, buildWithPreferences(a, style ++ "<p>Wi?</p>", body_fixture_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedMixedFontRun, buildWithPreferences(a, style ++ "<p><span>Wi</span></p>", body_fixture_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedTrustedLineBreak, buildWithPreferences(a, style ++ "<p>Wi<br>Wi</p>", body_fixture_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedTextDirection, buildWithPreferences(a, style ++ "<p dir=rtl>Wi</p>", body_fixture_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedTrustedTypographyElement, buildWithPreferences(a, style ++ "<p><b>Wi</b></p>", body_fixture_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedText, buildWithPreferences(a, style ++ "<p>é</p>", body_fixture_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedTrustedTypographyScope, buildWithPreferences(a, style ++ "<p>Wi</p>", body_fixture_options, .{ .text_metrics = test_metrics_provider }, null, null, &frame));
+    try std.testing.expectEqualDeep(prior, frame.lines[0]);
+}
+
+test "standards collapse matches Chromium positive sibling and through-empty fixture" {
+    const source =
+        "<!doctype html><style>body{margin:8px}#a{height:10px;margin:20px 0 10px}" ++
+        "#e{margin:30px 0 35px}#b{height:10px;margin:25px 0 40px}</style>" ++
+        "<div id=a></div><div id=e></div><div id=b></div>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 20, .width = 112, .height = 55 }, frame.body_geometry.?);
+    try std.testing.expectEqual(@as(u32, 20), frame.boxes[0].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 60), frame.boxes[1].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 0), frame.boxes[1].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 65), frame.boxes[2].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 115), frame.result.document_height);
+}
+
+test "body padding separates child margins and all-empty body collapses through" {
+    var frame: Frame = .{};
+    const padded =
+        "<!doctype html><style>body{margin:8px;padding:2px 0}#e{margin:10px 0 35px}" ++
+        "#a{height:10px;margin:20px 0 40px}</style><div id=e></div><div id=a></div>";
+    try buildWithPreferences(a, padded, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 8, .width = 112, .height = 89 }, frame.body_geometry.?);
+    try std.testing.expectEqual(@as(u32, 20), frame.boxes[0].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 45), frame.boxes[1].geometry.rect.y);
+    const all_empty =
+        "<!doctype html><style>body{margin:8px}#e{margin:10px 0 35px}" ++
+        "#a{margin:20px 0 40px}</style><div id=e></div><div id=a></div>";
+    try buildWithPreferences(a, all_empty, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 40, .width = 112, .height = 0 }, frame.body_geometry.?);
+    try std.testing.expectEqual(@as(u32, 40), frame.boxes[0].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 40), frame.boxes[1].geometry.rect.y);
+}
+
+test "authored horizontal rule is an ordinary empty-content block with distinct border widths" {
+    const source =
+        "<!doctype html><style>body{color:red}hr{margin:12px 0;border:0;border-top:2px solid;" ++
+        "border-left:4px solid transparent;color:inherit;opacity:.25}</style><hr>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    const rule = frame.boxes[0];
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 12, .width = 112, .height = 2 }, rule.geometry.rect);
+    try std.testing.expectEqualDeep(BorderEdge{ .width = 2, .color = .{ .r = 255, .g = 0, .b = 0 } }, rule.border_edges.?.top);
+    try std.testing.expectEqualDeep(BorderEdge{ .width = 4 }, rule.border_edges.?.left);
+    try std.testing.expectEqual(@as(f64, 0.25), rule.opacity);
+    try std.testing.expectEqualStrings("", frame.label(rule.geometry.id).?);
+    try std.testing.expect(!rule.geometry.actionable);
+}
+
+test "horizontal rule refuses incomplete UA reset and unauthored centering" {
+    var frame: Frame = .{};
+    try std.testing.expectError(error.UnsupportedHorizontalRuleBorder, buildWithPreferences(a, "<!doctype html><hr>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedHorizontalRuleBorder, buildWithPreferences(a, "<!doctype html><hr style='border-top:1px solid red'>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedHorizontalRuleAutomaticMargins, buildWithPreferences(a, "<!doctype html><hr style='border:0;width:20px'>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try buildWithPreferences(a, "<!doctype html><hr style='border:0;border-top:1px solid'>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(cascade.Color{ .r = 128, .g = 128, .b = 128 }, frame.boxes[0].border_edges.?.top.color.?);
+}
+
+test "isolated visual leaf combines fill sides and trusted text but rejects flattened opacity groups" {
+    const base =
+        "<!doctype html><style>body{font-family:'Owned Fixture';font-weight:700;font-size:12px}" ++
+        "p{margin:0;width:42px;line-height:16px;background:green;border:1px solid red;" ++
+        "border-right-width:3px;opacity:.5}</style>";
+    var frame: Frame = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = test_metrics_provider;
+    try buildWithPreferences(a, base ++ "<p>Wi</p>", body_fixture_options, prefs, null, null, &frame);
+    try std.testing.expectEqual(@as(f64, 0.5), frame.boxes[0].opacity);
+    try std.testing.expectEqual(@as(u32, 3), frame.boxes[0].border_edges.?.right.width);
+    try std.testing.expectEqual(@as(u32, 46), frame.boxes[0].geometry.rect.width);
+    try std.testing.expectEqual(@as(u32, 9), frame.lines[0].rect.x);
+    try std.testing.expectEqual(@as(u32, 9), frame.lines[0].rect.y);
+    try std.testing.expectError(error.UnsupportedOpacityGroup, buildWithPreferences(a, base ++ "<p><span style='opacity:.8'>Wi</span></p>", body_fixture_options, prefs, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedOpacityGroup, buildWithPreferences(a, "<!doctype html><section style='opacity:.5'><p>Hi</p></section>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedOpacityGroup, buildWithPreferences(a, "<!doctype html><style>body{opacity:.5}</style><main></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectEqual(@as(f64, 0.5), frame.boxes[0].opacity);
+}
+
+test "zero opacity does not remove owned control hit geometry" {
+    var frame: Frame = .{};
+    try buildWithPreferences(a, "<!doctype html><button style='width:32px;height:20px;opacity:0'></button>", body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(f64, 0), frame.boxes[0].opacity);
+    try std.testing.expectEqual(@as(?u32, frame.boxes[0].geometry.id), frame.hit(9, 9));
+}
+
+fn responsiveHeadingFace(_: *const anyopaque, request: FontRequest) ?FaceMetrics {
+    if (request.font_px < 30 or request.font_px > 42 or request.weight != 500 or !std.mem.eql(u8, request.text, "Wi")) return null;
+    const advances: [layout.ascii_printable_count]u32 = @splat(512);
+    return .{ .face_id = 37, .ascent_64 = 1536, .descent_64 = 384, .normal_line_height = 31, .advances_64 = advances };
+}
+
+test "trusted responsive heading uses actual viewport, min-width override and Chromium fractional flow" {
+    const css =
+        "html,body{margin:0}html{background:white}body{background:green}" ++
+        "h1{margin:0;font-weight:500;line-height:1.2;font-size:calc(1.375rem + 1.5vw)}" ++
+        "@media(min-width:1200px){h1{font-size:2.5rem}}main{height:2px;background:red}";
+    const source = "<!doctype html><style>" ++ css ++ "</style><h1>Wi</h1><main></main>";
+    const widths = [_]u32{ 639, 640, 641, 642, 768, 1199, 1200, 1400 };
+    const chromium_line_heights_64 = [_]u32{ 2425, 2426, 2427, 2428, 2574, 3070, 3072, 3072 };
+    var frame: Frame = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = .{ .ctx = &test_face_context, .resolve = responsiveHeadingFace };
+    var opt = body_fixture_options;
+    for (widths, chromium_line_heights_64) |width, expected| {
+        opt.width = width;
+        var trace: Certification = .{};
+        try buildWithPreferences(a, source, opt, prefs, null, &trace, &frame);
+        try std.testing.expectEqual(@as(usize, 2), frame.result.boxes_written);
+        try std.testing.expectEqual(@as(usize, 1), frame.result.lines_written);
+        try std.testing.expectEqual(expected, frame.lines[0].font.?.line_height_64);
+        try std.testing.expectEqual(expected, (frame.boxes[1].geometry.precise orelse layout.VerticalGeometry.fromRect(frame.boxes[1].geometry.rect)).y_64);
+        try std.testing.expectEqual(expected + 128, (frame.body_geometry_precision orelse layout.VerticalGeometry.fromRect(frame.body_geometry.?)).height_64);
+        try std.testing.expectEqual(frame.body_geometry_precision, frame.body_paint.?.precise);
+        try std.testing.expectApproxEqAbs(if (width >= 1200) @as(f64, 40) else @as(f64, 22) + @as(f64, @floatFromInt(width)) * 0.015, frame.lines[0].font.?.font_px, 1e-12);
+    }
+}
+
+test "trusted heading does not replace its UA weight with merely inherited author weight" {
+    const base = "<!doctype html><style>body{font-weight:500}h1{margin:0;font-size:32px}</style>";
+    var frame: Frame = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = .{ .ctx = &test_face_context, .resolve = responsiveHeadingFace };
+    try std.testing.expectError(error.UnsupportedTrustedHeadingDefaults, buildWithPreferences(a, base ++ "<h1>Wi</h1>", body_fixture_options, prefs, null, null, &frame));
+    try buildWithPreferences(a, base ++ "<h1 style='font-weight:inherit;line-height:38.25px'>Wi</h1>", body_fixture_options, prefs, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 2448), frame.lines[0].font.?.line_height_64);
+}
+
+test "fractional viewport envelope does not create phantom action hit pixels" {
+    const source = "<!doctype html><style>body{margin:0}h1{margin:0;font-size:32px;font-weight:500;line-height:24.25px}button{width:24px;height:20px}</style><h1>Wi</h1><button></button>";
+    var frame: Frame = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = .{ .ctx = &test_face_context, .resolve = responsiveHeadingFace };
+    var opt = body_fixture_options;
+    opt.scroll_y = 2;
+    try buildWithPreferences(a, source, opt, prefs, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 22), frame.boxes[1].geometry.visible.?.y);
+    try std.testing.expect(frame.hit(1, 22) == null);
+    try std.testing.expectEqual(@as(?u32, frame.boxes[1].geometry.id), frame.hit(1, 23));
+}
+
+test "global box-sizing does not manufacture wrapper or inline boxes and still affects authored dimensions" {
+    const source =
+        "<!doctype html><style>*,::after,::before{box-sizing:border-box}body{margin:0}" ++
+        "h1{margin:0;font-weight:500;font-size:32px;line-height:36px;padding:2px;width:40px}" ++
+        "main{height:8px;background:red}</style>" ++
+        "<section><h1><span>Wi</span></h1></section><main></main>";
+    var frame: Frame = .{};
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = .{ .ctx = &test_face_context, .resolve = responsiveHeadingFace };
+    try buildWithPreferences(a, source, body_fixture_options, prefs, null, null, &frame);
+    try std.testing.expectEqual(@as(usize, 2), frame.result.boxes_written);
+    try std.testing.expectEqual(@as(u32, 40), frame.boxes[0].geometry.rect.width);
+    try std.testing.expectEqual(@as(u32, 2), frame.lines[0].rect.x);
+    try std.testing.expectEqual(@as(u32, 40), frame.boxes[1].geometry.rect.y);
+}
+
+const journey_row_html =
+    "<!doctype html><link rel=stylesheet href=cards.css><main>" ++
+    "<a href='/next'>Wi</a><div class=card></div><div class=last></div>" ++
+    "</main><section class=marker></section>";
+const journey_row_css =
+    "body{margin:0;font-family:'Owned Fixture';font-weight:700;font-size:12px}" ++
+    "main{display:flex;flex-flow:row wrap;gap:3px 7px;padding:2px;background:red;align-items:start}" ++
+    "a{display:block;width:62px;height:20px;color:black;text-decoration:none}" ++
+    ".card{width:55px;height:15px;background:lime}.last{width:60px;height:10px;background:blue}" ++
+    ".marker{height:2px;background:black}";
+
+test "linked CSS flex layout yields real owned anchor geometry and row wrap across widths" {
+    const Fixture = struct {
+        count: usize = 0,
+        fn load(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror![]const u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            if (!std.mem.eql(u8, href, "cards.css") or remaining < journey_row_css.len) return error.InvalidTestStylesheet;
+            self.count += 1;
+            return journey_row_css;
+        }
+    };
+    var fixture: Fixture = .{};
+    const loader: StylesheetLoader = .{ .ctx = &fixture, .load = Fixture.load };
+    var opt = body_fixture_options;
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = test_metrics_provider;
+    prefs.navigation_links = true;
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    opt.width = 130;
+    try buildWithPreferences(a, journey_row_html, opt, prefs, loader, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 1), fixture.count);
+    try std.testing.expectEqual(@as(usize, 5), frame.result.boxes_written);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 0, .y = 0, .width = 130, .height = 37 }, frame.boxes[0].geometry.rect);
+    const link = frame.boxes[1];
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 2, .y = 2, .width = 62, .height = 20 }, link.geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 71, .y = 2, .width = 55, .height = 15 }, frame.boxes[2].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 2, .y = 25, .width = 60, .height = 10 }, frame.boxes[3].geometry.rect);
+    try std.testing.expectEqual(@as(u32, 37), frame.boxes[4].geometry.rect.y);
+    try std.testing.expectEqualStrings("/next", frame.navigationHref(1).?);
+    try std.testing.expectEqualStrings("Wi", frame.label(link.geometry.id).?);
+    try std.testing.expectEqual(@as(?u32, link.geometry.id), frame.hit(3, 3));
+    try std.testing.expect(frame.hit(64, 3) == null and frame.navigationHref(0) == null);
+    try std.testing.expect(!link.control and link.geometry.actionable);
+    try std.testing.expectEqual(@as(u32, 2), frame.lines[0].rect.x);
+
+    opt.width = 220;
+    receipt = .{};
+    try buildWithPreferences(a, journey_row_html, opt, prefs, loader, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 2), fixture.count);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 133, .y = 2, .width = 60, .height = 10 }, frame.boxes[3].geometry.rect);
+    try std.testing.expectEqual(@as(u32, 24), frame.boxes[4].geometry.rect.y);
+    try std.testing.expectEqual(link.geometry.id, frame.boxes[1].geometry.id);
+}
+
+test "flex profile refuses ambiguous shape and legacy capabilities stay gated" {
+    const source = "<!doctype html><style>body{margin:0}main{display:flex;gap:10px}div{width:80px;height:10px}</style><main><div></div><div></div></main>";
+    var frame: Frame = .{};
+    try std.testing.expectError(error.UnsupportedFlexContainer, build(a, source, test_options, &frame));
+    try std.testing.expectError(error.UnsupportedFlexOverflow, buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame));
+    var wide = body_fixture_options;
+    wide.width = 180;
+    try buildWithPreferences(a, source, wide, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 90), frame.boxes[2].geometry.rect.x);
+    try std.testing.expectError(error.UnsupportedFlexDirection, buildWithPreferences(a, "<!doctype html><style>main{display:flex;flex-direction:column}div{width:30px}</style><main><div></div></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedFlexAnonymousItem, buildWithPreferences(a, "<!doctype html><style>main{display:flex}div{width:30px}</style><main>Anonymous<div></div></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+}
+
+test "navigation link policy rejects unowned ambiguous destinations without changing prior frame" {
+    const base = "<!doctype html><style>body{font-family:'Owned Fixture';font-weight:700;font-size:12px}a{display:block;text-decoration:none;color:red}</style>";
+    var prefs = body_fixture_preferences;
+    prefs.text_metrics = test_metrics_provider;
+    prefs.navigation_links = true;
+    var frame: Frame = .{};
+    var trace: Certification = .{};
+    try buildWithPreferences(a, base ++ "<a href='next'>Wi</a>", body_fixture_options, prefs, null, &trace, &frame);
+    const prior = frame.boxes[0].geometry.id;
+    const cases = .{
+        .{ error.InvalidAnchorHref, "<a href='//outside.invalid/a'>Wi</a>" },
+        .{ error.DuplicateAnchorHref, "<a href='/first' HREF='/second'>Wi</a>" },
+        .{ error.UnsupportedAnchorTarget, "<a href='/next' target='_blank'>Wi</a>" },
+        .{ error.UnsupportedAnchorBehavior, "<a href='/next' download>Wi</a>" },
+        .{ error.UnsupportedNavigationBase, "<base><a href='/next'>Wi</a>" },
+        .{ error.UnsupportedNavigationLinkStyle, "<p style='margin:0'><a href='next'>Wi</a></p>" },
+    };
+    inline for (cases) |case| {
+        trace = .{};
+        try std.testing.expectError(case[0], buildWithPreferences(a, base ++ case[1], body_fixture_options, prefs, null, &trace, &frame));
+        try std.testing.expectEqualStrings("next", frame.navigationHref(0).?);
+        try std.testing.expectEqual(@as(?u32, prior), frame.hit(8, 8));
+    }
+    try std.testing.expectError(error.UnsupportedNavigationLinkScope, buildWithPreferences(a, base ++ "<a href='/next'>Wi</a>", body_fixture_options, prefs, null, null, &frame));
+}
+
+test "supported flex justify and align coordinates match owned Chromium rows" {
+    const prefix = "<!doctype html><style>body{margin:0}main{display:flex;width:112px;gap:4px;";
+    const suffix = "}div{width:20px;height:10px}section{width:30px;height:20px}</style><main><div></div><section></section></main>";
+    const cases = .{
+        .{ "justify-content:start;align-items:start", 0, 0, 24, 0 },
+        .{ "justify-content:center;align-items:center", 29, 5, 53, 0 },
+        .{ "justify-content:flex-end;align-items:flex-end", 58, 10, 82, 0 },
+        .{ "justify-content:space-between;align-items:stretch", 0, 0, 82, 0 },
+        .{ "justify-content:right;align-items:self-end", 58, 10, 82, 0 },
+    };
+    var frame: Frame = .{};
+    inline for (cases) |item| {
+        try buildWithPreferences(a, prefix ++ item[0] ++ suffix, body_fixture_options, body_fixture_preferences, null, null, &frame);
+        try std.testing.expectEqualDeep(layout.Rect{ .x = item[1], .y = item[2], .width = 20, .height = 10 }, frame.boxes[1].geometry.rect);
+        try std.testing.expectEqualDeep(layout.Rect{ .x = item[3], .y = item[4], .width = 30, .height = 20 }, frame.boxes[2].geometry.rect);
+    }
+    const stretch = prefix ++ "align-items:stretch}div{width:20px}section{width:30px;height:20px}</style><main><div></div><section></section></main>";
+    try buildWithPreferences(a, stretch, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 20), frame.boxes[1].geometry.rect.height);
+    try std.testing.expectError(error.UnsupportedFractionalFlexGap, buildWithPreferences(a, prefix ++ "justify-content:space-evenly" ++ suffix, body_fixture_options, body_fixture_preferences, null, null, &frame));
+}
+
+test "flat flex retains CSS safeguards for nested containers RTL and negative child margins" {
+    var frame: Frame = .{};
+    const css = "<!doctype html><style>main{display:flex}div{width:24px;height:8px}</style>";
+    try std.testing.expectError(error.UnsupportedFlexContainer, buildWithPreferences(a, css ++ "<main><div style='display:flex'><div></div></div></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedTextDirection, buildWithPreferences(a, css ++ "<main dir=rtl><div></div></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedFlexItem, buildWithPreferences(a, css ++ "<main><div style='margin-left:-2px'></div></main>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedMetadataDisplay, buildWithPreferences(a, "<!doctype html><meta style='display:block'>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+}
+
+test "grouped certified positive hover pruning keeps live branches and specificity" {
+    const snippet = "<!doctype html><style>" ++
+        "a:not([href]):not([class]),a:not([href]):not([class]):hover{color:blue}" ++
+        "p.stub,#rare:hover{background-color:red}" ++
+        "p.stub.other{background-color:lime}" ++
+        "</style><p id='rare' class='stub other'><a>Ready</a></p>";
+    const prefs: Preferences = .{ .scroll_behavior = .static_fixed_offset, .initial_pointer_outside = true };
+    var frame: Frame = .{};
+    var trace: Certification = .{};
+    try buildWithPreferences(std.testing.allocator, snippet, test_options, prefs, null, &trace, &frame);
+    try std.testing.expectEqual(@as(usize, 2), trace.selector_branches_pruned_for_initial_pointer);
+    try std.testing.expectEqual(@as(usize, 0), trace.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 3), trace.rules_admitted);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 255, .b = 0 }, frame.boxes[0].background_color.?);
+    try std.testing.expectEqualStrings("Ready", frame.label(frame.boxes[0].geometry.id).?);
+    trace = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(
+        std.testing.allocator,
+        snippet,
+        test_options,
+        .{ .scroll_behavior = .static_fixed_offset },
+        null,
+        &trace,
+        &frame,
+    ));
+    try std.testing.expectEqualStrings("UnsupportedSelector", trace.blocked.?.reason);
+    try std.testing.expectEqualStrings("Ready", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "empty fixed-height flex forms a box under ordinary body margin collapse" {
+    // General authored empty flex shape, including the relationship covered
+    // by upstream flexbox_margin; the actual WPT sources are replayed separately.
+    const source =
+        "<!doctype html><style>div{background:black;margin:1em;height:4em;" ++
+        "display:flex;justify-content:space-around}</style><div></div>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 24, .y = 16, .width = 80, .height = 64 }, frame.boxes[0].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 8, .y = 16, .width = 112, .height = 64 }, frame.body_geometry.?);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqual(@as(u32, 96), frame.result.document_height);
+}
+
+test "fixed flex cross size preserves automatic align-content stretch through two rows" {
+    const source =
+        "<!doctype html><style>body{margin:0}main{display:flex;flex-wrap:wrap;width:100px;height:80px;gap:4px 5px;align-items:center}" ++
+        "div{width:60px;height:10px}aside{width:60px;height:20px}.marker{height:2px}</style>" ++
+        "<main><div></div><aside></aside></main><section class=marker></section>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 80), frame.boxes[0].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 736), frame.boxes[1].geometry.precise.?.y_64);
+    try std.testing.expectEqual(@as(u32, 3104), frame.boxes[2].geometry.precise.?.y_64);
+    try std.testing.expectEqual(@as(u32, 80), frame.boxes[3].geometry.rect.y);
+    const insufficient =
+        "<!doctype html><style>body{margin:0}main{display:flex;width:100px;height:5px}div{width:60px;height:10px}</style>" ++
+        "<main><div></div></main>";
+    try std.testing.expectError(error.UnsupportedFlexOverflow, buildWithPreferences(a, insufficient, body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectEqual(@as(u32, 80), frame.boxes[3].geometry.rect.y);
+}
+
+test "positive flex margins set outer geometry and definite item min/max clamp the basis" {
+    const source =
+        "<!doctype html><style>body{margin:0}main{display:flex;width:112px;height:40px;gap:4px}" ++
+        "div{width:60px;max-width:32px;margin:5px 6px}aside{width:15px;min-width:26px;height:12px;margin:2px 3px 4px 5px}</style>" ++
+        "<main><div></div><aside></aside></main>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 6, .y = 5, .width = 32, .height = 30 }, frame.boxes[1].geometry.rect);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 53, .y = 2, .width = 26, .height = 12 }, frame.boxes[2].geometry.rect);
+}
+
+test "space around and space evenly distribute integer outer row spacing" {
+    const prefix = "<!doctype html><style>body{margin:0}main{display:flex;width:114px;gap:4px;";
+    const suffix = "}div{width:20px;height:10px}section{width:30px;height:20px}</style><main><div></div><section></section></main>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, prefix ++ "justify-content:space-around" ++ suffix, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 15), frame.boxes[1].geometry.rect.x);
+    try std.testing.expectEqual(@as(u32, 69), frame.boxes[2].geometry.rect.x);
+    try buildWithPreferences(a, prefix ++ "justify-content:space-evenly" ++ suffix, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 20), frame.boxes[1].geometry.rect.x);
+    try std.testing.expectEqual(@as(u32, 64), frame.boxes[2].geometry.rect.x);
+}
+
+test "UA body paragraph margins apply only when unauthored and in bounded standards flow" {
+    const source =
+        "<!doctype html><style>section{height:5px}p{margin-top:0}</style><p>Text</p><section></section>";
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 8), frame.boxes[0].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 40), frame.boxes[1].geometry.rect.y);
+    try build(a, source, body_fixture_options, &frame);
+    try std.testing.expectEqual(@as(u32, 16), frame.boxes[1].geometry.rect.y);
+    try std.testing.expectError(error.UnsupportedBodyMarginCollapse, buildWithPreferences(a, "<!doctype html><style>*{margin-top:inherit}</style><p>Text</p>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+    try std.testing.expectError(error.UnsupportedBodyMarginCollapse, buildWithPreferences(a, "<!doctype html><p style='font-size:12.5px'></p>", body_fixture_options, body_fixture_preferences, null, null, &frame));
+}
+
+test "ordinary UA paragraph participates in actual neighboring flex flow" {
+    var frame: Frame = .{};
+    const text = "<!doctype html><p>Text</p><main style='width:200px;height:100px;display:flex;justify-content:stretch'><div style='width:50px;background:green'></div><div style='width:50px;background:green'></div></main>";
+    var opt = body_fixture_options;
+    opt.width = 240;
+    try buildWithPreferences(a, text, opt, body_fixture_preferences, null, null, &frame);
+    try std.testing.expectEqual(@as(u32, 16), frame.boxes[0].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 48), frame.boxes[1].geometry.rect.y);
+    try std.testing.expectEqualDeep(layout.Rect{ .x = 58, .y = 48, .width = 50, .height = 100 }, frame.boxes[3].geometry.rect);
+}

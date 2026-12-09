@@ -1,0 +1,188 @@
+//! Opt-in static admission proof. This does not certify layout parity,
+//! CSSOM, mutation or animation. Unknown potential winners fail closed.
+const std = @import("std");
+const cascade = @import("cascade");
+const reach = @import("selector_reach.zig");
+
+pub const Index = reach.Index;
+pub const Kind = reach.Kind;
+pub const TypeAnchors = reach.TypeAnchors;
+
+pub const Receipt = struct {
+    scope: []const u8 = "static-css-admission-v1",
+    source_sha256: [64]u8 = @splat('0'),
+    document_sha256: [64]u8 = @splat('0'),
+    rules_examined: usize = 0,
+    rules_proven_absent: usize = 0,
+    rules_requiring_type_absence: usize = 0,
+    rules_requiring_initial_pointer_absence: usize = 0,
+    selector_branches_pruned_for_initial_pointer: usize = 0,
+    initial_pointer_outside: bool = false,
+    rules_admitted: usize = 0,
+    exact_compact_rules: usize = 0,
+    fixed_scroll_declarations: usize = 0,
+    custom_declarations_examined: usize = 0,
+    custom_declarations_retained: usize = 0,
+    absent: [32]Trace = undefined,
+    absent_count: usize = 0,
+    blocked: ?Block = null,
+
+    pub fn absentTrace(self: *const Receipt) []const Trace {
+        return self.absent[0..self.absent_count];
+    }
+};
+
+const Trace = struct { index: usize, offset: usize };
+const Block = struct { rule: Trace, reason: []const u8 };
+
+const ProofError = error{ UncertifiedStylesheet, CertificationLimit };
+
+fn trim(raw: []const u8) []const u8 {
+    return std.mem.trim(u8, raw, " \t\r\n\x0c");
+}
+
+pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, index: Index, receipt: *Receipt) ![]const u8 {
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+    receipt.source_sha256 = std.fmt.bytesToHex(digest, .lower);
+    receipt.initial_pointer_outside = index.initial_pointer_outside;
+
+    // Include the full normalized stylesheet (all rule values, including
+    // custom property references) and every inline style, not just winners.
+    const refs = try allocator.alloc([]const u8, style_attributes.len + 1);
+    defer allocator.free(refs);
+    refs[0] = source;
+    @memcpy(refs[1..], style_attributes);
+    for (refs) |raw| {
+        if (std.mem.indexOfScalar(u8, raw, '\\') != null) {
+            receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "EscapedTokensUnproven" };
+            return error.UncertifiedStylesheet;
+        }
+    }
+    for (style_attributes) |raw| cascade.checkInline(raw) catch |err| {
+        receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
+        return error.UncertifiedStylesheet;
+    };
+
+    const out = try allocator.alloc(u8, source.len);
+    errdefer allocator.free(out);
+    const parsed = try allocator.create(cascade.Program);
+    defer allocator.destroy(parsed);
+    var rule_scratch: ?[]u8 = null;
+    defer if (rule_scratch) |owned| allocator.free(owned);
+    var body_scratch: ?[]u8 = null;
+    defer if (body_scratch) |owned| allocator.free(owned);
+    var scratch: std.heap.ArenaAllocator = .init(scratch_backing);
+    defer scratch.deinit();
+    var written: usize = 0;
+    var rest = trim(source);
+    while (rest.len != 0) {
+        if (std.mem.startsWith(u8, rest, "/*")) {
+            const end = std.mem.indexOf(u8, rest[2..], "*/") orelse return error.UncertifiedStylesheet;
+            rest = trim(rest[end + 4 ..]);
+            continue;
+        }
+        if (receipt.rules_examined == 4096) return error.CertificationLimit;
+        receipt.rules_examined += 1;
+        const trace: Trace = .{ .index = receipt.rules_examined, .offset = source.len - rest.len };
+        const boundary = cascade.findRule(rest) catch |err| {
+            receipt.blocked = .{ .rule = trace, .reason = @errorName(err) };
+            return error.UncertifiedStylesheet;
+        };
+        const selector = trim(rest[0..boundary.open]);
+        var rule = rest[0 .. boundary.close + 1];
+        var open = boundary.open;
+        var close = boundary.close;
+        var pointer_pruned: usize = 0;
+        rest = trim(rest[boundary.close + 1 ..]);
+        if (reach.definitelyAbsent(selector, index)) {
+            receipt.rules_proven_absent += 1;
+            if (!reach.definitelyAbsentWithoutType(selector, index)) receipt.rules_requiring_type_absence += 1;
+            if (!reach.definitelyAbsentWithoutPointer(selector, index)) receipt.rules_requiring_initial_pointer_absence += 1;
+            if (receipt.absent_count < receipt.absent.len) {
+                receipt.absent[receipt.absent_count] = trace;
+                receipt.absent_count += 1;
+            }
+            continue;
+        }
+        if (index.initial_pointer_outside and std.ascii.findIgnoreCase(selector, ":hover") != null) {
+            if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
+            const projected_rule = rule_scratch.?;
+            if (reach.projectPositiveHoverList(selector, projected_rule, cascade.max_selector_list, cascade.isSupportedElementCompoundSelector)) |projection| {
+                if (projection.written == 0) {
+                    receipt.rules_proven_absent += 1;
+                    receipt.rules_requiring_initial_pointer_absence += 1;
+                    if (receipt.absent_count < receipt.absent.len) {
+                        receipt.absent[receipt.absent_count] = trace;
+                        receipt.absent_count += 1;
+                    }
+                    continue;
+                }
+                const body_and_braces = rule[open .. close + 1];
+                @memcpy(projected_rule[projection.written..][0..body_and_braces.len], body_and_braces);
+                open = projection.written;
+                rule = projected_rule[0 .. open + body_and_braces.len];
+                close = rule.len - 1;
+                pointer_pruned = projection.removed;
+            }
+        }
+        if (cascade.parseInto(rule, .linked, parsed)) |_| {
+            if (rule.len > out.len - written) return error.CertificationLimit;
+            @memcpy(out[written..][0..rule.len], rule);
+            written += rule.len;
+        } else |err| {
+            if (err != error.DeclarationLimit) {
+                receipt.blocked = .{ .rule = trace, .reason = @errorName(err) };
+                return error.UncertifiedStylesheet;
+            }
+            const body = rule[open + 1 .. close];
+            if (body_scratch == null) body_scratch = try allocator.alloc(u8, source.len);
+            const projected = cascade.projectCustom(body, refs, body_scratch.?) catch |project_error| {
+                // Only the byte-exact rule, in the same source position, can
+                // use the exact compact path. Never project mixed declarations.
+                if (project_error == error.UnsupportedCustomProjection) {
+                    try validateCompact(scratch.allocator(), rule, parsed, trace, receipt);
+                    if (rule.len > out.len - written) return error.CertificationLimit;
+                    @memcpy(out[written..][0..rule.len], rule);
+                    written += rule.len;
+                    receipt.rules_admitted += 1;
+                    receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
+                    receipt.exact_compact_rules += 1;
+                    _ = scratch.reset(.free_all);
+                    continue;
+                }
+                receipt.blocked = .{ .rule = trace, .reason = @errorName(project_error) };
+                return error.UncertifiedStylesheet;
+            };
+            receipt.custom_declarations_examined += projected.original;
+            receipt.custom_declarations_retained += projected.retained;
+            const header = rule[0 .. open + 1];
+            // The projector canonicalizes declaration separators. The final
+            // separator is optional and could add a byte to an exact-fit rule.
+            const unstripped = body_scratch.?[0..projected.written];
+            const emitted = if (std.mem.endsWith(u8, unstripped, ";")) unstripped[0 .. unstripped.len - 1] else unstripped;
+            if (header.len + emitted.len + 1 > out.len - written) return error.CertificationLimit;
+            const start = written;
+            @memcpy(out[written..][0..header.len], header);
+            written += header.len;
+            @memcpy(out[written..][0..emitted.len], emitted);
+            written += emitted.len;
+            out[written] = '}';
+            written += 1;
+            try validateCompact(scratch.allocator(), out[start..written], parsed, trace, receipt);
+            _ = scratch.reset(.free_all);
+        }
+        receipt.rules_admitted += 1;
+        receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
+    }
+    // Caller uses the navigation arena for this returned slice.
+    return out[0..written];
+}
+
+fn validateCompact(scratch: std.mem.Allocator, rule: []const u8, parsed: *cascade.Program, trace: Trace, receipt: *Receipt) !void {
+    cascade.parseCompactInto(rule, .linked, parsed, scratch) catch |err| {
+        if (err == error.OutOfMemory) return err;
+        receipt.blocked = .{ .rule = trace, .reason = @errorName(err) };
+        return error.UncertifiedStylesheet;
+    };
+}

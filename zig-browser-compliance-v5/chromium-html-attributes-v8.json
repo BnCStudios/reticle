@@ -1,0 +1,2383 @@
+{
+  "schema": 1,
+  "scope": "HTML DOM tree/ordered attributes and namespaces; separate byte source span validators",
+  "browser": {
+    "version": "158.0.8127.107",
+    "launcher_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "counts": {
+    "pass": 20,
+    "fail": 0,
+    "not_run": 0
+  },
+  "cases": [
+    {
+      "id": "HTML-A001",
+      "feature": "bare boolean attributes",
+      "fixture_sha256": "644291e62f6002b1bb28a13cd1ac0ec9750ee49d5643985b7d5c653133aa5e35",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "input",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "disabled",
+              "local_name": "disabled",
+              "namespace": null,
+              "value": ""
+            },
+            {
+              "name": "hidden",
+              "local_name": "hidden",
+              "namespace": null,
+              "value": ""
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "button",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "disabled",
+              "local_name": "disabled",
+              "namespace": null,
+              "value": ""
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "ok",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "input",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "disabled",
+              "local_name": "disabled",
+              "namespace": null,
+              "value": ""
+            },
+            {
+              "name": "hidden",
+              "local_name": "hidden",
+              "namespace": null,
+              "value": ""
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "button",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "disabled",
+              "local_name": "disabled",
+              "namespace": null,
+              "value": ""
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "ok",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 5,
+        "synthetic_elements": 0,
+        "attribute_spans": 3
+      }
+    },
+    {
+      "id": "HTML-A002",
+      "feature": "unquoted vs explicit empty",
+      "fixture_sha256": "494e10d9dce7a20e4f4e396ff2bc91660fed709d2afd2ec59cc8c8235e26d0ce",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-a",
+              "local_name": "data-a",
+              "namespace": null,
+              "value": "x"
+            },
+            {
+              "name": "data-b",
+              "local_name": "data-b",
+              "namespace": null,
+              "value": ""
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "a",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-a",
+              "local_name": "data-a",
+              "namespace": null,
+              "value": "x"
+            },
+            {
+              "name": "data-b",
+              "local_name": "data-b",
+              "namespace": null,
+              "value": ""
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "a",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 2
+      }
+    },
+    {
+      "id": "HTML-A003",
+      "feature": "HTML ASCII case",
+      "fixture_sha256": "bab9a23fe59752c21edab7b2f844830c24f4e810b1752341adba9e555ad1514e",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "div",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "mixed"
+            },
+            {
+              "name": "data-id",
+              "local_name": "data-id",
+              "namespace": null,
+              "value": "Hyphen"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "case",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "div",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "mixed"
+            },
+            {
+              "name": "data-id",
+              "local_name": "data-id",
+              "namespace": null,
+              "value": "Hyphen"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "case",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 2
+      }
+    },
+    {
+      "id": "HTML-A004",
+      "feature": "duplicate HTML attribute first wins",
+      "fixture_sha256": "51d2e299baa09952ec11c9d6f185206147b3fdc122ea3b7b2285751e605d4820",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "id",
+              "local_name": "id",
+              "namespace": null,
+              "value": "one"
+            },
+            {
+              "name": "data-a",
+              "local_name": "data-a",
+              "namespace": null,
+              "value": "3"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "x",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "id",
+              "local_name": "id",
+              "namespace": null,
+              "value": "one"
+            },
+            {
+              "name": "data-a",
+              "local_name": "data-a",
+              "namespace": null,
+              "value": "3"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "x",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 2
+      }
+    },
+    {
+      "id": "HTML-A005",
+      "feature": "quoted markup punctuation",
+      "fixture_sha256": "f6814bfc854f95037f33cb42ed8aeba0cae514d4e8a0630f0337323bcbea041f",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "a<b && c>d"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "text",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "a<b && c>d"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "text",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 1
+      }
+    },
+    {
+      "id": "HTML-A006",
+      "feature": "numeric and named references",
+      "fixture_sha256": "9c964466c954fc4e8fa2f72059c997188122ea37a6b3fa5a6c658f836d906ce2",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "& A 雪 ¬"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "x",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "& A 雪 ¬"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "x",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 1
+      }
+    },
+    {
+      "id": "HTML-A007",
+      "feature": "legacy semicolonless boundary in attribute",
+      "fixture_sha256": "50192becaa7a51ced8a059e1d78794c205ba05afba7ac7faf0de3ab1a62bd476",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "&amp=1 &!"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "x",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "&amp=1 &!"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "x",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 1
+      }
+    },
+    {
+      "id": "HTML-A008",
+      "feature": "quoted CRLF preprocessing",
+      "fixture_sha256": "e691dac630750b9936ac35af4a473233c276eec4dbe7e0117a54a264b6e44496",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "one\ntwo\nthree"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "text",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "one\ntwo\nthree"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "text",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 1
+      }
+    },
+    {
+      "id": "HTML-A009",
+      "feature": "UTF-8 attribute value and offset",
+      "fixture_sha256": "2debda94d9712b1b7051916079308a556eaef306f893ba66ebc067877f3146cd",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-title",
+              "local_name": "data-title",
+              "namespace": null,
+              "value": "café 雪 🌱"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "inline",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-title",
+              "local_name": "data-title",
+              "namespace": null,
+              "value": "café 雪 🌱"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "inline",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 1
+      }
+    },
+    {
+      "id": "HTML-A010",
+      "feature": "attributes in source insertion order",
+      "fixture_sha256": "4c469130772e8ddd3bbef0b51d7287d692445e97061c26c6e3ee471f7fbb2dce",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "z",
+              "local_name": "z",
+              "namespace": null,
+              "value": "last"
+            },
+            {
+              "name": "a",
+              "local_name": "a",
+              "namespace": null,
+              "value": "first"
+            },
+            {
+              "name": "class",
+              "local_name": "class",
+              "namespace": null,
+              "value": "class"
+            },
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "title"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "p",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "z",
+              "local_name": "z",
+              "namespace": null,
+              "value": "last"
+            },
+            {
+              "name": "a",
+              "local_name": "a",
+              "namespace": null,
+              "value": "first"
+            },
+            {
+              "name": "class",
+              "local_name": "class",
+              "namespace": null,
+              "value": "class"
+            },
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "title"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "p",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 4
+      }
+    },
+    {
+      "id": "HTML-A011",
+      "feature": "form and input attributes",
+      "fixture_sha256": "017f39d0db35526e97fd7fbb7e05a09ef32522dc15b747938ca79ae44b827c7e",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "form",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "id",
+              "local_name": "id",
+              "namespace": null,
+              "value": "f"
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "input",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "name",
+              "local_name": "name",
+              "namespace": null,
+              "value": "email"
+            },
+            {
+              "name": "type",
+              "local_name": "type",
+              "namespace": null,
+              "value": "email"
+            },
+            {
+              "name": "required",
+              "local_name": "required",
+              "namespace": null,
+              "value": ""
+            },
+            {
+              "name": "autocomplete",
+              "local_name": "autocomplete",
+              "namespace": null,
+              "value": "off"
+            }
+          ]
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "form",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "id",
+              "local_name": "id",
+              "namespace": null,
+              "value": "f"
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "input",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "name",
+              "local_name": "name",
+              "namespace": null,
+              "value": "email"
+            },
+            {
+              "name": "type",
+              "local_name": "type",
+              "namespace": null,
+              "value": "email"
+            },
+            {
+              "name": "required",
+              "local_name": "required",
+              "namespace": null,
+              "value": ""
+            },
+            {
+              "name": "autocomplete",
+              "local_name": "autocomplete",
+              "namespace": null,
+              "value": "off"
+            }
+          ]
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 5,
+        "synthetic_elements": 0,
+        "attribute_spans": 5
+      }
+    },
+    {
+      "id": "HTML-A012",
+      "feature": "font data attributes after implied nodes",
+      "fixture_sha256": "a1ae8ad5d6737c2ed7986ef695fb975e1e52340c570d23e0f341b765c4496e61",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "main",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "lang",
+              "local_name": "lang",
+              "namespace": null,
+              "value": "en"
+            },
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "sample"
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "hidden",
+              "local_name": "hidden",
+              "namespace": null,
+              "value": ""
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Hello",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "main",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "lang",
+              "local_name": "lang",
+              "namespace": null,
+              "value": "en"
+            },
+            {
+              "name": "title",
+              "local_name": "title",
+              "namespace": null,
+              "value": "sample"
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "hidden",
+              "local_name": "hidden",
+              "namespace": null,
+              "value": ""
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Hello",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 5,
+        "synthetic_elements": 0,
+        "attribute_spans": 3
+      }
+    },
+    {
+      "id": "HTML-A013",
+      "feature": "SVG attribute case adjustment",
+      "fixture_sha256": "5fe93b4b46f5fbf4e4555340d9e075c396cf7d13f11d87ebc9796bec6fc1ae90",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "viewBox",
+              "local_name": "viewBox",
+              "namespace": null,
+              "value": "0 0 10 10"
+            },
+            {
+              "name": "preserveAspectRatio",
+              "local_name": "preserveAspectRatio",
+              "namespace": null,
+              "value": "none"
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "title",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Icon",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "viewBox",
+              "local_name": "viewBox",
+              "namespace": null,
+              "value": "0 0 10 10"
+            },
+            {
+              "name": "preserveAspectRatio",
+              "local_name": "preserveAspectRatio",
+              "namespace": null,
+              "value": "none"
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "title",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Icon",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 5,
+        "synthetic_elements": 0,
+        "attribute_spans": 2
+      }
+    },
+    {
+      "id": "HTML-A014",
+      "feature": "SVG namespace adjusted names and local fragments",
+      "fixture_sha256": "16cf24118f640e58f90c8397ff372fc27cafba8fdbbf5e8598aa733acaeae32c",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "xmlns",
+              "local_name": "xmlns",
+              "namespace": "http://www.w3.org/2000/xmlns/",
+              "value": "http://www.w3.org/2000/svg"
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "use",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "xlink:href",
+              "local_name": "href",
+              "namespace": "http://www.w3.org/1999/xlink",
+              "value": "#p"
+            }
+          ]
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "xmlns",
+              "local_name": "xmlns",
+              "namespace": "http://www.w3.org/2000/xmlns/",
+              "value": "http://www.w3.org/2000/svg"
+            }
+          ]
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "use",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "xlink:href",
+              "local_name": "href",
+              "namespace": "http://www.w3.org/1999/xlink",
+              "value": "#p"
+            }
+          ]
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 5,
+        "synthetic_elements": 0,
+        "attribute_spans": 2
+      }
+    },
+    {
+      "id": "HTML-A015",
+      "feature": "SVG unprefixed attribute namespaces",
+      "fixture_sha256": "ad1b0ee301cd95a80534207f43159ffe26b831c3752dec23c75d5770ba266310",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "path",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "id",
+              "local_name": "id",
+              "namespace": null,
+              "value": "p"
+            },
+            {
+              "name": "fill",
+              "local_name": "fill",
+              "namespace": null,
+              "value": "none"
+            },
+            {
+              "name": "data-name",
+              "local_name": "data-name",
+              "namespace": null,
+              "value": "plain"
+            },
+            {
+              "name": "d",
+              "local_name": "d",
+              "namespace": null,
+              "value": "M0 0 L1 1"
+            }
+          ]
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "path",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "id",
+              "local_name": "id",
+              "namespace": null,
+              "value": "p"
+            },
+            {
+              "name": "fill",
+              "local_name": "fill",
+              "namespace": null,
+              "value": "none"
+            },
+            {
+              "name": "data-name",
+              "local_name": "data-name",
+              "namespace": null,
+              "value": "plain"
+            },
+            {
+              "name": "d",
+              "local_name": "d",
+              "namespace": null,
+              "value": "M0 0 L1 1"
+            }
+          ]
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 5,
+        "synthetic_elements": 0,
+        "attribute_spans": 4
+      }
+    },
+    {
+      "id": "HTML-A016",
+      "feature": "HTML attribute XML-like names remain ordinary",
+      "fixture_sha256": "97e1d0dbd3409f2c7dbe7d3633bdd5a8df8605c19d880a7a9927cf9af961ebf9",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "xml:lang",
+              "local_name": "xml:lang",
+              "namespace": null,
+              "value": "en"
+            },
+            {
+              "name": "foo:bar",
+              "local_name": "foo:bar",
+              "namespace": null,
+              "value": "baz"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "text",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "xml:lang",
+              "local_name": "xml:lang",
+              "namespace": null,
+              "value": "en"
+            },
+            {
+              "name": "foo:bar",
+              "local_name": "foo:bar",
+              "namespace": null,
+              "value": "baz"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "text",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 4,
+        "synthetic_elements": 0,
+        "attribute_spans": 2
+      }
+    },
+    {
+      "id": "HTML-A017",
+      "feature": "SVG case-adjusted gradient attribute",
+      "fixture_sha256": "3cea82917cacf91957b5c8584e0c9c085a4538a8f7c3814475354a1ff6c5977c",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "linearGradient",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "gradientUnits",
+              "local_name": "gradientUnits",
+              "namespace": null,
+              "value": "userSpaceOnUse"
+            }
+          ]
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "linearGradient",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": [
+            {
+              "name": "gradientUnits",
+              "local_name": "gradientUnits",
+              "namespace": null,
+              "value": "userSpaceOnUse"
+            }
+          ]
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 5,
+        "synthetic_elements": 0,
+        "attribute_spans": 1
+      }
+    },
+    {
+      "id": "HTML-A018",
+      "feature": "HTML within foreignObject integration point",
+      "fixture_sha256": "afc3013f5779fa7ca889cf723febd3b9240b10b0c3a2dfb896f2c95a9c8642c2",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "foreignObject",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "div",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-test",
+              "local_name": "data-test",
+              "namespace": null,
+              "value": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "one",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "foreignObject",
+          "namespace": "http://www.w3.org/2000/svg",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "div",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-test",
+              "local_name": "data-test",
+              "namespace": null,
+              "value": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "one",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 6,
+        "synthetic_elements": 0,
+        "attribute_spans": 1
+      }
+    },
+    {
+      "id": "HTML-A019",
+      "feature": "MathML element namespace and definitionURL",
+      "fixture_sha256": "9f65836aa9bb5402070cf93e38bdcbfcfda70fd786f879b30fc41ae76f915fad",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "math",
+          "namespace": "http://www.w3.org/1998/Math/MathML",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "mi",
+          "namespace": "http://www.w3.org/1998/Math/MathML",
+          "attributes": [
+            {
+              "name": "definitionURL",
+              "local_name": "definitionURL",
+              "namespace": null,
+              "value": "#x"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "A",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "math",
+          "namespace": "http://www.w3.org/1998/Math/MathML",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "mi",
+          "namespace": "http://www.w3.org/1998/Math/MathML",
+          "attributes": [
+            {
+              "name": "definitionURL",
+              "local_name": "definitionURL",
+              "namespace": null,
+              "value": "#x"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "A",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 5,
+        "synthetic_elements": 0,
+        "attribute_spans": 1
+      }
+    },
+    {
+      "id": "HTML-A020",
+      "feature": "a small attribute corpus through implied end tags",
+      "fixture_sha256": "98facdec4b25caa6f269bac3a49703c87a7ef4d71c288bb25df4e856ac7fe6cd",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "ul",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "li",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-id",
+              "local_name": "data-id",
+              "namespace": null,
+              "value": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "a",
+          "namespace": null,
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "li",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-id",
+              "local_name": "data-id",
+              "namespace": null,
+              "value": "b"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": "b",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "status": "pass",
+      "zig": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "ul",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "li",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-id",
+              "local_name": "data-id",
+              "namespace": null,
+              "value": "a"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "a",
+          "namespace": null,
+          "attributes": []
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "li",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "name": "data-id",
+              "local_name": "data-id",
+              "namespace": null,
+              "value": "b"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": "b",
+          "namespace": null,
+          "attributes": []
+        }
+      ],
+      "source_span_checks": {
+        "authored_elements": 6,
+        "synthetic_elements": 0,
+        "attribute_spans": 2
+      }
+    }
+  ]
+}

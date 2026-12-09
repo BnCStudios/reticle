@@ -1,0 +1,463 @@
+{
+  "schema": 1,
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "verified_files": 62,
+  "all_inventory_records": 1973,
+  "chromium": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "scope": "Detailed inert document projection, single-select initial selection only; no DOM updates. Multiple behavior is pinned Chromium preservation, not current spec conformance.",
+  "results": [
+    {
+      "id": "webkit02.dat:0045",
+      "source_sha256": "9a9e79eecf666a971b28ff683d1baa79035121ef5d2d40e04372a0b782036b84",
+      "git_blob": "47a3c5713ea8646ca4c825846969b150cdf28154",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": true,
+      "baseline_matches_upstream": false,
+      "candidate_matches_upstream": true,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "X",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 3,
+          "value": "option",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "webkit02.dat:0046",
+      "source_sha256": "57feb778771a5255a9ebd359d90276ca269c02c8049b3c4128ee54a9dc48ed39",
+      "git_blob": "47a3c5713ea8646ca4c825846969b150cdf28154",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": true,
+      "baseline_matches_upstream": false,
+      "candidate_matches_upstream": true,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "x",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 3,
+          "value": "option",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "webkit02.dat:0047",
+      "source_sha256": "2c1a069ab90dee01e31cebb22efe9ebab157c11234f099503c9baa221af3f992",
+      "git_blob": "47a3c5713ea8646ca4c825846969b150cdf28154",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": true,
+      "baseline_matches_upstream": false,
+      "candidate_matches_upstream": true,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "X",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 3,
+          "value": "option",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "webkit02.dat:0048",
+      "source_sha256": "ee1258a480e87136fd9a341310b51f42bf644b4cde54109272eb844e796e60c1",
+      "git_blob": "47a3c5713ea8646ca4c825846969b150cdf28154",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": true,
+      "baseline_matches_upstream": false,
+      "candidate_matches_upstream": true,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "Y",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 3,
+          "value": "option",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "disabled",
+      "source_sha256": "157228c2fbfb0e056d5d9195005ce72c3ea04ec2f81c37433c9cb4451a0d75b0",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "B",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 3,
+          "value": "option",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "namespace": null,
+              "local_name": "disabled",
+              "value": ""
+            }
+          ]
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "disabled-group",
+      "source_sha256": "33c29870c5f60f62ea1ddaa285a591a47da5d97d236a122834b1fb77650caf0e",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "B",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 3,
+          "value": "optgroup",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "namespace": null,
+              "local_name": "disabled",
+              "value": ""
+            }
+          ]
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "last-explicit",
+      "source_sha256": "51511257161d3539792a8baab1d32fc9e3b70c153327abb81005812424c13674",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "B",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 3,
+          "value": "option",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": [
+            {
+              "namespace": null,
+              "local_name": "selected",
+              "value": ""
+            }
+          ]
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "list-size",
+      "source_sha256": "4b7c3ae829392d76fea89bb074136d72c22c22cb5a330d265ed9a8c26ec3cc29",
+      "baseline_matches_chromium": true,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": null,
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "multiple",
+      "source_sha256": "8ba672dc6422475f52ff59335d6326edd6c9ecaacb2dddabe6d5aafb48026b0d",
+      "baseline_matches_chromium": true,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": null,
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "non-button",
+      "source_sha256": "b4f7856707ece524484385861626ab04e7daef235dc5e5fbcf329250fff41377",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "A",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "text",
+          "parent": 5,
+          "value": "seed",
+          "namespace": null,
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "outside",
+      "source_sha256": "9cd6aea96208b61f7eb590e08ca34728da7837c915f1e9c0bdeaf3633d5a43cc",
+      "baseline_matches_chromium": true,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": null,
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "within-option",
+      "source_sha256": "d8414d1c1f31c5a43ca06a61f9efce53677a1cdb41b88ce98c13422fb7c931a9",
+      "baseline_matches_chromium": true,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": null,
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "two-targets",
+      "source_sha256": "7e5e6156cab3fe28815db394915b9524c944fbb4c7542f1aad32b20e9751e149",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "A",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "text",
+          "parent": 5,
+          "value": "first",
+          "namespace": null,
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "size-plus",
+      "source_sha256": "fbc0ee6497462bb2d9399672bc2017a3392e2302e3ff02ebd2969ac7f1ae612a",
+      "baseline_matches_chromium": true,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": null,
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "all-disabled",
+      "source_sha256": "d002f4fafad534205fbe4bc01c6868f394c722d8a8332c9fe66933d3c9fae06a",
+      "baseline_matches_chromium": true,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": null,
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "empty",
+      "source_sha256": "c1f6e7a3bc6aa9cf63016bc41b99a95d93743cf5ace8c08e53e7611b4c0f2d9a",
+      "baseline_matches_chromium": true,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": null,
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "list-selected",
+      "source_sha256": "384ac405acfbc29ae3cdcb74a1a61ae81878d20db936fd384e0ff57675d14360",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "A",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "text",
+          "parent": 5,
+          "value": "seed",
+          "namespace": null,
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "nested-target",
+      "source_sha256": "ed91ee366770ce5912b22b6c02cd42eaedf09cbfdb1da207e7f9693dc814be31",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "A",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "text",
+          "parent": 5,
+          "value": "outer",
+          "namespace": null,
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "group-unrelated",
+      "source_sha256": "40ee5ba92c90d4748af58c35c9878c6d34bc0c33a7211f2f4ae76c853a60bd7e",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "B",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 3,
+          "value": "datalist",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    },
+    {
+      "id": "optgroup-nesting",
+      "source_sha256": "ef969b1b0e44f3031d2012a9f8829e6a9c486305bf79ce7eea31c11988a42d0d",
+      "baseline_matches_chromium": false,
+      "candidate_matches_chromium": true,
+      "chromium_matches_upstream": null,
+      "baseline_matches_upstream": null,
+      "candidate_matches_upstream": null,
+      "baseline_chromium_first_difference": {
+        "row": 6,
+        "expected": {
+          "kind": "text",
+          "parent": 5,
+          "value": "A",
+          "namespace": null,
+          "attributes": []
+        },
+        "actual": {
+          "kind": "element",
+          "parent": 3,
+          "value": "optgroup",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "attributes": []
+        }
+      },
+      "candidate_chromium_first_difference": null
+    }
+  ]
+}

@@ -1,0 +1,1098 @@
+{
+  "scope": "Derived RGB values only; upstream scripts not executed; deduplicated by input CSS.",
+  "pins": {
+    "color-valid-rgb.html": "30c1f88ce10f762f0778a7756e6d86e8851d9e89a86390ac5da491d2e9e02395",
+    "color-computed-rgb.html": "cc7324d457c0f264c067edbc764e934cc614c7f28c6460220a1a7e56ff30ea6e"
+  },
+  "chromium": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "source_record_dispositions": {
+    "color-valid-rgb.html": {
+      "outside_opaque_numeric_grammar": 58,
+      "eligible": 12
+    },
+    "color-computed-rgb.html": {
+      "outside_opaque_numeric_grammar": 74,
+      "eligible": 22
+    }
+  },
+  "counts": {
+    "pinned_data": {
+      "total": 34,
+      "before": {
+        "unsupported": 34
+      },
+      "after": {
+        "pass": 34
+      },
+      "chromium_matches": 34
+    },
+    "authored": {
+      "total": 5,
+      "before": {
+        "unsupported": 5
+      },
+      "after": {
+        "pass": 5
+      },
+      "chromium_matches": 5
+    }
+  },
+  "results": [
+    {
+      "css": "rgb(-2 3 4)",
+      "expected": [
+        0,
+        3,
+        4
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        0,
+        3,
+        4
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "css": "rgb(-20% 20% 40%)",
+      "expected": [
+        0,
+        51,
+        102
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        102
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          102
+        ]
+      }
+    },
+    {
+      "css": "rgb(257 30 40)",
+      "expected": [
+        255,
+        30,
+        40
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        255,
+        30,
+        40
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          30,
+          40
+        ]
+      }
+    },
+    {
+      "css": "rgb(250% 20% 40%)",
+      "expected": [
+        255,
+        51,
+        102
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        255,
+        51,
+        102
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          51,
+          102
+        ]
+      }
+    },
+    {
+      "css": "rgba(-2 3 4)",
+      "expected": [
+        0,
+        3,
+        4
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        0,
+        3,
+        4
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "css": "rgba(-20% 20% 40%)",
+      "expected": [
+        0,
+        51,
+        102
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        102
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          102
+        ]
+      }
+    },
+    {
+      "css": "rgba(257 30 40)",
+      "expected": [
+        255,
+        30,
+        40
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        255,
+        30,
+        40
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          30,
+          40
+        ]
+      }
+    },
+    {
+      "css": "rgba(250% 20% 40%)",
+      "expected": [
+        255,
+        51,
+        102
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        255,
+        51,
+        102
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          51,
+          102
+        ]
+      }
+    },
+    {
+      "css": "rgb(250% 51 40%)",
+      "expected": [
+        255,
+        51,
+        102
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        255,
+        51,
+        102
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          51,
+          102
+        ]
+      }
+    },
+    {
+      "css": "rgb(255 20% 102)",
+      "expected": [
+        255,
+        51,
+        102
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        255,
+        51,
+        102
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          51,
+          102
+        ]
+      }
+    },
+    {
+      "css": "rgb(500, 0, 0)",
+      "expected": [
+        255,
+        0,
+        0
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        255,
+        0,
+        0
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "css": "rgb(-500, 64, 128)",
+      "expected": [
+        0,
+        64,
+        128
+      ],
+      "origins": [
+        "color-valid-rgb.html"
+      ],
+      "chromium": [
+        0,
+        64,
+        128
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          64,
+          128
+        ]
+      }
+    },
+    {
+      "css": "rgb(00, 51, 102)",
+      "expected": [
+        0,
+        51,
+        102
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        102
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          102
+        ]
+      }
+    },
+    {
+      "css": "RGB(153, 204, 255)",
+      "expected": [
+        153,
+        204,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        153,
+        204,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          153,
+          204,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgB(0, 0, 0)",
+      "expected": [
+        0,
+        0,
+        0
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "css": "rgB(0, 51, 255)",
+      "expected": [
+        0,
+        51,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgb(0,51,255)",
+      "expected": [
+        0,
+        51,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgb(0\t,  51 ,255)",
+      "expected": [
+        0,
+        51,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgb(-51, 306, 0)",
+      "expected": [
+        0,
+        255,
+        0
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        255,
+        0
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          255,
+          0
+        ]
+      }
+    },
+    {
+      "css": "rgb(42%, 3%, 50%)",
+      "expected": [
+        107,
+        8,
+        128
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        107,
+        8,
+        128
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          107,
+          8,
+          128
+        ]
+      }
+    },
+    {
+      "css": "RGB(100%, 100%, 100%)",
+      "expected": [
+        255,
+        255,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        255,
+        255,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgB(0%, 0%, 0%)",
+      "expected": [
+        0,
+        0,
+        0
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "css": "rgB(10%, 20%, 30%)",
+      "expected": [
+        26,
+        51,
+        77
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        26,
+        51,
+        77
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          26,
+          51,
+          77
+        ]
+      }
+    },
+    {
+      "css": "rgb(10%,20%,30%)",
+      "expected": [
+        26,
+        51,
+        77
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        26,
+        51,
+        77
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          26,
+          51,
+          77
+        ]
+      }
+    },
+    {
+      "css": "rgb(10%\t,  20% ,30%)",
+      "expected": [
+        26,
+        51,
+        77
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        26,
+        51,
+        77
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          26,
+          51,
+          77
+        ]
+      }
+    },
+    {
+      "css": "rgb(-12%, 110%, 1400%)",
+      "expected": [
+        0,
+        255,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        255,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          255,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgBA(0, 51, 255, 1)",
+      "expected": [
+        0,
+        51,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgba(0, 51, 255, 1.1)",
+      "expected": [
+        0,
+        51,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgba(0, 51, 255, 37)",
+      "expected": [
+        0,
+        51,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgBA(0%, 20%, 100%, 1)",
+      "expected": [
+        0,
+        51,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgba(0%, 20%, 100%, 1.1)",
+      "expected": [
+        0,
+        51,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgba(0%, 20%, 100%, 37)",
+      "expected": [
+        0,
+        51,
+        255
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        51,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          51,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgba(0%, 0%, 0%)",
+      "expected": [
+        0,
+        0,
+        0
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "css": "rgba(0, 0, 0)",
+      "expected": [
+        0,
+        0,
+        0
+      ],
+      "origins": [
+        "color-computed-rgb.html"
+      ],
+      "chromium": [
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "css": "rgb(101%,50%,-2%)",
+      "expected": [
+        255,
+        128,
+        0
+      ],
+      "origins": [
+        "authored_control"
+      ],
+      "chromium": [
+        255,
+        128,
+        0
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          128,
+          0
+        ]
+      }
+    },
+    {
+      "css": "RGBA(10% 127.5 0e2 / 2)",
+      "expected": [
+        26,
+        128,
+        0
+      ],
+      "origins": [
+        "authored_control"
+      ],
+      "chromium": [
+        26,
+        128,
+        0
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          26,
+          128,
+          0
+        ]
+      }
+    },
+    {
+      "css": "rgb(128 50 0/100%)",
+      "expected": [
+        128,
+        50,
+        0
+      ],
+      "origins": [
+        "authored_control"
+      ],
+      "chromium": [
+        128,
+        50,
+        0
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          128,
+          50,
+          0
+        ]
+      }
+    },
+    {
+      "css": "rgb(+3e1 2e+1 2.55e2)",
+      "expected": [
+        30,
+        20,
+        255
+      ],
+      "origins": [
+        "authored_control"
+      ],
+      "chromium": [
+        30,
+        20,
+        255
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          30,
+          20,
+          255
+        ]
+      }
+    },
+    {
+      "css": "rgba(255, 1, 2, 1)",
+      "expected": [
+        255,
+        1,
+        2
+      ],
+      "origins": [
+        "authored_control"
+      ],
+      "chromium": [
+        255,
+        1,
+        2
+      ],
+      "before": {
+        "status": "unsupported"
+      },
+      "after": {
+        "status": "pass",
+        "rgb": [
+          255,
+          1,
+          2
+        ]
+      }
+    }
+  ]
+}

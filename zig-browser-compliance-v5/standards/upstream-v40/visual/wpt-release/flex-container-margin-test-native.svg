@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+<defs>
+  <filter id="b-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="12"/></filter>
+  <filter id="b-glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<rect width="800" height="600" fill="#ffffff"/>
+<rect x="28.0" y="20.0" width="744.0" height="90.0" rx="0.0" fill="#333333" fill-opacity="1.00"/>
+<rect x="48.0" y="40.0" width="50.0" height="50.0" rx="0.0" fill="#eeeeee" fill-opacity="1.00"/>
+<rect x="138.0" y="40.0" width="50.0" height="50.0" rx="0.0" fill="#eeeeee" fill-opacity="1.00"/>
+<rect x="228.0" y="40.0" width="50.0" height="50.0" rx="0.0" fill="#eeeeee" fill-opacity="1.00"/>
+</svg>

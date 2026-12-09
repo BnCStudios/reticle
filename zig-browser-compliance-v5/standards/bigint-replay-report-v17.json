@@ -1,0 +1,2280 @@
+{
+  "baseline_sha256": "c736d617a2900b8451530549525363c1e9822f58ca348904ab2710639dae45c9",
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "cases": [
+    {
+      "category": "add",
+      "id": "add:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "13676749935120488012"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "13676749935120409290"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "538330554196275979352011"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "347469574836016"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "22875"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "6273"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "13676749935120481739"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "13676749935120475466"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "13676749935120448651"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "13676749935120448651"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-92891123439141251849575046115427163008"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-92891123439141251875724665529637378514"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-1214533762445982840856239934883485594037955410776676310033"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-7104587028036239448"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-1653296955583030417"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "382806128314295553"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-92891123439141251849957852243741458561"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-92891123439141251850340658372055754114"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-12175425331415122164141241902370949793185792"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-708703029168252959157179686146029"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "114840544305893797004150088303328703043828603026899697585443583719268452584346"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "114840544305893797004150088303328703043828603026952671583628175989072472665394"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-3041781392789003064832161285961495448102694733388705278826602370112587904456799633389287455242816110231880"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-4335732557158417229887759381197136996091663801327"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "17352943888414982619307649522"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "114840544305893797004150088303328703043828603026905134767702678102158653000740"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-5437182259094382890200416394"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-114840544305893797004150088303328703043828603026910571949961772485048853417134"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "1972945528194611512728349622153235630045358018520058280786563805248989544732027865006080"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "6684599462075496383718569314999546800031594642608320840199936638479"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-6792070900765123676647157725462601333152145251991225639948326469629612472540844096483697620236642354684871780659802"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-6792070900765123676647157725462601333152145251991225639948326469629612472540844096483697620236642354684871780654408"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "18318215219363538555917384385572635795511335744620335550940636488591064838442656528216532481778224430585099192432212185"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "2518380015114988385853599453267557038617777253241092191304533359150764728417072338332850433903093197880931323936"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-1713"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-6792070900765123676647157725462601333152145251991225639948326469629612472540844096483697620236642354684871780659161"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-641"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "6792070900765123676647157725462601333152145251991225639948326469629612472540844096483697620236642354684871780658520"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-15294383988879900052603441702353302557543348017322521003312930261298222361590693058907812594224677096899192649875745074073084887040"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-3016285399566386827462220010726046718630819599478709864803039439719972701921355138880408484175107356"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "9437408970024844867208576591505325825449592736286371052939981568316816750879895541177522736613536720789129164503785266142455714782580236662393571736550575"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "9437408970024844867208576591505325825449592736286371052939981568316816750879895541177522736613536720789129164503785266142455714782580208058250947072822439"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "134974496092935738634726367868423821415521871447824048627247389956618818623027043496789307344258429770791819065140576545013968163442892936575740721435630196915177706477730476"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "659863090032805453671145806422016940080912503129197596920740575610050874418775410753311365758806941297523267875742780112671137075138622"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "6334969070643852211"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "4756647835717337088"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "9437408970024844867208576591505325825449592736286371052939981568316816750879895541177522736613536720789129164503785266142455714782580231905745736019213487"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "9437408970024844867208576591505325825449592736286371052939981568316816750879895541177522736613536720789129164503785266142455714782580227149097900301876399"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "2785431487823666728039332904476712995969735730886540155265171690231466711333283877354212708569635270342809626333646563810951411264622555825675385511500405197867032320243924992"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "31975185337297261248373002251600415694247965212487977535541982914942646936827350087031907556030785856253491164886720156981948465805277"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "21538417880755322593346356197"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-21538417911225542478184989529"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-328140164631185978245585316156206091648159834758"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-15235109942419316666"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "21538417885612816530797568006"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-4857493937451211809"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-21538417890470310468248779815"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-589379768769864265354606099736509351997734912"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-1"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "551347003212920809088285392539491677225"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "551347003212920809088285392539491679559"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-643421952749478584206029053093586788683464"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-472448160422382869827151150419444454"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "574"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "551347003212920809088285392539491678256"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-1031"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-551347003212920809088285392539491679287"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "1129158662580061817012808483920878957346816"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "269212403912558988812639351825923671"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-555067837223130947926499290052180995033705437708247395094696407945850895181"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-555067837223130947926499290052180995033705437708247395066676432422389214323"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "7776493606426470822830838571912024193388946355567774045394876657317326686572006450074455168608"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "39619437694252205641544474240523814491659323865732439015"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-3975690640181117317"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-555067837223130947926499290052180995033705437708247395090056546254766962688"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-4639861691083932493"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "555067837223130947926499290052180995033705437708247395085416684563683030195"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-148999887995924929754362091408833469196406454540892984459296215995131870856098086912"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-2067788828995566621148956157461483013010417810485688578638011292310"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "14189992112989878827266279088543731461686324712902161812779883393462034152974260112716752776517819140808326975011780"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "14189992112989878827266279088543731461686324712902161812779883393462034152974260112716687716883031944002062170354054"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "461597852252162317237346532904236876627137608445584985359194702015882149116202328211153432964296414233642874672262085056030280393417332856133371"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "436214932942794538268517940401856860141504496687133269981118018424850921038990425393078"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "2773815421539568615172872603"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "10237186204367304039255262213"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "14189992112989878827266279088543731461686324712902161812779883393462034152974260112716742539331614773504287719749567"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "14189992112989878827266279088543731461686324712902161812779883393462034152974260112716732302145410406200248464487354"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "499265962441027308274577422490861690009592149216062457721566609585053179122970692107596490112691237797178342360595034053692882944"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:8",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "403303832655122926873510752117901218459972048802403657327314573236152288955459542669266291076736068316"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-6938934002024946867175332914720963172589012113866620292694007746466063470218759632603847489938066213980662932049665056802559647113317166791713044059157962"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-6938934002024946867175332914720963172589012113866620292694007746466063470218759632603847489938066213980662932049665056802559647113317166791713044059207338"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-171308402641991888256824618998631138804877531067139121786029663244754174952760737809723786831590978690754606466442130922341592567933574213753811631733101263200"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-281065051929072702008074081121231495973307360412614237390392407099241067329016511366001599560031845997272477804992913836785468531809671370370748706220"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-23290"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "8256"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-6938934002024946867175332914720963172589012113866620292694007746466063470218759632603847489938066213980662932049665056802559647113317166791713044059166218"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-6938934002024946867175332914720963172589012113866620292694007746466063470218759632603847489938066213980662932049665056802559647113317166791713044059174474"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-32000184919928847613665159754587284169446471221145324861508087259219592301230307472649742503210144086033110575110735451098740883732385749107457237958279233983101424736665600"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:9",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-1504641463945796603368856525391670375276000269348457867209843272761796730304763570477065662698877354561786377957710810101266053569823721"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-9616861912653424758"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "14024205017897014060"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-26048573334240925342846178439367581259"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "2203671552621794651"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "1915440587841421323"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-11532302500494846081"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-13447743088336267404"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "1332037718957372761710702656042998366732288"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:10",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-526805743328690616145827319367138854481"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-526805743319247661924611256700010769065"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "2487301258840970002943665096793871577398997052183850815162033201284"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "111576468758"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-600020561925800032235095109"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-526805743324588123240417318859303583232"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-4102492905410000507835271249"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "526805743320485630335007318351468311983"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-16857783786367012449127017217074393976736"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:11",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-16462679478874035594850602751049212868"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "202975929536759957572728030653176309997342019140964570522799466340737685460435"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "202975929536759957572728030653176309997342019140964570522799466340737685434141"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "2668524545619783162208655418997308947535055525646261208663244583981678350575495336"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "15438954098787552869303113307459976420273980310410327110580319946812024450"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "3138"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "8792"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "202975929536759957572728030653176309997342019140964570522799466340737685451643"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "202975929536759957572728030653176309997342019140964570522799466340737685442851"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "851342753159750437087123469880740009727091620251024262002059892870821437022301847552"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:12",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "48393232711973180192167289412778928279242996964684622412395350060638829"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-11814140339807861290804786305216341223367281836192494203874312931609621703760188630649062647537968363491314764735088"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-11814140339807861290804786305216341223367281836192494203874312931609621703760188630649062647538004779887320042777852"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-215114206538186589306210820111191524878040397019470795382928070644643829754239754457361408797412048883770561992360734030558051450841540"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-648836328454664670638717308640908817490365060118694075670495444304727916497086726282355905629457"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-278913206211706896"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "11241128741142929474"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-11814140339807861290804786305216341223367281836192494203874312931609621703760188630649062647537979604620055907664562"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-11814140339807861290804786305216341223367281836192494203874312931609621703760188630649062647537990845748797050594036"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-6494892337898123669466995545750126049169805629806283746087645508573850861642471730614879657501545887115875548377301273395855360"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:13",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-21489796090114143754917288434110271233962124526792639160474778567021752139699289965663524794832458740874"
+        }
+      }
+    },
+    {
+      "category": "add",
+      "id": "add:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "16336872101391591190391807118816540648761095009868979634487676232261967630069594963247276699376492011524127445474882071685273305570449706466768532232236396"
+        }
+      }
+    },
+    {
+      "category": "sub",
+      "id": "sub:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "16336872101391591190391807118816540648761095009868979634487676232261967630069594963247276699376492011524127445474882071685273340567492483325579983264198760"
+        }
+      }
+    },
+    {
+      "category": "mul",
+      "id": "mul:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-285871105886236409425783265269654557827712146192048612651424492966419209586753077139751948073852185284835032572470595059998821054464511468968849707820341087453630661329732014289617196"
+        }
+      }
+    },
+    {
+      "category": "div",
+      "id": "div:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-933614431685300278469550784133052020256014293248480047210590285721472898558500339881953293243450492944192410432137110237324519"
+        }
+      }
+    },
+    {
+      "category": "rem",
+      "id": "rem:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "12359592228828383976917016120"
+        }
+      }
+    },
+    {
+      "category": "and",
+      "id": "and:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "16336872101391591190391807118816540648761095009868979634487676232261967630069594963247276699376492011524127445474882071685273305725570004235979659952557698"
+        }
+      }
+    },
+    {
+      "category": "or",
+      "id": "or:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-155120297769211127720321302"
+        }
+      }
+    },
+    {
+      "category": "xor",
+      "id": "xor:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-16336872101391591190391807118816540648761095009868979634487676232261967630069594963247276699376492011524127445474882071685273305880690302005190787672879000"
+        }
+      }
+    },
+    {
+      "category": "shift-left",
+      "id": "shift-left:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "1177195697731625952512995319901336321879741736684174218520411399909934542054650109113468459321296377338891725587884557727191137715161211893631256091144440351909232412459008"
+        }
+      }
+    },
+    {
+      "category": "shift-right",
+      "id": "shift-right:14",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "226719644466516367797723306970699439621423562777738075969642342792103701238770537874190845453410581171795438258294048568048846868230471114"
+        }
+      }
+    },
+    {
+      "category": "pow",
+      "id": "pow:0",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-608266787713357709119683992618861307"
+        }
+      }
+    },
+    {
+      "category": "pow",
+      "id": "pow:1",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "1824800363140073127359051977856583921"
+        }
+      }
+    },
+    {
+      "category": "pow",
+      "id": "pow:2",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "117936325775673167257548580655883402841153788138013763386756446882675755074754651627691460161801836485670886719711370153117830769685149769767544820357271751364043603968"
+        }
+      }
+    },
+    {
+      "category": "pow",
+      "id": "pow:3",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "54738221262688166832958186847262348878135232104551397334260479839444964167416429745571804232895374298095703125"
+        }
+      }
+    },
+    {
+      "category": "pow",
+      "id": "pow:4",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "1"
+        }
+      }
+    },
+    {
+      "category": "pow",
+      "id": "pow:5",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "category": "pow",
+      "id": "pow:6",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "1"
+        }
+      }
+    },
+    {
+      "category": "pow",
+      "id": "pow:7",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "-1"
+        }
+      }
+    },
+    {
+      "category": "exceptions",
+      "id": "mixed-add",
+      "match": true,
+      "native": {
+        "error": "zig-js-core: BigIntTypeError",
+        "exit": 1,
+        "value": null
+      }
+    },
+    {
+      "category": "exceptions",
+      "id": "mixed-mul",
+      "match": true,
+      "native": {
+        "error": "zig-js-core: BigIntTypeError",
+        "exit": 1,
+        "value": null
+      }
+    },
+    {
+      "category": "exceptions",
+      "id": "mixed-sub",
+      "match": true,
+      "native": {
+        "error": "zig-js-core: BigIntTypeError",
+        "exit": 1,
+        "value": null
+      }
+    },
+    {
+      "category": "exceptions",
+      "id": "unsigned-shift",
+      "match": true,
+      "native": {
+        "error": "zig-js-core: BigIntTypeError",
+        "exit": 1,
+        "value": null
+      }
+    },
+    {
+      "category": "exceptions",
+      "id": "unary-plus",
+      "match": true,
+      "native": {
+        "error": "zig-js-core: BigIntTypeError",
+        "exit": 1,
+        "value": null
+      }
+    },
+    {
+      "category": "exceptions",
+      "id": "zero-divide",
+      "match": true,
+      "native": {
+        "error": "zig-js-core: BigIntRangeError",
+        "exit": 1,
+        "value": null
+      }
+    },
+    {
+      "category": "exceptions",
+      "id": "zero-rem",
+      "match": true,
+      "native": {
+        "error": "zig-js-core: BigIntRangeError",
+        "exit": 1,
+        "value": null
+      }
+    },
+    {
+      "category": "exceptions",
+      "id": "negative-power",
+      "match": true,
+      "native": {
+        "error": "zig-js-core: BigIntRangeError",
+        "exit": 1,
+        "value": null
+      }
+    },
+    {
+      "category": "coercion-and-literals",
+      "id": "big-number-distinct",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "category": "coercion-and-literals",
+      "id": "big-loose-rounding",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "category": "coercion-and-literals",
+      "id": "big-relational",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "category": "coercion-and-literals",
+      "id": "big-truthiness",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "category": "coercion-and-literals",
+      "id": "big-typeof",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "bigint"
+        }
+      }
+    },
+    {
+      "category": "coercion-and-literals",
+      "id": "big-decimal",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "123456789000000000000000000000001"
+        }
+      }
+    },
+    {
+      "category": "coercion-and-literals",
+      "id": "big-hex",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "2880293630"
+        }
+      }
+    },
+    {
+      "category": "coercion-and-literals",
+      "id": "big-binary",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "197"
+        }
+      }
+    },
+    {
+      "category": "coercion-and-literals",
+      "id": "big-octal",
+      "match": true,
+      "native": {
+        "error": null,
+        "exit": 0,
+        "value": {
+          "kind": "string",
+          "value": "4059"
+        }
+      }
+    }
+  ],
+  "categories_passed": {
+    "add": 15,
+    "and": 15,
+    "coercion-and-literals": 9,
+    "div": 15,
+    "exceptions": 8,
+    "mul": 15,
+    "or": 15,
+    "pow": 8,
+    "rem": 15,
+    "shift-left": 15,
+    "shift-right": 15,
+    "sub": 15,
+    "xor": 15
+  },
+  "failures": [],
+  "native_sha256": "0a604f8e8c277f69ef5846d4b3f1a62aed582dc811f2dbd60826df439bc00036",
+  "passed": 175,
+  "scope": "Independent authored and seeded BigInt controls, not upstream conformance.",
+  "total": 175
+}

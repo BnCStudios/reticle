@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64"
+  },
+  "fixture_sha256": "0ee5c2a7095b18b54db14c35a9644ea1d8b990fd2457e4792edfd1b6ebefd4f0",
+  "boundary": "native C embedding from Python; fixed source literals",
+  "production_choice": null,
+  "engines": {
+    "javascriptcore": {
+      "status": "verified",
+      "library": "libjavascriptcoregtk-4.1.so.0",
+      "checks": {
+        "ordered_fixture_callback": true,
+        "fresh_realm_has_no_fixture_global": true,
+        "exception_reported_and_next_eval_succeeds": true,
+        "browser_host_globals_absent": true
+      },
+      "callback_trace": [
+        "enter:confirm",
+        "listener:confirm",
+        "leave:confirm"
+      ],
+      "fresh_realm_fixture_value_type": "undefined",
+      "globals": {
+        "promise": "function",
+        "document": "undefined",
+        "event_target": "undefined",
+        "queue_microtask": "undefined",
+        "timer": "undefined",
+        "fetch": "undefined",
+        "require": "undefined"
+      },
+      "schedule": {
+        "same_evaluation": [
+          "sync"
+        ],
+        "next_evaluation": [
+          "sync",
+          "microtask"
+        ]
+      }
+    },
+    "duktape": {
+      "status": "verified",
+      "library": "libduktape.so.207",
+      "checks": {
+        "ordered_fixture_callback": true,
+        "fresh_realm_has_no_fixture_global": true,
+        "exception_reported_and_next_eval_succeeds": true,
+        "browser_host_globals_absent": true
+      },
+      "callback_trace": [
+        "enter:confirm",
+        "listener:confirm",
+        "leave:confirm"
+      ],
+      "fresh_realm_fixture_value_type": "undefined",
+      "globals": {
+        "promise": "undefined",
+        "document": "undefined",
+        "event_target": "undefined",
+        "queue_microtask": "undefined",
+        "timer": "undefined",
+        "fetch": "undefined",
+        "require": "undefined"
+      },
+      "schedule": {
+        "same_evaluation": [
+          "sync"
+        ],
+        "next_evaluation": [
+          "sync"
+        ]
+      }
+    }
+  }
+}

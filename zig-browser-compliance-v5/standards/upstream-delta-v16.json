@@ -1,0 +1,378 @@
+{
+  "schema": 1,
+  "status": "no_regressions",
+  "scope": "Exact enrolled evidence only; no overall parity percentage.",
+  "lanes": {
+    "html": {
+      "scope": "All *.dat paths at the pinned WPT HTML parsing tree; each available record classified. Compared records score inert document-mode element/text, parent, namespace and attributes only.",
+      "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+      "before_passes": 1107,
+      "after_passes": 1107,
+      "baseline_cases": 1973,
+      "current_cases": 1973,
+      "changes": [],
+      "counts": {
+        "unchanged": 1973
+      },
+      "gate": "pass",
+      "baseline_sha256": "6b6012c7cf07af55d1095ef7fed75cdf4c883494537d584bcd42317bcddc006a",
+      "current_sha256": "6b6012c7cf07af55d1095ef7fed75cdf4c883494537d584bcd42317bcddc006a"
+    },
+    "css": {
+      "scope": "Full pinned Git css/ source inventory + upstream SourceFile manifest variants. Deterministic subset of exact script-free leaf reftests over CSP-sandboxed loopback; not official wptrunner or cross-engine pixel equality.",
+      "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+      "before_passes": 5,
+      "after_passes": 5,
+      "baseline_cases": 157,
+      "current_cases": 157,
+      "changes": [],
+      "counts": {
+        "unchanged": 157
+      },
+      "gate": "pass",
+      "baseline_sha256": "93da0f7a679fe7b3977c91a5cb8b62af5bc73b73231561049b511bb38805fe8c",
+      "current_sha256": "93da0f7a679fe7b3977c91a5cb8b62af5bc73b73231561049b511bb38805fe8c"
+    },
+    "js": {
+      "scope": "Every pinned test/*.js path recursively; executable subset is automatically restricted to primitive assertions and strict structural grammar. One non-strict script execution per eligible file, no official full harness or full compliance.",
+      "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+      "before_passes": 330,
+      "after_passes": 384,
+      "baseline_cases": 399,
+      "current_cases": 399,
+      "changes": [
+        {
+          "case": "test/language/asi/S7.9_A5.7_T1.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/prefix-decrement/target-cover-id.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/prefix-decrement/whitespace.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/prefix-increment/target-cover-id.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/prefix-increment/whitespace.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/debugger.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/enum.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/extends.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/super.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-case.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-catch.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-continue.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-debugger.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-default.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-delete.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-do.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-enum.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-extends.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-finally.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-for.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-in.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-instanceof.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-super.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-switch.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-try.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-while.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/line-terminators/between-tokens-ls.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/line-terminators/between-tokens-ps.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/legacy-octal-integer.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-lol-00-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-lol-01-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-lol-07-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-lol-0_0-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-lol-0_1-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-lol-0_7-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-nonoctal-08-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-nonoctal-09-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-nonoctal-0_8-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-nonoctal-0_9-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/numeric/numeric-separators/numeric-separator-literal-nzd-nsl-dds-leading-zero-err.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/S7.8.4_A7.1_T4.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/S7.8.4_A7.2_T1.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/S7.8.4_A7.2_T2.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/S7.8.4_A7.2_T3.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/S7.8.4_A7.2_T4.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/S7.8.4_A7.2_T5.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/S7.8.4_A7.2_T6.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/legacy-non-octal-escape-sequence-8-non-strict.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/legacy-non-octal-escape-sequence-9-non-strict.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/unicode-escape-nls-err-double.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/unicode-escape-nls-err-single.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/unicode-escape-no-hex-err-double.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/string/unicode-escape-no-hex-err-single.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/white-space/between-nbsp.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        }
+      ],
+      "counts": {
+        "recovered": 54,
+        "unchanged": 345
+      },
+      "gate": "pass",
+      "baseline_sha256": "53e727af4cd033487d35b5568789b29cb5d122922962dd5aaaf3d60028ca984e",
+      "current_sha256": "049b6bc399fdf308cc7b13e3416d242d047f721b4e31952914b98362d093549b"
+    }
+  }
+}

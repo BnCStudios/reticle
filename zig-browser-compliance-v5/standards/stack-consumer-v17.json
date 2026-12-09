@@ -1,0 +1,14 @@
+{
+  "stack_bytes": 1048576,
+  "native_bits": 4096,
+  "native_parenthesis_depth": 12,
+  "exact": true,
+  "native_sha256": "0a604f8e8c277f69ef5846d4b3f1a62aed582dc811f2dbd60826df439bc00036",
+  "styled_sha256": "7174235ae7b45f4587a82e3dfc234add9036af77eff4b1f59b11673215ed38c9",
+  "browser_generation": [
+    1,
+    2
+  ],
+  "same_action_key": true,
+  "paint_changed": true
+}

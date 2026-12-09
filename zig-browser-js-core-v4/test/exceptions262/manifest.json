@@ -1,0 +1,245 @@
+{
+  "test262_revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "license_sha256": "4dd9244dfe8197c75348c4b24ab53d29d3b1cfad143ac76b5a3d8942aa354ce0",
+  "cases": [
+    {
+      "path": "test/language/statements/throw/S12.13_A1.js",
+      "blob": "f1f4375ae9d7d5be62b343c2cfa9919bdf4c377c",
+      "sha256": "d41a356e557e894ecdd0f0b17eee86789392ff38d98dfcd0c76346216ff1b84c",
+      "kind": "positive",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.13_A1.js",
+      "assertions": 2
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T1.js",
+      "blob": "32b72b362bd6bde4ebbae949b344632b7eecfe17",
+      "sha256": "0b444d97a52bac056b91b88866b2c7cea8cddd8b2fa672b08fd520dfb31e1314",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T1.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T10.js",
+      "blob": "881c119e916609c42f9e94a38f728b5949e7160b",
+      "sha256": "cf4f3fd78d6c8be820b01c0d2189f2e854c80c56c563bdcb1bf848b9562f50e4",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T10.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T11.js",
+      "blob": "436ed52c813e207a6c0606130aec65707603226b",
+      "sha256": "3b1242e67e19221e170967bbedd04a141f7c6e17f7a4d159f661fc90cd576bec",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T11.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T12.js",
+      "blob": "e5984165938cd586102c29bab8554fa1cc71796a",
+      "sha256": "6aaf2d5250bf48469ed40d1fa0eba45844a5fa155af486db78b32f085e9986f3",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T12.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T13.js",
+      "blob": "6d85dcd26c2800fece259fbd524bb51f4735994d",
+      "sha256": "00e6580d04f914b97df149831837f0390e8f43723a8c1207d783cbac63d6eef9",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T13.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T14.js",
+      "blob": "cee097b19998884383489df45b56387bd4c0dd81",
+      "sha256": "4537a407fdc75e88733be59304ea954f3a678fb97e3a0c5930e2181ac382fd43",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T14.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T15.js",
+      "blob": "31cb65dbac16fda711308d436677288b2b547daa",
+      "sha256": "40fd6ce80fbb173786cf54daa25fb8536374c47217d011edd7fea5adee6a9992",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T15.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T2.js",
+      "blob": "de51c0d22762e1a142789354150cf8d35cef27ac",
+      "sha256": "b0ce38ea37f6259199b37bb5a127ad21f812278c3987841204d7db542bd221a2",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T2.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T3.js",
+      "blob": "ae20d39cd7cf96dbe070a35f53adf57770fc3301",
+      "sha256": "578c1fdf7cafa0a6af9481ed0f51c7bc0090eb807b813a230607397ed472899c",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T3.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T5.js",
+      "blob": "d122a109431ae85eef23cbcb92fc3ff56574648e",
+      "sha256": "355a96573c9eb5b50245ac52ff2473426808217e68df87ba3216cff8822da7c5",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T5.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T6.js",
+      "blob": "0f576a651b849597b01cdf8270360475e90238d2",
+      "sha256": "f527b01dfb966ca0140c904f85c57078ad8171b06565a4a91421280058ef397d",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T6.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T7.js",
+      "blob": "68495630ffb56ca2df2eaa1aa89177affe7afe65",
+      "sha256": "865f40f7a39202bdda5729b61003977ad66c673bfc4a58d278f33e9391dbe5f8",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T7.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T8.js",
+      "blob": "ac994569a6225fe965632b8443a454bc06cda41e",
+      "sha256": "6dcdb1819ead848675ea069b67b51ecfb930586aac45270354064728f795c52f",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T8.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/S12.14_A16_T9.js",
+      "blob": "8e9e73f6ac748679921164847f387199491df109",
+      "sha256": "e96120696ecd5a967dfd1db6b2ef1d7d33e20aac6b257cf392039bc3b0c0f96e",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "S12.14_A16_T9.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/catch-parameter-boundnames-restriction-arguments-negative-early.js",
+      "blob": "dde39771239c9e4cf83ea6fb8787951393d1545d",
+      "sha256": "1834b9467c19874b13141aa1bdf1c49d5e60e110d9b4c5be5b536748a941dfeb",
+      "kind": "syntax",
+      "modes": [
+        "strict"
+      ],
+      "file": "catch-parameter-boundnames-restriction-arguments-negative-early.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/early-catch-lex.js",
+      "blob": "4d12085419bb57d13d7be43bc7de17367307071c",
+      "sha256": "f8f5267e7d51434a3da87dc9ebd41e44564de91f76004fdbcd004f56f3bb87fd",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "early-catch-lex.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/optional-catch-binding-finally.js",
+      "blob": "531da49a2f38f82c3f9d63022e2d6b8bad9b6f52",
+      "sha256": "20395ba79dc0ec28315abcebe7dfcff3af36494810125cff6c91576419d086de",
+      "kind": "positive",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "optional-catch-binding-finally.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/optional-catch-binding-parens.js",
+      "blob": "7b05593c89431b9416c075e1f14bb7b7e56634d9",
+      "sha256": "b30af6d4c0a742c690b2fe486a78cb43c15af2b38163a7cb1166e3f09b972109",
+      "kind": "syntax",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "optional-catch-binding-parens.js",
+      "assertions": 0
+    },
+    {
+      "path": "test/language/statements/try/optional-catch-binding.js",
+      "blob": "107dc5799942367ae628a024eca7fc5982bd9957",
+      "sha256": "3a7cd1979d76b98edadc61aeccfea02555690647f1adb462285fe170b2377727",
+      "kind": "positive",
+      "modes": [
+        "sloppy",
+        "strict"
+      ],
+      "file": "optional-catch-binding.js",
+      "assertions": 0
+    }
+  ]
+}

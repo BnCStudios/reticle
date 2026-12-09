@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "mode": "all",
+  "strict": false,
+  "lanes": {
+    "native": {
+      "status": "pass",
+      "audits": [
+        "html",
+        "css",
+        "js",
+        "styled-runtime"
+      ],
+      "scope": "native audits and test-driver unit contracts; not Chromium parity"
+    },
+    "chromium": {
+      "status": "fixture_parity",
+      "counts": {
+        "pass": 230,
+        "fail": 0,
+        "not_run": 0
+      },
+      "scope": "Selected HTML DOM trees, 100 JS primitive/scoping cases, and 100 CSS computed-display cases. Not all standards, browser APIs, layout, or paint parity.",
+      "report": "chromium.json"
+    },
+    "html_attributes": {
+      "status": "pass",
+      "counts": {
+        "pass": 20,
+        "fail": 0,
+        "not_run": 0
+      },
+      "scope": "HTML DOM tree/ordered attributes and namespaces; separate byte source span validators",
+      "report": "html-attributes.json"
+    },
+    "test262": {
+      "status": "incomplete",
+      "counts": {
+        "pass": 6,
+        "gap": 1
+      },
+      "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+      "report": "test262.json",
+      "scope": "curated upstream fixture bytes; one mode-neutral run per file using native primitive assertion host"
+    },
+    "chromium_test262": {
+      "status": "pass",
+      "report": "chromium-test262.json",
+      "scope": "Pinned exact-source Test262 sample in fresh browser frames; mode-neutral, not full Test262."
+    },
+    "wpt": {
+      "status": "pass",
+      "chromium": "pass",
+      "zig_pixels": "pass",
+      "zig_test": "rendered",
+      "report": "wpt-reftest.json",
+      "scope": "Pinned reftest; not an official wptrunner result."
+    }
+  },
+  "status": "incomplete"
+}

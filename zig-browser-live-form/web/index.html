@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Shared-frame page demo</title>
+  <style>
+    :root {
+      font: 100%/1.55 system-ui, sans-serif;
+      color: #172c30;
+      background: #edf0ea;
+      --ink: #172c30;
+      --muted: #485b5d;
+      --accent: #204f53;
+      --paper: #fcfdf8;
+      --line: #c7d1c8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-block-size: 100vh;
+      padding: clamp(1rem, 5vw, 4rem);
+      background: radial-gradient(ellipse at top right, #dae9dc 10%, transparent 65%);
+    }
+    main { max-inline-size: 64rem; margin-inline: auto; }
+    header { margin-block-end: 1.4rem; }
+    h1 {
+      margin: .25rem 0;
+      font-size: clamp(2rem, 6vw, 3.4rem);
+      letter-spacing: -.05em;
+      line-height: 1.04;
+    }
+    p { margin: .4rem 0; }
+    .eyebrow {
+      color: var(--accent);
+      font-size: .79rem;
+      font-weight: 780;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+    }
+    .muted { color: var(--muted); }
+    .workspace {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+      gap: 1rem;
+      align-items: start;
+    }
+    .card {
+      min-inline-size: 0;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 1.15rem;
+      padding: clamp(1rem, 2.2vw, 1.55rem);
+      box-shadow: 0 .5rem 1.8rem #183e2820;
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: .35rem .75rem;
+      padding-block-end: .7rem;
+      border-block-end: 1px solid var(--line);
+    }
+    .bar h2, label { font-size: 1.05rem; font-weight: 760; margin: 0; }
+    #frame-revision, #page-status {
+      color: var(--muted);
+      font-size: .85rem;
+      font-weight: 680;
+    }
+    textarea {
+      display: block;
+      inline-size: 100%;
+      min-block-size: 15rem;
+      margin-block: .8rem;
+      padding: .8rem;
+      background: #f2f5ef;
+      color: var(--ink);
+      font: .85rem/1.5 ui-monospace, monospace;
+      border: 1px solid var(--line);
+      border-radius: .55rem;
+      resize: vertical;
+      tab-size: 2;
+    }
+    button {
+      min-block-size: 2.75rem;
+      font: inherit;
+      font-weight: 700;
+      color: #fff;
+      background: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: .55rem;
+      padding: .45rem .8rem;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    button:hover:not(:disabled) { background: #123b3e; }
+    button:disabled {
+      background: #e6ebe4;
+      color: #46584e;
+      border-color: var(--line);
+      cursor: not-allowed;
+    }
+    :is(textarea, button, #page-status):focus-visible {
+      outline: .18rem solid #9a3c14;
+      outline-offset: .23rem;
+    }
+    #page-status { padding-block: .2rem; }
+    #page-preview {
+      padding-block-start: .5rem;
+      overflow-wrap: anywhere;
+    }
+    #page-preview h2 {
+      font-size: 1.35rem;
+      line-height: 1.3;
+      letter-spacing: -.025em;
+      margin: .45rem 0;
+    }
+    #page-preview section { margin-block-start: .65rem; }
+    #page-preview button { display: block; margin-block: .4rem; }
+    .inert-link { text-decoration: underline dotted; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Local engine demo</p>
+      <h1>One page, two ways to use it</h1>
+      <p class="muted">Edit a small HTML page. The visible controls and agent actions come from the same committed Zig frame.</p>
+    </header>
+    <div class="workspace">
+      <section class="card" aria-label="Page editor">
+        <div class="bar">
+          <label for="page-source">Local HTML source</label>
+        </div>
+        <p id="source-help" class="muted">Basic text, headings, buttons and containers only. Scripts don’t run, and links don’t navigate.</p>
+        <textarea id="page-source" aria-describedby="source-help" maxlength="65536" spellcheck="false" rows="11"></textarea>
+        <button id="load-page" type="button" disabled>Display page</button>
+      </section>
+      <section class="card" aria-labelledby="preview-heading">
+        <div class="bar">
+          <h2 id="preview-heading">Displayed page</h2>
+          <span id="frame-revision">No frame committed</span>
+        </div>
+        <p id="page-status" role="status" tabindex="-1">Loading the Zig page engine…</p>
+        <div id="page-preview"></div>
+      </section>
+    </div>
+    <noscript><p>JavaScript is needed to display the local Zig frame.</p></noscript>
+  </main>
+  <script id="interaction-module" type="module" src="./app.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,404 @@
+{
+  "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "inventory_sha256": "80c94d28990182128148a20b0a93016af40880d95432bbd0967062ba694b2955",
+  "scope": "Every pinned test/*.js path recursively; executable subset is automatically restricted to primitive assertions and strict structural grammar. One non-strict script execution per eligible file, no official full harness or full compliance.",
+  "before_report_sha256": "03b56b3fcd36058ee76ceda6cd456281395afa65b5a4e567247579a32c1b368e",
+  "after_report_sha256": "d35da142dc2d7cfd99bfd14ccbb0cdaf7b03e213263aabf0c54cd1ce275e7a2e",
+  "transitions": {
+    "engine_gap -> engine_gap": 69,
+    "engine_gap -> match": 65,
+    "match -> match": 265
+  },
+  "changed_cases": [
+    {
+      "path": "test/built-ins/Math/abs/S15.8.2.1_A3.js",
+      "input_sha256": "1c42eb7d52a6004f76aa26c1acde5e28a95ed5d56252766fdf4b1379f2c08f6e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/ceil/S15.8.2.6_A4.js",
+      "input_sha256": "3a332e34a8560d1ca6728f580c30a3dbf47e8656e0a29be25f59fdc901c127eb",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/ceil/S15.8.2.6_A5.js",
+      "input_sha256": "064e883920b8004cd42ba02bfab2538ac8884715db091e3a2287f74633f79cef",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/floor/S15.8.2.9_A4.js",
+      "input_sha256": "285127ae74771fd498924004f4993a8b896a88ed56219ed16d5839178fd249f1",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/floor/S15.8.2.9_A5.js",
+      "input_sha256": "031b26afd13202c0c5b24d679f3de0454ded61bd06c788c3dfd119ae433198c1",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/fround/ties.js",
+      "input_sha256": "24c6b6dfe5313b592d2d2797d2c5d9d148ae91faf34a1bb388032854e27124b9",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/round/S15.8.2.15_A4.js",
+      "input_sha256": "b6eb1e22e99861490f3b07bc9ae5d1c152d4b16a00a1a2cbd0a02648fa737f6d",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/round/S15.8.2.15_A5.js",
+      "input_sha256": "debdc5ddc1a3a1bb5072b33b8f779301a2e88abf128f7417a626f45f753fb578",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A10.js",
+      "input_sha256": "16a5702c662f890126b28087f4a4e992568077c86b03e4f73a7d35831f45634f",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A11.js",
+      "input_sha256": "bf23e27332ae7e40d84d1172f6b95f9817ff999c3b96c13da3ef662ef0cc080d",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A13.js",
+      "input_sha256": "91182a17cfdf9661586ef444fae5b42c0472d10a171e580a3c3bf9c5f92d83ff",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A15.js",
+      "input_sha256": "e8d42d29ff8e41449d3bdadd5c7793cb453c14e0bbee03fac551401198879c3a",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A16.js",
+      "input_sha256": "b78580a990febcdd022b9a110372c3d83fac86f9867a546b5ffd76d5ffc6d044",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A17.js",
+      "input_sha256": "42be905ede75043b8682b80d49e5c6c8cbee14fb6ae9c40cf9ef7d71b37d0bf4",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A18.js",
+      "input_sha256": "7ac40ed6963754f9af4e03480270f115540f6e031e7b47c7275d21225e2e6c63",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A19.js",
+      "input_sha256": "cc83f7c22a54ff7f14fa13154ad1f127e91826bee6b14e6e18a2f0706ee4f07f",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A20.js",
+      "input_sha256": "e25ba73a3c10c7d0f5c469333f2cd2e6109d49f493a7b846e333a0ccdbae4443",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A21.js",
+      "input_sha256": "f0f4011f004347118087f2e0c1775807d3c1193da259f7c6e9741dcf948d49f6",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A22.js",
+      "input_sha256": "67bd6a86058d3462320c6d8862d9b0e5c785b68557b5569c31d795333e83b1f8",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A23.js",
+      "input_sha256": "5eb3d38394dfa8f5b78934e2869d8dcd5e715166886252c53d858197d8eec7b9",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A24.js",
+      "input_sha256": "eddcf2b1cfd7c2ba0c847aaba92315447eee5dba8d19ae8d880f99527b18ed32",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A25.js",
+      "input_sha256": "1316990d1676131a30f1c3722f7d6715fe766c311a6d4e9b63afaa348c6a32b5",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A26.js",
+      "input_sha256": "d0f3e781448b2dc65647d01540c1e26efc5a3b84793a57fcc7817f4c0bc457f5",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A27.js",
+      "input_sha256": "2ce993560354d4a8e4fee8c86c151675da9d34c2c1796ec6879c1927a2b46654",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A28.js",
+      "input_sha256": "72d8b6f961272824fed065692e9653caa71aaab01729530767d98848b5dc6e0a",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A29.js",
+      "input_sha256": "8dad81de1e2336fadeff675851c4b120bb059b0569ff7645fd5833560f11812c",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A2_U180E.js",
+      "input_sha256": "532af221b0dce9f17df064de9e67a89e3eacfae50acfa8928737d72608654dca",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A30.js",
+      "input_sha256": "81f4236d1f87cdf25fbfa5dfed6ad8adfb6cb27b4318f68564e664cec2881163",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A31.js",
+      "input_sha256": "574dba7b9d9886bb1faa54f95eda5a5b94acfaa2a3988e16ab22b24361c82abf",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A3_T1.js",
+      "input_sha256": "3520599e74e3700fa61fbd1447099f1f3f21ec1ed32ce653449ce4f10db46405",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/S15.1.2.3_A2_T10_U180E.js",
+      "input_sha256": "610d34bede1ea336f63451eee64605c0aec855ce20d20ac562f03675f2bd0c66",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T10_U180E.js",
+      "input_sha256": "b8dbdee45be6d8d3b76e9fb8c67dc4261fe44341ec74064db1fa86899d7bc4d6",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/division/line-terminator.js",
+      "input_sha256": "ecce4579697b6631e6594dc81fea722c8079cafc4ef51f1034f88550c5aa82f0",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/division/no-magic-asi.js",
+      "input_sha256": "72dadc673c9282df2ef6bdfaa4171c692fec7437399b1839aab9a73abf736f87",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/exponentiation/exp-operator-syntax-error-bitnot-unary-expression-base.js",
+      "input_sha256": "30598fe8caa701f3be6790e1c75d3e1a7dddfd8e28239ee1da631cad0c3de6d5",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/exponentiation/exp-operator-syntax-error-logical-not-unary-expression-base.js",
+      "input_sha256": "8fca02bf3b5eda048b39fcb91eb1702fe774e331b0b0983828713ab3d5fe6a73",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/exponentiation/exp-operator-syntax-error-negate-unary-expression-base.js",
+      "input_sha256": "00004fc034b44a8742353a3e3964728f1f83f70d157f291a09b55d548b370fb7",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/exponentiation/exp-operator-syntax-error-plus-unary-expression-base.js",
+      "input_sha256": "d080779ee4e94be8f7700d91847428e58654821b355b2b8ebe8bb0e97db3ac91",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/exponentiation/exp-operator-syntax-error-typeof-unary-expression-base.js",
+      "input_sha256": "dca11e435e5d19213cba4ef0f70999af0bb0c6a1dd38568068edf9ed5da1761a",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/exponentiation/exp-operator-syntax-error-void-unary-expression-base.js",
+      "input_sha256": "90738998e08f0a89f7aefc6fe2e71e9dec83fb787df59bb2c5535a119ce759a6",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/exponentiation/exp-operator.js",
+      "input_sha256": "d18d4a3306a98c1c4527dae281cc50d1c4c2c63023e786bbec2c6812709c1a56",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/exponentiation/int32_min-exponent.js",
+      "input_sha256": "545770cab464f169043de02f92382f434d05ae7db6770473a389183384838f04",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/modulus/line-terminator.js",
+      "input_sha256": "01ebbd83234ed4927ce915dcc2552fb6ed31740b1dbdd20c967bbbab98c3ed7c",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/multiplication/line-terminator.js",
+      "input_sha256": "a7807d55df087a99fb5af1f1f3b8f72790e2c41c170f64b1d12f7719eab61846",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/unary-minus/11.4.7-4-1.js",
+      "input_sha256": "4da9c15edd61d6d90a55301c5fad93ee5ef5fc690c04a38383d2998938e9b44e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/expressions/unary-plus/11.4.6-2-1.js",
+      "input_sha256": "d982389acc55bdd907a0d78b10c0c75bd798345e0e5e64ff6d7ac44f045ae28b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/future-reserved-words/_implements.js",
+      "input_sha256": "02b29743c12710d6fe5f6a1cf5a58d349af0031657bb0a025f60e44e29be657b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/future-reserved-words/implement.js",
+      "input_sha256": "4e6ec171d425c9e59d43737d16d8f5a491c56216e9203e9b8887d3c4c7dedf08",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/future-reserved-words/implements-titlecase.js",
+      "input_sha256": "84dff93407ea79a16a6e59c459b4776b24c90f6c18af0468279fcb542075c2f7",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/future-reserved-words/implements-uppercase.js",
+      "input_sha256": "ac9a7fc1c1eaeb3430d8ea781eb6e5e66df963093e8f7b8c4e9804f8449aec1b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/future-reserved-words/implements0.js",
+      "input_sha256": "f4809ba55e47b3b83d54d72f6e3b0b032253f9c4372828b865945b28c8279ffb",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/future-reserved-words/implementss.js",
+      "input_sha256": "2e6714ea2cfbeb687ccaf68d7dd8d202ad2ec68a1053396f383988e60df89766",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/identifiers/start-underscore.js",
+      "input_sha256": "53912ec469deccd0d8793297f5e20350846106de02fd2428e61c1fcb65e3fefa",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/identifiers/start-unicode-ltr.js",
+      "input_sha256": "b9992912ebee8c554724bed2afffc3d2d874728621e3511d48a376575161b8f6",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/identifiers/val-else.js",
+      "input_sha256": "65422b68ed0d7a35ed712152d18d4f0ccf11c5c990fcf1310438d3f3e05b7939",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/identifiers/val-underscore.js",
+      "input_sha256": "8bb507815b56fcc215a8a2aa27ef52b241b80e0d427e237e23e3d1b38552bb20",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/identifiers/vals-eng-alpha-upper.js",
+      "input_sha256": "8675794cd7898981538cddd440e2c7d970e451f0690ff876182da771aa8e1301",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/line-terminators/between-tokens-lf.js",
+      "input_sha256": "0b5d3ef4efd5b223e63ba6eed0a899d246a2717f2f444f443995bb93dee36361",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/literals/regexp/7.8.5-1gs.js",
+      "input_sha256": "b011a3fda28d62564c2b955648c06f716e5edefe01a2fad7a02b6d71ac2e20b9",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/types/reference/8.7.2-2-s.js",
+      "input_sha256": "71d2b58cb4eb52d73623f8a52b74dc113a33b5f593c91bf0cc2d9ac5df3f7037",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/white-space/between-form-feed.js",
+      "input_sha256": "bc2c1491c7e026bd18246657e736b41ba23f9cbb21e3392e88c59f2cc273584b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/white-space/between-horizontal-tab.js",
+      "input_sha256": "0165aca2ec0d39c8c11d4a922e20ac9db99c1c40cef9bc7d03bdbe3ec7a6b9d5",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/white-space/between-space.js",
+      "input_sha256": "565b51d61fafc2c0e45f398a677aa62065e4c5173264ad1ec0793808d63138ee",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/language/white-space/between-vertical-tab.js",
+      "input_sha256": "e60f013787276493a26b19ff09ef311eab12d0aa2004eafdc1347945be18fbb2",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/staging/sm/Number/tonumber-string-hex.js",
+      "input_sha256": "b065c3ca59b879ff92bed3299a7bcca9fae72bc9254944ce6021127267d904dc",
+      "before": "engine_gap",
+      "after": "match"
+    }
+  ]
+}

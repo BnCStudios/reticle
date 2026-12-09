@@ -1,0 +1,554 @@
+//! Conservative global absence proof for read-only CSS selector admission.
+//! True means that every comma branch requires an anchor absent from the
+//! complete document index. False means unknown or potentially reachable.
+const std = @import("std");
+
+pub const Kind = enum { tag, class, id };
+
+/// Return true unless the document owner can prove global absence. Use
+/// ASCII-case-insensitive membership for all three kinds (overapproximates
+/// exact HTML/CSS matching, and also covers ASCII quirks-mode matching).
+/// Include hidden nodes and unrendered subtrees; the index is about DOM reach.
+pub const Index = struct {
+    ctx: *const anyopaque,
+    contains: *const fn (*const anyopaque, Kind, []const u8) bool,
+    /// Optional exact data-* attribute membership. Compare attribute names
+    /// ASCII-case-insensitively and values exactly. Values come from ordinary
+    /// CSS string/identifier tokens; index decoded DOM attribute values.
+    /// Return true for a name/value pair whose absence is not known.
+    containsExactAttribute: ?*const fn (*const anyopaque, []const u8, []const u8) bool = null,
+    /// Only a stateless first frame whose host guarantees no pointer target.
+    initial_pointer_outside: bool = false,
+};
+
+/// Static HTML type absence is allowed only for local names that are never
+/// inserted/renamed by the HTML parser without a matching source start tag.
+/// Reconstruction of formatting elements can clone them, but needs an
+/// original opener. Unknown names and all implied/alias-prone names (such as
+/// html, head, body, br, p, img, tbody, tr, and colgroup) remain possible.
+///
+/// Deliberately scan original source bytes, not the partial DOM or parsed
+/// tokens. A candidate prefix inside comments, raw text, malformed tags, or
+/// a longer tag keeps the rule; these conservative hits do not prove presence.
+pub const TypeAnchors = struct {
+    ready: bool = false,
+    candidates: u64 = 0,
+
+    const Type = enum {
+        abbr,
+        address,
+        article,
+        aside,
+        a,
+        b,
+        blockquote,
+        cite,
+        code,
+        dd,
+        dfn,
+        dl,
+        dt,
+        em,
+        footer,
+        h1,
+        h2,
+        h3,
+        h4,
+        h5,
+        h6,
+        header,
+        kbd,
+        li,
+        main,
+        mark,
+        nav,
+        ol,
+        pre,
+        samp,
+        section,
+        small,
+        span,
+        strong,
+        sub,
+        sup,
+        time,
+        ul,
+        @"var",
+    };
+
+    pub fn fromStaticHtml(source: []const u8) TypeAnchors {
+        // The certificate's start-of-document check disallows alternative
+        // encodings/BOM. Invalid UTF-8 or NULs disable this proof altogether
+        // rather than assuming tokenizer replacement behavior.
+        if (source.len == 0 or !std.unicode.utf8ValidateSlice(source) or std.mem.indexOfScalar(u8, source, 0) != null)
+            return .{};
+        var result: TypeAnchors = .{ .ready = true };
+        inline for (@typeInfo(Type).@"enum".field_names, 0..) |field, i| {
+            if (std.ascii.findIgnoreCase(source, "<" ++ field) != null)
+                result.candidates |= @as(u64, 1) << i;
+        }
+        return result;
+    }
+
+    pub fn couldContain(self: TypeAnchors, name: []const u8) bool {
+        if (!self.ready) return true;
+        inline for (@typeInfo(Type).@"enum".field_names, 0..) |field, i| {
+            if (std.ascii.eqlIgnoreCase(field, name))
+                return self.candidates & (@as(u64, 1) << i) != 0;
+        }
+        return true;
+    }
+};
+
+const max_bytes = 4096;
+const max_depth = 12;
+
+pub fn definitelyAbsent(selector: []const u8, index: Index) bool {
+    return check(selector, index, true, index.initial_pointer_outside);
+}
+
+/// Report whether the pre-existing non-type proof alone was sufficient.
+pub fn definitelyAbsentWithoutType(selector: []const u8, index: Index) bool {
+    return check(selector, index, false, index.initial_pointer_outside);
+}
+
+pub fn definitelyAbsentWithoutPointer(selector: []const u8, index: Index) bool {
+    return check(selector, index, true, false);
+}
+
+fn check(selector: []const u8, index: Index, type_anchors: bool, pointer_anchors: bool) bool {
+    if (selector.len == 0 or selector.len > max_bytes) return false;
+    // Escapes and comments can alter token boundaries. Do not claim absence
+    // for syntax outside the scanner (even when an apparent anchor is absent).
+    for (selector) |ch| if (ch >= 0x80 or ch == 0 or ch == '\\') return false;
+    if (std.mem.indexOf(u8, selector, "/*") != null) return false;
+
+    var parser: Parser = .{ .source = selector, .index = index, .type_anchors = type_anchors, .pointer_anchors = pointer_anchors };
+    parser.skipSpace();
+    while (true) {
+        if (!(parser.branch() orelse return false)) return false;
+        if (parser.pos == selector.len) return true;
+        if (parser.peek() != ',') return false;
+        parser.pos += 1;
+        parser.skipSpace();
+    }
+}
+
+pub const HoverProjection = struct { written: usize, removed: usize };
+
+/// Remove only syntactically proven positive, terminal :hover branches from
+/// the caller's explicit pointer-outside first-frame lane. This splitter never
+/// treats commas inside strings, attributes or functional pseudo arguments as
+/// branch boundaries; source bytes of every retained branch are untouched.
+///
+/// The caller must compile the full retained list before admitting the rule.
+pub fn projectPositiveHoverList(
+    selector: []const u8,
+    output: []u8,
+    max_branches: usize,
+    supports_prefix: *const fn ([]const u8) bool,
+) ?HoverProjection {
+    if (selector.len == 0 or selector.len > max_bytes or output.len < selector.len) return null;
+    for (selector) |ch| if (ch >= 0x80 or ch == 0 or ch == '\\') return null;
+    if (std.mem.indexOf(u8, selector, "/*") != null) return null;
+
+    var depth: usize = 0;
+    var stack: [max_depth]u8 = undefined;
+    var quote: u8 = 0;
+    var start: usize = 0;
+    var branches: usize = 0;
+    var retained: usize = 0;
+    var state: HoverProjection = .{ .written = 0, .removed = 0 };
+    for (0..selector.len + 1) |i| {
+        const end = i == selector.len;
+        if (end and (depth != 0 or quote != 0)) return null;
+        const ch = if (end) @as(u8, ',') else selector[i];
+        if (quote != 0) {
+            if (ch == quote) quote = 0 else if (ch == '\r' or ch == '\n' or ch == '\x0c') return null;
+            continue;
+        }
+        switch (ch) {
+            '"', '\'' => quote = ch,
+            '[', '(' => {
+                if (depth == max_depth) return null;
+                stack[depth] = if (ch == '[') ']' else ')';
+                depth += 1;
+            },
+            ']', ')' => {
+                if (depth == 0 or stack[depth - 1] != ch) return null;
+                depth -= 1;
+            },
+            '{', '}', ';' => return null,
+            ',' => if (depth == 0) {
+                if (branches == max_branches) return null;
+                branches += 1;
+                const bytes = selector[start..i];
+                const branch = std.mem.trim(u8, bytes, " \t\r\n\x0c");
+                if (branch.len == 0) return null;
+                if (terminalHover(branch, supports_prefix)) {
+                    state.removed += 1;
+                } else {
+                    if (retained != 0) {
+                        output[state.written] = ',';
+                        state.written += 1;
+                    }
+                    @memcpy(output[state.written..][0..bytes.len], bytes);
+                    state.written += bytes.len;
+                    retained += 1;
+                }
+                start = i + 1;
+            },
+            else => {},
+        }
+    }
+    return if (state.removed != 0) state else null;
+}
+
+fn terminalHover(branch: []const u8, supports_prefix: *const fn ([]const u8) bool) bool {
+    const hover = ":hover";
+    if (!std.ascii.endsWithIgnoreCase(branch, hover)) return false;
+    const prefix = branch[0 .. branch.len - hover.len];
+    if (prefix.len == 0) return true;
+    // Whitespace immediately before the pseudo starts another compound.
+    return !space(prefix[prefix.len - 1]) and supports_prefix(prefix);
+}
+
+fn space(ch: u8) bool {
+    return switch (ch) {
+        ' ', '\t', '\r', '\n', '\x0c' => true,
+        else => false,
+    };
+}
+
+fn nameStart(ch: u8) bool {
+    return std.ascii.isAlphabetic(ch) or ch == '_';
+}
+
+fn nameContinue(ch: u8) bool {
+    return nameStart(ch) or std.ascii.isDigit(ch) or ch == '-';
+}
+
+const Parser = struct {
+    source: []const u8,
+    index: Index,
+    pos: usize = 0,
+    type_anchors: bool = true,
+    pointer_anchors: bool = false,
+
+    fn peek(self: *const Parser) u8 {
+        return if (self.pos < self.source.len) self.source[self.pos] else 0;
+    }
+
+    fn skipSpace(self: *Parser) void {
+        while (space(self.peek())) self.pos += 1;
+    }
+
+    fn ident(self: *Parser) ?[]const u8 {
+        const start = self.pos;
+        if (self.peek() == '-') {
+            self.pos += 1;
+            if (!(nameStart(self.peek()) or self.peek() == '-')) return null;
+        } else if (!nameStart(self.peek())) return null;
+        self.pos += 1;
+        while (nameContinue(self.peek())) self.pos += 1;
+        return self.source[start..self.pos];
+    }
+
+    fn anchorAbsent(self: *const Parser, kind: Kind, name: []const u8) bool {
+        return !self.index.contains(self.index.ctx, kind, name);
+    }
+
+    /// Safely bound a bracket or parenthesis block, accounting for strings.
+    /// Apparent anchors inside opaque arguments (including :is(), :not(),
+    /// :has()) prove nothing.
+    fn skipOpaque(self: *Parser) bool {
+        var stack: [max_depth]u8 = undefined;
+        var depth: usize = 0;
+        var quote: u8 = 0;
+        while (self.pos < self.source.len) {
+            const ch = self.source[self.pos];
+            self.pos += 1;
+            if (quote != 0) {
+                if (ch == quote) quote = 0 else if (ch == '\n' or ch == '\r' or ch == '\x0c') return false;
+                continue;
+            }
+            switch (ch) {
+                '\'', '"' => quote = ch,
+                '[', '(' => {
+                    if (depth == max_depth) return false;
+                    stack[depth] = if (ch == '[') ']' else ')';
+                    depth += 1;
+                },
+                ']', ')' => {
+                    if (depth == 0 or stack[depth - 1] != ch) return false;
+                    depth -= 1;
+                    if (depth == 0) return true;
+                },
+                '{', '}', ';' => return false,
+                else => {},
+            }
+        }
+        return false;
+    }
+
+    /// The caller bounds the full brackets first, independently of the
+    /// narrower grammar of a usable exact data-* anchor.
+    fn exactDataAttributeAbsent(self: *const Parser, body: []const u8) bool {
+        const contains = self.index.containsExactAttribute orelse return false;
+        var entry: Parser = .{ .source = body, .index = self.index };
+        entry.skipSpace();
+        const name = entry.ident() orelse return false;
+        if (name.len <= "data-".len or !std.ascii.eqlIgnoreCase(name[0.."data-".len], "data-")) return false;
+        entry.skipSpace();
+        if (entry.peek() != '=') return false;
+        entry.pos += 1;
+        entry.skipSpace();
+
+        const first = entry.peek();
+        const value = if (first == '\'' or first == '"') value: {
+            entry.pos += 1;
+            const start = entry.pos;
+            // Control line breaks and escapes were excluded by the outer
+            // scanner; a missing matching quote is still never a proof.
+            while (entry.pos < body.len and entry.peek() != first) entry.pos += 1;
+            if (entry.pos == body.len) return false;
+            const value = body[start..entry.pos];
+            entry.pos += 1;
+            break :value value;
+        } else entry.ident() orelse return false;
+        entry.skipSpace();
+        // Case flags and further operators/tokens are outside this lane.
+        if (entry.pos != body.len) return false;
+        return !contains(self.index.ctx, name, value);
+    }
+
+    fn compound(self: *Parser) ?bool {
+        const start = self.pos;
+        var absent = false;
+        if (self.peek() == '*') {
+            self.pos += 1;
+        } else if (nameStart(self.peek()) or self.peek() == '-') {
+            const name = self.ident() orelse return null;
+            absent = self.type_anchors and self.anchorAbsent(.tag, name);
+        }
+        while (true) {
+            switch (self.peek()) {
+                '.', '#' => {
+                    const kind: Kind = if (self.peek() == '.') .class else .id;
+                    self.pos += 1;
+                    const name = self.ident() orelse return null;
+                    absent = self.anchorAbsent(kind, name) or absent;
+                },
+                '[' => {
+                    const body_start = self.pos + 1;
+                    if (!self.skipOpaque()) return null;
+                    absent = self.exactDataAttributeAbsent(self.source[body_start .. self.pos - 1]) or absent;
+                },
+                ':' => {
+                    self.pos += 1;
+                    const double_colon = self.peek() == ':';
+                    if (double_colon) self.pos += 1;
+                    const name = self.ident() orelse return null;
+                    if (std.ascii.eqlIgnoreCase(name, "before") or std.ascii.eqlIgnoreCase(name, "after")) {
+                        // The originating element of these two known terminal
+                        // pseudo-elements is still required to match this
+                        // compound and its left-hand anchors. No other pseudo
+                        // can borrow this proof (e.g. selector-bearing slotted).
+                        self.skipSpace();
+                        return switch (self.peek()) {
+                            0, ',' => absent,
+                            else => null,
+                        };
+                    }
+                    if (double_colon) return null;
+                    if (std.ascii.eqlIgnoreCase(name, "host") or std.ascii.eqlIgnoreCase(name, "host-context"))
+                        return null;
+                    if (self.peek() == '(' and !self.skipOpaque()) return null;
+                },
+                else => break,
+            }
+        }
+        return if (self.pos != start) absent else null;
+    }
+
+    /// The first pointer proof deliberately only accepts a single compound
+    /// ending in a positive non-functional :hover, with no other pseudos.
+    /// Appearances in :not(), :is(), :has(), an attribute string or a
+    /// complex selector are never pointer witnesses.
+    fn simplePositiveHover(self: *const Parser, raw: []const u8) bool {
+        const selector = std.mem.trimEnd(u8, raw, " \t\r\n\x0c");
+        const hover = ":hover";
+        if (!std.ascii.endsWithIgnoreCase(selector, hover)) return false;
+        var prefix: Parser = .{ .source = selector[0 .. selector.len - hover.len], .index = self.index };
+        if (prefix.peek() == '*') {
+            prefix.pos += 1;
+        } else if (nameStart(prefix.peek()) or prefix.peek() == '-') {
+            _ = prefix.ident() orelse return false;
+        }
+        while (prefix.pos < prefix.source.len) {
+            switch (prefix.peek()) {
+                '.', '#' => {
+                    prefix.pos += 1;
+                    _ = prefix.ident() orelse return false;
+                },
+                '[' => if (!prefix.skipOpaque()) return false,
+                else => return false,
+            }
+        }
+        return true;
+    }
+
+    fn branch(self: *Parser) ?bool {
+        const start = self.pos;
+        var absent = self.compound() orelse return null;
+        var single_compound = true;
+        while (true) {
+            const before_space = self.pos;
+            self.skipSpace();
+            switch (self.peek()) {
+                0, ',' => return absent or (self.pointer_anchors and single_compound and
+                    self.simplePositiveHover(self.source[start..self.pos])),
+                '>', '+', '~' => {
+                    self.pos += 1;
+                    self.skipSpace();
+                },
+                // No whitespace and no explicit known combinator means the
+                // remaining syntax is not part of our supported proof lane.
+                else => if (self.pos == before_space) return null,
+            }
+            single_compound = false;
+            const part_absent = self.compound() orelse return null;
+            absent = absent or part_absent;
+        }
+    }
+};
+
+const test_data = struct {
+    fn contains(_: *const anyopaque, kind: Kind, name: []const u8) bool {
+        const known: []const []const u8 = switch (kind) {
+            .tag => &.{ "html", "body", "header", "a", "p" },
+            .class => &.{ "sidebar", "nav-link", "active" },
+            .id => &.{"sidebar"},
+        };
+        for (known) |candidate| if (std.ascii.eqlIgnoreCase(candidate, name)) return true;
+        return false;
+    }
+    const empty: u8 = 0;
+    const index: Index = .{ .ctx = &empty, .contains = contains };
+};
+
+test "only conjunctive positive anchors and every comma branch prove absence" {
+    const index = test_data.index;
+    for ([_][]const u8{
+        ".carousel",                            "section",                "#missing",                                 "p.carousel:hover", "header > p.carousel",
+        "header + p.carousel, .missing ~ body", ".carousel[title='a,b']", "header:not(.nav-link, .active) .carousel", "* .carousel",
+    }) |selector| try std.testing.expect(definitelyAbsent(selector, index));
+
+    for ([_][]const u8{
+        "#sidebar",              "#SideBar",                "HEADER .SIDEBAR",       ".carousel, #sidebar", ":is(.carousel)",
+        ":not(.carousel)",       "#sidebar:not(.carousel)", "header:has(.carousel)", "[class~=carousel]",   "p, .missing",
+        "header > .sidebar + a",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
+}
+
+test "ambiguous and unsupported boundary syntax fails open" {
+    const index = test_data.index;
+    for ([_][]const u8{
+        "",                      ".carousel,",       ".carousel,,.missing", ".carousel >",                      ".carousel | p",
+        ".carousel || a",        ".car\\6f usel",    ".carousel/*x*/p",     ".carousel:has(",                   ".carousel[title=\"unclosed]",
+        ".carousel::slotted(p)", ":host(.carousel)", "svg|a.carousel",      ".carousel:host-context(.sidebar)", ".caf\xc3\xa9",
+        ".carousel;.sidebar",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
+}
+
+test "only exact unflagged data attributes use the optional proof index" {
+    const attributes = struct {
+        fn contains(_: *const anyopaque, name: []const u8, value: []const u8) bool {
+            if (std.ascii.eqlIgnoreCase(name, "data-bs-theme")) return std.mem.eql(u8, value, "auto");
+            if (std.ascii.eqlIgnoreCase(name, "data-empty")) return value.len == 0;
+            if (std.ascii.eqlIgnoreCase(name, "data-label")) return std.mem.eql(u8, value, "a,[]");
+            return false;
+        }
+    };
+    var index = test_data.index;
+    try std.testing.expect(!definitelyAbsent("[data-bs-theme=dark]", index));
+    index.containsExactAttribute = attributes.contains;
+    for ([_][]const u8{
+        "[data-bs-theme=dark]",                        "[DATA-BS-THEME = \"dark\" ]", "html[data-bs-theme='dark']",
+        "[data-bs-theme=Auto]",                        "[data-absent='']",            "[data-bs-theme=dark] .active",
+        "[data-bs-theme=dark], [data-bs-theme=light]", "[data-label='missing,[]']",
+    }) |selector| try std.testing.expect(definitelyAbsent(selector, index));
+    for ([_][]const u8{
+        ":root,[data-bs-theme=light]", "[data-bs-theme=auto]",             "[DATA-BS-THEME='auto']",
+        "[data-empty='']",             "[data-label='a,[]']",              "[data-bs-theme='AUTO' i]",
+        "[data-bs-theme='dark' s]",    "[data-bs-theme|=dark]",            "[data-bs-theme~=dark]",
+        "[*|data-bs-theme=dark]",      "[data-bs-theme^=da]",              "[data-bs-theme]",
+        "[class=absent]",              "[data-bs-theme=42]",               "[data-bs-theme='d\\61 rk']",
+        ":not([data-bs-theme=dark])",  ":is([data-bs-theme=dark], :root)",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
+}
+
+test "only known terminal tree-abiding pseudos retain an origin absence proof" {
+    const index = test_data.index;
+    for ([_][]const u8{
+        ".never::before", "#missing:after", "header>.missing::AFTER", ".missing::before, .absent::after",
+    }) |s| try std.testing.expect(definitelyAbsent(s, index));
+    for ([_][]const u8{
+        "::before",             ".active::after",          ".missing::before,p",   ".missing::before p", ".missing::before:hover",
+        ".missing::slotted(p)", ".missing::before::after", ".missing::before(.a)",
+    }) |s| try std.testing.expect(!definitelyAbsent(s, index));
+}
+
+test "static source type candidates deliberately overapproximate authored start tags" {
+    const absent = TypeAnchors.fromStaticHtml("<!doctype html><DIV><p>Text only, not an open abbr type</p></DIV>");
+    try std.testing.expect(!absent.couldContain("ABBR"));
+    try std.testing.expect(!absent.couldContain("h1"));
+    try std.testing.expect(absent.couldContain("div"));
+    for ([_][]const u8{ "html", "head", "body", "p", "br", "tbody", "tr", "colgroup", "img", "widget" }) |name|
+        try std.testing.expect(absent.couldContain(name));
+    const candidate = TypeAnchors.fromStaticHtml("<!doctype html><!--<AbBrEviation--><b><i>adoption</b>still i</i>");
+    try std.testing.expect(candidate.couldContain("abbr"));
+    try std.testing.expect(candidate.couldContain("b"));
+    try std.testing.expect(!candidate.couldContain("address"));
+    try std.testing.expect(TypeAnchors.fromStaticHtml("<!doctype html>\x00").couldContain("abbr"));
+    try std.testing.expect(TypeAnchors.fromStaticHtml("<!doctype html>\xff").couldContain("abbr"));
+}
+
+test "initial outside-pointer proof is positive-only and every selector branch must be impossible" {
+    var initial = test_data.index;
+    initial.initial_pointer_outside = true;
+    for ([_][]const u8{ "a:hover", "a[title]:HOVER", ":hover", "a.nav-link:hover, p:hover" }) |selector| {
+        try std.testing.expect(definitelyAbsent(selector, initial));
+        try std.testing.expect(!definitelyAbsentWithoutPointer(selector, initial));
+        try std.testing.expect(!definitelyAbsent(selector, test_data.index));
+    }
+    for ([_][]const u8{
+        "a:not(:hover)", "a:is(:hover, .active)", "a:has(:hover)",
+        "a:hover p",     "a > p:hover",           "a:hover,p",
+        "a:focus:hover", "a:hover::before",       "a[title=':hover']",
+        "a:hover()",     "a:hover:hover",         "a:hover/*x*/",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, initial));
+}
+
+test "hover list projection honors nested commas, missing branches and rejected prefix grammar" {
+    const sub = struct {
+        fn supports(raw: []const u8) bool {
+            return std.mem.eql(u8, raw, "a:not([href]):not([class])") or std.mem.eql(u8, raw, "a[title=\"x,y\"]");
+        }
+    };
+    var buffer: [512]u8 = undefined;
+    const selector = "p[data-x='a,b'],a:not([href]):not([class]):hover,  p, a[title=\"x,y\"]:HOVER";
+    const projected = projectPositiveHoverList(selector, &buffer, 16, sub.supports).?;
+    try std.testing.expectEqual(@as(usize, 2), projected.removed);
+    try std.testing.expectEqualStrings("p[data-x='a,b'],  p", buffer[0..projected.written]);
+    for ([_][]const u8{
+        "p,,a:not([href]):not([class]):hover",
+        "a:not([href]):not([class]):hover,p,",
+        "a:not([href]):not([class]) :hover,p",
+        "a:not(:hover),p",
+        "a:not([href], [class]):hover,p",
+        "a[title=\"x,y\":hover,p",
+        "p, a:not([href]):not([class])/*comment*/:hover",
+    }) |invalid| try std.testing.expectEqual(null, projectPositiveHoverList(invalid, &buffer, 16, sub.supports));
+    try std.testing.expectEqual(null, projectPositiveHoverList(selector, &buffer, 3, sub.supports));
+}

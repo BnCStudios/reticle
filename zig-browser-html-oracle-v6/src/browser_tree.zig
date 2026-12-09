@@ -1,0 +1,2188 @@
+const std = @import("std");
+const dom = @import("dom");
+const token = @import("tokenizer.zig");
+const refs = @import("text_refs.zig");
+
+pub const Document = dom.Document;
+pub const Limits = dom.Limits;
+const Id = u16;
+const Allocator = std.mem.Allocator;
+const TemplateMode = enum { initial, body, table, table_body, row, column };
+pub const DocumentMode = enum { standards, limited_quirks, quirks };
+const Phase = enum { before_head, head, after_head, body, after_body, frameset, after_frameset, after_after_frameset };
+pub const Namespace = enum { html, svg, math };
+pub const FragmentContext = struct { namespace: Namespace = .html, local_name: []const u8 };
+pub const Span = token.Span;
+pub const Origin = enum { authored, implied, reconstructed, text };
+pub const Attribute = struct {
+    name: []const u8,
+    local_name: []const u8,
+    namespace: ?[]const u8 = null,
+    value: []const u8,
+    name_span: Span,
+    value_span: ?Span,
+};
+pub const DomRow = struct {
+    kind: dom.Kind,
+    parent: ?Id,
+    value: []const u8,
+    namespace: ?[]const u8,
+    origin: Origin,
+    start_tag: ?Span,
+    attributes: []const Attribute,
+};
+pub const DiagnosticKind = enum { element, text, comment, processing_instruction };
+pub const DiagnosticRow = struct {
+    kind: DiagnosticKind,
+    parent: ?Id,
+    value: []const u8,
+    namespace: ?[]const u8,
+    attributes: []const Attribute,
+    processing_target: ?[]const u8 = null,
+};
+const Node = struct {
+    kind: dom.Kind,
+    value: []const u8,
+    is_comment: bool = false,
+    processing_target: ?[]const u8 = null,
+    ns: Namespace = .html,
+    first: ?Id = null,
+    last: ?Id = null,
+    next: ?Id = null,
+    previous: ?Id = null,
+    text: std.ArrayList(u8) = .empty,
+    formatting_boundary: ?usize = null,
+    template_mode: TemplateMode = .initial,
+    parent: ?Id,
+    separate: bool = false,
+    origin: Origin = .implied,
+    start_tag: ?Span = null,
+    attributes: []const Attribute = &.{},
+};
+
+/// Browser-shaped document projection. The caller must provide an allocator
+/// backed by the document arena; returned text may borrow from the source or
+/// the arena. This entrypoint does not change the strict source-backed parser.
+pub fn parse(allocator: Allocator, source: []const u8, limits: Limits) !Document {
+    var b = try buildDocument(allocator, source, limits, false, false, false);
+    defer b.deinit();
+    var out: std.ArrayList(dom.Node) = .empty;
+    errdefer out.deinit(allocator);
+    try b.flatten(b.html, null, &out, 0);
+    return .{ .nodes = try out.toOwnedSlice(allocator) };
+}
+
+/// Carries authored start-tag offsets and DOM attribute data separately from
+/// the strict renderer's source borrowed projection.
+pub fn parseDom(allocator: Allocator, source: []const u8, limits: Limits) ![]DomRow {
+    return documentProjection(allocator, source, limits, false);
+}
+
+/// Opt-in projection for inspecting inert template DocumentFragments.
+/// A child whose parent row is an HTML template lives in that template's
+/// content fragment, not in its ordinary DOM childNodes. Empty fragments add
+/// no row. This API does not instantiate, execute, or connect the fragments.
+pub fn parseDomIncludingTemplateContents(allocator: Allocator, source: []const u8, limits: Limits) ![]DomRow {
+    return documentProjection(allocator, source, limits, true);
+}
+
+fn documentProjection(allocator: Allocator, source: []const u8, limits: Limits, include_template_contents: bool) ![]DomRow {
+    var b = try buildDocument(allocator, source, limits, true, false, false);
+    defer b.deinit();
+    var out: std.ArrayList(DomRow) = .empty;
+    errdefer out.deinit(allocator);
+    try b.flattenDom(b.html, null, &out, 0, include_template_contents);
+    return out.toOwnedSlice(allocator);
+}
+
+/// Parse an inert fragment with the supplied context element's namespace
+/// and local name. The context is not returned or attributed to the source.
+pub fn parseFragmentDom(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext) ![]DomRow {
+    if (source.len > limits.bytes) return error.InputTooLarge;
+    if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
+    if (context.local_name.len == 0 or context.local_name.len > 64) return error.InvalidFragmentContext;
+    for (context.local_name) |c| if (!std.ascii.isAlphanumeric(c) and c != '-') return error.InvalidFragmentContext;
+    const is_html_root = context.namespace == .html and eq(context.local_name, "html");
+    var b: Builder = .{
+        .a = allocator,
+        .limits = limits,
+        .scanner = .{ .source = source },
+        .detailed = true,
+        .fragment = true,
+        .phase = if (is_html_root) .before_head else if (context.namespace == .html and eq(context.local_name, "frameset")) .frameset else .body,
+        .document_mode = .standards,
+        .doctype_allowed = false,
+    };
+    defer b.deinit();
+    b.html = try b.insert(null, null, .element, context.local_name, context.namespace);
+    try b.push(b.html);
+    if (context.namespace == .html) {
+        const name = context.local_name;
+        // No last emitted start tag exists when a fragment tokenizer begins:
+        // even a literal context end tag must be emitted as text.
+        if (one(name, &.{ "textarea", "title" })) b.scanner.enterText(.rcdata, "") else if (one(name, &.{ "style", "xmp", "iframe", "noembed", "noframes" })) b.scanner.enterText(.rawtext, "") else if (eq(name, "script")) b.scanner.enterText(.script, "") else if (eq(name, "plaintext")) b.scanner.enterText(.plaintext, "");
+    }
+    while (true) {
+        b.scanner.allow_cdata = b.nodes.items[b.current()].ns != .html;
+        const t = b.scanner.next() orelse break;
+        try b.consume(t);
+    }
+    if (is_html_root) {
+        _ = try b.ensureHead();
+        if (!b.framesetDocument()) _ = try b.ensureBody();
+    }
+    var out: std.ArrayList(DomRow) = .empty;
+    errdefer out.deinit(allocator);
+    var child = b.nodes.items[b.html].first;
+    while (child) |id| : (child = b.nodes.items[id].next) try b.flattenDom(id, null, &out, 0, false);
+    return out.toOwnedSlice(allocator);
+}
+
+/// Inspect real comment nodes with their document/tree ordering. This is a
+/// distinct opt-in observer and does not expose comment nodes to rendering or
+/// alter earlier snapshot schemas. Inert template contents are included.
+pub fn parseDomIncludingComments(allocator: Allocator, source: []const u8, limits: Limits) ![]DiagnosticRow {
+    return metadataProjection(allocator, source, limits, false);
+}
+
+/// Inspect HTML processing instructions as inert data and keep bogus
+/// comments distinct. No target has an execution or resource side effect.
+pub fn parseDomIncludingProcessingInstructions(allocator: Allocator, source: []const u8, limits: Limits) ![]DiagnosticRow {
+    return metadataProjection(allocator, source, limits, true);
+}
+
+fn metadataProjection(allocator: Allocator, source: []const u8, limits: Limits, retain_instructions: bool) ![]DiagnosticRow {
+    var b = try buildDocument(allocator, source, limits, true, true, retain_instructions);
+    defer b.deinit();
+    return b.diagnosticRows();
+}
+
+pub const DoctypeObservation = struct {
+    name: []const u8,
+    public_id: []const u8,
+    system_id: []const u8,
+    force_quirks: bool,
+    preceding_metadata: usize,
+};
+pub const DocumentObservation = struct {
+    mode: DocumentMode,
+    doctype: ?DoctypeObservation,
+    rows: []DiagnosticRow,
+};
+
+/// Observe the parsed document mode and the one admitted document type.
+/// Public/system identifiers remain inert text; there is no DTD resolver.
+pub fn observeDocument(allocator: Allocator, source: []const u8, limits: Limits) !DocumentObservation {
+    var b = try buildDocument(allocator, source, limits, true, true, true);
+    defer b.deinit();
+    const doctype: ?DoctypeObservation = if (b.doctype) |d| .{
+        .name = try std.ascii.allocLowerString(allocator, try Builder.normalizeMetadata(allocator, d.name)),
+        .public_id = try Builder.normalizeMetadata(allocator, d.public_id orelse ""),
+        .system_id = try Builder.normalizeMetadata(allocator, d.system_id orelse ""),
+        .force_quirks = d.force_quirks,
+        .preceding_metadata = b.leading_metadata_before_doctype,
+    } else null;
+    return .{ .mode = b.document_mode, .doctype = doctype, .rows = try b.diagnosticRows() };
+}
+
+fn buildDocument(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool) !Builder {
+    if (source.len > limits.bytes) return error.InputTooLarge;
+    if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
+    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions };
+    errdefer b.deinit();
+    b.html = try b.insert(null, null, .element, "html", .html);
+    try b.push(b.html);
+    while (true) {
+        b.scanner.allow_cdata = b.nodes.items[b.current()].ns != .html;
+        const t = b.scanner.next() orelse break;
+        try b.consume(t);
+    }
+    _ = try b.ensureHead();
+    if (!b.framesetDocument()) _ = try b.ensureBody();
+    if (b.detailed and b.has_selected_content) try b.materializeSelectedContent();
+    return b;
+}
+
+const Builder = struct {
+    a: Allocator,
+    limits: Limits,
+    scanner: token.Tokenizer,
+    nodes: std.ArrayList(Node) = .empty,
+    open: std.ArrayList(Id) = .empty,
+    active: std.ArrayList(Id) = .empty,
+    detached_formatting_boundary: ?usize = null,
+    phase: Phase = .before_head,
+    html: Id = 0,
+    head: ?Id = null,
+    body: ?Id = null,
+    frameset_ok: bool = true,
+    document_mode: DocumentMode = .quirks,
+    doctype: ?token.Doctype = null,
+    leading_metadata_before_doctype: usize = 0,
+    doctype_allowed: bool = true,
+    form: ?Id = null,
+    strip_initial_lf: ?Id = null,
+    detailed: bool = false,
+    has_selected_content: bool = false,
+    retain_comments: bool = false,
+    retain_instructions: bool = false,
+    authored_html_start: bool = false,
+    temporary_head: bool = false,
+    document_after_html: bool = false,
+    leading_comments: std.ArrayList(Id) = .empty,
+    trailing_comments: std.ArrayList(Id) = .empty,
+    fragment: bool = false,
+    attribute_tokens: usize = 0,
+
+    fn deinit(self: *Builder) void {
+        self.nodes.deinit(self.a);
+        self.open.deinit(self.a);
+        self.active.deinit(self.a);
+        self.leading_comments.deinit(self.a);
+        self.trailing_comments.deinit(self.a);
+    }
+
+    fn setAuthored(self: *Builder, id: Id, t: token.Token, mark_origin: bool) !void {
+        if ((!self.detailed and !formatting(t.value) and !one(t.value, &.{ "input", "annotation-xml" })) or t.start_tag == null) return;
+        const n = &self.nodes.items[id];
+        if (mark_origin and n.origin == .implied) {
+            n.origin = .authored;
+            n.start_tag = t.start_tag;
+        }
+        var i: usize = 0;
+        const bytes = t.attributes;
+        var added: std.ArrayList(Attribute) = .empty;
+        defer added.deinit(self.a);
+        while (i < bytes.len) {
+            while (i < bytes.len and (token.whitespace(bytes[i]) or bytes[i] == '/')) i += 1;
+            if (i == bytes.len) break;
+            self.attribute_tokens += 1;
+            if (self.attribute_tokens > 4096) return error.AttributeLimit;
+            const name_start = i;
+            i += 1;
+            while (i < bytes.len and !token.whitespace(bytes[i]) and bytes[i] != '/' and bytes[i] != '=') i += 1;
+            const name_end = i;
+            while (i < bytes.len and token.whitespace(bytes[i])) i += 1;
+            var value_span: ?Span = null;
+            var raw_value: []const u8 = "";
+            if (i < bytes.len and bytes[i] == '=') {
+                i += 1;
+                while (i < bytes.len and token.whitespace(bytes[i])) i += 1;
+                const quote: ?u8 = if (i < bytes.len and (bytes[i] == 0x22 or bytes[i] == 0x27)) bytes[i] else null;
+                if (quote != null) i += 1;
+                const begin = i;
+                while (i < bytes.len) : (i += 1) {
+                    if (quote) |q| {
+                        if (bytes[i] == q) break;
+                    } else if (token.whitespace(bytes[i])) break;
+                }
+                raw_value = bytes[begin..i];
+                value_span = .{ .start = t.attributes_start + begin, .end = t.attributes_start + i };
+                if (quote != null and i < bytes.len) i += 1;
+            }
+            var duplicate = false;
+            const raw_name = bytes[name_start..name_end];
+            const normalized_name = try std.ascii.allocLowerString(self.a, raw_name);
+            const full_name = if (n.ns == .svg) svgAttribute(normalized_name) else if (n.ns == .math and eq(normalized_name, "definitionurl")) "definitionURL" else normalized_name;
+            for (n.attributes) |old| {
+                if (std.mem.eql(u8, old.name, full_name)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (duplicate) continue;
+            for (added.items) |old| {
+                if (std.mem.eql(u8, old.name, full_name)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (duplicate) continue;
+            if (n.attributes.len + added.items.len == 128) return error.AttributeLimit;
+            const attr_local, const attr_ns = qualifiedAttribute(full_name, n.ns);
+            try added.append(self.a, .{
+                .name = full_name,
+                .local_name = attr_local,
+                .namespace = attr_ns,
+                .value = try refs.decode(self.a, raw_value, .attribute),
+                .name_span = .{ .start = t.attributes_start + name_start, .end = t.attributes_start + name_end },
+                .value_span = value_span,
+            });
+        }
+        if (added.items.len != 0) {
+            const merged = try self.a.alloc(Attribute, n.attributes.len + added.items.len);
+            @memcpy(merged[0..n.attributes.len], n.attributes);
+            @memcpy(merged[n.attributes.len..], added.items);
+            n.attributes = merged;
+        }
+    }
+
+    fn kind(self: *const Builder, id: Id) []const u8 {
+        return self.nodes.items[id].value;
+    }
+    fn current(self: *const Builder) Id {
+        return self.open.items[self.open.items.len - 1];
+    }
+
+    fn insert(self: *Builder, parent: ?Id, before: ?Id, typ: dom.Kind, value: []const u8, ns: Namespace) !Id {
+        if (self.nodes.items.len >= self.limits.nodes) return error.NodeLimit;
+        const id: Id = @intCast(self.nodes.items.len);
+        try self.nodes.append(self.a, .{ .kind = typ, .value = value, .ns = ns, .parent = parent, .next = before });
+        const p = parent orelse return id;
+        const previous = if (before) |sibling| self.nodes.items[sibling].previous else self.nodes.items[p].last;
+        self.nodes.items[id].previous = previous;
+        if (previous) |sibling| self.nodes.items[sibling].next = id else self.nodes.items[p].first = id;
+        if (before) |sibling| self.nodes.items[sibling].previous = id else self.nodes.items[p].last = id;
+        return id;
+    }
+
+    fn detach(self: *Builder, id: Id) void {
+        const n = self.nodes.items[id];
+        if (n.parent) |parent| {
+            if (n.previous) |prev| self.nodes.items[prev].next = n.next else self.nodes.items[parent].first = n.next;
+            if (n.next) |next| self.nodes.items[next].previous = n.previous else self.nodes.items[parent].last = n.previous;
+        }
+        self.nodes.items[id].parent = null;
+        self.nodes.items[id].previous = null;
+        self.nodes.items[id].next = null;
+    }
+
+    fn move(self: *Builder, id: Id, parent: Id, before: ?Id) !void {
+        if (before == id) return;
+        var ancestor: ?Id = parent;
+        while (ancestor) |a| : (ancestor = self.nodes.items[a].parent) {
+            if (a == id) return error.InvalidTree;
+        }
+        if (before) |sibling| if (self.nodes.items[sibling].parent != parent) return error.InvalidTree;
+        self.detach(id);
+        const previous = if (before) |sibling| self.nodes.items[sibling].previous else self.nodes.items[parent].last;
+        self.nodes.items[id].parent = parent;
+        self.nodes.items[id].previous = previous;
+        self.nodes.items[id].next = before;
+        if (previous) |sibling| self.nodes.items[sibling].next = id else self.nodes.items[parent].first = id;
+        if (before) |sibling| self.nodes.items[sibling].previous = id else self.nodes.items[parent].last = id;
+    }
+
+    fn cloneFormatting(self: *Builder, old: Id) !Id {
+        const n = self.nodes.items[old];
+        const id = try self.insert(null, null, .element, n.value, n.ns);
+        self.nodes.items[id].origin = .reconstructed;
+        self.nodes.items[id].attributes = n.attributes;
+        return id;
+    }
+
+    // Non-fragment, inert adoption-agency processing. Linked DOM order and
+    // open-element order are deliberately independent while nodes are moved.
+    fn adopt(self: *Builder, name: []const u8) !bool {
+        if (self.open.items.len > 1 and eq(self.kind(self.current()), name) and std.mem.indexOfScalar(Id, self.active.items, self.current()) == null) {
+            _ = self.open.pop();
+            return true;
+        }
+        for (0..8) |_| {
+            var at = self.active.items.len;
+            const boundary = self.activeBoundary();
+            while (at > boundary) {
+                at -= 1;
+                if (eq(self.kind(self.active.items[at]), name)) break;
+            } else return false;
+            const format_id = self.active.items[at];
+            const first = std.mem.indexOfScalar(Id, self.open.items, format_id) orelse {
+                _ = self.active.orderedRemove(at);
+                return true;
+            };
+            if (first == 0 or !self.inOrdinaryScope(format_id)) return true;
+            var next = first + 1;
+            while (next < self.open.items.len and !special(self.nodes.items[self.open.items[next]])) : (next += 1) {}
+            if (next == self.open.items.len) {
+                self.open.shrinkRetainingCapacity(first);
+                _ = self.active.orderedRemove(at);
+                return true;
+            }
+            const furthest = self.open.items[next];
+            const common = self.open.items[first - 1];
+            var last = furthest;
+            var bookmark = at;
+            var bookmark_moved = false;
+            var steps: usize = 0;
+            while (next > first + 1) {
+                next -= 1;
+                steps += 1;
+                const node_id = self.open.items[next];
+                var active_at = std.mem.indexOfScalar(Id, self.active.items, node_id);
+                if (steps > 3) {
+                    if (active_at) |remove_at| {
+                        _ = self.active.orderedRemove(remove_at);
+                        if (remove_at < bookmark) bookmark -= 1;
+                        active_at = null;
+                    }
+                }
+                const replace_at = active_at orelse {
+                    _ = self.open.orderedRemove(next);
+                    continue;
+                };
+                const replacement = try self.cloneFormatting(node_id);
+                self.active.items[replace_at] = replacement;
+                self.open.items[next] = replacement;
+                if (!bookmark_moved) {
+                    bookmark = replace_at + 1;
+                    bookmark_moved = true;
+                }
+                try self.move(last, replacement, null);
+                last = replacement;
+            }
+            const parent, const before = if (tableRelated(self.kind(common))) self.foster() else .{ common, null };
+            try self.move(last, parent, before);
+            const replacement = try self.cloneFormatting(format_id);
+            while (self.nodes.items[furthest].first) |child| try self.move(child, replacement, null);
+            try self.move(replacement, furthest, null);
+            const old_bookmark = std.mem.indexOfScalar(Id, self.active.items, format_id) orelse return error.InvalidTree;
+            _ = self.active.orderedRemove(old_bookmark);
+            if (old_bookmark < bookmark) bookmark -= 1;
+            try self.active.insert(self.a, bookmark, replacement);
+            _ = self.open.orderedRemove(first);
+            const furthest_at = std.mem.indexOfScalar(Id, self.open.items, furthest) orelse return error.InvalidTree;
+            try self.open.insert(self.a, furthest_at + 1, replacement);
+        }
+        return true;
+    }
+
+    fn addFormatting(self: *Builder, id: Id) !void {
+        var count: usize = 0;
+        var first: ?usize = null;
+        const n = self.nodes.items[id];
+        for (self.active.items[self.activeBoundary()..], self.activeBoundary()..) |old_id, at| {
+            const old = self.nodes.items[old_id];
+            if (n.ns != old.ns or !eq(n.value, old.value) or !sameAttributes(n.attributes, old.attributes)) continue;
+            if (first == null) first = at;
+            count += 1;
+        }
+        if (count >= 3) _ = self.active.orderedRemove(first.?);
+        if (self.active.items.len >= self.limits.depth) return error.DepthLimit;
+        try self.active.append(self.a, id);
+    }
+
+    fn push(self: *Builder, id: Id) !void {
+        if (self.open.items.len >= self.limits.depth) return error.DepthLimit;
+        try self.open.append(self.a, id);
+    }
+    fn ensureHead(self: *Builder) !Id {
+        if (self.head) |id| return id;
+        const id = try self.insert(self.html, self.body, .element, "head", .html);
+        self.head = id;
+        return id;
+    }
+    fn ensureBody(self: *Builder) !Id {
+        if (self.body) |id| return id;
+        _ = try self.ensureHead();
+        const id = try self.insert(self.html, null, .element, "body", .html);
+        self.body = id;
+        return id;
+    }
+    fn startBody(self: *Builder) !void {
+        self.phase = .body;
+        self.open.shrinkRetainingCapacity(1);
+        try self.push(try self.ensureBody());
+    }
+
+    fn framesetDocument(self: *const Builder) bool {
+        return switch (self.phase) {
+            .frameset, .after_frameset, .after_after_frameset => true,
+            else => false,
+        };
+    }
+
+    // The legacy frameset modes affect tree shape only. They never load a
+    // browsing context or run script in this standalone parser.
+    // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inframeset
+    fn consumeFrameset(self: *Builder, t: token.Token) !void {
+        if (eq(self.kind(self.current()), "noframes")) {
+            if (t.kind == .end_tag) return self.end(t.value);
+            if (t.kind == .text) return self.addText(t);
+            return;
+        }
+        switch (t.kind) {
+            .processing_instruction => unreachable,
+            .doctype => {},
+            .comment => if (self.phase != .after_after_frameset) self.comment(),
+            .text => {
+                const decoded = try refs.decode(self.a, t.value, .data);
+                // The tokenizer emits chunks; the insertion mode accepts
+                // only the ASCII whitespace characters within each chunk.
+                var spaces: std.ArrayList(u8) = .empty;
+                defer spaces.deinit(self.a);
+                for (decoded) |byte| if (token.whitespace(byte)) try spaces.append(self.a, byte);
+                if (spaces.items.len != 0) {
+                    const kept = try self.a.dupe(u8, spaces.items);
+                    try self.addText(.{ .kind = .text, .value = kept, .mode = .rawtext });
+                }
+            },
+            .start_tag => {
+                if (eq(t.value, "html")) return self.setAuthored(self.html, t, false);
+                if (eq(t.value, "noframes")) return self.start(t);
+                if (self.phase == .frameset and one(t.value, &.{ "frameset", "frame" })) return self.start(t);
+            },
+            .end_tag => {
+                if (self.phase == .frameset and eq(t.value, "frameset") and self.current() != self.html) {
+                    _ = self.open.pop();
+                    if (self.current() == self.html) self.phase = .after_frameset;
+                } else if (self.phase == .after_frameset and eq(t.value, "html")) {
+                    self.phase = .after_after_frameset;
+                }
+            },
+        }
+    }
+
+    fn consume(self: *Builder, input: token.Token) anyerror!void {
+        var t = input;
+        // After-head metadata is attached to a temporary head stack entry.
+        // A following token must not accidentally inherit the head phase
+        // once the raw-text or template subtree has closed.
+        self.restoreAfterHead();
+        if (t.kind == .processing_instruction) {
+            if (self.retain_instructions) return self.retainMetadata(t.value, t.processing_target);
+            // Omitted from other projections, but continues to delimit
+            // adjacent character nodes just like an omitted comment.
+            if (self.phase != .before_head and self.phase != .after_body and self.phase != .after_after_frameset) self.comment();
+            return;
+        }
+        if (t.kind == .comment) {
+            if (!t.creates_node) return;
+            if (self.retain_comments) return self.retainMetadata(t.value, null);
+        }
+        if (self.phase == .head and self.inHeadNoscript()) {
+            // In this inert builder scripting is disabled. Head noscript
+            // permits only the head metadata subset; unsupported starts
+            // are reprocessed after the noscript is implicitly closed.
+            switch (t.kind) {
+                .processing_instruction => unreachable,
+                .doctype => return,
+                .comment => return self.comment(),
+                .text => {
+                    const value = try refs.decode(self.a, t.value, .data);
+                    const tail = std.mem.trimStart(u8, value, " \t\r\n\x0c");
+                    const prefix_len = value.len - tail.len;
+                    if (prefix_len != 0) try self.addDecodedText(value[0..prefix_len], .data);
+                    if (tail.len == 0) return;
+                    // The remaining run begins with a nonspace character,
+                    // so both in-head and after-head immediately imply body.
+                    try self.startBody();
+                    return self.addDecodedText(tail, .data);
+                },
+                .start_tag => {
+                    if (eq(t.value, "html")) return self.setAuthored(self.html, t, false);
+                    if (one(t.value, &.{ "basefont", "bgsound", "link", "meta", "noframes", "style" })) return self.start(t);
+                    if (one(t.value, &.{ "head", "noscript" })) return;
+                },
+                .end_tag => {
+                    if (eq(t.value, "noscript")) {
+                        _ = self.open.pop();
+                        return;
+                    }
+                    if (!eq(t.value, "br")) return;
+                },
+            }
+            _ = self.open.pop();
+            return self.consume(t);
+        }
+        if (t.kind == .text and t.mode == .data and (self.phase == .before_head or
+            self.phase == .after_head or self.phase == .head and self.current() == self.head.?))
+        {
+            const stripped = std.mem.trimStart(u8, t.value, " \t\r\n\x0c");
+            const count = t.value.len - stripped.len;
+            if (count != 0) {
+                if (self.phase != .before_head) {
+                    var prefix = t;
+                    prefix.value = t.value[0..count];
+                    try self.addText(prefix);
+                }
+                t.value = stripped;
+                if (t.value.len == 0) return;
+            }
+        }
+        if (self.currentNs() == .html) {
+            if (self.virtualTemplate()) |at| {
+                const mode = self.nodes.items[self.open.items[at]].template_mode;
+                if (mode == .initial and t.kind == .end_tag and !eq(t.value, "template")) return;
+                if (mode == .column) {
+                    switch (t.kind) {
+                        .text => {
+                            const prefix = std.mem.trimStart(u8, t.value, " \t\r\n\x0c");
+                            const count = t.value.len - prefix.len;
+                            if (count != 0) {
+                                t.value = t.value[0..count];
+                                try self.addText(t);
+                            }
+                            return;
+                        },
+                        .start_tag => if (!one(t.value, &.{ "col", "template", "html" })) return,
+                        .end_tag => if (!eq(t.value, "template")) return,
+                        else => {},
+                    }
+                }
+            }
+        }
+        // The head/body insertion phases apply only at the corresponding
+        // container, never while a raw-text or template subtree is open.
+        switch (self.phase) {
+            .before_head => {
+                if (t.kind == .doctype) {
+                    if (self.doctype_allowed) {
+                        self.doctype = t.doctype;
+                        self.document_mode = doctypeMode(t.doctype);
+                        self.leading_metadata_before_doctype = self.leading_comments.items.len;
+                    }
+                    self.doctype_allowed = false;
+                    return;
+                }
+                if (t.kind == .comment or t.kind == .text and whitespace(t.value)) return;
+                self.doctype_allowed = false;
+                if (t.kind == .end_tag and !one(t.value, &.{ "head", "body", "html", "br" })) return;
+                if (t.kind == .start_tag and eq(t.value, "html")) {
+                    self.authored_html_start = true;
+                    return self.setAuthored(self.html, t, true);
+                }
+                self.phase = .head;
+                try self.push(try self.ensureHead());
+                if (t.kind == .start_tag and eq(t.value, "head")) return self.setAuthored(self.head.?, t, true);
+                return self.consume(t);
+            },
+            .head => if (self.current() == self.head.?) {
+                switch (t.kind) {
+                    .processing_instruction => unreachable,
+                    .doctype => return,
+                    .comment => return self.comment(),
+                    .text => if (whitespace(t.value)) return self.addText(t),
+                    .start_tag => {
+                        if (eq(t.value, "html")) return self.setAuthored(self.html, t, false);
+                        if (eq(t.value, "head")) return;
+                        if (one(t.value, &.{ "base", "basefont", "bgsound", "link", "meta", "title", "style", "script", "noscript", "noframes", "template" })) return self.start(t);
+                    },
+                    .end_tag => {
+                        if (!one(t.value, &.{ "head", "body", "html", "br" })) return;
+                    },
+                }
+                self.open.shrinkRetainingCapacity(1);
+                self.phase = .after_head;
+                if (t.kind == .end_tag and eq(t.value, "head")) return;
+                return self.consume(t);
+            },
+            .after_head => {
+                if (t.kind == .doctype) return;
+                if (t.kind == .comment) return self.comment();
+                if (t.kind == .text and whitespace(t.value)) return self.addText(t);
+                if (t.kind == .start_tag and eq(t.value, "html")) return self.setAuthored(self.html, t, false);
+                if (t.kind == .start_tag and eq(t.value, "head")) return;
+                if (t.kind == .end_tag and !one(t.value, &.{ "body", "html", "br" })) return;
+                if (t.kind == .start_tag and one(t.value, &.{ "base", "basefont", "bgsound", "link", "meta", "noframes", "script", "style", "template", "title" })) {
+                    self.phase = .head;
+                    self.temporary_head = true;
+                    try self.push(try self.ensureHead());
+                    try self.start(t);
+                    self.restoreAfterHead();
+                    return;
+                }
+                if (t.kind == .start_tag and eq(t.value, "frameset")) {
+                    self.phase = .frameset;
+                    return self.start(t);
+                }
+                try self.startBody();
+                if (t.kind == .start_tag and eq(t.value, "body")) {
+                    self.frameset_ok = false;
+                    return self.setAuthored(self.body.?, t, true);
+                }
+                return self.consume(t);
+            },
+            .after_body => {
+                if (t.kind == .end_tag and eq(t.value, "html")) {
+                    self.document_after_html = true;
+                    return;
+                }
+                if (t.kind == .comment or t.kind == .doctype) return;
+                if (self.retain_comments and t.kind == .text and whitespace(t.value)) return self.addText(t);
+                self.document_after_html = false;
+                self.phase = .body;
+                return self.consume(t);
+            },
+            .body => {},
+            .frameset, .after_frameset, .after_after_frameset => return self.consumeFrameset(t),
+        }
+        return switch (t.kind) {
+            .processing_instruction => unreachable,
+            .doctype => {},
+            .comment => self.comment(),
+            .text => self.addText(t),
+            .start_tag => self.start(t),
+            .end_tag => self.end(t.value),
+        };
+    }
+
+    fn restoreAfterHead(self: *Builder) void {
+        if (!self.temporary_head or self.current() != self.head.?) return;
+        self.open.shrinkRetainingCapacity(1);
+        self.temporary_head = false;
+        self.phase = .after_head;
+    }
+
+    fn inHeadNoscript(self: *const Builder) bool {
+        const head = self.head orelse return false;
+        const node = self.nodes.items[self.current()];
+        return node.ns == .html and node.parent == head and eq(node.value, "noscript");
+    }
+
+    fn retainMetadata(self: *Builder, raw: []const u8, target: ?[]const u8) !void {
+        const value = try normalizeMetadata(self.a, raw);
+        const leading = self.phase == .before_head and !self.authored_html_start;
+        const trailing = self.phase == .after_after_frameset or
+            (self.phase == .after_body and self.document_after_html);
+        const parent = if (leading or trailing) null else if (self.phase == .after_body) self.html else self.current();
+        const id = try self.insert(parent, null, .text, value, .html);
+        self.nodes.items[id].is_comment = target == null;
+        self.nodes.items[id].processing_target = target;
+        if (leading) try self.leading_comments.append(self.a, id);
+        if (trailing) try self.trailing_comments.append(self.a, id);
+    }
+
+    fn normalizeMetadata(a: Allocator, raw: []const u8) ![]const u8 {
+        if (std.mem.indexOfAny(u8, raw, "\r\x00") == null) return raw;
+        var normalized: std.ArrayList(u8) = .empty;
+        errdefer normalized.deinit(a);
+        var i: usize = 0;
+        while (i < raw.len) : (i += 1) {
+            switch (raw[i]) {
+                0 => try normalized.appendSlice(a, "\xef\xbf\xbd"),
+                '\r' => {
+                    try normalized.append(a, '\n');
+                    if (i + 1 < raw.len and raw[i + 1] == '\n') i += 1;
+                },
+                else => try normalized.append(a, raw[i]),
+            }
+        }
+        return normalized.toOwnedSlice(a);
+    }
+
+    fn comment(self: *Builder) void {
+        self.nodes.items[self.current()].separate = true;
+    }
+
+    fn formatting(name: []const u8) bool {
+        return one(name, &.{ "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u" });
+    }
+
+    fn reconstruct(self: *Builder) !void {
+        const boundary = self.activeBoundary();
+        if (self.active.items.len == boundary or self.currentNs() != .html) return;
+        // Formatting elements after a pop remain active until their explicit
+        // end tag; recreate inactive suffix in insertion order.
+        var start_at = self.active.items.len;
+        while (start_at > boundary) : (start_at -= 1) {
+            if (std.mem.indexOfScalar(Id, self.open.items, self.active.items[start_at - 1]) != null) break;
+        }
+        while (start_at < self.active.items.len) : (start_at += 1) {
+            const old = self.active.items[start_at];
+            const p, const before = if (self.inTable()) self.foster() else .{ self.current(), null };
+            const fresh = try self.insert(p, before, .element, self.kind(old), .html);
+            self.nodes.items[fresh].origin = .reconstructed;
+            self.nodes.items[fresh].attributes = self.nodes.items[old].attributes;
+            try self.push(fresh);
+            self.active.items[start_at] = fresh;
+        }
+    }
+
+    fn activeBoundary(self: *const Builder) usize {
+        var i = self.open.items.len;
+        while (i != 0) {
+            i -= 1;
+            if (self.nodes.items[self.open.items[i]].formatting_boundary) |boundary|
+                return @max(boundary, self.detached_formatting_boundary orelse 0);
+        }
+        return self.detached_formatting_boundary orelse 0;
+    }
+
+    fn currentNs(self: *const Builder) Namespace {
+        const id = self.current();
+        const node = self.nodes.items[id];
+        if (foreignScopeFence(node) and !eq(node.value, "annotation-xml")) return .html;
+        if (node.ns == .math and eq(node.value, "annotation-xml")) {
+            for (node.attributes) |attr| {
+                if (eq(attr.name, "encoding") and one(attr.value, &.{ "text/html", "application/xhtml+xml" })) return .html;
+            }
+        }
+        return node.ns;
+    }
+
+    fn clearFormattingTo(self: *Builder, boundary: usize) void {
+        self.active.shrinkRetainingCapacity(boundary);
+        if (self.detached_formatting_boundary) |prior| {
+            if (prior >= boundary) self.detached_formatting_boundary = null;
+        }
+    }
+
+    fn popThrough(self: *Builder, index: usize) void {
+        // A fragment context is synthetic and cannot be removed by a token.
+        const at = if (self.fragment) @max(1, index) else index;
+        for (self.open.items[at..]) |id| {
+            const node = self.nodes.items[id];
+            if (node.formatting_boundary) |boundary| {
+                if (one(node.value, &.{ "applet", "marquee", "object" })) {
+                    // An unrelated stack-pop (e.g. ending a table) does not
+                    // clear the formatting marker for a fostered element.
+                    self.detached_formatting_boundary = @max(boundary, self.detached_formatting_boundary orelse 0);
+                } else {
+                    self.clearFormattingTo(boundary);
+                    break;
+                }
+            }
+        }
+        self.open.shrinkRetainingCapacity(at);
+    }
+
+    fn tableContext(self: *Builder, name: []const u8) !void {
+        if (!one(name, &.{ "caption", "col", "colgroup", "table", "tbody", "td", "tfoot", "th", "thead", "tr" })) return;
+        const real_table = self.findOpen("table");
+        const table = real_table orelse self.virtualTemplateTable() orelse return;
+        if (self.findOpen("select")) |select| {
+            if (select > table) self.popThrough(select);
+        }
+
+        var context = self.open.items.len;
+        while (context > table) {
+            context -= 1;
+            const n = self.nodes.items[self.open.items[context]];
+            if (n.ns == .html and one(n.value, &.{ "table", "tbody", "thead", "tfoot", "tr", "td", "th", "caption", "colgroup" })) break;
+        }
+        const current_name = self.kind(self.open.items[context]);
+        const inside_cell = one(current_name, &.{ "td", "th", "caption" });
+        if (eq(name, "table")) {
+            if (real_table != null and !inside_cell) self.popThrough(table);
+            return;
+        }
+
+        const target = if (one(name, &.{ "caption", "colgroup", "tbody", "thead", "tfoot" }))
+            table
+        else if (eq(name, "col"))
+            if (eq(current_name, "colgroup")) context else table
+        else blk: {
+            var index = context;
+            while (index > table) : (index -= 1) {
+                const value = self.kind(self.open.items[index]);
+                if (one(value, &.{ "tbody", "thead", "tfoot" }) or one(name, &.{ "td", "th" }) and eq(value, "tr")) break;
+            }
+            break :blk index;
+        };
+
+        // If formatting/content was fostered while a table insertion mode
+        // remained active, clear those open frames before adding structure.
+        self.popThrough(target + 1);
+    }
+
+    fn closeScoped(self: *Builder, names: []const []const u8, stop: []const []const u8) void {
+        var i = self.open.items.len;
+        while (i > 1) {
+            i -= 1;
+            const node = self.nodes.items[self.open.items[i]];
+            if (node.ns == .html and one(node.value, names)) {
+                self.popThrough(i);
+                return;
+            }
+            if (foreignScopeFence(node) or node.ns == .html and one(node.value, stop)) return;
+        }
+    }
+
+    fn findOpen(self: *const Builder, name: []const u8) ?usize {
+        var i = self.open.items.len;
+        while (i > 0) {
+            i -= 1;
+            const node = self.nodes.items[self.open.items[i]];
+            if (node.ns != .html) continue;
+            if (eq(node.value, name)) return i;
+            if (eq(node.value, "template")) return null;
+        }
+        return null;
+    }
+
+    // The parser stores each template's persistent insertion mode on
+    // the open template node; a nested template starts independently.
+    fn virtualTemplate(self: *const Builder) ?usize {
+        if (self.findOpen("table") != null) return null;
+        const at = self.findOpen("template") orelse return null;
+        if (self.fragment and at == 0) return null;
+        return at;
+    }
+
+    fn virtualTemplateTable(self: *const Builder) ?usize {
+        const at = self.virtualTemplate() orelse return null;
+        return switch (self.nodes.items[self.open.items[at]].template_mode) {
+            .table, .table_body, .row => at,
+            else => null,
+        };
+    }
+
+    fn acceptTemplateStart(self: *Builder, tag: []const u8) bool {
+        const at = self.virtualTemplate() orelse return true;
+        const id = self.open.items[at];
+        const n = &self.nodes.items[id];
+        if (n.template_mode == .initial) {
+            if (one(tag, &.{ "base", "basefont", "bgsound", "link", "meta", "noframes", "script", "style", "template", "title" })) return true;
+            n.template_mode = if (one(tag, &.{ "caption", "colgroup", "tbody", "tfoot", "thead" })) .table else if (eq(tag, "col")) .column else if (eq(tag, "tr")) .table_body else if (one(tag, &.{ "td", "th" })) .row else .body;
+        }
+        if (!one(tag, &.{ "caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr" })) return true;
+        // A virtual row/section cannot be closed by a token if there is
+        // no real counterpart on the stack. Reprocess only admissible
+        // structural tokens; ordinary body tokens still foster normally.
+        if (n.template_mode == .body) return false;
+        if (n.template_mode == .column) return eq(tag, "col");
+        if (one(tag, &.{ "caption", "col", "colgroup", "tbody", "tfoot", "thead" })) {
+            return n.template_mode == .table;
+        }
+        if (eq(tag, "tr") and n.template_mode == .row) return false;
+        return true;
+    }
+
+    fn inTable(self: *const Builder) bool {
+        const node = self.nodes.items[self.current()];
+        return node.ns == .html and one(node.value, &.{ "table", "colgroup", "tbody", "tfoot", "thead", "tr" });
+    }
+
+    fn foster(self: *const Builder) struct { Id, ?Id } {
+        if (self.findOpen("table")) |i| {
+            const table = self.open.items[i];
+            if (self.nodes.items[table].parent) |p| return .{ p, table };
+        }
+        if (self.virtualTemplateTable()) |at| return .{ self.open.items[at], null };
+        return .{ self.current(), null };
+    }
+
+    fn start(self: *Builder, t: token.Token) !void {
+        self.strip_initial_lf = null;
+        const name = t.value;
+        const context = self.nodes.items[self.current()];
+        var ns = self.currentNs();
+        if (context.ns == .math) {
+            if (one(context.value, &.{ "mi", "mo", "mn", "ms", "mtext" }) and one(name, &.{ "mglyph", "malignmark" }))
+                ns = .math;
+            if (eq(context.value, "annotation-xml") and eq(name, "svg")) ns = .html;
+        }
+        if (ns != .html and (foreignBreakout(name) or eq(name, "font") and t.hasAnyAttribute(&.{ "color", "face", "size" }))) {
+            self.popForeignContent();
+            ns = .html;
+        }
+        if (ns == .html) {
+            if (one(name, &.{ "html", "head", "body" })) {
+                if (self.findOpen("template") != null) return;
+                if (eq(name, "html")) return self.setAuthored(self.html, t, false);
+                if (eq(name, "body")) if (self.body) |body| {
+                    self.frameset_ok = false;
+                    return self.setAuthored(body, t, false);
+                };
+                return;
+            }
+            const inside_template = self.findOpen("template") != null;
+            if (eq(name, "frame") and (self.phase == .body or inside_template)) return;
+            if (eq(name, "frameset") and inside_template) return;
+            if (!self.acceptTemplateStart(name)) return;
+            if (self.phase == .body and eq(name, "frameset")) {
+                const body = self.body orelse return;
+                if (!self.frameset_ok or self.open.items.len < 2 or self.open.items[1] != body or self.findOpen("template") != null) return;
+                self.detach(body);
+                self.body = null;
+                self.popThrough(1);
+                self.active.clearRetainingCapacity();
+                self.detached_formatting_boundary = null;
+                self.phase = .frameset;
+            }
+            if (self.phase == .body and one(name, &.{ "pre", "listing", "li", "dd", "dt", "button", "applet", "marquee", "object", "table", "area", "br", "embed", "img", "keygen", "wbr", "hr", "textarea", "xmp", "iframe", "select", "template" }))
+                self.frameset_ok = false;
+            if (eq(name, "form") and inside_template and self.findOpen("table") != null and self.inTable() and
+                !(self.fragment and self.findOpen("template") == 0))
+            {
+                // In a literal table inside an HTML template, this element
+                // stays with the table, but does not become the document's
+                // active form or an open stack entry.
+                try self.setAuthored(try self.insert(self.current(), null, .element, "form", .html), t, true);
+                return;
+            }
+            if (eq(name, "form") and (self.findOpen("template") == null or self.fragment and self.findOpen("template") == 0 and self.inTable())) {
+                if (self.form != null) return;
+                if (self.inTable() and !eq(self.kind(self.current()), "colgroup")) {
+                    // In-table form insertion leaves the pointer set, but
+                    // does not keep the form on the open-element stack.
+                    const form = try self.insert(self.current(), null, .element, "form", .html);
+                    try self.setAuthored(form, t, true);
+                    self.form = form;
+                    return;
+                }
+            }
+            if (eq(name, "select")) {
+                if (self.scopeIndex(&.{"select"}, .ordinary)) |at| {
+                    self.popThrough(at);
+                    return;
+                }
+            }
+            if (eq(name, "input")) {
+                // An authored select closes and the input uses its new
+                // enclosing context. Pinned Chromium keeps an input directly
+                // in a detached select fragment; WPT expects it discarded.
+                if (self.scopeIndex(&.{"select"}, .ordinary)) |at| {
+                    if (!self.fragment or at != 0) self.popThrough(at);
+                }
+            }
+            const implicit_table = self.fragment and self.findOpen("table") == null and self.nodes.items[self.html].ns == .html and one(self.kind(self.html), &.{ "tbody", "thead", "tfoot", "tr", "caption", "td", "th", "colgroup" });
+            if (self.fragment and eq(name, "table") and self.findOpen("table") == 0 and self.scopeIndex(&.{ "caption", "td", "th" }, .table) == null) return;
+            if (implicit_table and one(name, &.{ "caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr" })) {
+                const root_name = self.kind(self.html);
+                if ((one(root_name, &.{ "tbody", "thead", "tfoot" }) and one(name, &.{ "tr", "td", "th" })) or
+                    (eq(root_name, "tr") and one(name, &.{ "td", "th" })) or
+                    (eq(root_name, "colgroup") and eq(name, "col")))
+                {
+                    // A structural start is processed in the virtual root's
+                    // insertion mode even after fostered nodes or a cell.
+                    const row = if (one(name, &.{ "td", "th" })) self.findOpen("tr") else null;
+                    self.popThrough(if (row) |index| index + 1 else 1);
+                    if (one(root_name, &.{ "tbody", "thead", "tfoot" }) and one(name, &.{ "td", "th" }) and row == null) {
+                        try self.push(try self.insert(self.current(), null, .element, "tr", .html));
+                    }
+                } else return;
+            }
+            if (!implicit_table and one(name, &.{ "caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr" }) and self.findOpen("table") == null and self.findOpen("template") == null) return;
+            try self.tableContext(name);
+
+            if (one(name, &.{ "option", "optgroup" })) {
+                if (self.open.items.len > 1 and eq(self.kind(self.current()), "option")) _ = self.open.pop();
+                if (self.open.items.len > 1 and eq(name, "optgroup") and eq(self.kind(self.current()), "optgroup")) _ = self.open.pop();
+            }
+
+            // A run of columns directly under a table implies one colgroup.
+            // Other content exits the column group, as in the tree builder's
+            // separate in-column-group insertion mode.
+            if (eq(self.kind(self.current()), "colgroup") and !one(name, &.{ "col", "template" })) {
+                if (self.open.items.len == 1) return;
+                _ = self.open.pop();
+            }
+            if (eq(name, "col") and (eq(self.kind(self.current()), "table") or
+                (eq(self.kind(self.current()), "template") and self.virtualTemplateTable() != null)))
+            {
+                try self.push(try self.insert(self.current(), null, .element, "colgroup", .html));
+            }
+
+            if (self.phase == .body and eq(name, "input") and self.inTable()) {
+                const id = try self.insert(null, null, .element, "input", .html);
+                try self.setAuthored(id, t, true);
+                // The hidden special case does not reconstruct active
+                // formatting elements. Other inputs use normal in-body
+                // reconstruction with the effective foster parent.
+                if (self.inputIsHidden(id)) return self.move(id, self.current(), null);
+                try self.reconstruct();
+                const parent, const before = if (self.inTable()) self.foster() else .{ self.current(), null };
+                try self.move(id, parent, before);
+                self.frameset_ok = false;
+                return;
+            }
+
+            if (one(name, &.{ "li", "dt", "dd" })) self.closePreviousListItem(name);
+            if (inBodyBlockStart(name) or one(name, &.{ "form", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "dd", "dt", "listing", "plaintext", "pre", "xmp" }) or eq(name, "table") and self.document_mode != .quirks) {
+                if (self.scopeIndex(&.{"p"}, .button)) |at| self.closeImplied(at, "p");
+            }
+            if (eq(name, "hr")) {
+                if (self.findOpen("select")) |select| {
+                    if (self.inOrdinaryScope(self.open.items[select])) self.generateImpliedEndTags();
+                }
+            }
+            if (eq(name, "button")) {
+                if (self.scopeIndex(&.{"button"}, .ordinary)) |at| self.closeImplied(at, "");
+            }
+            if (self.open.items.len > 1 and one(name, &.{ "h1", "h2", "h3", "h4", "h5", "h6" }) and one(self.kind(self.current()), &.{ "h1", "h2", "h3", "h4", "h5", "h6" })) _ = self.open.pop();
+
+            if (self.virtualTemplateTable()) |at| {
+                const template = self.open.items[at];
+                if (self.current() == template and one(name, &.{ "tr", "td", "th" })) {
+                    const mode = self.nodes.items[template].template_mode;
+                    if (mode == .table) try self.push(try self.insert(template, null, .element, "tbody", .html));
+                    if (mode != .row and one(name, &.{ "td", "th" })) {
+                        try self.push(try self.insert(self.current(), null, .element, "tr", .html));
+                    }
+                } else if (one(self.kind(self.current()), &.{ "tbody", "tfoot", "thead" }) and one(name, &.{ "td", "th" })) {
+                    try self.push(try self.insert(self.current(), null, .element, "tr", .html));
+                }
+            }
+            if (one(name, &.{ "tr", "td", "th" }) and self.findOpen("table") != null) {
+                self.closeScoped(&.{ "td", "th" }, &.{ "tr", "table", "template" });
+                if (eq(name, "tr")) self.closeScoped(&.{"tr"}, &.{ "table", "template" });
+                if (eq(self.kind(self.current()), "table")) {
+                    try self.push(try self.insert(self.current(), null, .element, "tbody", .html));
+                }
+                if (one(name, &.{ "td", "th" }) and one(self.kind(self.current()), &.{ "tbody", "thead", "tfoot" })) {
+                    try self.push(try self.insert(self.current(), null, .element, "tr", .html));
+                }
+            } else if (one(name, &.{ "tbody", "thead", "tfoot" }) and self.findOpen("table") != null) {
+                self.closeScoped(&.{ "tbody", "thead", "tfoot" }, &.{ "table", "template" });
+            }
+            const ruby_annotation = one(name, &.{ "rb", "rtc", "rp", "rt" });
+            if (ruby_annotation) {
+                if (self.findOpen("ruby")) |ruby| {
+                    if (self.nodes.items[self.open.items[ruby]].ns == .html and self.inOrdinaryScope(self.open.items[ruby]))
+                        self.generateImpliedEndTagsExcept(if (one(name, &.{ "rp", "rt" })) "rtc" else "");
+                }
+            }
+            if (self.phase == .body and eq(name, "a")) try self.closePriorAnchor();
+            if (self.phase == .body and !ruby_annotation and !inBodyBlockStart(name) and !one(name, &.{ "caption", "col", "colgroup", "dt", "dd", "form", "li", "listing", "plaintext", "pre", "base", "basefont", "bgsound", "link", "meta", "noframes", "script", "style", "title", "table", "tbody", "td", "template", "tfoot", "th", "thead", "tr" })) {
+                try self.reconstruct();
+            }
+            if (self.phase == .body and eq(name, "nobr")) {
+                if (self.findOpen("nobr")) |prior| {
+                    if (self.inOrdinaryScope(self.open.items[prior])) {
+                        if (!try self.adopt("nobr")) self.endAny("nobr");
+                        try self.reconstruct();
+                    }
+                }
+            }
+            if (eq(name, "svg")) ns = .svg else if (eq(name, "math")) ns = .math;
+        }
+        const canonical = try std.ascii.allocLowerString(self.a, name);
+        const adjusted = if (ns == .svg) svgName(canonical) else canonical;
+        const table_place = self.currentNs() == .html and self.inTable() and !one(name, &.{ "tbody", "thead", "tfoot", "tr", "td", "th", "caption", "colgroup", "col", "style", "script", "template", "input" });
+        const parent, const before = if (table_place) self.foster() else .{ self.current(), null };
+        const id = try self.insert(parent, before, .element, adjusted, ns);
+        try self.setAuthored(id, t, true);
+        if (ns == .html and eq(name, "selectedcontent")) self.has_selected_content = true;
+        if (self.phase == .body and ns == .html and eq(name, "input") and !self.inputIsHidden(id)) self.frameset_ok = false;
+        if (ns == .html and eq(name, "form") and self.findOpen("template") == null) self.form = id;
+        if (ns == .html and (token.isVoid(name) or one(name, &.{ "frame", "basefont", "bgsound", "keygen" })) or ns != .html and t.self_closing) return;
+        try self.push(id);
+        if (ns != .html) return;
+        if (one(name, &.{ "template", "caption", "td", "th", "applet", "marquee", "object" })) self.nodes.items[id].formatting_boundary = self.active.items.len;
+        if (formatting(name)) try self.addFormatting(id);
+        if (one(name, &.{ "textarea", "pre", "listing" })) self.strip_initial_lf = id;
+        if (one(name, &.{ "textarea", "title" })) {
+            self.scanner.enterText(.rcdata, name);
+        } else if (eq(name, "script")) {
+            self.scanner.enterText(.script, name);
+        } else if (one(name, &.{ "style", "xmp", "iframe", "noembed", "noframes" })) {
+            self.scanner.enterText(.rawtext, name);
+        } else if (eq(name, "plaintext")) {
+            self.scanner.enterText(.plaintext, name);
+        }
+    }
+
+    fn inputIsHidden(self: *const Builder, id: Id) bool {
+        for (self.nodes.items[id].attributes) |attribute| {
+            if (eq(attribute.name, "type")) return eq(attribute.value, "hidden");
+        }
+        return false;
+    }
+
+    fn popForeignContent(self: *Builder) void {
+        while ((!self.fragment or self.open.items.len > 1) and self.currentNs() != .html) _ = self.open.pop();
+    }
+
+    fn inOrdinaryScope(self: *const Builder, target: Id) bool {
+        var i = self.open.items.len;
+        while (i != 0) {
+            i -= 1;
+            const id = self.open.items[i];
+            if (id == target) return true;
+            const n = self.nodes.items[id];
+            if (n.ns == .html and one(n.value, &.{ "applet", "caption", "html", "table", "td", "th", "marquee", "object", "template" })) return false;
+            if (foreignScopeFence(n)) return false;
+        }
+        return false;
+    }
+
+    fn generateImpliedEndTags(self: *Builder) void {
+        self.generateImpliedEndTagsExcept("");
+    }
+
+    fn generateImpliedEndTagsExcept(self: *Builder, except: []const u8) void {
+        while (self.open.items.len > 1) {
+            const node = self.nodes.items[self.current()];
+            if (node.ns != .html or eq(node.value, except) or !one(node.value, &.{ "dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc" })) return;
+            _ = self.open.pop();
+        }
+    }
+
+    const Scope = enum { ordinary, button, list_item, table };
+
+    fn scopeIndex(self: *const Builder, names: []const []const u8, scope: Scope) ?usize {
+        var i = self.open.items.len;
+        while (i != 0) {
+            i -= 1;
+            const node = self.nodes.items[self.open.items[i]];
+            if (node.ns == .html and one(node.value, names) and (!self.fragment or i != 0)) return i;
+            if (scope != .table and foreignScopeFence(node)) return null;
+            if (node.ns != .html) continue;
+            if (one(node.value, &.{ "html", "table", "template" })) return null;
+            if (scope == .table) continue;
+            if (one(node.value, &.{ "applet", "caption", "td", "th", "marquee", "object" })) return null;
+            if (scope == .button and eq(node.value, "button")) return null;
+            if (scope == .list_item and one(node.value, &.{ "ul", "ol" })) return null;
+        }
+        return null;
+    }
+
+    fn closeImplied(self: *Builder, at: usize, except: []const u8) void {
+        self.generateImpliedEndTagsExcept(except);
+        if (at < self.open.items.len) self.popThrough(at);
+    }
+
+    fn closePreviousListItem(self: *Builder, name: []const u8) void {
+        var i = self.open.items.len;
+        const candidates: []const []const u8 = if (eq(name, "li")) &.{"li"} else &.{ "dt", "dd" };
+        while (i != 0) {
+            i -= 1;
+            const node = self.nodes.items[self.open.items[i]];
+            if (node.ns == .html and one(node.value, candidates)) {
+                self.closeImplied(i, node.value);
+                return;
+            }
+            // Chromium's pinned release still traverses search here, unlike
+            // the newer upstream special-element list. Preserve that measured
+            // divergence without weakening other ordinary scope boundaries.
+            if (special(node) and !(node.ns == .html and one(node.value, &.{ "address", "div", "p", "search" }))) return;
+        }
+    }
+
+    fn closePriorAnchor(self: *Builder) !void {
+        for (self.active.items[self.activeBoundary()..]) |id| {
+            if (!eq(self.kind(id), "a")) continue;
+            _ = try self.adopt("a");
+            if (std.mem.indexOfScalar(Id, self.active.items, id)) |at| _ = self.active.orderedRemove(at);
+            if (std.mem.indexOfScalar(Id, self.open.items, id)) |at| _ = self.open.orderedRemove(at);
+            return;
+        }
+    }
+
+    fn end(self: *Builder, name: []const u8) !void {
+        self.strip_initial_lf = null;
+        if (self.currentNs() != .html and one(name, &.{ "br", "p" })) self.popForeignContent();
+        // In foreign content, match the foreign element itself before
+        // encountering an HTML element that switches back to HTML rules.
+        var foreign_at = self.open.items.len;
+        while (foreign_at != 0) {
+            foreign_at -= 1;
+            const node = self.nodes.items[self.open.items[foreign_at]];
+            if (node.ns == .html) break;
+            if (eq(node.value, name) and (!self.fragment or foreign_at != 0)) {
+                self.popThrough(foreign_at);
+                return;
+            }
+        }
+        if (self.phase == .body and one(name, &.{ "body", "html" })) {
+            if (self.scopeIndex(&.{"body"}, .ordinary) != null and self.findOpen("template") == null) {
+                self.phase = .after_body;
+                self.document_after_html = eq(name, "html");
+            }
+            return;
+        }
+        if (eq(name, "form") and self.findOpen("template") == null) {
+            const id = self.form orelse return;
+            self.form = null;
+            if (!self.inOrdinaryScope(id)) return;
+            self.generateImpliedEndTags();
+            if (std.mem.indexOfScalar(Id, self.open.items, id)) |i| _ = self.open.orderedRemove(i);
+            return;
+        }
+        if (eq(name, "br")) return self.start(.{ .kind = .start_tag, .value = "br" });
+        if (eq(name, "p")) {
+            if (self.scopeIndex(&.{"p"}, .button)) |i| {
+                self.closeImplied(i, "p");
+            } else {
+                try self.start(.{ .kind = .start_tag, .value = "p" });
+                if (self.scopeIndex(&.{"p"}, .button)) |i| self.closeImplied(i, "p");
+            }
+            return;
+        }
+        if (one(name, &.{ "table", "tbody", "tfoot", "thead", "tr", "td", "th", "caption" })) {
+            if (self.scopeIndex(&.{name}, .table)) |i| self.popThrough(i);
+            return;
+        }
+        if (eq(name, "template")) {
+            if (self.findOpen(name)) |i| if (!self.fragment or i != 0) self.popThrough(i);
+            return;
+        }
+        if (one(name, heading_elements)) {
+            if (self.scopeIndex(heading_elements, .ordinary)) |i| self.closeImplied(i, "");
+            return;
+        }
+        if (one(name, &.{ "applet", "marquee", "object" })) {
+            if (self.scopeIndex(&.{name}, .ordinary)) |i| {
+                const boundary = self.nodes.items[self.open.items[i]].formatting_boundary;
+                self.closeImplied(i, "");
+                if (boundary) |b| self.clearFormattingTo(@min(b, self.active.items.len));
+            }
+            return;
+        }
+        if (inBodyBlockStart(name) or one(name, &.{ "li", "dd", "dt", "button", "listing", "pre", "select", "form" })) {
+            const scope: Scope = if (eq(name, "li")) .list_item else .ordinary;
+            if (self.scopeIndex(&.{name}, scope)) |i| self.closeImplied(i, if (one(name, &.{ "li", "dd", "dt" })) name else "");
+            return;
+        }
+        if (formatting(name)) {
+            if (self.scopeIndex(&.{"select"}, .ordinary)) |select| {
+                if (self.findOpen(name)) |formatter| {
+                    // The pinned browser does not let formatting outside a
+                    // select be ended from the select's contents.
+                    if (formatter < select) return;
+                }
+            }
+            if (try self.adopt(name)) return;
+        }
+        self.endAny(name);
+    }
+
+    fn endAny(self: *Builder, name: []const u8) void {
+        // "Any other end tag" cannot cross a special element.
+        var at = self.open.items.len;
+        while (at > 1) {
+            at -= 1;
+            const node = self.nodes.items[self.open.items[at]];
+            if (node.ns == .html and eq(node.value, name)) {
+                self.closeImplied(at, name);
+                return;
+            }
+            if (special(node)) return;
+        }
+    }
+
+    fn addText(self: *Builder, t: token.Token) !void {
+        const mode: refs.Mode = switch (t.mode) {
+            .data => .data,
+            .rcdata => .rcdata,
+            .rawtext, .script, .plaintext => .raw_text,
+        };
+        return self.addDecodedText(try refs.decode(self.a, t.value, mode), t.mode);
+    }
+
+    fn addDecodedText(self: *Builder, raw: []const u8, text_mode: token.Mode) !void {
+        var value = raw;
+        if (self.strip_initial_lf == self.current() and value.len > 0 and value[0] == '\n') value = value[1..];
+        self.strip_initial_lf = null;
+        if (value.len == 0) return;
+        if (self.phase == .body and text_mode == .data and !whitespace(value)) self.frameset_ok = false;
+        if (eq(self.kind(self.current()), "colgroup") and !whitespace(value)) {
+            if (self.open.items.len == 1) return;
+            _ = self.open.pop();
+        }
+        if (self.phase == .body and (text_mode == .data or text_mode == .plaintext) and (!self.inTable() or !whitespace(value))) try self.reconstruct();
+        const parent, const before = if (self.inTable() and !whitespace(value)) self.foster() else .{ self.current(), null };
+        const p = self.nodes.items[parent];
+        const previous = if (before) |sibling| self.nodes.items[sibling].previous else p.last;
+        if (!p.separate and previous != null and self.nodes.items[previous.?].kind == .text and !self.nodes.items[previous.?].is_comment and self.nodes.items[previous.?].processing_target == null) {
+            const n = &self.nodes.items[previous.?];
+            if (n.text.items.len == 0) try n.text.appendSlice(self.a, n.value);
+            try n.text.appendSlice(self.a, value);
+            n.value = n.text.items;
+        } else {
+            _ = try self.insert(parent, before, .text, value, .html);
+        }
+        self.nodes.items[parent].separate = false;
+    }
+
+    fn hasAttribute(n: Node, name: []const u8) bool {
+        for (n.attributes) |a| if (eq(a.name, name)) return true;
+        return false;
+    }
+
+    fn selectDefaultsToFirst(n: Node) bool {
+        for (n.attributes) |attribute| {
+            if (!eq(attribute.name, "size")) continue;
+            var value = attribute.value;
+            while (value.len > 0 and token.whitespace(value[0])) value = value[1..];
+            if (value.len > 0 and value[0] == '+') value = value[1..];
+            while (value.len > 0 and value[0] == '0') value = value[1..];
+            if (value.len == 0 or !std.ascii.isDigit(value[0])) return true;
+            // Only distinguish 0/default and 1 from 2+; the HTML non-negative
+            // integer parser consumes a decimal prefix. No integer overflow.
+            return value[0] == '1' and (value.len == 1 or !std.ascii.isDigit(value[1]));
+        }
+        return true;
+    }
+
+    fn nextDescendant(self: *const Builder, root: Id, id: Id, skip_children: bool) ?Id {
+        if (!skip_children) if (self.nodes.items[id].first) |first| return first;
+        var cursor = id;
+        while (cursor != root) {
+            const n = self.nodes.items[cursor];
+            if (n.next) |next| return next;
+            cursor = n.parent orelse return null;
+        }
+        return null;
+    }
+
+    fn cloneOptionBranch(self: *Builder, source: Id, parent: Id, depth: u16) !void {
+        if (depth >= self.limits.depth) return error.DepthLimit;
+        const n = self.nodes.items[source];
+        if (n.kind == .element and
+            ((n.ns != .math and eq(n.value, "script")) or
+                (n.ns == .html and one(n.value, &.{ "frame", "iframe", "embed", "object" })))) return;
+        const clone = try self.insert(parent, null, n.kind, n.value, n.ns);
+        self.nodes.items[clone].origin = .reconstructed;
+        self.nodes.items[clone].attributes = n.attributes;
+        self.nodes.items[clone].is_comment = n.is_comment;
+        self.nodes.items[clone].processing_target = n.processing_target;
+        if (n.kind == .element and n.ns == .html and eq(n.value, "template")) return;
+        var child = n.first;
+        while (child) |id| : (child = self.nodes.items[id].next) try self.cloneOptionBranch(id, clone, depth + 1);
+    }
+
+    // Initial single-select document projection, not live DOM selectedness
+    // or fragment parsing. Match pinned Chromium's no-selection behavior:
+    // retain authored selectedcontent when there is no selected option.
+    // Multiple selects are deliberately left untouched by this profile.
+    fn materializeSelectedContent(self: *Builder) !void {
+        const original_count = self.nodes.items.len;
+        const OptionCache = union(enum) { uncomputed, computed: ?Id };
+        const cache = try self.a.alloc(OptionCache, original_count);
+        defer self.a.free(cache);
+        @memset(cache, .uncomputed);
+        for (0..original_count) |i| {
+            const target: Id = @intCast(i);
+            const node = self.nodes.items[target];
+            if (node.kind != .element or node.ns != .html or !eq(node.value, "selectedcontent")) continue;
+            var nearest: ?Id = null;
+            var connected = false;
+            var cursor = node.parent;
+            while (cursor) |id| : (cursor = self.nodes.items[id].parent) {
+                if (id == self.html) connected = true;
+                const ancestor = self.nodes.items[id];
+                if (ancestor.ns != .html) continue;
+                if (one(ancestor.value, &.{ "option", "selectedcontent", "template" })) {
+                    nearest = null;
+                    break;
+                }
+                if (!eq(ancestor.value, "select")) continue;
+                if (nearest != null) {
+                    nearest = null;
+                    break;
+                }
+                nearest = id;
+            }
+            if (!connected) continue;
+            const select = nearest orelse continue;
+            if (cache[select] == .uncomputed) cache[select] = .{ .computed = self.initialSelectedOption(select) };
+            const option = cache[select].computed orelse continue;
+            while (self.nodes.items[target].first) |id| self.detach(id);
+            var descendant = self.nodes.items[option].first;
+            while (descendant) |id| : (descendant = self.nodes.items[id].next) try self.cloneOptionBranch(id, target, 0);
+        }
+    }
+
+    fn initialSelectedOption(self: *const Builder, select: Id) ?Id {
+        const select_node = self.nodes.items[select];
+        if (hasAttribute(select_node, "multiple")) return null;
+        var first_enabled: ?Id = null;
+        var explicit: ?Id = null;
+        var descendant = select_node.first;
+        while (descendant) |id| {
+            const n = self.nodes.items[id];
+            const is_html_element = n.kind == .element and n.ns == .html;
+            const option = is_html_element and eq(n.value, "option");
+            if (option) {
+                if (hasAttribute(n, "selected")) explicit = id;
+                if (first_enabled == null and !hasAttribute(n, "disabled")) {
+                    var group = n.parent;
+                    var disabled = false;
+                    while (group) |group_id| : (group = self.nodes.items[group_id].parent) {
+                        if (group_id == select) break;
+                        const g = self.nodes.items[group_id];
+                        if (g.ns == .html and eq(g.value, "optgroup")) {
+                            disabled = hasAttribute(g, "disabled");
+                            break;
+                        }
+                    }
+                    if (!disabled) first_enabled = id;
+                }
+            }
+            descendant = self.nextDescendant(select, id, is_html_element and
+                one(n.value, &.{ "option", "datalist", "select", "selectedcontent", "template" }));
+        }
+        return explicit orelse if (selectDefaultsToFirst(select_node)) first_enabled else null;
+    }
+
+    fn diagnosticRows(self: *const Builder) ![]DiagnosticRow {
+        var out: std.ArrayList(DiagnosticRow) = .empty;
+        errdefer out.deinit(self.a);
+        for (self.leading_comments.items) |id| try self.flattenDiagnostic(id, null, &out, 0);
+        try self.flattenDiagnostic(self.html, null, &out, 0);
+        for (self.trailing_comments.items) |id| try self.flattenDiagnostic(id, null, &out, 0);
+        return out.toOwnedSlice(self.a);
+    }
+
+    fn flattenDiagnostic(self: *const Builder, id: Id, parent: ?Id, out: *std.ArrayList(DiagnosticRow), depth: u16) !void {
+        if (depth >= self.limits.depth) return error.DepthLimit;
+        const n = self.nodes.items[id];
+        const index: Id = @intCast(out.items.len);
+        try out.append(self.a, .{
+            .kind = if (n.processing_target != null) .processing_instruction else if (n.is_comment) .comment else if (n.kind == .element) .element else .text,
+            .parent = parent,
+            .value = n.value,
+            .namespace = if (n.kind == .element) namespaceUri(n.ns) else null,
+            .attributes = n.attributes,
+            .processing_target = n.processing_target,
+        });
+        var child = n.first;
+        while (child) |next| : (child = self.nodes.items[next].next) try self.flattenDiagnostic(next, index, out, depth + 1);
+    }
+
+    fn flattenDom(self: *const Builder, id: Id, parent: ?Id, out: *std.ArrayList(DomRow), depth: u16, include_template_contents: bool) !void {
+        if (depth >= self.limits.depth) return error.DepthLimit;
+        const n = self.nodes.items[id];
+        const index: Id = @intCast(out.items.len);
+        try out.append(self.a, .{
+            .kind = n.kind,
+            .parent = parent,
+            .value = n.value,
+            .namespace = if (n.kind == .element) namespaceUri(n.ns) else null,
+            .origin = if (n.kind == .text) .text else n.origin,
+            .start_tag = n.start_tag,
+            .attributes = n.attributes,
+        });
+        if (!include_template_contents and n.kind == .element and n.ns == .html and eq(n.value, "template")) return;
+        var child = n.first;
+        while (child) |c| : (child = self.nodes.items[c].next) try self.flattenDom(c, index, out, depth + 1, include_template_contents);
+    }
+
+    fn flatten(self: *const Builder, id: Id, parent: ?Id, out: *std.ArrayList(dom.Node), depth: u16) !void {
+        if (depth >= self.limits.depth) return error.DepthLimit;
+        const n = self.nodes.items[id];
+        const index: Id = @intCast(out.items.len);
+        try out.append(self.a, .{ .kind = n.kind, .parent = parent, .value = n.value });
+        if (n.kind == .element and n.ns == .html and eq(n.value, "template")) return;
+        var child = n.first;
+        while (child) |c| : (child = self.nodes.items[c].next) try self.flatten(c, index, out, depth + 1);
+    }
+};
+
+fn sameAttributes(a: []const Attribute, b: []const Attribute) bool {
+    if (a.len != b.len) return false;
+    for (a) |attr| {
+        for (b) |candidate| {
+            if (std.mem.eql(u8, attr.name, candidate.name) and std.mem.eql(u8, attr.value, candidate.value)) break;
+        } else return false;
+    }
+    return true;
+}
+
+const heading_elements = &.{ "h1", "h2", "h3", "h4", "h5", "h6" };
+
+fn foreignScopeFence(n: Node) bool {
+    return switch (n.ns) {
+        .svg => one(n.value, &.{ "desc", "foreignObject", "title" }),
+        .math => one(n.value, &.{ "mi", "mo", "mn", "ms", "mtext", "annotation-xml" }),
+        .html => false,
+    };
+}
+
+// HTML tags that leave foreign-content processing. The attribute-dependent
+// legacy <font> rule is outside this unconditional tag set.
+fn foreignBreakout(name: []const u8) bool {
+    return one(name, &.{
+        "b",     "big",  "blockquote", "body", "br",  "center", "code", "dd",    "div",  "dl",     "dt",     "em",      "embed",
+        "h1",    "h2",   "h3",         "h4",   "h5",  "h6",     "head", "hr",    "i",    "img",    "li",     "listing", "menu",
+        "meta",  "nobr", "ol",         "p",    "pre", "ruby",   "s",    "small", "span", "strong", "strike", "sub",     "sup",
+        "table", "tt",   "u",          "ul",   "var",
+    });
+}
+
+fn tableRelated(name: []const u8) bool {
+    return one(name, &.{ "table", "tbody", "tfoot", "thead", "tr" });
+}
+
+fn special(n: Node) bool {
+    return switch (n.ns) {
+        .html => one(n.value, &.{
+            "address",   "applet", "area",     "article",  "aside",    "base",       "basefont", "bgsound", "blockquote", "body",
+            "br",        "button", "caption",  "center",   "col",      "colgroup",   "dd",       "details", "dialog",     "dir",
+            "div",       "dl",     "dt",       "embed",    "fieldset", "figcaption", "figure",   "footer",  "form",       "frame",
+            "frameset",  "h1",     "h2",       "h3",       "h4",       "h5",         "h6",       "head",    "header",     "hgroup",
+            "hr",        "html",   "iframe",   "img",      "input",    "li",         "link",     "listing", "main",       "marquee",
+            "menu",      "meta",   "nav",      "noembed",  "noframes", "noscript",   "object",   "ol",      "p",          "param",
+            "plaintext", "pre",    "script",   "search",   "section",  "select",     "source",   "style",   "summary",    "table",
+            "tbody",     "td",     "template", "textarea", "tfoot",    "th",         "thead",    "title",   "tr",         "track",
+            "ul",        "wbr",    "xmp",
+        }),
+        .svg => one(n.value, &.{ "desc", "foreignObject", "title" }),
+        .math => one(n.value, &.{ "mi", "mo", "mn", "ms", "mtext", "annotation-xml" }),
+    };
+}
+
+fn namespaceUri(ns: Namespace) []const u8 {
+    return switch (ns) {
+        .html => "http://www.w3.org/1999/xhtml",
+        .svg => "http://www.w3.org/2000/svg",
+        .math => "http://www.w3.org/1998/Math/MathML",
+    };
+}
+
+fn qualifiedAttribute(name: []const u8, ns: Namespace) struct { []const u8, ?[]const u8 } {
+    if (ns == .html) return .{ name, null };
+    if (one(name, &.{ "xlink:actuate", "xlink:arcrole", "xlink:href", "xlink:role", "xlink:show", "xlink:title", "xlink:type" }))
+        return .{ name[6..], "http://www.w3.org/1999/xlink" };
+    if (one(name, &.{ "xml:lang", "xml:space" })) return .{ name[4..], "http://www.w3.org/XML/1998/namespace" };
+    if (eq(name, "xmlns")) return .{ name, "http://www.w3.org/2000/xmlns/" };
+    if (eq(name, "xmlns:xlink")) return .{ name[6..], "http://www.w3.org/2000/xmlns/" };
+    return .{ name, null };
+}
+
+fn svgAttribute(name: []const u8) []const u8 {
+    const adjusted = [_][]const u8{
+        "attributeName",     "attributeType",    "baseFrequency",       "baseProfile",         "calcMode",          "clipPathUnits",
+        "diffuseConstant",   "edgeMode",         "filterUnits",         "glyphRef",            "gradientTransform", "gradientUnits",
+        "kernelMatrix",      "kernelUnitLength", "keyPoints",           "keySplines",          "keyTimes",          "lengthAdjust",
+        "limitingConeAngle", "markerHeight",     "markerUnits",         "markerWidth",         "maskContentUnits",  "maskUnits",
+        "numOctaves",        "pathLength",       "patternContentUnits", "patternTransform",    "patternUnits",      "pointsAtX",
+        "pointsAtY",         "pointsAtZ",        "preserveAlpha",       "preserveAspectRatio", "primitiveUnits",    "refX",
+        "refY",              "repeatCount",      "repeatDur",           "requiredExtensions",  "requiredFeatures",  "specularConstant",
+        "specularExponent",  "spreadMethod",     "startOffset",         "stdDeviation",        "stitchTiles",       "surfaceScale",
+        "systemLanguage",    "tableValues",      "targetX",             "targetY",             "textLength",        "viewBox",
+        "viewTarget",        "xChannelSelector", "yChannelSelector",    "zoomAndPan",
+    };
+    for (adjusted) |item| if (eq(name, item)) return item;
+    return name;
+}
+
+fn eq(a: []const u8, b: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(a, b);
+}
+fn one(name: []const u8, list: []const []const u8) bool {
+    for (list) |v| if (eq(name, v)) return true;
+    return false;
+}
+// HTML's "in body" paragraph-closing block-start group. These tags insert
+// directly rather than reconstructing active formatting around the block.
+// https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody
+fn inBodyBlockStart(name: []const u8) bool {
+    return one(name, &.{
+        "address", "article", "aside",  "blockquote", "center",   "details",
+        "dialog",  "dir",     "div",    "dl",         "fieldset", "figcaption",
+        "figure",  "footer",  "header", "hgroup",     "main",     "menu",
+        "nav",     "ol",      "p",      "search",     "section",  "summary",
+        "ul",
+    });
+}
+
+// HTML initial insertion mode compatibility identifiers. This is a
+// case-insensitive exact prefix table, not broad vendor-name matching.
+fn doctypeMode(d: token.Doctype) DocumentMode {
+    if (d.force_quirks or !eq(d.name, "html")) return .quirks;
+    const public = d.public_id orelse "";
+    const system = d.system_id orelse "";
+    if (eq(system, "http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd") or
+        one(public, &.{ "-//W3O//DTD W3 HTML Strict 3.0//EN//", "-/W3C/DTD HTML 4.0 Transitional/EN", "HTML" }))
+        return .quirks;
+    for (quirks_public_prefixes) |prefix| if (startsAsciiCaseless(public, prefix)) return .quirks;
+    for ([_][]const u8{ "-//W3C//DTD HTML 4.01 Frameset//", "-//W3C//DTD HTML 4.01 Transitional//" }) |prefix| {
+        if (startsAsciiCaseless(public, prefix)) return if (system.len == 0) .quirks else .limited_quirks;
+    }
+    for ([_][]const u8{ "-//W3C//DTD XHTML 1.0 Frameset//", "-//W3C//DTD XHTML 1.0 Transitional//" }) |prefix| {
+        if (startsAsciiCaseless(public, prefix)) return .limited_quirks;
+    }
+    return .standards;
+}
+
+fn startsAsciiCaseless(value: []const u8, prefix: []const u8) bool {
+    return value.len >= prefix.len and eq(value[0..prefix.len], prefix);
+}
+
+const quirks_public_prefixes = [_][]const u8{
+    "+//Silmaril//dtd html Pro v0r11 19970101//",
+    "-//AS//DTD HTML 3.0 asWedit + extensions//",
+    "-//AdvaSoft Ltd//DTD HTML 3.0 asWedit + extensions//",
+    "-//IETF//DTD HTML 2.0 Level 1//",
+    "-//IETF//DTD HTML 2.0 Level 2//",
+    "-//IETF//DTD HTML 2.0 Strict Level 1//",
+    "-//IETF//DTD HTML 2.0 Strict Level 2//",
+    "-//IETF//DTD HTML 2.0 Strict//",
+    "-//IETF//DTD HTML 2.0//",
+    "-//IETF//DTD HTML 2.1E//",
+    "-//IETF//DTD HTML 3.0//",
+    "-//IETF//DTD HTML 3.2 Final//",
+    "-//IETF//DTD HTML 3.2//",
+    "-//IETF//DTD HTML 3//",
+    "-//IETF//DTD HTML Level 0//",
+    "-//IETF//DTD HTML Level 1//",
+    "-//IETF//DTD HTML Level 2//",
+    "-//IETF//DTD HTML Level 3//",
+    "-//IETF//DTD HTML Strict Level 0//",
+    "-//IETF//DTD HTML Strict Level 1//",
+    "-//IETF//DTD HTML Strict Level 2//",
+    "-//IETF//DTD HTML Strict Level 3//",
+    "-//IETF//DTD HTML Strict//",
+    "-//IETF//DTD HTML//",
+    "-//Metrius//DTD Metrius Presentational//",
+    "-//Microsoft//DTD Internet Explorer 2.0 HTML Strict//",
+    "-//Microsoft//DTD Internet Explorer 2.0 HTML//",
+    "-//Microsoft//DTD Internet Explorer 2.0 Tables//",
+    "-//Microsoft//DTD Internet Explorer 3.0 HTML Strict//",
+    "-//Microsoft//DTD Internet Explorer 3.0 HTML//",
+    "-//Microsoft//DTD Internet Explorer 3.0 Tables//",
+    "-//Netscape Comm. Corp.//DTD HTML//",
+    "-//Netscape Comm. Corp.//DTD Strict HTML//",
+    "-//O'Reilly and Associates//DTD HTML 2.0//",
+    "-//O'Reilly and Associates//DTD HTML Extended 1.0//",
+    "-//O'Reilly and Associates//DTD HTML Extended Relaxed 1.0//",
+    "-//SQ//DTD HTML 2.0 HoTMetaL + extensions//",
+    "-//SoftQuad Software//DTD HoTMetaL PRO 6.0::19990601::extensions to HTML 4.0//",
+    "-//SoftQuad//DTD HoTMetaL PRO 4.0::19971010::extensions to HTML 4.0//",
+    "-//Spyglass//DTD HTML 2.0 Extended//",
+    "-//Sun Microsystems Corp.//DTD HotJava HTML//",
+    "-//Sun Microsystems Corp.//DTD HotJava Strict HTML//",
+    "-//W3C//DTD HTML 3 1995-03-24//",
+    "-//W3C//DTD HTML 3.2 Draft//",
+    "-//W3C//DTD HTML 3.2 Final//",
+    "-//W3C//DTD HTML 3.2//",
+    "-//W3C//DTD HTML 3.2S Draft//",
+    "-//W3C//DTD HTML 4.0 Frameset//",
+    "-//W3C//DTD HTML 4.0 Transitional//",
+    "-//W3C//DTD HTML Experimental 19960712//",
+    "-//W3C//DTD HTML Experimental 970421//",
+    "-//W3C//DTD W3 HTML//",
+    "-//W3O//DTD W3 HTML 3.0//",
+    "-//WebTechs//DTD Mozilla HTML 2.0//",
+    "-//WebTechs//DTD Mozilla HTML//",
+};
+
+fn whitespace(value: []const u8) bool {
+    for (value) |c| if (std.mem.indexOfScalar(u8, " \t\r\n\x0c", c) == null) return false;
+    return true;
+}
+fn svgName(name: []const u8) []const u8 {
+    for ([_][]const u8{ "altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion", "animateTransform", "clipPath", "feBlend", "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence", "foreignObject", "glyphRef", "linearGradient", "radialGradient", "textPath" }) |adjusted| {
+        if (eq(name, adjusted)) return adjusted;
+    }
+    return name;
+}
+
+test "browser document supplies implied structure and leaves the strict parser unchanged" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const doc = try parse(a, "  <title>A &amp; B</title><article><p>one<p>two", .{});
+    try std.testing.expectEqual(@as(usize, 10), doc.nodes.len);
+    try std.testing.expectEqualStrings("html", doc.nodes[0].value);
+    try std.testing.expectEqualStrings("A & B", doc.nodes[3].value);
+    try std.testing.expectEqualStrings("body", doc.nodes[4].value);
+    try std.testing.expectEqual(@as(?u16, 5), doc.nodes[8].parent);
+    try std.testing.expectEqualStrings("two", doc.nodes[9].value);
+    try std.testing.expectError(error.UnclosedElement, dom.parse(a, "<article><p>one", .{}));
+}
+
+test "fostered text is emitted before its table and joins adjacent text" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const doc = try parse(arena.allocator(), "<main>prefix<table>before<tr><td>cell</td></tr>after</table></main>", .{});
+    try std.testing.expectEqualStrings("prefixbeforeafter", doc.nodes[4].value);
+    try std.testing.expectEqualStrings("table", doc.nodes[5].value);
+    try std.testing.expectEqualStrings("tbody", doc.nodes[6].value);
+    try std.testing.expectEqualStrings("cell", doc.nodes[9].value);
+}
+
+test "template scope isolates formatting and projects only the template element" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const doc = try parse(arena.allocator(), "<body><template><i>hidden</template><p>outside</p>", .{});
+    try std.testing.expectEqual(@as(usize, 6), doc.nodes.len);
+    try std.testing.expectEqualStrings("template", doc.nodes[3].value);
+    try std.testing.expectEqualStrings("outside", doc.nodes[5].value);
+}
+
+test "input, node and depth budgets fail without an external document" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectError(error.InputTooLarge, parse(a, "<p>x", .{ .bytes = 1 }));
+    try std.testing.expectError(error.InvalidUtf8, parse(a, "\xff", .{}));
+    try std.testing.expectError(error.NodeLimit, parse(a, "<p>x", .{ .nodes = 4 }));
+    try std.testing.expectError(error.DepthLimit, parse(a, "<p><i>x", .{ .depth = 3 }));
+}
+
+test "form close generates implied ends without detaching DOM children" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const doc = try parse(arena.allocator(), "<form><p>first<form><span>field</span></form><b>second</b>", .{});
+    try std.testing.expectEqualStrings("p", doc.nodes[4].value);
+    try std.testing.expectEqual(@as(?u16, 3), doc.nodes[4].parent);
+    try std.testing.expectEqualStrings("b", doc.nodes[8].value);
+    try std.testing.expectEqual(@as(?u16, 2), doc.nodes[8].parent);
+}
+
+test "attributed projection preserves markup spans and normalized attribute values" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const source = "<HTML LANG=en><TITLE>X</TITLE><BODY class=old><p CLASS=\"café &amp; x\" checked class=ignored><b>Hi</b></p>";
+    const rows = try parseDom(arena.allocator(), source, .{});
+    try std.testing.expectEqual(.authored, rows[0].origin);
+    try std.testing.expectEqualStrings("<HTML LANG=en>", source[rows[0].start_tag.?.start..rows[0].start_tag.?.end]);
+    try std.testing.expectEqualStrings("lang", rows[0].attributes[0].name);
+    try std.testing.expectEqualStrings("en", rows[0].attributes[0].value);
+    try std.testing.expectEqual(.implied, rows[1].origin);
+    try std.testing.expect(rows[1].start_tag == null);
+    const p = rows[5];
+    try std.testing.expectEqualStrings("p", p.value);
+    try std.testing.expectEqual(@as(usize, 2), p.attributes.len);
+    try std.testing.expectEqualStrings("café & x", p.attributes[0].value);
+    const name_span = p.attributes[0].name_span;
+    try std.testing.expectEqualStrings("CLASS", source[name_span.start..name_span.end]);
+    const value_span = p.attributes[0].value_span.?;
+    try std.testing.expectEqualStrings("café &amp; x", source[value_span.start..value_span.end]);
+    try std.testing.expect(p.attributes[1].value_span == null);
+    try std.testing.expectEqualStrings("", p.attributes[1].value);
+}
+
+test "SVG attribute and element namespaces survive projection and reconstructed formatting retains attributes" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const source = "<b>one<i title=x>two</b>three</i><svg viewbox='0 0 1 1'><use XLINK:HREF='#a' xml:lang=en/></svg>";
+    const rows = try parseDom(arena.allocator(), source, .{});
+    const reconstructed = rows[7];
+    try std.testing.expectEqual(.reconstructed, reconstructed.origin);
+    try std.testing.expect(reconstructed.start_tag == null);
+    try std.testing.expectEqualStrings("x", reconstructed.attributes[0].value);
+    const svg = rows[9];
+    try std.testing.expectEqualStrings("http://www.w3.org/2000/svg", svg.namespace.?);
+    try std.testing.expectEqualStrings("viewBox", svg.attributes[0].name);
+    const use = rows[10];
+    try std.testing.expectEqualStrings("http://www.w3.org/1999/xlink", use.attributes[0].namespace.?);
+    try std.testing.expectEqualStrings("href", use.attributes[0].local_name);
+    try std.testing.expectEqualStrings("#a", use.attributes[0].value);
+}
+
+test "document blocks from the HTML in-body group close an open paragraph" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{ "center", "details", "dialog", "figcaption", "hgroup", "listing", "main", "search", "summary" }) |tag| {
+        const input = try std.fmt.allocPrint(a, "<p>before<{s}>after", .{tag});
+        const doc = try parse(a, input, .{});
+        try std.testing.expectEqualStrings("p", doc.nodes[3].value);
+        try std.testing.expectEqualStrings(tag, doc.nodes[5].value);
+        try std.testing.expectEqual(@as(?u16, 2), doc.nodes[5].parent);
+    }
+}
+
+test "formatting adoption moves a special element and preserves clone attributes" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const doc = try parseDom(arena.allocator(), "<em data-mark='x'>before<p>inside</em>after</p>", .{});
+    try std.testing.expectEqual(@as(usize, 9), doc.len);
+    try std.testing.expectEqualStrings("em", doc[3].value);
+    try std.testing.expectEqualStrings("before", doc[4].value);
+    try std.testing.expectEqualStrings("p", doc[5].value);
+    try std.testing.expectEqual(@as(?Id, 2), doc[5].parent);
+    try std.testing.expectEqualStrings("em", doc[6].value);
+    try std.testing.expectEqual(.reconstructed, doc[6].origin);
+    try std.testing.expectEqualStrings("x", doc[6].attributes[0].value);
+    try std.testing.expectEqual(@as(?Span, null), doc[6].start_tag);
+    try std.testing.expectEqual(@as(?Id, 5), doc[8].parent);
+    try std.testing.expectEqualStrings("after", doc[8].value);
+}
+
+test "table structure clears fostered select, row and section contexts" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const doc = try parse(arena.allocator(), "<table><select><option>one<tr><th>two</th><caption>cap</caption></table>", .{});
+    try std.testing.expectEqualStrings("select", doc.nodes[3].value);
+    try std.testing.expectEqualStrings("table", doc.nodes[6].value);
+    try std.testing.expectEqualStrings("tbody", doc.nodes[7].value);
+    try std.testing.expectEqualStrings("caption", doc.nodes[11].value);
+    try std.testing.expectEqual(@as(?Id, 6), doc.nodes[11].parent);
+}
+
+test "tree budget includes formatting-adoption clones" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expectError(error.NodeLimit, parse(arena.allocator(), "<i><p></i>", .{ .nodes = 5 }));
+}
+
+test "frameset insertion modes replace only eligible implied bodies" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const frameset = try parseDom(a, "<div><input type='HIDDEN'><frameset rows='*'><frameset></frameset> x </frameset><p>ignored", .{});
+    try std.testing.expectEqual(@as(usize, 5), frameset.len);
+    try std.testing.expectEqualStrings("frameset", frameset[2].value);
+    try std.testing.expectEqualStrings("rows", frameset[2].attributes[0].name);
+    try std.testing.expectEqualStrings("frameset", frameset[3].value);
+    try std.testing.expectEqual(@as(?Id, 2), frameset[3].parent);
+    try std.testing.expectEqualStrings("  ", frameset[4].value);
+    for ([_][]const u8{ "<body>", "<div>text", "<input type=text>", "<button>" }) |body| {
+        const input = try std.fmt.allocPrint(a, "{s}<frameset><frame></frameset>", .{body});
+        const doc = try parse(a, input, .{});
+        try std.testing.expectEqualStrings("body", doc.nodes[2].value);
+        for (doc.nodes) |node| try std.testing.expect(!one(node.value, &.{ "frameset", "frame" }));
+    }
+}
+
+test "ruby annotation starts imply prior end tags without closing rtc" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const rows = try parseDom(arena.allocator(), "<ruby><rb>a<rtc><rt>b<rp>(<rt>c<rtc><rt>d</ruby>", .{});
+    const ruby: Id = 3;
+    const first_rtc: Id = 6;
+    const second_rtc: Id = 13;
+    try std.testing.expectEqualStrings("ruby", rows[ruby].value);
+    try std.testing.expectEqualStrings("rb", rows[4].value);
+    try std.testing.expectEqualStrings("rtc", rows[first_rtc].value);
+    try std.testing.expectEqual(@as(?Id, ruby), rows[first_rtc].parent);
+    for ([_]Id{ 7, 9, 11 }) |i| try std.testing.expectEqual(@as(?Id, first_rtc), rows[i].parent);
+    try std.testing.expectEqualStrings("rtc", rows[second_rtc].value);
+    try std.testing.expectEqual(@as(?Id, ruby), rows[second_rtc].parent);
+    try std.testing.expectEqual(@as(?Id, second_rtc), rows[14].parent);
+}
+
+test "foreign boundaries preserve namespace and paragraph scope" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const svg = try parseDom(a, "<p><svg><desc><p>inside", .{});
+    try std.testing.expectEqualStrings("p", svg[3].value);
+    try std.testing.expectEqual(@as(?Id, 3), svg[4].parent);
+    try std.testing.expectEqualStrings("http://www.w3.org/2000/svg", svg[5].namespace.?);
+    try std.testing.expectEqual(@as(?Id, 5), svg[6].parent);
+    try std.testing.expectEqualStrings("http://www.w3.org/1999/xhtml", svg[6].namespace.?);
+    const math = try parseDom(a, "<math><annotation-xml encoding='TeXT/HTML'><div>inside</div></annotation-xml><annotation-xml><div>outside", .{});
+    try std.testing.expectEqual(@as(?Id, 4), math[5].parent);
+    try std.testing.expectEqualStrings("http://www.w3.org/1999/xhtml", math[5].namespace.?);
+    try std.testing.expectEqual(@as(?Id, 2), math[8].parent);
+    const mglyph = try parseDom(a, "<math><mtext><mglyph/></mtext></math>", .{});
+    try std.testing.expectEqualStrings("http://www.w3.org/1998/Math/MathML", mglyph[5].namespace.?);
+}
+
+test "scope distinguishes generic and explicitly scoped end tags" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const generic = try parseDom(a, "<span><button>left</span>right", .{});
+    try std.testing.expectEqualStrings("leftright", generic[5].value);
+    const p = try parseDom(a, "<p><button></p>", .{});
+    try std.testing.expectEqualStrings("p", p[5].value);
+    try std.testing.expectEqual(@as(?Id, 4), p[5].parent);
+}
+
+test "nested select closes the previous select and out-of-context table tokens are ignored" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const doc = try parseDom(arena.allocator(), "<select><tr><option>one<select><option>two", .{});
+    try std.testing.expectEqualStrings("select", doc[3].value);
+    try std.testing.expectEqualStrings("option", doc[4].value);
+    try std.testing.expectEqualStrings("option", doc[6].value);
+    try std.testing.expectEqual(@as(?Id, 2), doc[6].parent);
+}
+
+test "table tree rules follow doctype compatibility and use a non-stacked form pointer" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const legacy = try parseDom(a, "<!DOCTYPE html PUBLIC 'html'><p><table>", .{});
+    const modern = try parseDom(a, "<!DOCTYPE html><p><table><form><form>", .{});
+    try std.testing.expectEqualStrings("table", legacy[4].value);
+    try std.testing.expectEqual(@as(?Id, 3), legacy[4].parent);
+    try std.testing.expectEqual(@as(?Id, 2), modern[4].parent);
+    try std.testing.expectEqualStrings("form", modern[5].value);
+    try std.testing.expectEqual(@as(?Id, 4), modern[5].parent);
+    try std.testing.expectEqual(@as(usize, 6), modern.len);
+}
+
+test "fragment starts in context mode without exposing the synthetic root" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const limits: Limits = .{ .bytes = 4096, .nodes = 128, .depth = 20 };
+    const table = try parseFragmentDom(a, "<a><td>one<td>two", limits, .{ .local_name = "tbody" });
+    try std.testing.expectEqual(@as(usize, 6), table.len);
+    try std.testing.expectEqualStrings("a", table[0].value);
+    try std.testing.expectEqual(@as(?Id, null), table[0].parent);
+    try std.testing.expectEqualStrings("tr", table[1].value);
+    try std.testing.expectEqual(@as(?Id, null), table[1].parent);
+    try std.testing.expectEqual(@as(?Id, 1), table[4].parent);
+
+    const textarea = try parseFragmentDom(a, "&amp;</textarea><b>", limits, .{ .local_name = "textarea" });
+    try std.testing.expectEqual(@as(usize, 1), textarea.len);
+    try std.testing.expectEqualStrings("&</textarea><b>", textarea[0].value);
+    try std.testing.expectEqual(@as(?Id, null), textarea[0].parent);
+
+    const foreign = try parseFragmentDom(a, "<font title=' color=red '></font><font SIZE=2>", limits, .{ .local_name = "path", .namespace = .svg });
+    try std.testing.expectEqual(@as(usize, 2), foreign.len);
+    try std.testing.expectEqualStrings(namespaceUri(.svg), foreign[0].namespace.?);
+    try std.testing.expectEqualStrings(namespaceUri(.html), foreign[1].namespace.?);
+    try std.testing.expectEqual(@as(usize, 33), foreign[1].start_tag.?.start);
+}
+
+test "fragment limit or invalid context returns an error rather than a partial result" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const limits: Limits = .{ .bytes = 20, .nodes = 1, .depth = 10 };
+    try std.testing.expectError(error.NodeLimit, parseFragmentDom(a, "<p>", limits, .{ .local_name = "div" }));
+    try std.testing.expectError(error.InvalidFragmentContext, parseFragmentDom(a, "", limits, .{ .local_name = "<svg>" }));
+}
+
+test "scripting-disabled head noscript closes before body content and preserves whitespace" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "<!doctype html><head><noscript><html class=h><head><noscript></p>&#32; X</noscript><p>ok";
+    const rows = try parseDom(a, source, .{});
+    try std.testing.expectEqual(@as(usize, 8), rows.len);
+    try std.testing.expectEqualStrings("h", rows[0].attributes[0].value);
+    try std.testing.expectEqualStrings("noscript", rows[2].value);
+    try std.testing.expectEqual(@as(?Id, 2), rows[3].parent);
+    try std.testing.expectEqualStrings("  ", rows[3].value);
+    try std.testing.expectEqualStrings("body", rows[4].value);
+    try std.testing.expectEqualStrings("X", rows[5].value);
+    try std.testing.expectEqualStrings("p", rows[6].value);
+
+    const metadata = try parseDom(a, "<head><noscript><noframes>inside</noscript></noframes></noscript>", .{});
+    try std.testing.expectEqualStrings("noframes", metadata[3].value);
+    try std.testing.expectEqualStrings("inside</noscript>", metadata[4].value);
+    try std.testing.expectEqualStrings("body", metadata[5].value);
+}
+
+test "initial selectedcontent clones selected option descendants and preserves original source identity" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const src = "<select><button><selectedcontent>seed</selectedcontent></button><option disabled>no<option><b class=rich>yes</b>";
+    const rows = try parseDom(a, src, .{});
+    try std.testing.expectEqual(@as(usize, 13), rows.len);
+    try std.testing.expectEqualStrings("selectedcontent", rows[5].value);
+    try std.testing.expectEqualStrings("b", rows[6].value);
+    try std.testing.expectEqual(@as(?Id, 5), rows[6].parent);
+    try std.testing.expectEqual(Origin.reconstructed, rows[6].origin);
+    try std.testing.expectEqual(@as(?Span, null), rows[6].start_tag);
+    try std.testing.expectEqualStrings("rich", rows[6].attributes[0].value);
+    try std.testing.expectEqualStrings("yes", rows[7].value);
+    try std.testing.expectEqual(Origin.authored, rows[11].origin);
+    try std.testing.expect(rows[11].start_tag != null);
+    try std.testing.expectError(error.NodeLimit, parseDom(a, src, .{ .nodes = 13 }));
+}
+
+test "input uses effective table location and keeps its original attributes" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const rows = try parseDom(arena.allocator(), "<table><input type=' hidden'><input TYPE=HIDDEN type=text><tr><td><input></table>", .{});
+    try std.testing.expectEqualStrings("input", rows[3].value);
+    try std.testing.expectEqual(@as(?Id, 2), rows[3].parent);
+    try std.testing.expectEqualStrings(" hidden", rows[3].attributes[0].value);
+    try std.testing.expectEqualStrings("table", rows[4].value);
+    try std.testing.expectEqual(@as(?Id, 4), rows[5].parent);
+    try std.testing.expectEqualStrings("HIDDEN", rows[5].attributes[0].value);
+    try std.testing.expectEqual(@as(usize, 1), rows[5].attributes.len);
+    try std.testing.expectEqualStrings("input", rows[9].value);
+    try std.testing.expectEqual(@as(?Id, 8), rows[9].parent);
+}
+
+test "input closes an authored select but not a synthetic select context" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const doc = try parseDom(a, "<select><option>before<input>after", .{});
+    try std.testing.expectEqualStrings("input", doc[6].value);
+    try std.testing.expectEqual(@as(?Id, 2), doc[6].parent);
+    try std.testing.expectEqual(@as(?Id, 2), doc[7].parent);
+    const fragment = try parseFragmentDom(a, "<input><option>after", .{}, .{ .local_name = "select" });
+    try std.testing.expectEqual(@as(usize, 3), fragment.len);
+    try std.testing.expectEqualStrings("input", fragment[0].value);
+    try std.testing.expectEqual(@as(?Id, null), fragment[0].parent);
+    try std.testing.expectEqualStrings("option", fragment[1].value);
+    try std.testing.expectEqualStrings("after", fragment[2].value);
+}
+
+test "opt-in template projection keeps nested inert content separate from the live tree" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "<body><template><tr></tr><template><col>x</template><td data-n=x>inner</td></template><p>live";
+    const live = try parseDom(a, source, .{});
+    try std.testing.expectEqual(@as(usize, 6), live.len);
+    try std.testing.expectEqualStrings("p", live[4].value);
+    const seen = try parseDomIncludingTemplateContents(a, source, .{});
+    try std.testing.expectEqual(@as(usize, 12), seen.len);
+    try std.testing.expectEqualStrings("template", seen[5].value);
+    try std.testing.expectEqualStrings("col", seen[6].value);
+    try std.testing.expectEqual(@as(?Id, 5), seen[6].parent);
+    try std.testing.expectEqualStrings("tr", seen[7].value);
+    try std.testing.expectEqual(@as(?Id, 3), seen[7].parent);
+    try std.testing.expectEqualStrings("td", seen[8].value);
+    try std.testing.expectEqual(@as(?Id, 7), seen[8].parent);
+    try std.testing.expectEqualStrings("x", seen[8].attributes[0].value);
+    try std.testing.expectEqualStrings("live", seen[11].value);
+    try std.testing.expectError(error.NodeLimit, parseDomIncludingTemplateContents(a, source, .{ .nodes = 11 }));
+}
+
+test "diagnostic comments preserve document and element ordering without changing the live tree" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "<!--first--><html></p><!--early--><body>a<!--inside-->b</body><!--late--></html><!--last-->";
+    const doc = try parseDom(a, source, .{});
+    try std.testing.expectEqual(@as(usize, 5), doc.len);
+    try std.testing.expectEqualStrings("a", doc[3].value);
+    try std.testing.expectEqualStrings("b", doc[4].value);
+    const seen = try parseDomIncludingComments(a, source, .{});
+    try std.testing.expectEqual(@as(usize, 10), seen.len);
+    try std.testing.expectEqual(DiagnosticKind.comment, seen[0].kind);
+    try std.testing.expectEqual(@as(?Id, null), seen[0].parent);
+    try std.testing.expectEqualStrings("early", seen[2].value);
+    try std.testing.expectEqual(@as(?Id, 1), seen[2].parent);
+    try std.testing.expectEqualStrings("inside", seen[6].value);
+    try std.testing.expectEqual(@as(?Id, 4), seen[6].parent);
+    try std.testing.expectEqualStrings("late", seen[8].value);
+    try std.testing.expectEqual(@as(?Id, 1), seen[8].parent);
+    try std.testing.expectEqualStrings("last", seen[9].value);
+    try std.testing.expectEqual(@as(?Id, null), seen[9].parent);
+    try std.testing.expectError(error.NodeLimit, parseDomIncludingComments(a, source, .{ .nodes = 9 }));
+}
+
+test "processing instructions stay inert, distinct, and opt-in across tree projections" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const src = "<?hello before><body>a<?_Data \x00\r\nb??>b<?XML></body></html><?Tail>";
+    const detailed = try parseDomIncludingProcessingInstructions(a, src, .{});
+    try std.testing.expectEqual(@as(usize, 9), detailed.len);
+    try std.testing.expectEqual(DiagnosticKind.processing_instruction, detailed[0].kind);
+    try std.testing.expectEqualStrings("hello", detailed[0].processing_target.?);
+    try std.testing.expectEqual(@as(?Id, null), detailed[0].parent);
+    try std.testing.expectEqualStrings("_Data", detailed[5].processing_target.?);
+    try std.testing.expectEqualStrings("\xef\xbf\xbd\nb?", detailed[5].value);
+    try std.testing.expectEqual(DiagnosticKind.comment, detailed[7].kind);
+    try std.testing.expectEqualStrings("Tail", detailed[8].processing_target.?);
+    const comments = try parseDomIncludingComments(a, src, .{});
+    try std.testing.expectEqual(@as(usize, 6), comments.len);
+    try std.testing.expectEqual(DiagnosticKind.comment, comments[5].kind);
+    try std.testing.expectEqual(@as(usize, 5), (try parseDom(a, src, .{})).len);
+}
+
+test "doctype IDs remain inert, ordered, bounded and classify the document mode" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const limited = try observeDocument(a, "<!--lead--><?notice><!DOCTYPE HTML PUBLIC'-//W3C//DTD HTML 4.01 Transitional//EN''sample.dtd'><p>x<table>", .{});
+    try std.testing.expectEqual(DocumentMode.limited_quirks, limited.mode);
+    try std.testing.expectEqual(@as(usize, 2), limited.doctype.?.preceding_metadata);
+    try std.testing.expectEqualStrings("html", limited.doctype.?.name);
+    try std.testing.expectEqualStrings("sample.dtd", limited.doctype.?.system_id);
+    try std.testing.expect(!limited.doctype.?.force_quirks);
+    try std.testing.expectEqual(limited.rows[5].parent, limited.rows[7].parent);
+    const quirks = try observeDocument(a, "<!DOCTYPE html PUBLIC '-//W3C//DTD HTML 4.01 Transitional//EN' ''><p>x<table>", .{});
+    try std.testing.expectEqual(DocumentMode.quirks, quirks.mode);
+    try std.testing.expectEqual(@as(?Id, 3), quirks.rows[5].parent);
+    const ignored = try observeDocument(a, "<html><!doctype html>", .{});
+    try std.testing.expectEqual(@as(?DoctypeObservation, null), ignored.doctype);
+    try std.testing.expectEqual(DocumentMode.quirks, ignored.mode);
+}
+
+test "temporary after-head raw metadata does not swallow subsequent HTML comments" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const src = "<head></head><!--one--><style>x</style><!--two--><script>y</script><!--three--><body>z";
+    const rows = try parseDomIncludingComments(arena.allocator(), src, .{});
+    try std.testing.expectEqual(@as(usize, 11), rows.len);
+    try std.testing.expectEqualStrings("style", rows[2].value);
+    try std.testing.expectEqual(@as(?Id, 1), rows[2].parent);
+    try std.testing.expectEqualStrings("script", rows[4].value);
+    try std.testing.expectEqual(@as(?Id, 1), rows[4].parent);
+    for ([_][]const u8{ "one", "two", "three" }, rows[6..9]) |value, row| {
+        try std.testing.expectEqualStrings(value, row.value);
+        try std.testing.expectEqual(@as(?Id, 0), row.parent);
+    }
+}

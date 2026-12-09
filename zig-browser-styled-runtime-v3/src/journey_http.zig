@@ -1,0 +1,393 @@
+const std = @import("std");
+
+pub const max_path = 512;
+pub const max_links = 16;
+pub const max_link_bytes = max_links * max_path;
+pub const max_history = 8;
+pub const max_frame_bytes = 2 * 1024 * 1024;
+
+pub const Path = struct {
+    bytes: [max_path]u8 = undefined,
+    len: usize = 0,
+
+    pub fn slice(self: *const Path) []const u8 {
+        return self.bytes[0..self.len];
+    }
+
+    pub fn absolute(raw: []const u8) !Path {
+        if (raw.len == 0 or raw.len > max_path or raw[0] != '/') return error.InvalidNavigationPath;
+        if (raw.len > 1) try checkReference(raw[1..]);
+        var out: Path = .{};
+        @memcpy(out.bytes[0..raw.len], raw);
+        out.len = raw.len;
+        return out;
+    }
+
+    /// Closed same-origin ASCII path subset. Query strings, fragments,
+    /// percent encoding, schemes, dot segments and empty interior segments
+    /// are not interpreted. Resolving them is deliberately out of scope.
+    pub fn resolve(self: *const Path, reference: []const u8) !Path {
+        if (reference.len == 0 or reference.len > max_path) return error.InvalidNavigationPath;
+        if (reference[0] == '/') return absolute(reference);
+        try checkReference(reference);
+        const base = self.slice();
+        const dir = (std.mem.lastIndexOfScalar(u8, base, '/') orelse return error.InvalidNavigationPath) + 1;
+        if (reference.len > max_path - dir) return error.InvalidNavigationPath;
+        var result: Path = .{};
+        @memcpy(result.bytes[0..dir], base[0..dir]);
+        @memcpy(result.bytes[dir..][0..reference.len], reference);
+        result.len = dir + reference.len;
+        return result;
+    }
+
+    fn checkReference(input: []const u8) !void {
+        if (input.len == 0) return error.InvalidNavigationPath;
+        const body = if (input[input.len - 1] == '/') input[0 .. input.len - 1] else input;
+        var parts = std.mem.splitScalar(u8, body, '/');
+        while (parts.next()) |part| {
+            if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, ".."))
+                return error.InvalidNavigationPath;
+            for (part) |byte| {
+                if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_' and byte != '.')
+                    return error.InvalidNavigationPath;
+            }
+        }
+    }
+};
+
+pub const VerticalGeometry = struct { y_64: u32, height_64: u32 };
+
+pub const HitRect = struct {
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+    vertical_64: ?VerticalGeometry = null,
+
+    fn valid(rect: HitRect) bool {
+        if (rect.width == 0 or rect.height == 0) return false;
+        if (rect.vertical_64) |precise| {
+            if (precise.height_64 == 0 or precise.y_64 / 64 != rect.y) return false;
+            const end = (@as(u64, precise.y_64) + precise.height_64 + 63) / 64;
+            if (end != @as(u64, rect.y) + rect.height) return false;
+        }
+        return true;
+    }
+
+    fn contains(rect: HitRect, x: u32, y: u32) bool {
+        if (x < rect.x or x - rect.x >= rect.width or y < rect.y or y - rect.y >= rect.height) return false;
+        if (rect.vertical_64) |precise| {
+            const y_units = @as(u64, y) * 64;
+            return y_units >= precise.y_64 and y_units - precise.y_64 < precise.height_64;
+        }
+        return true;
+    }
+};
+
+pub const LinkSet = struct {
+    const Span = struct { id: u32, offset: u16, len: u16, hit: ?HitRect };
+    entries: [max_links]Span = undefined,
+    bytes: [max_link_bytes]u8 = undefined,
+    count: usize = 0,
+    used: usize = 0,
+
+    /// Copy a raw author attribute from a visible projected link. Resolving
+    /// it is deferred to activation, so unsupported links do not prevent
+    /// rendering their surrounding page. Callers may omit inert links.
+    pub fn add(self: *LinkSet, id: u32, raw_href: []const u8) !void {
+        return self.addEntry(id, raw_href, null);
+    }
+
+    pub fn addHit(self: *LinkSet, id: u32, raw_href: []const u8, hit: HitRect) !void {
+        if (!hit.valid()) return error.InvalidNavigationHitGeometry;
+        return self.addEntry(id, raw_href, hit);
+    }
+
+    fn addEntry(self: *LinkSet, id: u32, raw_href: []const u8, hit: ?HitRect) !void {
+        if (id == 0 or self.href(id) != null) return error.InvalidNavigationAction;
+        if (self.count >= max_links or raw_href.len > max_path or raw_href.len > self.bytes.len - self.used)
+            return error.NavigationLinkLimit;
+        @memcpy(self.bytes[self.used..][0..raw_href.len], raw_href);
+        self.entries[self.count] = .{ .id = id, .offset = @intCast(self.used), .len = @intCast(raw_href.len), .hit = hit };
+        self.count += 1;
+        self.used += raw_href.len;
+    }
+
+    pub fn href(self: *const LinkSet, id: u32) ?[]const u8 {
+        for (self.entries[0..self.count]) |entry| {
+            if (entry.id == id) return self.bytes[entry.offset..][0..entry.len];
+        }
+        return null;
+    }
+
+    fn actionAt(self: *const LinkSet, x: u32, y: u32) !u32 {
+        var found: ?u32 = null;
+        for (self.entries[0..self.count]) |entry| {
+            const hit = entry.hit orelse continue;
+            if (!hit.contains(x, y)) continue;
+            if (found != null) return error.AmbiguousNavigationHit;
+            found = entry.id;
+        }
+        return found orelse error.NoNavigationHit;
+    }
+};
+
+pub const Prepared = struct {
+    /// Owned renderer output. Use the same allocator as Session; ownership
+    /// transfers on callback success, including when the session rejects it.
+    frame_json: []u8,
+    links: LinkSet = .{},
+};
+
+pub const View = struct {
+    revision: u64,
+    origin_port: u16,
+    path: []const u8,
+    frame_json: []const u8,
+    index: usize,
+    length: usize,
+    back: bool,
+    forward: bool,
+};
+
+const Entry = struct { path: Path, page: Prepared };
+
+pub const Direction = enum { back, forward };
+
+pub const Session = struct {
+    allocator: std.mem.Allocator,
+    port: u16,
+    revision: u64 = 0,
+    index: usize = 0,
+    count: usize = 0,
+    history: [max_history]Entry = undefined,
+
+    pub fn init(allocator: std.mem.Allocator, port: u16) Session {
+        return .{ .allocator = allocator, .port = port };
+    }
+
+    pub fn deinit(self: *Session) void {
+        for (self.history[0..self.count]) |entry| self.allocator.free(entry.page.frame_json);
+        self.* = undefined;
+    }
+
+    /// Returned slices are borrowed until navigation drops their entry, or
+    /// the Session is deinitialized. Every travel publishes a fresh revision.
+    pub fn view(self: *const Session) ?View {
+        if (self.count == 0) return null;
+        const entry = &self.history[self.index];
+        return .{
+            .revision = self.revision,
+            .origin_port = self.port,
+            .path = entry.path.slice(),
+            .frame_json = entry.page.frame_json,
+            .index = self.index,
+            .length = self.count,
+            .back = self.index > 0,
+            .forward = self.index + 1 < self.count,
+        };
+    }
+
+    /// The callback fetches only port/path on the literal loopback origin,
+    /// stages linked resources/render output, and returns a complete frame.
+    /// No callback sees an unchecked destination. The callback must not
+    /// reenter this Session or publish state itself.
+    pub fn open(self: *Session, raw: []const u8, host: anytype, comptime prepare: anytype) !View {
+        if (self.count != 0) return error.AlreadyOpen;
+        const path = try Path.absolute(raw);
+        return self.navigate(path, host, prepare);
+    }
+
+    pub fn activate(self: *Session, revision: u64, id: u32, host: anytype, comptime prepare: anytype) !View {
+        if (revision == 0 or revision != self.revision) return error.StaleRevision;
+        if (self.count == 0) return error.NotOpen;
+        const entry = &self.history[self.index];
+        const link = entry.page.links.href(id) orelse return error.UnknownNavigationAction;
+        const destination = try entry.path.resolve(link);
+        return self.navigate(destination, host, prepare);
+    }
+
+    /// Resolve a coordinate against the visible link rectangles of the
+    /// committed frame; use the same dispatch path as a semantic activation.
+    pub fn click(self: *Session, revision: u64, x: u32, y: u32, host: anytype, comptime prepare: anytype) !View {
+        if (revision == 0 or revision != self.revision) return error.StaleRevision;
+        if (self.count == 0) return error.NotOpen;
+        const id = try self.history[self.index].page.links.actionAt(x, y);
+        return self.activate(revision, id, host, prepare);
+    }
+
+    pub fn travel(self: *Session, direction: Direction) !View {
+        if (self.count == 0) return error.NotOpen;
+        const next = switch (direction) {
+            .back => if (self.index > 0) self.index - 1 else return error.NoBackEntry,
+            .forward => if (self.index + 1 < self.count) self.index + 1 else return error.NoForwardEntry,
+        };
+        const revision = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
+        self.index = next;
+        self.revision = revision;
+        return self.view().?;
+    }
+
+    fn navigate(self: *Session, path: Path, host: anytype, comptime prepare: anytype) !View {
+        if (self.port < 1024) return error.InvalidPort;
+        const revision = std.math.add(u64, self.revision, 1) catch return error.RevisionExhausted;
+        const next_index = if (self.count == 0) 0 else self.index + 1;
+        if (next_index >= max_history) return error.HistoryLimit;
+        const candidate: Prepared = try prepare(host, path.slice(), self.port);
+        errdefer self.allocator.free(candidate.frame_json);
+        if (candidate.frame_json.len == 0 or candidate.frame_json.len > max_frame_bytes)
+            return error.NavigationFrameLimit;
+
+        // Publication point. All capacity checks, fetches, and renderer work
+        // precede this; discarding a forward branch has no failure path.
+        for (self.history[next_index..self.count]) |entry| self.allocator.free(entry.page.frame_json);
+        self.history[next_index] = .{ .path = path, .page = candidate };
+        self.index = next_index;
+        self.count = next_index + 1;
+        self.revision = revision;
+        return self.view().?;
+    }
+};
+
+const TestHost = struct {
+    calls: usize = 0,
+    fail: bool = false,
+    empty: bool = false,
+    overlap: bool = false,
+
+    fn prepare(self: *TestHost, path: []const u8, port: u16) !Prepared {
+        try std.testing.expectEqual(@as(u16, 46789), port);
+        self.calls += 1;
+        if (self.fail or std.mem.eql(u8, path, "/fail")) return error.BadFixture;
+        var links: LinkSet = .{};
+        try links.addHit(1, "relative.html", .{ .x = 3, .y = 10, .width = 15, .height = 2, .vertical_64 = .{ .y_64 = 641, .height_64 = 127 } });
+        try links.addHit(2, "/css-and-layout.html", .{ .x = 3, .y = 13, .width = 15, .height = 4 });
+        if (self.overlap) try links.addHit(5, "/overlap.html", .{ .x = 4, .y = 11, .width = 6, .height = 2 });
+        try links.add(3, "//outside.example/foreign");
+        try links.add(4, "/fail");
+        return .{
+            .frame_json = try std.testing.allocator.dupe(u8, if (self.empty) "" else path),
+            .links = links,
+        };
+    }
+};
+
+test "root and document relative paths share the literal origin, malformed routes fail closed" {
+    const page = try Path.absolute("/docs/a/index.html");
+    try std.testing.expectEqualStrings("/docs/a/link.html", (try page.resolve("link.html")).slice());
+    try std.testing.expectEqualStrings("/root/page.html", (try page.resolve("/root/page.html")).slice());
+    try std.testing.expectEqualStrings("/", (try page.resolve("/")).slice());
+    const directory = try Path.absolute("/a/b/");
+    try std.testing.expectEqualStrings("/a/b/deep/file-01_a.html", (try directory.resolve("deep/file-01_a.html")).slice());
+    for ([_][]const u8{
+        "",      "https://other.invalid/", "//outside.invalid/a", "http:foo",      "/../a",    "/a/../b",
+        "/a//b", "a/.",                    "./a",                 "page#fragment", "page?a=b", "/bad%2fpath",
+        "\\a",
+        "ä.html",
+        "a b",
+    }) |raw| try std.testing.expectError(error.InvalidNavigationPath, page.resolve(raw));
+    try std.testing.expectError(error.InvalidNavigationPath, Path.absolute("missing-root"));
+    const long_path: [max_path]u8 = @splat('b');
+    try std.testing.expectError(error.InvalidNavigationPath, page.resolve(&long_path));
+}
+
+test "bounded visible actions are copied and duplicate IDs cannot replace a trusted route" {
+    var links: LinkSet = .{};
+    var raw = "page.html".*;
+    try links.add(8, &raw);
+    raw[0] = 'x';
+    try std.testing.expectError(error.InvalidNavigationAction, links.add(8, "/different"));
+    try std.testing.expectError(error.InvalidNavigationAction, links.add(0, "/zero"));
+    try std.testing.expectEqualStrings("page.html", links.href(8).?);
+    for (9..8 + max_links) |id| try links.add(@intCast(id), "/next");
+    try std.testing.expectError(error.NavigationLinkLimit, links.add(99, "/full"));
+}
+
+test "frame, route and forward history survive stale, malformed, and failed navigation" {
+    var host: TestHost = .{};
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    try std.testing.expect(session.view() == null);
+    const start = try session.open("/docs/index.html", &host, TestHost.prepare);
+    try std.testing.expectEqual(1, start.revision);
+    try std.testing.expectEqualStrings("/docs/index.html", start.frame_json);
+    try std.testing.expectError(error.AlreadyOpen, session.open("/else", &host, TestHost.prepare));
+    try std.testing.expectError(error.StaleRevision, session.activate(2, 1, &host, TestHost.prepare));
+    try std.testing.expectError(error.UnknownNavigationAction, session.activate(1, 99, &host, TestHost.prepare));
+    try std.testing.expectError(error.InvalidNavigationPath, session.activate(1, 3, &host, TestHost.prepare));
+    try std.testing.expectEqual(1, host.calls);
+    const next = try session.activate(1, 1, &host, TestHost.prepare);
+    try std.testing.expectEqualStrings("/docs/relative.html", next.path);
+    try std.testing.expectEqual(2, next.revision);
+    const back = try session.travel(.back);
+    try std.testing.expectEqual(3, back.revision);
+    try std.testing.expect(back.forward);
+    try std.testing.expectError(error.BadFixture, session.activate(3, 4, &host, TestHost.prepare));
+    host.empty = true;
+    try std.testing.expectError(error.NavigationFrameLimit, session.activate(3, 2, &host, TestHost.prepare));
+    host.empty = false;
+    try std.testing.expectEqual(3, session.view().?.revision);
+    try std.testing.expect(session.view().?.forward);
+    try std.testing.expectEqualStrings("/docs/relative.html", (try session.travel(.forward)).frame_json);
+    _ = try session.travel(.back);
+    const branch = try session.activate(5, 2, &host, TestHost.prepare);
+    try std.testing.expectEqual(6, branch.revision);
+    try std.testing.expectEqualStrings("/css-and-layout.html", branch.path);
+    try std.testing.expect(!branch.forward);
+    try std.testing.expectError(error.NoForwardEntry, session.travel(.forward));
+    try std.testing.expectEqual(5, host.calls);
+}
+
+test "rejected startup and history exhaustion send no extra callback and preserve last frame" {
+    var host: TestHost = .{};
+    var refused = Session.init(std.testing.allocator, 99);
+    defer refused.deinit();
+    try std.testing.expectError(error.InvalidPort, refused.open("/index.html", &host, TestHost.prepare));
+    try std.testing.expectEqual(0, host.calls);
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    _ = try session.open("/index.html", &host, TestHost.prepare);
+    for (1..max_history) |revision| _ = try session.activate(revision, 2, &host, TestHost.prepare);
+    try std.testing.expectError(error.HistoryLimit, session.activate(max_history, 2, &host, TestHost.prepare));
+    try std.testing.expectEqual(max_history, host.calls);
+    try std.testing.expectEqual(max_history, session.view().?.length);
+    try std.testing.expectEqual(max_history, session.view().?.revision);
+}
+
+test "coordinates use the same semantic route and enforce exact visible half-open bounds" {
+    var host: TestHost = .{};
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    _ = try session.open("/docs/index.html", &host, TestHost.prepare);
+    try std.testing.expectError(error.StaleRevision, session.click(0, 3, 11, &host, TestHost.prepare));
+    for ([_][2]u32{ .{ 3, 10 }, .{ 3, 12 }, .{ 18, 11 }, .{ 0, 0 }, .{ 1000, 1000 } }) |point|
+        try std.testing.expectError(error.NoNavigationHit, session.click(1, point[0], point[1], &host, TestHost.prepare));
+    try std.testing.expectEqual(1, host.calls);
+    const clicked = try session.click(1, 3, 11, &host, TestHost.prepare);
+    try std.testing.expectEqualStrings("/docs/relative.html", clicked.path);
+    try std.testing.expectEqual(2, clicked.revision);
+    _ = try session.travel(.back);
+    const semantic = try session.activate(3, 1, &host, TestHost.prepare);
+    try std.testing.expectEqualStrings("/docs/relative.html", semantic.path);
+    try std.testing.expectEqual(4, semantic.revision);
+    try std.testing.expectEqual(3, host.calls);
+}
+
+test "overlapping coordinates cannot select a route or modify the committed frame" {
+    var host: TestHost = .{ .overlap = true };
+    var session = Session.init(std.testing.allocator, 46789);
+    defer session.deinit();
+    _ = try session.open("/docs/index.html", &host, TestHost.prepare);
+    try std.testing.expectError(error.AmbiguousNavigationHit, session.click(1, 4, 11, &host, TestHost.prepare));
+    try std.testing.expectEqual(1, session.view().?.revision);
+    try std.testing.expectEqual(1, host.calls);
+    var links: LinkSet = .{};
+    try std.testing.expectError(error.InvalidNavigationHitGeometry, links.addHit(1, "/bad", .{
+        .x = 3,
+        .y = 0,
+        .width = 5,
+        .height = 2,
+        .vertical_64 = .{ .y_64 = 1000, .height_64 = 2 },
+    }));
+    try std.testing.expect(links.href(1) == null);
+}

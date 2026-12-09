@@ -1,0 +1,1407 @@
+{
+  "schema": 1,
+  "browser": {
+    "version": "158.0.8127.107",
+    "launcher_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "total": 230,
+  "old_matches": 207,
+  "new_matches": 230,
+  "fixed": 23,
+  "remaining": 0,
+  "regressions": 0,
+  "count_by_lane": {
+    "html": {
+      "kept": 7,
+      "fixed": 23
+    },
+    "css": {
+      "kept": 100
+    },
+    "javascript": {
+      "kept": 100
+    }
+  },
+  "cases": [
+    {
+      "id": "JS-S001",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S002",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S003",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S004",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S005",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S006",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S007",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S008",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S009",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S010",
+      "lane": "javascript",
+      "feature": "arithmetic and precedence",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S011",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S012",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S013",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S014",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S015",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S016",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S017",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S018",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S019",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S020",
+      "lane": "javascript",
+      "feature": "numeric representation",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S021",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S022",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S023",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S024",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S025",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S026",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S027",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S028",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S029",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S030",
+      "lane": "javascript",
+      "feature": "signed zero and non-finite arithmetic",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S031",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S032",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S033",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S034",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S035",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S036",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S037",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S038",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S039",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S040",
+      "lane": "javascript",
+      "feature": "strict comparison and identity",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S041",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S042",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S043",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S044",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S045",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S046",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S047",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S048",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S049",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S050",
+      "lane": "javascript",
+      "feature": "string decoding and equality",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S051",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S052",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S053",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S054",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S055",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S056",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S057",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S058",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S059",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S060",
+      "lane": "javascript",
+      "feature": "truthiness and short circuit",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S061",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S062",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S063",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S064",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S065",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S066",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S067",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S068",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S069",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S070",
+      "lane": "javascript",
+      "feature": "lazy conditional expressions",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S071",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S072",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S073",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S074",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S075",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S076",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S077",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S078",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S079",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S080",
+      "lane": "javascript",
+      "feature": "lexical bindings and block scope",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S081",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S082",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S083",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S084",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S085",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S086",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S087",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S088",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S089",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S090",
+      "lane": "javascript",
+      "feature": "branch control and state",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S091",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S092",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S093",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S094",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S095",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S096",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S097",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S098",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S099",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "JS-S100",
+      "lane": "javascript",
+      "feature": "token boundaries and statements",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R001",
+      "lane": "css",
+      "feature": "presence of data-role including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R002",
+      "lane": "css",
+      "feature": "presence of data-kind including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R003",
+      "lane": "css",
+      "feature": "presence of data-flag including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R004",
+      "lane": "css",
+      "feature": "presence of aria-label including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R005",
+      "lane": "css",
+      "feature": "presence of data-mode including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R006",
+      "lane": "css",
+      "feature": "presence of data-intent including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R007",
+      "lane": "css",
+      "feature": "presence of data-x including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R008",
+      "lane": "css",
+      "feature": "presence of data-state including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R009",
+      "lane": "css",
+      "feature": "presence of data-caption including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R010",
+      "lane": "css",
+      "feature": "presence of data-rank including an empty value",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R011",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: Harbor",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R012",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: next shift",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R013",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: rail:2",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R014",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: r1, r2",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R015",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: Blue & Gold",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R016",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: a=b",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R017",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: [ready]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R018",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: two / three",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R019",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: 007",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R020",
+      "lane": "css",
+      "feature": "exact quoted attribute equality: route_1",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R021",
+      "lane": "css",
+      "feature": "~= token",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R022",
+      "lane": "css",
+      "feature": "~= leading token",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R023",
+      "lane": "css",
+      "feature": "~= trailing token",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R024",
+      "lane": "css",
+      "feature": "|= language subtag",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R025",
+      "lane": "css",
+      "feature": "|= exact language",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R026",
+      "lane": "css",
+      "feature": "^= prefix",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R027",
+      "lane": "css",
+      "feature": "^= exact prefix",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R028",
+      "lane": "css",
+      "feature": "$= file suffix",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R029",
+      "lane": "css",
+      "feature": "$= exact suffix",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R030",
+      "lane": "css",
+      "feature": "*= quoted substring",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R031",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: Click",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R032",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: Review",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R033",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: Keep",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R034",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: Ship",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R035",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: TaskA",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R036",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: L1",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R037",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: GO",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R038",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: a-b",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R039",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: EaSt",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R040",
+      "lane": "css",
+      "feature": "ASCII case-insensitive exact matching: Red Blue",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R041",
+      "lane": "css",
+      "feature": "direct child of .deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R042",
+      "lane": "css",
+      "feature": "transitive descendant of .deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R043",
+      "lane": "css",
+      "feature": "direct child of #deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R044",
+      "lane": "css",
+      "feature": "transitive descendant of #deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R045",
+      "lane": "css",
+      "feature": "direct child of section.deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R046",
+      "lane": "css",
+      "feature": "transitive descendant of section.deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R047",
+      "lane": "css",
+      "feature": "direct child of section[data-scope]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R048",
+      "lane": "css",
+      "feature": "transitive descendant of section[data-scope]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R049",
+      "lane": "css",
+      "feature": "direct child of *[data-scope=outer]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R050",
+      "lane": "css",
+      "feature": "transitive descendant of *[data-scope=outer]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R051",
+      "lane": "css",
+      "feature": "direct child of #a.deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R052",
+      "lane": "css",
+      "feature": "transitive descendant of #a.deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R053",
+      "lane": "css",
+      "feature": "direct child of section.deck[data-scope]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R054",
+      "lane": "css",
+      "feature": "transitive descendant of section.deck[data-scope]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R055",
+      "lane": "css",
+      "feature": "direct child of main > section",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R056",
+      "lane": "css",
+      "feature": "transitive descendant of main > section",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R057",
+      "lane": "css",
+      "feature": "direct child of main section.deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R058",
+      "lane": "css",
+      "feature": "transitive descendant of main section.deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R059",
+      "lane": "css",
+      "feature": "direct child of main > .deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R060",
+      "lane": "css",
+      "feature": "transitive descendant of main > .deck",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R061",
+      "lane": "css",
+      "feature": "compound class tokens draft and ready",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R062",
+      "lane": "css",
+      "feature": "compound class tokens early and late",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R063",
+      "lane": "css",
+      "feature": "compound class tokens active and closed",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R064",
+      "lane": "css",
+      "feature": "compound class tokens high and low",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R065",
+      "lane": "css",
+      "feature": "compound class tokens red and blue",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R066",
+      "lane": "css",
+      "feature": "compound class tokens volunteer and visitor",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R067",
+      "lane": "css",
+      "feature": "compound class tokens new and old",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R068",
+      "lane": "css",
+      "feature": "compound class tokens before and after",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R069",
+      "lane": "css",
+      "feature": "compound class tokens local and remote",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R070",
+      "lane": "css",
+      "feature": "compound class tokens alpha and beta",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R071",
+      "lane": "css",
+      "feature": "selector list union button#left, button.right",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R072",
+      "lane": "css",
+      "feature": "selector list union button[data-left], button[data-right]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R073",
+      "lane": "css",
+      "feature": "selector list union button.accent, button.muted",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R074",
+      "lane": "css",
+      "feature": "selector list union button[data-level=\"1\"], button[data-level=\"3\"]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R075",
+      "lane": "css",
+      "feature": "selector list union button[data-label=\"a,b\"], button.explicit",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R076",
+      "lane": "css",
+      "feature": "selector list union button#yellow, button[data-flag=blue]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R077",
+      "lane": "css",
+      "feature": "selector list union button.on, button[data-off]",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R078",
+      "lane": "css",
+      "feature": "selector list union button[name='test'], button.ack",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R079",
+      "lane": "css",
+      "feature": "selector list union button.large, button#small",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R080",
+      "lane": "css",
+      "feature": "selector list union button[data-check~=ready], button#go",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R081",
+      "lane": "css",
+      "feature": "first-child with independent sibling structure 1",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R082",
+      "lane": "css",
+      "feature": "last-child with independent sibling structure 2",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R083",
+      "lane": "css",
+      "feature": "first-child with independent sibling structure 3",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R084",
+      "lane": "css",
+      "feature": "last-child with independent sibling structure 4",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R085",
+      "lane": "css",
+      "feature": "first-child with independent sibling structure 5",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R086",
+      "lane": "css",
+      "feature": "last-child with independent sibling structure 6",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R087",
+      "lane": "css",
+      "feature": "first-child with independent sibling structure 7",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R088",
+      "lane": "css",
+      "feature": "last-child with independent sibling structure 8",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R089",
+      "lane": "css",
+      "feature": "first-child with independent sibling structure 9",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R090",
+      "lane": "css",
+      "feature": "last-child with independent sibling structure 10",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R091",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 1",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R092",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 2",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R093",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 3",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R094",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 4",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R095",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 5",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R096",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 6",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R097",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 7",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R098",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 8",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R099",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 9",
+      "change": "kept"
+    },
+    {
+      "id": "CSS-R100",
+      "lane": "css",
+      "feature": "combined relationship/qualifiers 10",
+      "change": "kept"
+    },
+    {
+      "id": "HTML001",
+      "lane": "html",
+      "feature": "explicit document skeleton",
+      "change": "kept"
+    },
+    {
+      "id": "HTML002",
+      "lane": "html",
+      "feature": "HTML element name folding",
+      "change": "kept"
+    },
+    {
+      "id": "HTML003",
+      "lane": "html",
+      "feature": "quoted attribute boundary",
+      "change": "kept"
+    },
+    {
+      "id": "HTML004",
+      "lane": "html",
+      "feature": "nested block and inline ordering",
+      "change": "kept"
+    },
+    {
+      "id": "HTML005",
+      "lane": "html",
+      "feature": "void element boundaries",
+      "change": "kept"
+    },
+    {
+      "id": "HTML006",
+      "lane": "html",
+      "feature": "comment separation of text runs",
+      "change": "kept"
+    },
+    {
+      "id": "HTML007",
+      "lane": "html",
+      "feature": "UTF-8 text preservation",
+      "change": "kept"
+    },
+    {
+      "id": "HTML008",
+      "lane": "html",
+      "feature": "implied html, head, and body",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML009",
+      "lane": "html",
+      "feature": "implied head and body inside html",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML010",
+      "lane": "html",
+      "feature": "head/body transition after title",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML011",
+      "lane": "html",
+      "feature": "optional paragraph end tag",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML012",
+      "lane": "html",
+      "feature": "optional list item end tags",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML013",
+      "lane": "html",
+      "feature": "optional description list end tags",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML014",
+      "lane": "html",
+      "feature": "implied table section",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML015",
+      "lane": "html",
+      "feature": "table foster parenting",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML016",
+      "lane": "html",
+      "feature": "mismatched closing tag recovery",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML017",
+      "lane": "html",
+      "feature": "formatting element reconstruction",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML018",
+      "lane": "html",
+      "feature": "unclosed element at end-of-file",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML019",
+      "lane": "html",
+      "feature": "unclosed comment at end-of-file",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML020",
+      "lane": "html",
+      "feature": "bogus declaration recovery",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML021",
+      "lane": "html",
+      "feature": "duplicate html/body start tags",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML022",
+      "lane": "html",
+      "feature": "named character references",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML023",
+      "lane": "html",
+      "feature": "numeric character references",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML024",
+      "lane": "html",
+      "feature": "RCDATA title character references",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML025",
+      "lane": "html",
+      "feature": "textarea initial newline handling",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML026",
+      "lane": "html",
+      "feature": "style raw text retained in DOM",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML027",
+      "lane": "html",
+      "feature": "template contents outside regular DOM children",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML028",
+      "lane": "html",
+      "feature": "SVG adjusted element names",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML029",
+      "lane": "html",
+      "feature": "initial newline and carriage-return normalization",
+      "change": "fixed"
+    },
+    {
+      "id": "HTML030",
+      "lane": "html",
+      "feature": "ignored end tag before body contents",
+      "change": "fixed"
+    }
+  ]
+}

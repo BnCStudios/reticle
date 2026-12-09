@@ -1,0 +1,571 @@
+{
+  "wpt": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "fixtures": {
+    "css/css-color/parsing/opacity-valid.html": "39a30412e2b3f63841de854496aeca495f93de0fa665b801859ce337f7be39d5",
+    "css/css-color/parsing/opacity-invalid.html": "633968e09d0ecc864edf47fcf5e8240879f61e85abe0245b347433760e1f1387",
+    "css/css-color/parsing/opacity-computed.html": "c0bd41f3039dfd76706c2f6fbd7ae891b5eb8d7aaca1745f8c4907976d0a26d4"
+  },
+  "chromium": "158.0.8127.107",
+  "rows": [
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "1",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "0.5",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "0",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "-2",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "3",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "-100%",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "50%",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "300%",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "calc(-50% - 50%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "calc(25% * 2)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "calc(100% + 100%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "calc(-0.5 - 0.5)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "calc(0.25 * 2)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "calc(1 + 1)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "clamp(50%, 0%, 70%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "clamp(50%, 80%, 70%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "clamp(50%, 60%, 70%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "min(50%, 0%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "min(0%, 50%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "max(50%, 0%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "max(0%, 50%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "min(-40%, 50%)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "clamp(0.5, 0, 0.7)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "clamp(0.5, 0.8, 0.7)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "clamp(0.5, 0.6, 0.7)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "min(0.5, 0)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "min(0, 0.5)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "max(0.5, 0)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "max(0, 0.5)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "min(-0.4, 0.5)",
+      "expected": true,
+      "in_profile": false,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "2.5e-1",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "2.5e1%",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-valid.html",
+      "mode": "valid",
+      "value": "100.25%",
+      "expected": true,
+      "in_profile": true,
+      "chromium": true
+    },
+    {
+      "source": "css/css-color/parsing/opacity-invalid.html",
+      "mode": "invalid",
+      "value": "auto",
+      "expected": false,
+      "in_profile": true,
+      "chromium": false
+    },
+    {
+      "source": "css/css-color/parsing/opacity-invalid.html",
+      "mode": "invalid",
+      "value": "10px",
+      "expected": false,
+      "in_profile": true,
+      "chromium": false
+    },
+    {
+      "source": "css/css-color/parsing/opacity-invalid.html",
+      "mode": "invalid",
+      "value": "0 1",
+      "expected": false,
+      "in_profile": true,
+      "chromium": false
+    },
+    {
+      "source": "css/css-color/parsing/opacity-invalid.html",
+      "mode": "invalid",
+      "value": "1.",
+      "expected": false,
+      "in_profile": true,
+      "chromium": false
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "1",
+      "expected": "1",
+      "in_profile": true,
+      "chromium": "1"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "0.5",
+      "expected": "0.5",
+      "in_profile": true,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "0",
+      "expected": "0",
+      "in_profile": true,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "-2",
+      "expected": "0",
+      "in_profile": true,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "3",
+      "expected": "1",
+      "in_profile": true,
+      "chromium": "1"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "-100%",
+      "expected": "0",
+      "in_profile": true,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "50%",
+      "expected": "0.5",
+      "in_profile": true,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "300%",
+      "expected": "1",
+      "in_profile": true,
+      "chromium": "1"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "calc(-50% - 50%)",
+      "expected": "0",
+      "in_profile": false,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "calc(25% * 2)",
+      "expected": "0.5",
+      "in_profile": false,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "calc(100% + 100%)",
+      "expected": "1",
+      "in_profile": false,
+      "chromium": "1"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "calc(-0.5 - 0.5)",
+      "expected": "0",
+      "in_profile": false,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "calc(0.25 * 2)",
+      "expected": "0.5",
+      "in_profile": false,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "calc(1 + 1)",
+      "expected": "1",
+      "in_profile": false,
+      "chromium": "1"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "clamp(50%, 0%, 70%)",
+      "expected": "0.5",
+      "in_profile": false,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "clamp(50%, 80%, 70%)",
+      "expected": "0.7",
+      "in_profile": false,
+      "chromium": "0.7"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "clamp(50%, 60%, 70%)",
+      "expected": "0.6",
+      "in_profile": false,
+      "chromium": "0.6"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "min(50%, 0%)",
+      "expected": "0",
+      "in_profile": false,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "min(0%, 50%)",
+      "expected": "0",
+      "in_profile": false,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "max(50%, 0%)",
+      "expected": "0.5",
+      "in_profile": false,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "max(0%, 50%)",
+      "expected": "0.5",
+      "in_profile": false,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "min(-40%, 50%)",
+      "expected": "0",
+      "in_profile": false,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "clamp(0.5, 0, 0.7)",
+      "expected": "0.5",
+      "in_profile": false,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "clamp(0.5, 0.8, 0.7)",
+      "expected": "0.7",
+      "in_profile": false,
+      "chromium": "0.7"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "clamp(0.5, 0.6, 0.7)",
+      "expected": "0.6",
+      "in_profile": false,
+      "chromium": "0.6"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "min(0.5, 0)",
+      "expected": "0",
+      "in_profile": false,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "min(0, 0.5)",
+      "expected": "0",
+      "in_profile": false,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "max(0.5, 0)",
+      "expected": "0.5",
+      "in_profile": false,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "max(0, 0.5)",
+      "expected": "0.5",
+      "in_profile": false,
+      "chromium": "0.5"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "min(-0.4, 0.5)",
+      "expected": "0",
+      "in_profile": false,
+      "chromium": "0"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "2.5e-1",
+      "expected": "0.25",
+      "in_profile": true,
+      "chromium": "0.25"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "2.5e1%",
+      "expected": "0.25",
+      "in_profile": true,
+      "chromium": "0.25"
+    },
+    {
+      "source": "css/css-color/parsing/opacity-computed.html",
+      "mode": "computed",
+      "value": "100.25%",
+      "expected": "1",
+      "in_profile": true,
+      "chromium": "1"
+    }
+  ]
+}

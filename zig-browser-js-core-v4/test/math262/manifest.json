@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "test262_revision": "b0f0d0972a66d8d35665c16edba725889faef15b",
+  "license_sha256": "4dd9244dfe8197c75348c4b24ab53d29d3b1cfad143ac76b5a3d8942aa354ce0",
+  "cases": [
+    {
+      "upstream_path": "test/built-ins/Math/imul/results.js",
+      "file": "imul-results.js",
+      "sha256": "ed9764c36db912dd2285c1293d84ec966c214556294c55ec014f3689268b3d7e",
+      "assertions": 34
+    },
+    {
+      "upstream_path": "test/built-ins/Math/clz32/infinity.js",
+      "file": "clz32-infinity.js",
+      "sha256": "c24cb6f5994a55aa5c3be621263ab1b64b9ea62930ac42dd13f96f870c0ba9bc",
+      "assertions": 2
+    },
+    {
+      "upstream_path": "test/built-ins/Math/clz32/nan.js",
+      "file": "clz32-nan.js",
+      "sha256": "1ddde69034691d6e8f0216315b641bf49bdff586bc226e2edb2333f74b205851",
+      "assertions": 1
+    },
+    {
+      "upstream_path": "test/built-ins/Math/clz32/int32bit.js",
+      "file": "clz32-int32bit.js",
+      "sha256": "547f0616810f048b0e928cff8014f842e36cf1e93acdcb3b2dad084cc302a7e6",
+      "assertions": 18
+    },
+    {
+      "upstream_path": "test/built-ins/Math/sqrt/S15.8.2.17_A2.js",
+      "file": "sqrt-S15.8.2.17_A2.js",
+      "sha256": "9b458b6183e8748724b0cf18231566fd0d05c98b3b1bcb34874c56cfffb09d51",
+      "assertions": 3
+    },
+    {
+      "upstream_path": "test/built-ins/Math/sqrt/S15.8.2.17_A3.js",
+      "file": "sqrt-S15.8.2.17_A3.js",
+      "sha256": "74a2d826a96b657c88e53085d585fd4259633a338985b895489336afaa32f9f1",
+      "assertions": 1
+    },
+    {
+      "upstream_path": "test/built-ins/Math/sqrt/S15.8.2.17_A4.js",
+      "file": "sqrt-S15.8.2.17_A4.js",
+      "sha256": "c410fd3ad4c75ea1f78efa1dd699ecffb5d6c576ed0649538869239853064374",
+      "assertions": 1
+    },
+    {
+      "upstream_path": "test/built-ins/Math/cbrt/cbrt-specialValues.js",
+      "file": "cbrt-cbrt-specialValues.js",
+      "sha256": "31553fda515e570f08f08a9f398df10ce7702937c700fc7622b8b1a7c2b7ce62",
+      "assertions": 5
+    },
+    {
+      "upstream_path": "test/built-ins/Math/hypot/Math.hypot_NoArgs.js",
+      "file": "hypot-Math.hypot_NoArgs.js",
+      "sha256": "8e7427e2bee4c8fff70e4361ce591f86754ac3ad1ab642c24dacff26e27d9e80",
+      "assertions": 1
+    },
+    {
+      "upstream_path": "test/built-ins/Math/hypot/Math.hypot_InfinityNaN.js",
+      "file": "hypot-Math.hypot_InfinityNaN.js",
+      "sha256": "2f02e521ac8d283d03b58dc84aa2b487e9cb38369901fcf7c4e65138c4a5abe3",
+      "assertions": 1
+    },
+    {
+      "upstream_path": "test/built-ins/Math/hypot/Math.hypot_Zero_2.js",
+      "file": "hypot-Math.hypot_Zero_2.js",
+      "sha256": "07ca3a05a73e01f8c705335963f86e6a36309ac5736ae5818072fa21c19f4af3",
+      "assertions": 7
+    }
+  ]
+}

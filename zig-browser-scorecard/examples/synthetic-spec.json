@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "experiment_id": "example-no-measurements",
+  "kind": "synthetic_demo",
+  "rounds": 1,
+  "cases": [
+    {
+      "id": "confirm",
+      "fixture_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected_outcome": {
+        "phase": "confirmed",
+        "effects": 1
+      }
+    }
+  ],
+  "setups": {
+    "zig": {
+      "version": "zig-test-version",
+      "machine": "same-host",
+      "protocol": "fresh-v1",
+      "workload": "confirm-v1",
+      "sampling": "paired-alternating"
+    },
+    "chromium": {
+      "version": "chromium-test-version",
+      "machine": "same-host",
+      "protocol": "fresh-v1",
+      "workload": "confirm-v1",
+      "sampling": "paired-alternating"
+    }
+  }
+}

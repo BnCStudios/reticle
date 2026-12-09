@@ -1,0 +1,498 @@
+{
+  "scope": "Synthetic Chromium getComputedTiming() versus explicit spec expectations used by the Zig timing unit tests; the script does not invoke Zig.",
+  "chromium": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "progress_absolute_tolerance": 1e-09,
+  "compared_samples": 24,
+  "matches": 23,
+  "specification": "https://www.w3.org/TR/web-animations-1/#calculating-the-directed-progress",
+  "known_disagreement": "Zero-duration, infinite alternate-reverse after-fill: Web Animations \u00a74.9.1 uses forwards direction for an infinite current iteration; pinned Chromium samples reverse.",
+  "columns": [
+    "current_iteration",
+    "directed_linear_progress"
+  ],
+  "rows": [
+    {
+      "case": "integer-boundaries",
+      "local_time_ms": 199,
+      "timing": {
+        "duration": 1000,
+        "delay": 200,
+        "iterations": 3,
+        "fill": "both",
+        "direction": "normal"
+      },
+      "native_unit_expectation": [
+        0,
+        0
+      ],
+      "chromium": [
+        0,
+        0
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "integer-boundaries",
+      "local_time_ms": 200,
+      "timing": {
+        "duration": 1000,
+        "delay": 200,
+        "iterations": 3,
+        "fill": "both",
+        "direction": "normal"
+      },
+      "native_unit_expectation": [
+        0,
+        0
+      ],
+      "chromium": [
+        0,
+        0
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "integer-boundaries",
+      "local_time_ms": 1199.5,
+      "timing": {
+        "duration": 1000,
+        "delay": 200,
+        "iterations": 3,
+        "fill": "both",
+        "direction": "normal"
+      },
+      "native_unit_expectation": [
+        0,
+        0.9995
+      ],
+      "chromium": [
+        0,
+        0.9995
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "integer-boundaries",
+      "local_time_ms": 1200,
+      "timing": {
+        "duration": 1000,
+        "delay": 200,
+        "iterations": 3,
+        "fill": "both",
+        "direction": "normal"
+      },
+      "native_unit_expectation": [
+        1,
+        0
+      ],
+      "chromium": [
+        1,
+        0
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "integer-boundaries",
+      "local_time_ms": 3200,
+      "timing": {
+        "duration": 1000,
+        "delay": 200,
+        "iterations": 3,
+        "fill": "both",
+        "direction": "normal"
+      },
+      "native_unit_expectation": [
+        2,
+        1
+      ],
+      "chromium": [
+        2,
+        1
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "integer-boundaries",
+      "local_time_ms": 5000,
+      "timing": {
+        "duration": 1000,
+        "delay": 200,
+        "iterations": 3,
+        "fill": "both",
+        "direction": "normal"
+      },
+      "native_unit_expectation": [
+        2,
+        1
+      ],
+      "chromium": [
+        2,
+        1
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "negative-delay",
+      "local_time_ms": -250,
+      "timing": {
+        "duration": 1000,
+        "delay": -1500,
+        "iterations": 2,
+        "fill": "both",
+        "direction": "alternate"
+      },
+      "native_unit_expectation": [
+        1,
+        0.75
+      ],
+      "chromium": [
+        1,
+        0.75
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "negative-delay",
+      "local_time_ms": 0,
+      "timing": {
+        "duration": 1000,
+        "delay": -1500,
+        "iterations": 2,
+        "fill": "both",
+        "direction": "alternate"
+      },
+      "native_unit_expectation": [
+        1,
+        0.5
+      ],
+      "chromium": [
+        1,
+        0.5
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "negative-delay",
+      "local_time_ms": 500,
+      "timing": {
+        "duration": 1000,
+        "delay": -1500,
+        "iterations": 2,
+        "fill": "both",
+        "direction": "alternate"
+      },
+      "native_unit_expectation": [
+        1,
+        0
+      ],
+      "chromium": [
+        1,
+        0
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "fractional-alternate",
+      "local_time_ms": 100,
+      "timing": {
+        "duration": 100,
+        "delay": 0,
+        "iterations": 2.25,
+        "fill": "forwards",
+        "direction": "alternate"
+      },
+      "native_unit_expectation": [
+        1,
+        1
+      ],
+      "chromium": [
+        1,
+        1
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "fractional-alternate",
+      "local_time_ms": 125,
+      "timing": {
+        "duration": 100,
+        "delay": 0,
+        "iterations": 2.25,
+        "fill": "forwards",
+        "direction": "alternate"
+      },
+      "native_unit_expectation": [
+        1,
+        0.75
+      ],
+      "chromium": [
+        1,
+        0.75
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "fractional-alternate",
+      "local_time_ms": 225,
+      "timing": {
+        "duration": 100,
+        "delay": 0,
+        "iterations": 2.25,
+        "fill": "forwards",
+        "direction": "alternate"
+      },
+      "native_unit_expectation": [
+        2,
+        0.25
+      ],
+      "chromium": [
+        2,
+        0.25
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "fractional-alternate-reverse",
+      "local_time_ms": 0,
+      "timing": {
+        "duration": 100,
+        "delay": 0,
+        "iterations": 2.25,
+        "fill": "forwards",
+        "direction": "alternate-reverse"
+      },
+      "native_unit_expectation": [
+        0,
+        1
+      ],
+      "chromium": [
+        0,
+        1
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "fractional-alternate-reverse",
+      "local_time_ms": 100,
+      "timing": {
+        "duration": 100,
+        "delay": 0,
+        "iterations": 2.25,
+        "fill": "forwards",
+        "direction": "alternate-reverse"
+      },
+      "native_unit_expectation": [
+        1,
+        0
+      ],
+      "chromium": [
+        1,
+        0
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "fractional-alternate-reverse",
+      "local_time_ms": 225,
+      "timing": {
+        "duration": 100,
+        "delay": 0,
+        "iterations": 2.25,
+        "fill": "forwards",
+        "direction": "alternate-reverse"
+      },
+      "native_unit_expectation": [
+        2,
+        0.75
+      ],
+      "chromium": [
+        2,
+        0.75
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "zero-duration-finite",
+      "local_time_ms": 49,
+      "timing": {
+        "duration": 0,
+        "delay": 50,
+        "iterations": 2.25,
+        "fill": "both",
+        "direction": "normal"
+      },
+      "native_unit_expectation": [
+        0,
+        0
+      ],
+      "chromium": [
+        0,
+        0
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "zero-duration-finite",
+      "local_time_ms": 50,
+      "timing": {
+        "duration": 0,
+        "delay": 50,
+        "iterations": 2.25,
+        "fill": "both",
+        "direction": "normal"
+      },
+      "native_unit_expectation": [
+        2,
+        0.25
+      ],
+      "chromium": [
+        2,
+        0.25
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "zero-duration-infinite-alternate-reverse",
+      "local_time_ms": 49,
+      "timing": {
+        "duration": 0,
+        "delay": 50,
+        "iterations": "Infinity",
+        "fill": "both",
+        "direction": "alternate-reverse"
+      },
+      "native_unit_expectation": [
+        0,
+        1
+      ],
+      "chromium": [
+        0,
+        1
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "zero-duration-infinite-alternate-reverse",
+      "local_time_ms": 50,
+      "timing": {
+        "duration": 0,
+        "delay": 50,
+        "iterations": "Infinity",
+        "fill": "both",
+        "direction": "alternate-reverse"
+      },
+      "native_unit_expectation": [
+        "Infinity",
+        1
+      ],
+      "chromium": [
+        "Infinity",
+        0
+      ],
+      "within_tolerance": false
+    },
+    {
+      "case": "zero-duration-infinite-reverse",
+      "local_time_ms": 49,
+      "timing": {
+        "duration": 0,
+        "delay": 50,
+        "iterations": "Infinity",
+        "fill": "both",
+        "direction": "reverse"
+      },
+      "native_unit_expectation": [
+        0,
+        1
+      ],
+      "chromium": [
+        0,
+        1
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "zero-duration-infinite-reverse",
+      "local_time_ms": 50,
+      "timing": {
+        "duration": 0,
+        "delay": 50,
+        "iterations": "Infinity",
+        "fill": "both",
+        "direction": "reverse"
+      },
+      "native_unit_expectation": [
+        "Infinity",
+        0
+      ],
+      "chromium": [
+        "Infinity",
+        0
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "infinite-repeat",
+      "local_time_ms": 0,
+      "timing": {
+        "duration": 4,
+        "delay": 1,
+        "iterations": "Infinity",
+        "fill": "none",
+        "direction": "alternate"
+      },
+      "native_unit_expectation": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "infinite-repeat",
+      "local_time_ms": 14,
+      "timing": {
+        "duration": 4,
+        "delay": 1,
+        "iterations": "Infinity",
+        "fill": "none",
+        "direction": "alternate"
+      },
+      "native_unit_expectation": [
+        3,
+        0.75
+      ],
+      "chromium": [
+        3,
+        0.75
+      ],
+      "within_tolerance": true
+    },
+    {
+      "case": "infinite-repeat",
+      "local_time_ms": 4000002,
+      "timing": {
+        "duration": 4,
+        "delay": 1,
+        "iterations": "Infinity",
+        "fill": "none",
+        "direction": "alternate"
+      },
+      "native_unit_expectation": [
+        1000000,
+        0.25
+      ],
+      "chromium": [
+        1000000,
+        0.24999999988358468
+      ],
+      "within_tolerance": true
+    }
+  ]
+}

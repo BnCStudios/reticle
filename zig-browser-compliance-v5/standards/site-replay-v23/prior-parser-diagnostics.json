@@ -1,0 +1,34 @@
+{
+  "Mozilla": {
+    "closing": "svg",
+    "stack_top": "path",
+    "stack_top_has_trailing_solidus": true,
+    "in_svg_subtree": true,
+    "in_math_subtree": false,
+    "byte_offset": 24547
+  },
+  "MDN": {
+    "closing": "svg",
+    "stack_top": "path",
+    "stack_top_has_trailing_solidus": true,
+    "in_svg_subtree": true,
+    "in_math_subtree": false,
+    "byte_offset": 8103
+  },
+  "OpenStreetMap": {
+    "closing": "svg",
+    "stack_top": "use",
+    "stack_top_has_trailing_solidus": true,
+    "in_svg_subtree": true,
+    "in_math_subtree": false,
+    "byte_offset": 10958
+  },
+  "web.dev": {
+    "closing": "g",
+    "stack_top": "path",
+    "stack_top_has_trailing_solidus": true,
+    "in_svg_subtree": true,
+    "in_math_subtree": false,
+    "byte_offset": 31338
+  }
+}

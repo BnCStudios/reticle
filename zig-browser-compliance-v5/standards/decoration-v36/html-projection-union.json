@@ -1,0 +1,12 @@
+{
+  "scope": "Deduplicated IDs with at least one closed parser projection, not equivalent full tests or passes.",
+  "previous": 1416,
+  "comment_projection": 101,
+  "new_distinct_ids": [
+    "comments01.dat:0006",
+    "comments01.dat:0007",
+    "comments01.dat:0008"
+  ],
+  "union": 1419,
+  "total_parser_records": 1973
+}

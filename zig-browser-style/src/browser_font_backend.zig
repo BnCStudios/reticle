@@ -1,0 +1,243 @@
+//! Explicit host-owned faces for the native page compositor. No ambient
+//! discovery, web font loading, fallback-to-a-lookalike, or hinting.
+const std = @import("std");
+const intake = @import("intake");
+const metrics = @import("sfnt_metrics.zig");
+const latin = @import("latin_runs.zig");
+const weight_match = @import("font_weight_match.zig");
+const outline = @import("sfnt_outline.zig");
+
+pub const Segment = outline.Segment;
+pub const Point = outline.Point;
+const Sha256 = std.crypto.hash.sha2.Sha256;
+const regular_sha = "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d";
+const bold_sha = "e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5";
+
+pub const Face = struct {
+    metrics: metrics.Font,
+    outlines: outline.OutlineFont,
+
+    fn parse(bytes: []const u8, expected: []const u8) !Face {
+        var raw: [32]u8 = undefined;
+        Sha256.hash(bytes, &raw, .{});
+        const digest = std.fmt.bytesToHex(raw, .lower);
+        if (!std.mem.eql(u8, &digest, expected)) return error.TrustedFontIdentityMismatch;
+        const font = try metrics.Font.parse(bytes);
+        if (font.ascent <= 0 or font.descent > 0 or font.line_gap < 0)
+            return error.UnsupportedFaceMetrics;
+        return .{ .metrics = font, .outlines = try outline.OutlineFont.parse(bytes) };
+    }
+
+    pub fn glyph(self: *const Face, byte: u8) !u16 {
+        return self.metrics.glyphForCodepoint(byte) orelse error.MissingTrustedGlyph;
+    }
+};
+
+pub const max_latin_clusters = 256;
+pub const LatinPlacement = struct {
+    byte_start: usize,
+    byte_end: usize,
+    scalar: u21,
+    glyph_id: u16,
+    /// Natural hmtx origins/advances before CSS size scaling.
+    pen_x: u32,
+    advance: u16,
+    /// Cumulative origin scaled to 1/64 CSS px; rounding does not drift.
+    x_64: u32,
+    advance_64: u32,
+    has_ink: bool,
+};
+pub const LatinRun = struct {
+    face_id: u32,
+    units_per_em: u16,
+    ascent_64: u32,
+    descent_64: u32,
+    normal_line_height: u32,
+    total_advance_64: u32,
+    placements: []const LatinPlacement,
+};
+pub const LatinResolution = union(enum) {
+    run: LatinRun,
+    rejected: latin.Rejection,
+    unsupported_face,
+    unsupported_outline: struct { byte_start: usize, byte_end: usize, glyph_id: u16, reason: outline.OutlineError },
+};
+
+pub const FontSet = struct {
+    regular: Face,
+    bold: ?Face,
+
+    /// Both inputs must remain valid until the snapshot has committed.
+    pub fn init(regular: []const u8, bold: ?[]const u8) !FontSet {
+        return .{
+            .regular = try Face.parse(regular, regular_sha),
+            .bold = if (bold) |b| try Face.parse(b, bold_sha) else null,
+        };
+    }
+
+    pub fn faceAt(self: *const FontSet, id: u32) ?*const Face {
+        return switch (id) {
+            1 => &self.regular,
+            2 => if (self.bold) |*b| b else null,
+            else => null,
+        };
+    }
+
+    /// Strict direct-mapped adapter. Only the explicit Latin request uses
+    /// non-ASCII placements in the trusted page provider.
+    /// Text is validated before touching caller output; no shaping, kerning,
+    /// font substitution, synthesis, normalization, or fallback to .notdef.
+    pub fn resolveLatinRun(self: *const FontSet, req: intake.FontRequest, out: []LatinPlacement) LatinResolution {
+        if (!registered(req) or !std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96)
+            return .unsupported_face;
+        const id = registeredWeight(req.weight, self.bold != null) orelse return .unsupported_face;
+        const face = self.faceAt(id) orelse unreachable;
+        var raw: [max_latin_clusters]latin.Cluster = undefined;
+        const clusters = switch (latin.inspect(req.text, face.metrics, &raw)) {
+            .rejected => |reject| return .{ .rejected = reject },
+            .run => |run| run,
+        };
+        if (clusters.clusters.len > out.len) return .{ .rejected = .{
+            .reason = .output_capacity,
+            .byte_start = 0,
+            .byte_end = req.text.len,
+        } };
+        var ink: [max_latin_clusters]bool = undefined;
+        var scratch: [4096]Segment = undefined;
+        for (clusters.clusters, 0..) |cluster, i| {
+            const segments = face.outlines.glyphSegments(cluster.glyph, &scratch) catch |err|
+                return .{ .unsupported_outline = .{
+                    .byte_start = cluster.byte_start,
+                    .byte_end = cluster.byte_end,
+                    .glyph_id = cluster.glyph,
+                    .reason = err,
+                } };
+            ink[i] = segments.len != 0;
+        }
+        const scale = req.font_px / @as(f64, @floatFromInt(face.metrics.units_per_em));
+        const asc = @as(f64, @floatFromInt(face.metrics.ascent)) * scale;
+        const desc = @as(f64, @floatFromInt(-@as(i32, face.metrics.descent))) * scale;
+        const leading = @as(f64, @floatFromInt(face.metrics.line_gap)) * scale;
+        for (clusters.clusters, 0..) |cluster, i| {
+            const curr = fixed(scale * @as(f64, @floatFromInt(cluster.pen_x)));
+            const next = fixed(scale * @as(f64, @floatFromInt(cluster.pen_x + cluster.advance)));
+            out[i] = .{
+                .byte_start = cluster.byte_start,
+                .byte_end = cluster.byte_end,
+                .scalar = cluster.scalar,
+                .glyph_id = cluster.glyph,
+                .pen_x = cluster.pen_x,
+                .advance = cluster.advance,
+                .x_64 = curr,
+                .advance_64 = next - curr,
+                .has_ink = ink[i],
+            };
+        }
+        return .{ .run = .{
+            .face_id = id,
+            .units_per_em = face.metrics.units_per_em,
+            .ascent_64 = fixed(asc),
+            .descent_64 = fixed(desc),
+            .normal_line_height = @intFromFloat(@ceil(asc + desc + leading)),
+            .total_advance_64 = fixed(scale * @as(f64, @floatFromInt(clusters.advance))),
+            .placements = out[0..clusters.clusters.len],
+        } };
+    }
+
+    pub fn provider(self: *const FontSet) intake.TextMetricsProvider {
+        return .{ .ctx = self, .resolve = resolve };
+    }
+
+    fn resolve(ctx: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(ctx));
+        if (!registered(req) or !std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96) return null;
+        // FontSet only authorizes these supplied identities. Weight matching
+        // must not manufacture a Medium face or rewrite the computed weight.
+        const id = registeredWeight(req.weight, self.bold != null) orelse return null;
+        const face = self.faceAt(id) orelse unreachable;
+
+        const font = face.metrics;
+        // Advance-only lane, no cross-scalar substitution or pair shaping.
+        // Do not fall back to .notdef or a legacy prototype glyph.
+        if (!req.allow_latin) for (req.text) |c| {
+            if (c < 0x20 or c > 0x7e or font.glyphForCodepoint(c) == null) return null;
+        };
+        const scale = req.font_px / @as(f64, @floatFromInt(font.units_per_em));
+        const asc = @as(f64, @floatFromInt(font.ascent)) * scale;
+        const desc = @as(f64, @floatFromInt(-@as(i32, font.descent))) * scale;
+        const leading = @as(f64, @floatFromInt(font.line_gap)) * scale;
+        var out: intake.FaceMetrics = .{
+            .face_id = id,
+            .ascent_64 = fixed(asc),
+            .descent_64 = fixed(desc),
+            .normal_line_height = @intFromFloat(@ceil(asc + desc + leading)),
+            .advances_64 = @splat(0),
+        };
+        for (&out.advances_64, 0..) |*slot, offset| {
+            const c: u8 = @intCast(0x20 + offset);
+            if (font.advanceForCodepoint(c)) |advance|
+                slot.* = fixed(scale * @as(f64, @floatFromInt(advance)));
+        }
+        if (req.allow_latin) {
+            var storage: [max_latin_clusters]LatinPlacement = undefined;
+            const run = switch (self.resolveLatinRun(req, &storage)) {
+                .run => |bound| bound,
+                else => return null,
+            };
+            for (run.placements) |glyph| {
+                if (glyph.byte_end == glyph.byte_start + 1) continue;
+                if (out.unicode_count >= out.unicode.len) return null;
+                out.unicode[out.unicode_count] = .{
+                    .byte_start = glyph.byte_start,
+                    .byte_len = @intCast(glyph.byte_end - glyph.byte_start),
+                    .glyph_id = glyph.glyph_id,
+                    .advance_64 = fixed(scale * @as(f64, @floatFromInt(glyph.advance))),
+                };
+                out.unicode_count += 1;
+            }
+        }
+        return out;
+    }
+};
+
+fn registeredWeight(weight: f64, has_bold: bool) ?u32 {
+    // Without Bold, heavier requests may require browser synthesis. This
+    // advance-only lane has not certified font-synthesis or an equivalent
+    // synthetic outline, so it must conservatively refuse those requests.
+    if (!has_bold and weight > 500) return null;
+    const real = [_]weight_match.Candidate{ .{ .id = 1, .weight = 400 }, .{ .id = 2, .weight = 700 } };
+    const choice = weight_match.select(weight, real[0..if (has_bold) @as(usize, 2) else 1]) orelse return null;
+    return choice.id;
+}
+
+test "register only real static faces and refuse a required unimplemented synthesis" {
+    try std.testing.expectEqual(@as(?u32, 1), registeredWeight(500, false));
+    try std.testing.expectEqual(@as(?u32, 1), registeredWeight(500, true));
+    try std.testing.expectEqual(@as(?u32, 2), registeredWeight(500.125, true));
+    try std.testing.expectEqual(@as(?u32, 2), registeredWeight(700, true));
+    try std.testing.expectEqual(null, registeredWeight(500.125, false));
+    try std.testing.expectEqual(null, registeredWeight(700, false));
+}
+
+fn fixed(px: f64) u32 {
+    return @intFromFloat(@round(px * 64));
+}
+
+fn registered(req: intake.FontRequest) bool {
+    // Explicitly chosen mapping for this host profile only; not an OS lookup.
+    if (req.family) |stack| {
+        if (stack.isDefault()) return true;
+        var i: usize = 0;
+        while (stack.at(i)) |family| : (i += 1) {
+            switch (family) {
+                .name => |n| if (std.ascii.eqlIgnoreCase(n, "Noto Sans")) return true,
+                .generic => |g| switch (g) {
+                    .system_ui, .sans_serif, .ui_sans_serif => return true,
+                    else => {},
+                },
+            }
+        }
+        return false;
+    }
+    return true;
+}

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "generation": 1,
+  "viewport": {
+    "width": 450,
+    "height": 240
+  },
+  "actions": [
+    {
+      "id": 10,
+      "name": "Confirm shift",
+      "rect": {
+        "x": 16,
+        "y": 184,
+        "width": 418,
+        "height": 34
+      }
+    }
+  ]
+}

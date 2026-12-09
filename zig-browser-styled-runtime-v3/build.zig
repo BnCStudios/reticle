@@ -1,0 +1,128 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const dependencies = .{
+        .{ "dom", "../zig-headless/src/dom.zig" },
+        .{ "cascade", "../zig-browser-style/src/cascade.zig" },
+        .{ "layout", "../zig-browser-layout/layout.zig" },
+    };
+    const intake = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/intake.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const painter = b.createModule(.{
+        .root_source_file = b.path("src/frame.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const page = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-js-dom-v4/src/page.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    page.addImport("vm", b.createModule(.{ .root_source_file = b.path("../zig-browser-js-core-v4/src/vm.zig"), .target = target, .optimize = optimize }));
+    page.addImport("events", b.createModule(.{ .root_source_file = b.path("../zig-browser-native-events-v4/src/events.zig"), .target = target, .optimize = optimize }));
+    page.addImport("intake", intake);
+    inline for (dependencies) |dependency| {
+        const module = b.createModule(.{ .root_source_file = b.path(dependency[1]), .target = target, .optimize = optimize });
+        intake.addImport(dependency[0], module);
+        if (comptime !std.mem.eql(u8, dependency[0], "cascade")) page.addImport(dependency[0], module);
+        if (comptime std.mem.eql(u8, dependency[0], "layout")) painter.addImport("layout", module);
+    }
+    painter.addImport("intake", intake);
+    const font_backend = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-style/src/browser_font_backend.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    font_backend.addImport("intake", intake);
+    painter.addImport("trusted_text", font_backend);
+    const burin = b.dependency("burin", .{ .target = target, .optimize = optimize, .sluice = false });
+    painter.addImport("burin", burin.module("burin"));
+
+    const transport = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-runtime-v3/src/transport.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const sluice = b.dependency("sluice", .{ .target = target, .optimize = optimize, .profile = .core });
+    transport.addImport("client", sluice.module("client"));
+    transport.addImport("http_wire", sluice.module("http_wire"));
+
+    const tree = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-html-oracle-v6/src/browser_tree.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    tree.addImport("dom", intake.import_table.get("dom").?);
+    const stable = b.createModule(.{
+        .root_source_file = b.path("src/stable_page.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    stable.addImport("browser_tree", tree);
+    stable.addImport("intake", intake);
+    stable.addImport("painter", painter);
+    stable.addImport("vm", page.import_table.get("vm").?);
+    inline for (.{ "dom", "cascade", "layout" }) |name|
+        stable.addImport(name, intake.import_table.get(name).?);
+
+    const root = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
+    root.addImport("transport", transport);
+    root.addImport("painter", painter);
+    root.addImport("scripted_page", page);
+    root.addImport("stable_page", stable);
+    const cli = b.addExecutable(.{ .name = "zig-styled-browser", .root_module = root });
+    b.installArtifact(cli);
+
+    const integration = b.addSystemCommand(&.{ "python3", "-B", "tests/loopback.py" });
+    integration.addArtifactArg(cli);
+    const journey_io = b.addSystemCommand(&.{ "python3", "-B", "tests/journey_http.py" });
+    journey_io.addArtifactArg(cli);
+    journey_io.addArgs(&.{
+        b.option([]const u8, "font-regular", "Pinned Noto Sans Regular path for the local journey fixture") orelse "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        b.option([]const u8, "font-bold", "Pinned Noto Sans Bold path for the local journey fixture") orelse "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+    });
+    b.step("test-journey", "Verify actual loopback links, revisions, atomic failures and cached history").dependOn(&journey_io.step);
+    const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
+    tests.dependOn(&integration.step);
+    tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = stable })).step);
+    const journey_unit = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("src/journey_http.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    tests.dependOn(&b.addRunArtifact(journey_unit).step);
+    if (b.option([]const u8, "chromium", "Pinned Chromium 158.0.8127.107 path for the stable page comparison")) |chromium| {
+        const compare = b.addSystemCommand(&.{ "python3", "-B", "tests/stable_chromium.py", "--chromium", chromium, "--zig" });
+        compare.addArtifactArg(cli);
+        compare.addArg("--output");
+        const report = compare.addOutputFileArg("stable-chromium.json");
+        const install_evidence = b.addInstallFileWithDir(report, .prefix, "stable-chromium.json");
+        const comparison = b.step("test-stable", "Compare the stable page interaction with pinned Chromium");
+        comparison.dependOn(&install_evidence.step);
+    }
+    const point_tests = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("src/point_border.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    tests.dependOn(&b.addRunArtifact(point_tests).step);
+    const point = b.addExecutable(.{ .name = "zig-point-border-probe", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/point_border_probe.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    point.root_module.addImport("burin", burin.module("burin"));
+    const install_point = b.addInstallArtifact(point, .{});
+    const point_step = b.step("border-probe", "Build the test-only CSS point-border polygon probe");
+    point_step.dependOn(&install_point.step);
+
+    const formatting = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src") }, .check = true });
+    const audit = b.step("audit", "Run formatting and loopback integration tests");
+    audit.dependOn(tests);
+    audit.dependOn(&formatting.step);
+}

@@ -1,0 +1,632 @@
+{
+  "admitted_details": {
+    "test/language/block-scope/leave/x-before-continue.js": {
+      "blob": "8c19ccb1f07c86f61417df8e4278508bd103ab2a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d5383e6162575ecf3e601503c01e625782c6f892b74a10db6cdf9b59b9de213b",
+      "tags": [
+        "provably-zero-or-once-loop",
+        "reference-observed-assert-count"
+      ]
+    },
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-catch-parameter.js": {
+      "blob": "2d7af501cc7690e5c219bcb60d8e87a4dd2045b7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "326608cb896f8258ef21b1fd61238f5b1d4275de09514742cfb9cdd9b9677693",
+      "tags": [
+        "assignment-update",
+        "closed-try",
+        "direct-function",
+        "reference-observed-assert-count"
+      ]
+    },
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-function-parameter-name.js": {
+      "blob": "a66a53850327b19c44d95697e3507da357f5c0ee",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "02b2535873f45f5dce1bc0920dad0611a43223f705a7ef649396dfc37b7f4620",
+      "tags": [
+        "assignment-update",
+        "closed-try",
+        "direct-function",
+        "reference-observed-assert-count"
+      ]
+    },
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-let-declaration.js": {
+      "blob": "7c5f8780a77594cd13f3a41e44711e2ed6f73782",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "66dcc849542a6af64f3365dbd56412cbc523805de783e47a93afa3af7021ea86",
+      "tags": [
+        "assignment-update",
+        "closed-try",
+        "reference-observed-assert-count"
+      ]
+    },
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-var-variable.js": {
+      "blob": "9980eaa9e88c0fb826a6ea2369514d9e32e1a3ff",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ce05177764937d0e98738d063115084279407477bc50b2820a8fe4ba8655f5b3",
+      "tags": [
+        "closed-try",
+        "direct-function",
+        "reference-observed-assert-count"
+      ]
+    },
+    "test/language/block-scope/shadowing/const-declaration-shadowing-catch-parameter.js": {
+      "blob": "9058afef7426c7128efd186c4843d718c2b1bdc4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4c31898e262672274ce4508e41c2315c9b5a6af4cff3477be3d2b5a064ea4edf",
+      "tags": [
+        "closed-try",
+        "direct-function",
+        "reference-observed-assert-count"
+      ]
+    },
+    "test/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js": {
+      "blob": "b33215bdb88fc8b279a63838c47edf27eb23b383",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1bb7e6a03785ac5e34b0b1315346a707c46c6681228208b38acf5036d13f1023",
+      "tags": [
+        "closed-try",
+        "reference-observed-assert-count"
+      ]
+    },
+    "test/language/statements/throw/S12.13_A1.js": {
+      "blob": "f1f4375ae9d7d5be62b343c2cfa9919bdf4c377c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d41a356e557e894ecdd0f0b17eee86789392ff38d98dfcd0c76346216ff1b84c",
+      "tags": [
+        "assignment-update",
+        "closed-try",
+        "reference-observed-assert-count"
+      ]
+    }
+  },
+  "admitted_files": 8,
+  "attempted_modes": 16,
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "callable_guards": false,
+  "classified_profile": "Exact modern assertions in bounded classic control-flow cases, both required modes; Chromium supplies a positive runtime assertion count rather than counting branches that do not execute",
+  "controls": [
+    {
+      "chromium": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "authored-non_strict-passes=True",
+        "phase": null
+      },
+      "id": "authored-non_strict-passes=True",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": "Test262Error",
+        "id": "authored-non_strict-passes=False",
+        "phase": "runtime"
+      },
+      "id": "authored-non_strict-passes=False",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "ScriptThrow",
+        "phase": "runtime"
+      }
+    },
+    {
+      "chromium": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "authored-strict-passes=True",
+        "phase": null
+      },
+      "id": "authored-strict-passes=True",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": "Test262Error",
+        "id": "authored-strict-passes=False",
+        "phase": "runtime"
+      },
+      "id": "authored-strict-passes=False",
+      "native": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "ScriptThrow",
+        "phase": "runtime"
+      }
+    }
+  ],
+  "counts": {
+    "attempted_file_modes": 16,
+    "chromium": {
+      "match": 16
+    },
+    "verified_file_modes": 16,
+    "zig": {
+      "match": 16
+    }
+  },
+  "direct_helpers": false,
+  "enrolled_modes": 16,
+  "native_sha256": "9bb920d2d1f0d9a879289bef002e61cfd734500c36ad17de0bd4488059cf214d",
+  "new_ids": [
+    "test/language/block-scope/leave/x-before-continue.js",
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-catch-parameter.js",
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-function-parameter-name.js",
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-let-declaration.js",
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-var-variable.js",
+    "test/language/block-scope/shadowing/const-declaration-shadowing-catch-parameter.js",
+    "test/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js"
+  ],
+  "official_setup_sha256": "1930c54af79455c484799f43e9a28e2b2f15c40d0917c9941ca54e26db243f35",
+  "pin": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "refused": {
+    "directive_or_marker_unproved": 27,
+    "expected_identifier": 34,
+    "identifier_or_expression_outside_scope": 321,
+    "loop_not_provably_false": 1,
+    "nested_function_unapproved": 26,
+    "not_modern_flow_candidate": 52686,
+    "protected_binding": 6,
+    "requires_external_harness": 238,
+    "source_limit": 17,
+    "unapproved_assertion": 66,
+    "unapproved_builtin": 5,
+    "unapproved_member": 1,
+    "unexpected_statement_boundary": 1,
+    "unknown_token": 159,
+    "unproved_for_bound": 4,
+    "unproved_for_context": 3,
+    "unproved_for_initializer": 1,
+    "unsafe_unresolved_reference": 4,
+    "unsupported_shape": 44,
+    "unsupported_test262_flags": 180
+  },
+  "results": [
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/leave/x-before-continue.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/block-scope/leave/x-before-continue.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/block-scope/leave/x-before-continue.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/leave/x-before-continue.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/block-scope/leave/x-before-continue.js#strict",
+      "mode": "strict",
+      "path": "test/language/block-scope/leave/x-before-continue.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-catch-parameter.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-catch-parameter.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/block-scope/shadowing/catch-parameter-shadowing-catch-parameter.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-catch-parameter.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-catch-parameter.js#strict",
+      "mode": "strict",
+      "path": "test/language/block-scope/shadowing/catch-parameter-shadowing-catch-parameter.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-function-parameter-name.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-function-parameter-name.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/block-scope/shadowing/catch-parameter-shadowing-function-parameter-name.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-function-parameter-name.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-function-parameter-name.js#strict",
+      "mode": "strict",
+      "path": "test/language/block-scope/shadowing/catch-parameter-shadowing-function-parameter-name.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-let-declaration.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-let-declaration.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/block-scope/shadowing/catch-parameter-shadowing-let-declaration.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-let-declaration.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-let-declaration.js#strict",
+      "mode": "strict",
+      "path": "test/language/block-scope/shadowing/catch-parameter-shadowing-let-declaration.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-var-variable.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-var-variable.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/block-scope/shadowing/catch-parameter-shadowing-var-variable.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-var-variable.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/block-scope/shadowing/catch-parameter-shadowing-var-variable.js#strict",
+      "mode": "strict",
+      "path": "test/language/block-scope/shadowing/catch-parameter-shadowing-var-variable.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/const-declaration-shadowing-catch-parameter.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/block-scope/shadowing/const-declaration-shadowing-catch-parameter.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/block-scope/shadowing/const-declaration-shadowing-catch-parameter.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/const-declaration-shadowing-catch-parameter.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 3
+      },
+      "id": "test/language/block-scope/shadowing/const-declaration-shadowing-catch-parameter.js#strict",
+      "mode": "strict",
+      "path": "test/language/block-scope/shadowing/const-declaration-shadowing-catch-parameter.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 3,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js#strict",
+      "mode": "strict",
+      "path": "test/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/throw/S12.13_A1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/throw/S12.13_A1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/language/statements/throw/S12.13_A1.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/statements/throw/S12.13_A1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/statements/throw/S12.13_A1.js#strict",
+      "mode": "strict",
+      "path": "test/language/statements/throw/S12.13_A1.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    }
+  ],
+  "standalone": 53832,
+  "tracked": 54126,
+  "unique_new_verified": 7,
+  "verified_all_required_modes": 8,
+  "verified_ids": [
+    "test/language/block-scope/leave/x-before-continue.js",
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-catch-parameter.js",
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-function-parameter-name.js",
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-let-declaration.js",
+    "test/language/block-scope/shadowing/catch-parameter-shadowing-var-variable.js",
+    "test/language/block-scope/shadowing/const-declaration-shadowing-catch-parameter.js",
+    "test/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js",
+    "test/language/statements/throw/S12.13_A1.js"
+  ]
+}

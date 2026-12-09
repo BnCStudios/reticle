@@ -1,0 +1,20 @@
+{
+  "schema": "zig-styled-browser/1",
+  "generation": 1,
+  "viewport": {
+    "width": 450,
+    "height": 240
+  },
+  "actions": [
+    {
+      "id": 10,
+      "name": "Confirm shift",
+      "rect": {
+        "x": 16,
+        "y": 56,
+        "width": 184,
+        "height": 54
+      }
+    }
+  ]
+}

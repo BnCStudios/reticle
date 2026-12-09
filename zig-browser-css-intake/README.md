@@ -1,0 +1,60 @@
+# Styled HTML snapshot
+
+Native, dependency-free HTML → CSS cascade → bounded block layout. The output
+contains labels, text and box colors, document rectangles, clipped viewport
+rectangles, and actionable geometry for enabled buttons. The module does not
+execute scripts, activate controls, load resources or create a window.
+
+With Zig 0.17.1 on PATH:
+
+```sh
+zig build audit --summary all
+zig build audit -Doptimize=ReleaseSafe --summary all
+zig build
+printf '%s\n' '<style>@media screen and (min-width:640px){.panel > button{color:#102030!important;padding:3px 8px}}</style><section class=panel><button style="color:#405060">Keep</button></section>' | ./zig-out/bin/zig-css-intake snapshot
+```
+
+Use `build(allocator, source, options: layout.Options, out: *Frame) !void`
+in `src/intake.zig`. Import with module names `dom`, `cascade`, and
+`layout`. Current errors leave the previous frame untouched. The frame owns
+the valid prefixes given by `Frame.result`; `Frame.label(id)` returns a
+frame-owned view. `Frame.hit(x,y)` returns a frame-local button ID. IDs are
+1-based source-tree preorder indexes, not live-form action tokens, and must
+not be joined numerically to a different projection. Layout is in document
+coordinates except for `Box.visible` and hit-test points. CLI output remains
+`zig-css-intake/1` at 640×480. New optional paint fields augment the frame;
+rendering recipients must consume them to claim paint.
+
+## Supported fixture subset
+
+- Well-formed HTML accepted by the bounded DOM parser. Embedded styles are
+  global in source order. Inline declarations use the same cascade including
+  `!important`; the ordinary style cascade operates independently per property.
+- Match with actual parent chain and node attributes, CSS selector lists and
+  child/descendant combinators. Supported first/last child checks count element
+  siblings, including hidden siblings. Explicit `<html>` gives the correct root
+  for `:root` fixtures; the DOM parser does not insert a missing one. Buttons
+  reflect disabled fieldset ancestry including the first legend exception.
+  Attributes are first-wins; supported ASCII references decode once. Unknown
+  or non-ASCII references in attributes remain literal; unknown text entities
+  cause a typed error rather than corrupting geometry.
+- Style-tag `media` attributes and nested `@media` use viewport CSS pixels.
+  Covers screen/all, inactive print, comma alternatives, conjunctions,
+  numeric px width/height/min/max and orientation. Inclusive boundaries are
+  tested. No general CSS media grammar (`not`, ranges or relative units).
+- Style-controlled display and inherited text color, plus non-inherited
+  background, border color and width, nonnegative pixel margins and padding,
+  content/border box sizing, and bounded pixel dimensions. Only owned leaf
+  block boxes are styled; nested block layout and nested differently styled
+  text runs fail explicitly. Hidden ancestors cannot be overridden from below.
+- Supports inherited `normal`, `nowrap`, `pre`, and `pre-wrap`; `<br>` inside
+  projected blocks makes an explicit line boundary. This fixed-cell engine
+  rejects forbidden overflow and preserved tabs. It is not a browser text
+  shaping implementation. Disabled buttons retain box geometry without actions.
+
+Bounds: 64 KiB document, 1024 nodes, 64 nesting levels, 2048 distinct
+attributes, 16 KiB raw author CSS, 32 active rules, eight nested media groups,
+1 KiB inline declarations, 256 boxes and 4096 lines. External stylesheets
+are not fetched. General HTML recovery, unimplemented CSS selectors/at-rules,
+form and link behavior, image layout, Unicode shaping, all CSS display modes,
+positioning, flex/grid and browser-engine compatibility are out of scope.

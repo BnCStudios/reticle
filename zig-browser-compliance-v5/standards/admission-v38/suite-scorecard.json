@@ -1,0 +1,90 @@
+{
+  "scope": "Verified lower bounds for specific runners; no browser-wide compliance claim or combined percentage.",
+  "pins": {
+    "wpt": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+    "wpt_manifest_sha256": "23694d9aff09428cb48cfcdd09f14d228eb2a2c117188c94aacaae13270775a9",
+    "wpt_manifest_version": 9,
+    "test262": "169bb1606b2fa39589677883e833eb5ebf210cd9"
+  },
+  "census_sha256": "fe62fc886f988efc18f1c5f932966128889b7245b9d0d1eafc482ead8a8cf4b6",
+  "rows": [
+    {
+      "name": "CSS WPT variants",
+      "verified_passes": 136,
+      "attempted": 4716,
+      "total": 40514,
+      "pass_pct_of_full": 0.335686,
+      "pass_pct_of_attempted": 2.8838,
+      "previous_verified_passes": 136,
+      "percentage_point_delta": 0.0,
+      "outside_this_runner": 35798,
+      "attempted_but_not_verified": 4580,
+      "evidence_sha256": "c6dda352efba082e3e48b9003ed941fbb5e260cf2a78af676168410272455be1",
+      "dispositions": {
+        "inconclusive_uniform_raster": 3,
+        "mismatch": 63,
+        "pass": 136,
+        "unsupported": 4514
+      }
+    },
+    {
+      "name": "Standalone Test262 JavaScript files",
+      "verified_passes": 399,
+      "attempted": 399,
+      "total": 53832,
+      "pass_pct_of_full": 0.741195,
+      "pass_pct_of_attempted": 100.0,
+      "previous_verified_passes": 399,
+      "percentage_point_delta": 0.0,
+      "outside_this_runner": 53433,
+      "attempted_but_not_verified": 0,
+      "evidence_sha256": "63a20fbe14585c7d827befdfa2fb98f66145a9640b7316fce9ced31e7d4beb4d",
+      "dispositions": {
+        "zig": {
+          "match": 399
+        },
+        "chromium": {
+          "match": 399
+        }
+      }
+    },
+    {
+      "name": "HTML parser cases: primary document-tree projection",
+      "verified_passes": 1105,
+      "attempted": 1109,
+      "total": 1973,
+      "pass_pct_of_full": 56.006082,
+      "pass_pct_of_attempted": 99.639315,
+      "previous_verified_passes": 1105,
+      "percentage_point_delta": 0.0,
+      "outside_this_runner": 864,
+      "attempted_but_not_verified": 4,
+      "evidence_sha256": "6b6012c7cf07af55d1095ef7fed75cdf4c883494537d584bcd42317bcddc006a",
+      "dispositions": {
+        "compared": 1109,
+        "excluded_active_or_resource_markup": 380,
+        "excluded_fragment": 195,
+        "excluded_script_mode": 8,
+        "excluded_tree_projection": 110,
+        "excluded_unapproved_tag": 62,
+        "excluded_unsafe_file": 109
+      }
+    }
+  ],
+  "unscored_context": {
+    "full_wpt_variants": 134325,
+    "wpt_html_variants": 11453,
+    "wpt_dom_variants": 871,
+    "vendored_test262_variants": 53891,
+    "why": "Parser .dat cases have a different unit from WPT html/ manifest IDs. Vendored Test262 overlaps a separately pinned standalone suite and cannot be pooled."
+  },
+  "new_doctype_projection": {
+    "verified_passes": 486,
+    "attempted": 486,
+    "full_detected_doctype_family": 707,
+    "pass_pct_of_full_detected_family": 68.74116,
+    "pass_pct_of_attempted": 100.0,
+    "evidence_sha256": "c190efe6b3926af772ae1ab5439161c590a18da5315c1113fbe4d3100c3341a8",
+    "scope": "Document type metadata and compat mode; can overlap the primary document-tree row."
+  }
+}

@@ -1,0 +1,3016 @@
+const std = @import("std");
+const vars = @import("variables.zig");
+const font = @import("font_length.zig");
+pub const initial_font_px = font.initial_px;
+pub const FontViewport = font.Viewport;
+
+pub const max_source = 16 * 1024;
+pub const max_linked_source = 256 * 1024;
+pub const max_rules = 32;
+pub const max_selector_classes = 4;
+pub const max_selector_bytes = 256;
+pub const max_ident_bytes = 64;
+pub const max_declarations = 8;
+const max_static_identity_declarations = 2;
+const max_compact_custom_declarations = 512;
+pub const max_element_classes = 16;
+
+pub const ParseError = error{
+    SourceLimit,
+    RuleLimit,
+    SelectorLimit,
+    DeclarationLimit,
+    InvalidSyntax,
+    UnsupportedSelector,
+    UnsupportedProperty,
+    UnsupportedValue,
+    UnsupportedAlphaColor,
+    VariableLimit,
+    UnsupportedFractionalGeometry,
+    ComputedLengthLimit,
+    MissingFontViewport,
+    UncertifiedComputedValue,
+    ComputedLineHeightLimit,
+    ComputedFontFamilyLimit,
+    ComputedTextStyleLimit,
+};
+
+pub const Display = enum { block, inline_box, inline_block, none, flex };
+const Flex = @import("flex_values.zig");
+pub const FlexDirection = Flex.Direction;
+pub const FlexWrap = Flex.Wrap;
+pub const JustifyContent = Flex.Justify;
+pub const AlignItems = Flex.Align;
+pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap };
+pub const BoxSizing = enum { content_box, border_box };
+pub const Color = struct { r: u8, g: u8, b: u8 };
+const Visual = @import("visual_values.zig");
+pub const BorderSide = Visual.Side;
+pub const BorderStyle = Visual.Style;
+pub const BorderColor = union(enum) { rgb: Color, current_color, transparent };
+pub const BorderEdge = struct {
+    width: u32 = 0,
+    style: BorderStyle = .none,
+    color: BorderColor = .current_color,
+};
+pub const Borders = struct {
+    edges: [4]BorderEdge = @splat(.{}),
+    style_explicit_mask: u4 = 0, // TRBL, one bit per side with known author-style reset.
+    pub fn get(self: Borders, side: BorderSide) BorderEdge {
+        return self.edges[@backingInt(side)];
+    }
+};
+
+pub const Width = union(enum) { px: u32, percent: u32 };
+
+pub const GeneratedTarget = enum { before, after };
+pub const GeneratedContent = @import("generated_content.zig").Value;
+
+const TextStyle = @import("text_style.zig");
+pub const TextAlign = TextStyle.Align;
+pub const TextDecorationLine = enum { none, underline };
+pub const FontFamily = @import("font_family.zig");
+pub const LineHeight = @import("line_height.zig");
+pub const ColorScheme = @import("color_scheme.zig");
+pub const SystemColor = @import("system_color.zig").SystemColor;
+
+pub const Style = struct {
+    content: ?GeneratedContent = null,
+    // Used palette of an authored or inherited scheme; null preserves legacy defaults.
+    color_scheme: ?ColorScheme.Scheme = null,
+    display: ?Display = null,
+    flex_direction: ?FlexDirection = null,
+    flex_wrap: ?FlexWrap = null,
+    justify_content: ?JustifyContent = null,
+    align_items: ?AlignItems = null,
+    // Bounded flex used gaps in CSS px (normal maps to 0 for flex).
+    row_gap: ?u32 = null,
+    column_gap: ?u32 = null,
+    white_space: ?WhiteSpace = null,
+    color: ?Color = null,
+    font_size: ?f64 = null,
+    font_weight: ?f64 = null,
+    text_align: ?TextAlign = null,
+    text_decoration_line: ?TextDecorationLine = null,
+    /// Null leaves the renderer default policy unchanged, not a font match.
+    font_family: ?FontFamily.Computed = null,
+    /// Null is the unauthored initial CSS normal; no used metric is implied.
+    line_height: ?LineHeight.Computed = null,
+    width: ?Width = null,
+    min_width: ?Width = null,
+    max_width: ?Width = null,
+    height: ?u32 = null,
+    background_color: ?Color = null,
+    border_color: ?Color = null,
+    border_width: ?u32 = null,
+    borders: ?Borders = null,
+    opacity: ?f64 = null,
+    padding_top: ?u32 = null,
+    padding_right: ?u32 = null,
+    padding_bottom: ?u32 = null,
+    padding_left: ?u32 = null,
+    margin_top: ?u32 = null,
+    margin_right: ?i32 = null,
+    margin_bottom: ?u32 = null,
+    margin_left: ?i32 = null,
+    box_sizing: ?BoxSizing = null,
+};
+
+pub const Attribute = struct { name: []const u8, value: []const u8 = "" };
+pub const max_element_attributes = 24;
+pub const max_attribute_value = 256;
+pub const max_ancestors = 64;
+pub const max_selector_parts = 8;
+pub const max_selector_list = 16;
+pub const max_program_selectors = 64;
+pub const max_program_parts = 128;
+const max_tests = 4;
+
+pub const Element = struct {
+    tag: []const u8,
+    id: ?[]const u8 = null,
+    classes: []const []const u8 = &.{},
+    attributes: []const Attribute = &.{},
+    root: bool = false,
+    disabled: bool = false,
+    enabled: bool = false,
+    checked: bool = false,
+    first_child: bool = false,
+    last_child: bool = false,
+    pub fn validate(e: Element) error{ElementLimit}!void {
+        if (e.tag.len > max_ident_bytes or
+            (e.id != null and e.id.?.len > max_ident_bytes) or
+            e.classes.len > max_element_classes or e.attributes.len > max_element_attributes)
+            return error.ElementLimit;
+        for (e.classes) |class| if (class.len > max_ident_bytes) return error.ElementLimit;
+        for (e.attributes) |attribute| if (attribute.name.len > max_ident_bytes or attribute.value.len > max_attribute_value) return error.ElementLimit;
+    }
+
+    fn attr(e: Element, name: []const u8) ?[]const u8 {
+        if (std.ascii.eqlIgnoreCase(name, "id")) if (e.id) |id| return id;
+        for (e.attributes) |attribute| {
+            if (std.ascii.eqlIgnoreCase(name, attribute.name)) return attribute.value;
+        }
+        return null;
+    }
+};
+
+const Pseudo = enum { root, disabled, enabled, checked, first_child, last_child };
+
+const AttrOperator = enum { present, exact, includes, dash, prefix, suffix, substring };
+const AttrTest = struct {
+    name: []const u8,
+    operator: AttrOperator = .present,
+    value: []const u8 = "",
+    nocase: bool = false,
+    case_explicit: bool = false,
+
+    fn eq(t: AttrTest, a: []const u8, b: []const u8) bool {
+        return if (t.nocase) std.ascii.eqlIgnoreCase(a, b) else std.mem.eql(u8, a, b);
+    }
+
+    fn matches(t: AttrTest, e: Element) bool {
+        const value = e.attr(t.name) orelse return false;
+        const want = t.value;
+        return switch (t.operator) {
+            .present => true,
+            .exact => t.eq(value, want),
+            .includes => blk: {
+                if (want.len == 0) break :blk false;
+                var tokens = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+                while (tokens.next()) |token| if (t.eq(token, want)) break :blk true;
+                break :blk false;
+            },
+            .dash => t.eq(value, want) or (value.len > want.len and value[want.len] == '-' and t.eq(value[0..want.len], want)),
+            .prefix => want.len != 0 and value.len >= want.len and t.eq(value[0..want.len], want),
+            .suffix => want.len != 0 and value.len >= want.len and t.eq(value[value.len - want.len ..], want),
+            .substring => want.len != 0 and if (t.nocase)
+                std.ascii.findIgnoreCase(value, want) != null
+            else
+                std.mem.indexOf(u8, value, want) != null,
+        };
+    }
+};
+const Qualifier = union(enum) { attr: AttrTest, not_attr: AttrTest, pseudo: Pseudo };
+const Relation = enum { start, child, descendant };
+
+const Compound = struct {
+    previous: Relation,
+    tag: ?[]const u8 = null,
+    id: ?[]const u8 = null,
+    classes: [max_selector_classes][]const u8 = undefined,
+    class_count: usize = 0,
+    tests: [max_tests]Qualifier = undefined,
+    tests_count: usize = 0,
+
+    fn rank(self: Compound) u32 {
+        return (@as(u32, @intFromBool(self.id != null)) << 16) +
+            (@as(u32, @intCast(self.class_count + self.tests_count)) << 8) +
+            @as(u32, @intFromBool(self.tag != null));
+    }
+
+    fn matches(self: Compound, element: Element) bool {
+        if (self.tag) |tag| if (!std.ascii.eqlIgnoreCase(tag, element.tag)) return false;
+        if (self.id) |id| {
+            const actual = element.id orelse return false;
+            if (!std.mem.eql(u8, id, actual)) return false;
+        }
+        for (self.classes[0..self.class_count]) |class| {
+            for (element.classes) |actual| {
+                if (std.mem.eql(u8, class, actual)) break;
+            } else return false;
+        }
+        for (self.tests[0..self.tests_count]) |test_| {
+            if (!switch (test_) {
+                .attr => |a| a.matches(element),
+                .not_attr => |a| !a.matches(element),
+                .pseudo => |p| switch (p) {
+                    .root => element.root,
+                    .enabled => element.enabled,
+                    .disabled => element.disabled,
+                    .checked => element.checked,
+                    .first_child => element.first_child,
+                    .last_child => element.last_child,
+                },
+            }) return false;
+        }
+        return true;
+    }
+};
+
+const Span = struct { start: usize, end: usize };
+const Selector = struct { parts: Span, rank: u32, generated: ?GeneratedTarget };
+const Importance = struct {
+    order: u32 = 0,
+    present: bool = false,
+
+    fn outranks(candidate: Importance, prior: Importance) bool {
+        return candidate.order >= prior.order;
+    }
+};
+const important_bit = @as(u32, 1) << 31;
+const inline_bit = @as(u32, 1) << 30;
+const style_fields = blk: {
+    const fields = @typeInfo(Style).@"struct".field_names;
+    var result: [fields.len - 1][]const u8 = undefined;
+    var index: usize = 0;
+    for (fields) |field| {
+        if (std.mem.eql(u8, field, "borders")) continue; // computed aggregate, not a CSS property
+        result[index] = field;
+        index += 1;
+    }
+    break :blk result;
+};
+const field_count = style_fields.len;
+
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8 };
+
+pub const Computed = struct {
+    font_px: f64 = font.initial_px,
+    root_font_px: ?f64 = null,
+    style: Style = .{},
+    /// The winning author color explicitly inherits (including computed-value invalidity).
+    text_color_inherits_parent: bool = false,
+    /// True when this node has a winning author weight rather than UA/inheritance by absence.
+    font_weight_authored: bool = false,
+    margin_top_authored: bool = false,
+    margin_bottom_authored: bool = false,
+    custom: []const vars.Property = &.{},
+    custom_storage: []const u8 = &.{},
+};
+
+const Declarations = struct {
+    borders: BorderCascade = .{},
+    style: Style = .{},
+    important: [field_count]bool = @splat(false),
+    inherit: [field_count]bool = @splat(false),
+    deferred: [field_count]?Deferred = @splat(null),
+    declarations: [max_declarations]vars.Input = undefined,
+    custom_count: usize = 0,
+    compact_custom: []const vars.Input = &.{},
+
+    fn put(self: *Declarations, comptime field: []const u8, comptime index: usize, value: anytype, important: bool) void {
+        if (important or !self.important[index]) {
+            @field(self.style, field) = value;
+            self.important[index] = important;
+            self.inherit[index] = false;
+            self.deferred[index] = null;
+        }
+    }
+
+    fn putInherit(self: *Declarations, comptime field: []const u8, comptime index: usize, important: bool) void {
+        if (important or !self.important[index]) {
+            @field(self.style, field) = null;
+            self.important[index] = important;
+            self.inherit[index] = true;
+            self.deferred[index] = null;
+        }
+    }
+
+    fn putDeferred(self: *Declarations, comptime field: []const u8, index: usize, pending_value: Deferred, important: bool) void {
+        if (important or !self.important[index]) {
+            @field(self.style, field) = null;
+            self.important[index] = important;
+            self.inherit[index] = false;
+            self.deferred[index] = pending_value;
+        }
+    }
+
+    fn apply(self: Declarations, priority: u32, parent: Computed, out: *Style, winners: *[field_count]Importance, pending: *[field_count]?Deferred, resolver: *vars.Resolver, text_color_inherits: *bool, borders: *BorderCascade, weight_authored: *bool) ParseError!void {
+        inline for (style_fields, 0..) |field, i| {
+            if (@field(self.style, field) != null or self.inherit[i] or self.deferred[i] != null) {
+                const candidate: Importance = .{ .order = priority | if (self.important[i]) important_bit else @as(u32, 0), .present = true };
+                if (candidate.outranks(winners[i])) {
+                    @field(out, field) = if (self.inherit[i]) @field(parent.style, field) else @field(self.style, field);
+                    winners[i] = candidate;
+                    pending[i] = self.deferred[i];
+                    if (comptime std.mem.eql(u8, field, "color")) text_color_inherits.* = self.inherit[i];
+                    if (comptime std.mem.eql(u8, field, "font_weight")) weight_authored.* = true;
+                }
+            }
+        }
+        borders.merge(self.borders, priority);
+        const inputs = if (self.compact_custom.len != 0) self.compact_custom else self.declarations[0..self.custom_count];
+        for (inputs) |declaration| {
+            try resolver.put(declaration, priority | declaration.priority);
+        }
+    }
+};
+const Rule = struct { selectors: Span, declarations: Declarations };
+
+/// Borrows selector spelling from immutable source bytes. Keep those bytes
+/// alive and unchanged for the lifetime of this program and its copies.
+pub const findRule = @import("rule_boundary.zig").find;
+pub const declarationEnd = vars.declarationEnd;
+pub const declarationImportantAt = vars.importantAt;
+pub const projectCustom = @import("certified_vars.zig").projectWithStats;
+
+pub fn checkInline(raw: []const u8) ParseError!void {
+    _ = try parseDeclarations(raw);
+}
+
+pub const Program = struct {
+    certify_values: bool = false,
+    has_generated: bool = false,
+    font_viewport: ?FontViewport = null,
+    color_scheme_options: ColorScheme.Options = .{},
+    compact_variables: bool = false,
+    rules: [max_rules]Rule = undefined,
+    count: usize = 0,
+    selectors: [max_program_selectors]Selector = undefined,
+    selectors_count: usize = 0,
+    parts: [max_program_parts]Compound = undefined,
+    parts_count: usize = 0,
+
+    /// A failed replacement leaves the previous program untouched.
+    pub fn replace(self: *Program, source: []const u8) ParseError!void {
+        var next = try parse(source);
+        next.color_scheme_options = self.color_scheme_options;
+        next.font_viewport = self.font_viewport;
+        self.* = next;
+    }
+
+    pub fn compute(self: *const Program, element: Element) (ParseError || error{ElementLimit})!Style {
+        return self.computeWithContext(element, &.{}, null);
+    }
+
+    /// Ancestors are actual HTML elements, parent first. Node-state flags and
+    /// normalized attributes are supplied by the document owner, never inferred.
+    pub fn computeWithContext(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8) (ParseError || error{ElementLimit})!Style {
+        return self.computeWithParent(element, ancestors, inline_style, .{});
+    }
+
+    pub fn computeWithParent(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Style) (ParseError || error{ElementLimit})!Style {
+        var scratch: [@sizeOf(vars.Property) * vars.max_properties + @alignOf(vars.Property) + vars.max_expanded_bytes]u8 = undefined;
+        var fixed: std.heap.FixedBufferAllocator = .init(&scratch);
+        const result = self.computeResolved(element, ancestors, inline_style, .{ .style = parent, .font_px = parent.font_size orelse font.initial_px }, fixed.allocator()) catch |err| switch (err) {
+            error.OutOfMemory => return error.VariableLimit,
+            else => |e| return e,
+        };
+        return result.style;
+    }
+
+    /// Return already-substituted values for inheritance. Custom values borrow
+    /// from stylesheet/inline inputs or the immutable expanded buffer. The
+    /// supplied allocator owns the new roster and expanded buffer.
+    pub fn computeResolved(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        return self.computeResolvedWithScratch(element, ancestors, inline_style, parent, allocator, allocator);
+    }
+
+    /// Use separately reclaimable work memory for compact certified variables,
+    /// rather than accumulating resolver scratch in the revision arena.
+    pub fn computeResolvedWithScratch(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator);
+    }
+
+    /// Compute only rules targeting this originating element's generated box.
+    /// The owner supplies the origin's computed style as its pseudo parent;
+    /// selector ancestors are the actual origin's ancestors.
+    pub fn computeGeneratedWithScratch(self: *const Program, target: GeneratedTarget, element: Element, ancestors: []const Element, origin: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator);
+    }
+
+    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        if (ancestors.len > max_ancestors) return error.ElementLimit;
+        try element.validate();
+        for (ancestors) |ancestor| try ancestor.validate();
+        var out: Style = .{};
+        var priorities: [field_count]Importance = @splat(.{});
+        var pending: [field_count]?Deferred = @splat(null);
+        var text_color_inherits = false;
+        var weight_authored = false;
+        var borders: BorderCascade = .{};
+        var resolver = if (self.compact_variables)
+            try vars.Resolver.initCompact(parent.custom, scratch_allocator)
+        else
+            try vars.Resolver.init(parent.custom);
+        defer if (self.compact_variables) resolver.deinitCompact(scratch_allocator);
+        var local = false;
+        for (self.rules[0..self.count]) |rule| {
+            var best: ?u32 = null;
+            for (self.selectors[rule.selectors.start..rule.selectors.end]) |selector| {
+                if (selector.generated != target) continue;
+                if (best != null and best.? >= selector.rank) continue;
+                if (matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors)) best = selector.rank;
+            }
+            if (best) |rank| {
+                try rule.declarations.apply(rank, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
+                local = local or rule.declarations.custom_count != 0;
+            }
+        }
+        const opacity_index = comptime fieldIndex("opacity");
+        const stylesheet_opacity = pending[opacity_index];
+        const stylesheet_opacity_value = out.opacity;
+        const stylesheet_borders = borders;
+        const font_weight_index = comptime fieldIndex("font_weight");
+        const text_align_index = comptime fieldIndex("text_align");
+        const stylesheet_font_weight = pending[font_weight_index];
+        const stylesheet_weight_authored = weight_authored;
+        const stylesheet_text_align = pending[text_align_index];
+        const font_family_index = comptime fieldIndex("font_family");
+        const inherited_font_family = parent.style.font_family;
+        const stylesheet_font_family: FontFamilyWinner = .{
+            .specified = pending[font_family_index],
+            .value = out.font_family orelse inherited_font_family,
+        };
+        const line_height_index = comptime fieldIndex("line_height");
+        const inherited_line_height = parent.style.line_height;
+        const stylesheet_line_height: LineHeightWinner = .{
+            .specified = pending[line_height_index],
+            .value = out.line_height orelse inherited_line_height,
+        };
+        if (inline_style) |raw| {
+            if (raw.len > max_source) return error.SourceLimit;
+            const inline_declarations = try parseDeclarations(raw);
+            try inline_declarations.apply(inline_bit, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
+            local = local or inline_declarations.custom_count != 0;
+        }
+        // Font size computes before every ordinary font-relative longhand.
+        // Size em/% read the parent; root font-size rem reads the initial size.
+        const root_base = parent.root_font_px orelse font.initial_px;
+        const font_index = comptime fieldIndex("font_size");
+        if (pending[font_index]) |specified| {
+            const bases: FontBases = .{ .em = parent.font_px, .rem = root_base, .viewport = self.font_viewport };
+            out.font_size = try resolveDeferred("font_size", specified, parent, &resolver, bases, self.certify_values, self.color_scheme_options, null, null);
+        }
+        const font_px = out.font_size orelse parent.font_px;
+        const root_font_px = parent.root_font_px orelse font_px;
+        // Color scheme computes first; system colors are resolved for the
+        // locally selected palette and inherit as already computed RGB.
+        const scheme_index = comptime fieldIndex("color_scheme");
+        if (pending[scheme_index]) |specified| {
+            out.color_scheme = try resolveDeferred("color_scheme", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px }, self.certify_values, self.color_scheme_options, null, null);
+        } else {
+            out.color_scheme = parent.style.color_scheme;
+        }
+        const weight_from_inline = priorities[font_weight_index].order & inline_bit != 0;
+        out.font_weight = try resolveTextStyle("font_weight", pending[font_weight_index], parent.style.font_weight, if (weight_from_inline) stylesheet_font_weight else null, &resolver, &weight_authored, weight_from_inline and stylesheet_weight_authored);
+        out.text_align = try resolveTextStyle("text_align", pending[text_align_index], parent.style.text_align, if (priorities[text_align_index].order & inline_bit != 0) stylesheet_text_align else null, &resolver, null, false);
+        out.font_family = try resolveFontFamily(.{
+            .specified = pending[font_family_index],
+            .value = out.font_family orelse inherited_font_family,
+        }, inherited_font_family, if (priorities[font_family_index].order & inline_bit != 0) stylesheet_font_family else null, &resolver);
+        out.line_height = try resolveLineHeight(.{
+            .specified = pending[line_height_index],
+            .value = out.line_height orelse inherited_line_height,
+        }, inherited_line_height, if (priorities[line_height_index].order & inline_bit != 0) stylesheet_line_height else null, &resolver, .{
+            .element_font_px = font_px,
+            .root_font_px = root_font_px,
+        });
+        if (pending[opacity_index]) |specified| {
+            out.opacity = try resolveOpacity(specified, parent.style.opacity, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity else null, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity_value else null, &resolver);
+        }
+        if (borders.active or (borders.all_inherit and parent.style.borders != null)) {
+            out.borders = try borders.compute(&stylesheet_borders, parent.style.borders, &resolver, .{ .em = font_px, .rem = root_font_px }, out.color_scheme orelse self.color_scheme_options.browser_default);
+            // New consumers get one consistent edge model, not stale symmetric fallback.
+            out.border_width = null;
+            out.border_color = null;
+        }
+        const decoration_index = comptime fieldIndex("text_decoration_line");
+        if (pending[decoration_index]) |specified| {
+            out.text_decoration_line = try resolveDecoration(specified, parent.style.text_decoration_line, &resolver);
+        }
+        // Inherit transfers computed absolute values, never unresolved em/rem.
+        inline for (style_fields, 0..) |field, i| {
+            if (comptime !std.mem.eql(u8, field, "font_size") and !std.mem.eql(u8, field, "color_scheme") and !std.mem.eql(u8, field, "line_height") and !std.mem.eql(u8, field, "font_family") and !std.mem.eql(u8, field, "font_weight") and !std.mem.eql(u8, field, "text_align") and !std.mem.eql(u8, field, "opacity") and !std.mem.eql(u8, field, "text_decoration_line")) {
+                const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
+                if (!is_legacy_border or out.borders == null) {
+                    if (pending[i]) |specified| {
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                    }
+                }
+            }
+        }
+        if (local) {
+            const properties = try allocator.alloc(vars.Property, resolver.len);
+            errdefer allocator.free(properties);
+            const custom_storage = try resolver.finish(properties, allocator);
+            return .{ .style = out, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
+        }
+        return .{ .style = out, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
+    }
+};
+
+fn matchesChain(parts: []const Compound, target: Element, parents: []const Element) bool {
+    if (parts.len == 1) return parts[0].matches(target);
+    // Bounded dynamic matching from outermost to innermost node. Retains all
+    // possible matching ancestor paths without exponential backtracking.
+    var previous: [max_ancestors + 1]bool = undefined;
+    for (parts, 0..) |part, part_i| {
+        var previous_parent = false;
+        var any_previous = false;
+        for (0..parents.len + 1) |index| {
+            const e = if (index == parents.len) target else parents[parents.len - index - 1];
+            const valid = switch (part.previous) {
+                .start => part_i == 0,
+                .child => previous_parent,
+                .descendant => any_previous,
+            };
+            if (part_i != 0) {
+                previous_parent = previous[index];
+                any_previous = any_previous or previous_parent;
+            }
+            previous[index] = valid and part.matches(e);
+        }
+    }
+    return previous[parents.len];
+}
+
+fn trim(raw: []const u8) []const u8 {
+    return std.mem.trim(u8, raw, " \t\r\n\x0c");
+}
+
+fn ident(s: []const u8, offset: *usize) ParseError![]const u8 {
+    const start = offset.*;
+    if (start >= s.len or !(std.ascii.isAlphabetic(s[start]) or s[start] == '_'))
+        return error.UnsupportedSelector;
+    offset.* += 1;
+    while (offset.* < s.len) {
+        const x = s[offset.*];
+        if (!(std.ascii.isAlphanumeric(x) or x == '_' or x == '-')) break;
+        offset.* += 1;
+    }
+    if (offset.* - start > max_ident_bytes) return error.SelectorLimit;
+    return s[start..offset.*];
+}
+
+fn space(c: u8) bool {
+    return c == ' ' or c == '\t' or c == '\r' or c == '\n' or c == '\x0c';
+}
+
+fn skipSpace(s: []const u8, i: *usize) void {
+    while (i.* < s.len and space(s[i.*])) : (i.* += 1) {}
+}
+
+fn readAttribute(s: []const u8, i: *usize) ParseError!AttrTest {
+    skipSpace(s, i);
+    var out: AttrTest = .{ .name = try ident(s, i) };
+    skipSpace(s, i);
+    if (i.* == s.len) return error.InvalidSyntax;
+    if (s[i.*] != ']') {
+        out.operator = switch (s[i.*]) {
+            '=' => .exact,
+            '~' => .includes,
+            '|' => .dash,
+            '^' => .prefix,
+            '$' => .suffix,
+            '*' => .substring,
+            else => return error.UnsupportedSelector,
+        };
+        if (out.operator != .exact) {
+            i.* += 1;
+            if (i.* == s.len or s[i.*] != '=') return error.UnsupportedSelector;
+        }
+        i.* += 1;
+        skipSpace(s, i);
+        if (i.* == s.len) return error.InvalidSyntax;
+        const quote = s[i.*];
+        if (quote == '"' or quote == '\'') {
+            i.* += 1;
+            const start = i.*;
+            while (i.* < s.len and s[i.*] != quote) : (i.* += 1) {
+                if (s[i.*] == '\\' or s[i.*] < ' ') return error.UnsupportedSelector;
+            }
+            if (i.* == s.len) return error.InvalidSyntax;
+            out.value = s[start..i.*];
+            i.* += 1;
+        } else {
+            out.value = try ident(s, i);
+        }
+        const before_space = i.*;
+        skipSpace(s, i);
+        if (i.* < s.len and s[i.*] != ']' and i.* != before_space) {
+            const flag = try ident(s, i);
+            if (std.ascii.eqlIgnoreCase(flag, "i")) out.nocase = true else if (!std.ascii.eqlIgnoreCase(flag, "s")) return error.UnsupportedSelector;
+            out.case_explicit = true;
+            skipSpace(s, i);
+        }
+    }
+    if (i.* == s.len or s[i.*] != ']') return error.UnsupportedSelector;
+    i.* += 1;
+    return out;
+}
+
+fn parseCompound(s: []const u8, i: *usize, previous: Relation, generated: *?GeneratedTarget) ParseError!Compound {
+    const start = i.*;
+    var out: Compound = .{ .previous = previous };
+    if (i.* == s.len) return error.InvalidSyntax;
+    const first = s[i.*];
+    if (first == '*') {
+        i.* += 1;
+    } else if (first != '.' and first != '#' and first != '[' and first != ':') {
+        out.tag = try ident(s, i);
+    }
+    while (i.* < s.len) {
+        const sigil = s[i.*];
+        if (space(sigil) or sigil == '>' or sigil == ',') break;
+        i.* += 1;
+        switch (sigil) {
+            '.' => {
+                if (out.class_count == max_selector_classes) return error.SelectorLimit;
+                out.classes[out.class_count] = try ident(s, i);
+                out.class_count += 1;
+            },
+            '#' => {
+                if (out.id != null) return error.UnsupportedSelector;
+                out.id = try ident(s, i);
+            },
+            '[' => {
+                if (out.tests_count == max_tests) return error.SelectorLimit;
+                out.tests[out.tests_count] = .{ .attr = try readAttribute(s, i) };
+                out.tests_count += 1;
+            },
+            ':' => {
+                const double = i.* < s.len and s[i.*] == ':';
+                if (double) i.* += 1;
+                const name = try ident(s, i);
+                const pseudo_target = keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after } }) catch null;
+                if (pseudo_target) |target| {
+                    if (i.* < s.len and !space(s[i.*]) and s[i.*] != ',') return error.UnsupportedSelector;
+                    generated.* = target;
+                    break;
+                }
+                if (double) return error.UnsupportedSelector;
+                if (out.tests_count == max_tests) return error.SelectorLimit;
+                if (std.ascii.eqlIgnoreCase(name, "not")) {
+                    if (i.* >= s.len or s[i.*] != '(') return error.UnsupportedSelector;
+                    i.* += 1;
+                    skipSpace(s, i);
+                    if (i.* >= s.len or s[i.*] != '[') return error.UnsupportedSelector;
+                    i.* += 1;
+                    const attr = try readAttribute(s, i);
+                    // HTML assigns enumerated attributes their own default
+                    // case semantics. Admit presence for any known attribute,
+                    // but compare values only with explicit or known modes.
+                    if (attr.operator != .present and !attr.case_explicit and
+                        !std.ascii.startsWithIgnoreCase(attr.name, "data-") and
+                        !std.ascii.eqlIgnoreCase(attr.name, "id") and
+                        !std.ascii.eqlIgnoreCase(attr.name, "class") and
+                        !std.ascii.eqlIgnoreCase(attr.name, "href") and
+                        !std.ascii.eqlIgnoreCase(attr.name, "title")) return error.UnsupportedSelector;
+                    skipSpace(s, i);
+                    if (i.* >= s.len or s[i.*] != ')') return error.UnsupportedSelector;
+                    i.* += 1;
+                    // Selectors 4 §4.3: only the argument contributes its
+                    // specificity. An attribute is one class-like test.
+                    out.tests[out.tests_count] = .{ .not_attr = attr };
+                    out.tests_count += 1;
+                    continue;
+                }
+                out.tests[out.tests_count] = .{ .pseudo = keyword(name, Pseudo, &.{
+                    .{ "root", .root },         .{ "checked", .checked },         .{ "enabled", .enabled },
+                    .{ "disabled", .disabled }, .{ "first-child", .first_child }, .{ "last-child", .last_child },
+                }) catch return error.UnsupportedSelector };
+                out.tests_count += 1;
+            },
+            else => return error.UnsupportedSelector,
+        }
+    }
+    if (i.* == start) return error.InvalidSyntax;
+    return out;
+}
+
+/// Validate the exact native selector subset used as a static positive-hover
+/// prefix. Combinators, generated targets, and unsupported modifier syntax
+/// cannot become certificate witnesses.
+pub fn isSupportedElementCompoundSelector(selector: []const u8) bool {
+    if (selector.len == 0 or selector.len > max_selector_bytes) return false;
+    var offset: usize = 0;
+    var generated: ?GeneratedTarget = null;
+    const compound = parseCompound(selector, &offset, .start, &generated) catch return false;
+    if (generated != null or offset != selector.len) return false;
+    for (compound.tests[0..compound.tests_count]) |qualifier| {
+        switch (qualifier) {
+            .attr, .not_attr => |attr| {
+                // Chromium may reject the explicit CSS ASCII-case-sensitive
+                // flag. Never activate a live sibling by deleting such a branch.
+                if (attr.case_explicit and !attr.nocase) return false;
+            },
+            .pseudo => {},
+        }
+    }
+    return true;
+}
+
+fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
+    const start = program.selectors_count;
+    var i: usize = 0;
+    while (true) {
+        if (program.selectors_count == max_program_selectors or program.selectors_count - start == max_selector_list)
+            return error.SelectorLimit;
+        skipSpace(s, &i);
+        const selector_start = i;
+        const parts_start = program.parts_count;
+        var rank: u32 = 0;
+        var relation: Relation = .start;
+        var generated: ?GeneratedTarget = null;
+        while (true) {
+            if (program.parts_count == max_program_parts or program.parts_count - parts_start == max_selector_parts)
+                return error.SelectorLimit;
+            const part = try parseCompound(s, &i, relation, &generated);
+            if (i - selector_start > max_selector_bytes) return error.SelectorLimit;
+            program.parts[program.parts_count] = part;
+            program.parts_count += 1;
+            rank += part.rank();
+            skipSpace(s, &i);
+            if (i == s.len or s[i] == ',') break;
+            if (generated != null) return error.UnsupportedSelector;
+            if (s[i] == '>') {
+                relation = .child;
+                i += 1;
+                skipSpace(s, &i);
+            } else {
+                relation = .descendant;
+            }
+        }
+        program.selectors[program.selectors_count] = .{ .parts = .{ .start = parts_start, .end = program.parts_count }, .rank = rank + @as(u32, @intFromBool(generated != null)), .generated = generated };
+        program.selectors_count += 1;
+        program.has_generated = program.has_generated or generated != null;
+        if (i == s.len) break;
+        i += 1; // separator; next iteration rejects a trailing comma.
+    }
+    return .{ .start = start, .end = program.selectors_count };
+}
+
+fn keyword(value: []const u8, comptime T: type, comptime names: []const struct { []const u8, T }) ParseError!T {
+    inline for (names) |pair| {
+        if (std.ascii.eqlIgnoreCase(value, pair[0])) return pair[1];
+    }
+    return error.UnsupportedValue;
+}
+
+fn parseColor(value: []const u8) ParseError!Color {
+    if (@import("cylindrical_color.zig").parse(value)) |rgb| return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] };
+    if (@import("rgb.zig").analyze(value)) |result| return switch (result) {
+        .opaque_rgb => |rgb| .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] },
+        .translucent => error.UnsupportedAlphaColor,
+        .invalid, .unsupported => error.UnsupportedValue,
+    };
+    if (value.len != 0 and value[0] != '#') {
+        const rgb = @import("named_colors.zig").lookup(value) orelse return error.UnsupportedValue;
+        return .{ .r = @truncate(rgb >> 16), .g = @truncate(rgb >> 8), .b = @truncate(rgb) };
+    }
+    if ((value.len != 7 and value.len != 4) or value[0] != '#') return error.UnsupportedValue;
+    for (value[1..]) |digit| if (!std.ascii.isHex(digit)) return error.UnsupportedValue;
+    if (value.len == 4) return .{
+        .r = (std.fmt.parseInt(u8, value[1..2], 16) catch unreachable) * 17,
+        .g = (std.fmt.parseInt(u8, value[2..3], 16) catch unreachable) * 17,
+        .b = (std.fmt.parseInt(u8, value[3..4], 16) catch unreachable) * 17,
+    };
+    return .{
+        .r = std.fmt.parseInt(u8, value[1..3], 16) catch unreachable,
+        .g = std.fmt.parseInt(u8, value[3..5], 16) catch unreachable,
+        .b = std.fmt.parseInt(u8, value[5..7], 16) catch unreachable,
+    };
+}
+
+fn pixels(value: []const u8, allow_zero: bool) ParseError!u32 {
+    if (allow_zero and std.mem.eql(u8, value, "0")) return 0;
+    if (value.len < 3 or !std.ascii.eqlIgnoreCase(value[value.len - 2 ..], "px")) return error.UnsupportedValue;
+    const digits = value[0 .. value.len - 2];
+    for (digits) |c| if (!std.ascii.isDigit(c)) return error.UnsupportedValue;
+    const n = std.fmt.parseInt(u32, digits, 10) catch return error.UnsupportedValue;
+    if ((!allow_zero and n == 0) or n > 32768) return error.UnsupportedValue;
+    return n;
+}
+
+fn widthValue(value: []const u8) ParseError!Width {
+    if (value.len < 2 or value[value.len - 1] != '%') return .{ .px = try pixels(value, true) };
+    const digits = value[0 .. value.len - 1];
+    for (digits) |c| if (!std.ascii.isDigit(c)) return error.UnsupportedValue;
+    const percent = std.fmt.parseInt(u32, digits, 10) catch return error.UnsupportedValue;
+    if (percent > 32768) return error.UnsupportedValue;
+    return .{ .percent = percent };
+}
+
+fn signedPixels(value: []const u8) ParseError!i32 {
+    const negative = value.len != 0 and value[0] == '-';
+    const positive = value.len != 0 and value[0] == '+';
+    const raw = if (negative or positive) value[1..] else value;
+    const magnitude: i32 = @intCast(try pixels(raw, true));
+    return if (negative) -magnitude else magnitude;
+}
+
+fn spacing(value: []const u8) ParseError![4][]const u8 {
+    var tokens = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+    var sizes: [4][]const u8 = undefined;
+    var count: usize = 0;
+    while (tokens.next()) |token| {
+        if (count == sizes.len) return error.UnsupportedValue;
+        sizes[count] = token;
+        count += 1;
+    }
+    return switch (count) {
+        1 => @splat(sizes[0]),
+        2 => .{ sizes[0], sizes[1], sizes[0], sizes[1] },
+        3 => .{ sizes[0], sizes[1], sizes[2], sizes[1] },
+        4 => sizes,
+        else => error.UnsupportedValue,
+    };
+}
+
+fn cssName(comptime field: []const u8) []const u8 {
+    return comptime blk: {
+        @setEvalBranchQuota(4096);
+        var out: [field.len]u8 = undefined;
+        for (field, 0..) |c, i| out[i] = if (c == '_') '-' else c;
+        const fixed = out;
+        break :blk &fixed;
+    };
+}
+
+fn fieldIndex(comptime want: []const u8) usize {
+    inline for (style_fields, 0..) |field, i| {
+        if (comptime std.mem.eql(u8, field, want)) return i;
+    }
+    unreachable;
+}
+
+/// CSS conditional queries distinguish syntactic acceptance of a declaration
+/// containing var() from whether the bounded layout engine can use a value.
+pub fn supportsDeclaration(raw: []const u8) bool {
+    const sep = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
+    const name = trim(raw[0..sep]);
+    const syntax = @import("conditional_value.zig").inspect(raw[sep + 1 ..]) catch return false;
+    if (vars.isName(name)) return true;
+    if (staticIdentity(name) != null) return false; // No general touch or text-inflation capability.
+    if (syntax.has_var) {
+        if (Visual.property(name) != null or std.ascii.eqlIgnoreCase(name, "text-decoration") or
+            std.ascii.eqlIgnoreCase(name, "flex-flow") or std.ascii.eqlIgnoreCase(name, "gap")) return true;
+        // Keep the set of known properties honest, even when value grammar is deferred.
+        if (std.ascii.eqlIgnoreCase(name, "background") or std.ascii.eqlIgnoreCase(name, "padding") or
+            std.ascii.eqlIgnoreCase(name, "margin") or std.ascii.eqlIgnoreCase(name, "all")) return true;
+        inline for (style_fields) |field| {
+            if (std.ascii.eqlIgnoreCase(name, comptime cssName(field))) return true;
+        }
+        return false;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "opacity")) {
+        const value = trim(raw[sep + 1 ..]);
+        if (!isLineHeightWide(value)) _ = Visual.opacity(value) catch return false;
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "text-decoration") or std.ascii.eqlIgnoreCase(name, "text-decoration-line")) {
+        _ = parseDecoration(trim(raw[sep + 1 ..]), std.ascii.eqlIgnoreCase(name, "text-decoration")) catch return false;
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "color") or std.ascii.eqlIgnoreCase(name, "background") or std.ascii.eqlIgnoreCase(name, "background-color")) {
+        if (@import("rgb.zig").analyze(trim(raw[sep + 1 ..]))) |result| return result == .opaque_rgb;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "font-size")) {
+        const value = trim(raw[sep + 1 ..]);
+        if (std.ascii.eqlIgnoreCase(value, "medium") or std.ascii.eqlIgnoreCase(value, "inherit") or
+            std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return true;
+        _ = font.parseFontSize(value) catch return false;
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "font-weight")) {
+        _ = TextStyle.parseWeight(trim(raw[sep + 1 ..])) catch return false;
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "text-align")) {
+        _ = TextStyle.parseAlign(trim(raw[sep + 1 ..])) catch return false;
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "font-family")) {
+        _ = FontFamily.parse(trim(raw[sep + 1 ..])) catch return false;
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "line-height")) {
+        const value = LineHeight.singleToken(trim(raw[sep + 1 ..])) catch return false;
+        if (isLineHeightWide(value)) return true;
+        _ = LineHeight.parse(value) catch return false;
+        return true;
+    }
+    _ = parseDeclarations(raw) catch return false;
+    return true;
+}
+
+fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
+    if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
+    if (comptime std.mem.eql(u8, field, "white_space")) return .normal;
+    if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
+    if (comptime std.mem.eql(u8, field, "font_size")) return font.initial_px;
+    if (comptime std.mem.eql(u8, field, "flex_direction")) return .row;
+    if (comptime std.mem.eql(u8, field, "flex_wrap")) return .nowrap;
+    if (comptime std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items")) return .normal;
+    if (comptime isGap(field)) return 0;
+    return null;
+}
+
+fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    const T = @typeInfo(@FieldType(Style, field)).optional.child;
+    return switch (T) {
+        Display => try keyword(value, Display, &.{
+            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex },
+        }),
+        WhiteSpace => try keyword(value, WhiteSpace, &.{
+            .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap },
+        }),
+        Color => try parseColor(value),
+        ColorScheme.Scheme, LineHeight.Computed, FontFamily.Computed, TextAlign, TextDecorationLine => unreachable,
+        GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
+        FlexDirection, FlexWrap, JustifyContent, AlignItems => Flex.word(T, value) orelse error.UnsupportedValue,
+        BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
+        Width => try widthValue(value),
+        f64 => blk: {
+            if (std.ascii.eqlIgnoreCase(value, "medium")) break :blk font.initial_px;
+            break :blk error.UnsupportedValue;
+        },
+        i32 => try signedPixels(value),
+        u32 => try pixels(value, comptime !std.mem.eql(u8, field, "height")),
+        else => unreachable,
+    };
+}
+
+const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null };
+
+fn isGap(comptime field: []const u8) bool {
+    return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
+}
+
+fn isScopedFlex(comptime field: []const u8) bool {
+    return isGap(field) or std.mem.eql(u8, field, "flex_direction") or std.mem.eql(u8, field, "flex_wrap") or
+        std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items");
+}
+
+fn gapLength(raw: []const u8) ParseError!font.Length {
+    if (std.ascii.eqlIgnoreCase(raw, "normal")) return .{ .unit = .px, .magnitude = 0 };
+    const length = font.parse(raw) orelse return error.UnsupportedValue;
+    if (length.magnitude < 0 or length.unit == .percent) return error.UnsupportedValue;
+    return length;
+}
+
+fn isLengthField(comptime field: []const u8) bool {
+    const T = @typeInfo(@FieldType(Style, field)).optional.child;
+    return T == Width or T == u32 or T == i32 or T == f64;
+}
+
+fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
+    if (comptime !isLengthField(field)) return null;
+    const T = @typeInfo(@FieldType(Style, field)).optional.child;
+    const length = font.parse(value) orelse return null;
+    if (T != f64 and length.unit != .em and length.unit != .rem) return null;
+    if (T != i32 and length.magnitude < 0) return null;
+    return length;
+}
+
+fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBases) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    const px = length.resolve(bases.em, bases.rem);
+    if (!std.math.isFinite(px) or @abs(px) > font.max_px) return error.ComputedLengthLimit;
+    const T = @typeInfo(@FieldType(Style, field)).optional.child;
+    if (T == f64) return px;
+    const integral = @round(px);
+    // Only eliminate insignificant binary64 noise, not actual subpixel lengths.
+    if (@abs(px - integral) > 1e-9) return error.UnsupportedFractionalGeometry;
+    return switch (T) {
+        Width => .{ .px = @intFromFloat(integral) },
+        i32, u32 => @intFromFloat(integral),
+        else => unreachable,
+    };
+}
+
+fn isLineHeightWide(value: []const u8) bool {
+    for ([_][]const u8{ "inherit", "initial", "unset", "revert", "revert-layer" }) |wide| {
+        if (std.ascii.eqlIgnoreCase(value, wide)) return true;
+    }
+    return false;
+}
+
+fn resolveTextStyle(comptime field: []const u8, pending: ?Deferred, inherited: @FieldType(Style, field), stylesheet: ?Deferred, resolver: *vars.Resolver, authored: ?*bool, stylesheet_authored: bool) ParseError!@FieldType(Style, field) {
+    const specified = pending orelse return inherited;
+    var scratch: [vars.max_tokens]u8 = undefined;
+    const raw = switch (specified) {
+        .text_style => |value| value,
+        .variable => |value| (try resolver.resolve(value, 0, &scratch)) orelse return inherited,
+        else => unreachable,
+    };
+    const is_weight = comptime std.mem.eql(u8, field, "font_weight");
+    const parse_value = if (is_weight) TextStyle.parseWeight else TextStyle.parseAlign;
+    const parsed = parse_value(raw) catch |err| switch (err) {
+        error.InvalidSyntax => return inherited,
+        error.TextStyleLimit => return error.ComputedTextStyleLimit,
+        error.UnsupportedSyntax => return error.UncertifiedComputedValue,
+    };
+    return switch (parsed) {
+        .value => |value| if (is_weight) value.computed(inherited orelse TextStyle.initial_weight) else value,
+        .wide => |directive| switch (directive) {
+            .inherit, .unset => inherited,
+            .revert => blk: {
+                if (authored) |flag| flag.* = false;
+                break :blk inherited;
+            },
+            .initial => if (is_weight) TextStyle.initial_weight else TextStyle.initial_align,
+            .revert_layer => blk: {
+                if (authored) |flag| flag.* = stylesheet_authored;
+                if (stylesheet) |prior| break :blk try resolveTextStyle(field, prior, inherited, null, resolver, authored, false);
+                break :blk inherited;
+            },
+        },
+    };
+}
+
+const FontFamilyWinner = struct {
+    specified: ?Deferred,
+    value: ?FontFamily.Computed,
+};
+
+fn resolveFontFamily(winner: FontFamilyWinner, inherited: ?FontFamily.Computed, stylesheet: ?FontFamilyWinner, resolver: *vars.Resolver) ParseError!?FontFamily.Computed {
+    const specified = winner.specified orelse return winner.value;
+    var scratch: [vars.max_tokens]u8 = undefined;
+    const raw = switch (specified) {
+        .font_family => |value| value,
+        .variable => |value| (try resolver.resolve(value, 0, &scratch)) orelse return inherited,
+        else => unreachable,
+    };
+    const result = FontFamily.parse(raw) catch |err| switch (err) {
+        error.InvalidSyntax => return inherited,
+        error.FontFamilyLimit => return error.ComputedFontFamilyLimit,
+        error.UnsupportedSyntax => return error.UncertifiedComputedValue,
+    };
+    return switch (result) {
+        .stack => |list| list,
+        .directive => |wide| switch (wide) {
+            .inherit, .unset, .revert => inherited,
+            .initial => FontFamily.Computed{},
+            .revert_layer => if (stylesheet) |prior| try resolveFontFamily(prior, inherited, null, resolver) else inherited,
+        },
+    };
+}
+
+const LineHeightWinner = struct {
+    specified: ?Deferred,
+    value: ?LineHeight.Computed,
+};
+
+fn resolveLineHeight(winner: LineHeightWinner, inherited: ?LineHeight.Computed, stylesheet: ?LineHeightWinner, resolver: *vars.Resolver, bases: LineHeight.Basis) ParseError!?LineHeight.Computed {
+    const specified = winner.specified orelse return winner.value;
+    var scratch: [vars.max_tokens]u8 = undefined;
+    const resolved = switch (specified) {
+        .line_height => |value| value,
+        .variable => |value| (try resolver.resolve(value, 0, &scratch)) orelse return inherited,
+        else => unreachable,
+    };
+    const raw = LineHeight.singleToken(resolved) catch |err| switch (err) {
+        error.InvalidSyntax => return inherited,
+        error.LineHeightLimit => return error.ComputedLineHeightLimit,
+        else => return error.UncertifiedComputedValue,
+    };
+    if (std.ascii.eqlIgnoreCase(raw, "inherit") or std.ascii.eqlIgnoreCase(raw, "unset") or
+        std.ascii.eqlIgnoreCase(raw, "revert")) return inherited; // This author-only cascade has no UA declaration for line-height.
+    if (std.ascii.eqlIgnoreCase(raw, "initial")) return .normal;
+    if (std.ascii.eqlIgnoreCase(raw, "revert-layer")) {
+        // Stylesheet rules here are unlayered. An inline revert-layer rolls
+        // back the element-attached styles first (except unsupported origins).
+        if (stylesheet) |prior| return resolveLineHeight(prior, inherited, null, resolver, bases);
+        return inherited;
+    }
+    const parsed = LineHeight.parse(raw) catch |err| switch (err) {
+        error.InvalidSyntax => return inherited,
+        error.LineHeightLimit => return error.ComputedLineHeightLimit,
+        else => return error.UncertifiedComputedValue,
+    };
+    return parsed.compute(bases) catch error.ComputedLineHeightLimit;
+}
+
+const BorderPart = enum { width, style, color };
+const BorderDraftColor = union(enum) { color: BorderColor, system: SystemColor };
+const BorderDraft = struct {
+    width: font.Length = .{ .unit = .px, .magnitude = 3 },
+    style: BorderStyle = .none,
+    color: BorderDraftColor = .{ .color = .current_color },
+};
+const BorderValue = union(enum) {
+    inherit,
+    initial,
+    revert,
+    revert_layer,
+    edges: [4]BorderDraft,
+};
+
+fn parseBorderColor(raw: []const u8) ParseError!BorderDraftColor {
+    if (std.ascii.eqlIgnoreCase(raw, "currentColor")) return .{ .color = .current_color };
+    if (std.ascii.eqlIgnoreCase(raw, "transparent")) return .{ .color = .transparent };
+    if (SystemColor.lookup(raw)) |system| return .{ .system = system };
+    return .{ .color = .{ .rgb = try parseColor(raw) } };
+}
+
+fn parseBorder(property: Visual.Property, raw: []const u8) ParseError!BorderValue {
+    var tokens: Visual.Tokens = .{ .raw = raw };
+    const first = (try tokens.next()) orelse return error.UnsupportedValue;
+    if (isLineHeightWide(first)) {
+        if (try tokens.next() != null) return error.UnsupportedValue;
+        if (std.ascii.eqlIgnoreCase(first, "inherit")) return .inherit;
+        if (std.ascii.eqlIgnoreCase(first, "revert-layer")) return .revert_layer;
+        if (std.ascii.eqlIgnoreCase(first, "revert")) return .revert;
+        return .initial;
+    }
+    var edges: [4]BorderDraft = @splat(.{});
+    if (property.group == .full) {
+        var draft: BorderDraft = .{};
+        var width_seen = false;
+        var style_seen = false;
+        var color_seen = false;
+        var term: ?[]const u8 = first;
+        while (term) |part| : (term = try tokens.next()) {
+            if (Visual.borderWidth(part)) |width| {
+                if (width_seen) return error.UnsupportedValue;
+                width_seen = true;
+                draft.width = width;
+            } else if (Visual.borderStyle(part)) |style| {
+                if (style_seen) return error.UnsupportedValue;
+                style_seen = true;
+                draft.style = style;
+            } else {
+                if (color_seen) return error.UnsupportedValue;
+                color_seen = true;
+                draft.color = try parseBorderColor(part);
+            }
+        }
+        return .{ .edges = @splat(draft) };
+    }
+    var source: [4]BorderDraft = @splat(.{});
+    var count: usize = 0;
+    var term: ?[]const u8 = first;
+    while (term) |part| : (term = try tokens.next()) {
+        if (count == source.len or (property.side != null and count != 0)) return error.UnsupportedValue;
+        switch (property.group) {
+            .width => source[count].width = Visual.borderWidth(part) orelse return error.UnsupportedValue,
+            .style => source[count].style = Visual.borderStyle(part) orelse return error.UnsupportedValue,
+            .color => source[count].color = try parseBorderColor(part),
+            .full => unreachable,
+        }
+        count += 1;
+    }
+    for (0..4) |i| {
+        const source_index: usize = if (property.side != null) 0 else switch (count) {
+            1 => 0,
+            2 => i % 2,
+            3 => if (i == 3) 1 else i,
+            4 => i,
+            else => unreachable,
+        };
+        edges[i] = source[source_index];
+    }
+    return .{ .edges = edges };
+}
+
+fn legacyBorder(declarations: *Declarations, property: Visual.Property, value: []const u8, deferred: bool, important: bool) ParseError!bool {
+    if (property.side != null) return false;
+    const single = @import("line_height.zig").singleToken(value) catch "";
+    return switch (property.group) {
+        .width => blk: {
+            const index = comptime fieldIndex("border_width");
+            if (!deferred and !std.ascii.eqlIgnoreCase(single, "inherit") and admitLength("border_width", single) == null) {
+                _ = pixels(single, true) catch break :blk false;
+            }
+            try putLonghand(declarations, "border_width", index, if (deferred) value else single, deferred, important);
+            break :blk true;
+        },
+        .color => blk: {
+            const index = comptime fieldIndex("border_color");
+            // Functional colors can contain spaces and still match the previous lane.
+            if (!deferred and !std.ascii.eqlIgnoreCase(value, "inherit") and SystemColor.lookup(value) == null) {
+                _ = parseColor(value) catch break :blk false;
+            }
+            try putLonghand(declarations, "border_color", index, value, deferred, important);
+            break :blk true;
+        },
+        else => false,
+    };
+}
+
+const BorderEntry = struct {
+    property: Visual.Property,
+    raw: []const u8,
+    deferred: bool,
+    order: u32,
+};
+
+const BorderCascade = struct {
+    candidates: [4][3]?BorderEntry = @splat(@splat(null)),
+    active: bool = false,
+    all_inherit: bool = false,
+
+    fn add(self: *BorderCascade, property: Visual.Property, value: []const u8, deferred: bool, important: bool, active: bool) void {
+        self.active = self.active or active;
+        const order = if (important) important_bit else 0;
+        for (std.enums.values(BorderSide), 0..) |side, i| {
+            if (!property.forSide(side)) continue;
+            for (std.enums.values(BorderPart), 0..) |part, j| {
+                if (property.group != .full and !std.mem.eql(u8, @tagName(property.group), @tagName(part))) continue;
+                const slot = &self.candidates[i][j];
+                if (slot.* == null or slot.*.?.order <= order) slot.* = .{ .property = property, .raw = value, .deferred = deferred, .order = order };
+            }
+        }
+    }
+
+    fn merge(self: *BorderCascade, from: BorderCascade, rank: u32) void {
+        self.active = self.active or from.active;
+        self.all_inherit = self.all_inherit or from.all_inherit;
+        for (from.candidates, 0..) |side, i| for (side, 0..) |maybe, j| {
+            if (maybe) |source| {
+                var entry = source;
+                entry.order |= rank;
+                const slot = &self.candidates[i][j];
+                if (slot.* == null or slot.*.?.order <= entry.order) slot.* = entry;
+            }
+        };
+    }
+
+    fn compute(self: *const BorderCascade, stylesheet: *const BorderCascade, parent: ?Borders, resolver: *vars.Resolver, bases: FontBases, scheme: ColorScheme.Scheme) ParseError!Borders {
+        var result: Borders = .{};
+        const parent_box = parent orelse Borders{};
+        for (&result.edges, 0..) |*edge, i| {
+            const inherited = parent_box.edges[i];
+            const values = self.candidates[i];
+            const earlier = stylesheet.candidates[i];
+            const style_index = @backingInt(BorderPart.style);
+            const bit = @as(u4, 1) << @as(u2, @intCast(i));
+            const style = try borderWinner(values[style_index], earlier[style_index], resolver);
+            const explicit = switch (style) {
+                .edges => true,
+                .initial => values[style_index] != null,
+                .inherit => parent != null and parent_box.style_explicit_mask & bit != 0,
+                .revert, .revert_layer => false,
+            };
+            if (explicit) result.style_explicit_mask |= bit;
+            edge.style = switch (style) {
+                .initial, .revert, .revert_layer => .none,
+                .inherit => inherited.style,
+                .edges => |drafts| drafts[i].style,
+            };
+            const color = try borderWinner(values[@backingInt(BorderPart.color)], earlier[@backingInt(BorderPart.color)], resolver);
+            edge.color = switch (color) {
+                .initial, .revert, .revert_layer => .current_color,
+                .inherit => inherited.color,
+                .edges => |drafts| switch (drafts[i].color) {
+                    .color => |computed| computed,
+                    .system => |system| .{ .rgb = systemRgb(system, scheme) },
+                },
+            };
+            if (edge.style != .solid) continue;
+            const width = try borderWinner(values[@backingInt(BorderPart.width)], earlier[@backingInt(BorderPart.width)], resolver);
+            edge.width = switch (width) {
+                .initial, .revert, .revert_layer => 3,
+                .inherit => inherited.width,
+                .edges => |drafts| try computedLength("border_width", drafts[i].width, bases),
+            };
+        }
+        return result;
+    }
+};
+
+fn borderWinner(entry_option: ?BorderEntry, earlier: ?BorderEntry, resolver: *vars.Resolver) ParseError!BorderValue {
+    const entry = entry_option orelse return .initial;
+    var scratch: [vars.max_tokens]u8 = undefined;
+    const raw = if (entry.deferred) (try resolver.resolve(entry.raw, 0, &scratch)) orelse return .initial else entry.raw;
+    const parsed = parseBorder(entry.property, raw) catch |err| return if (entry.deferred and err == error.UnsupportedValue) error.UncertifiedComputedValue else err;
+    if (parsed == .revert_layer and entry.order & inline_bit != 0) {
+        if (earlier) |prior| return borderWinner(prior, null, resolver);
+        return .revert;
+    }
+    return parsed;
+}
+
+fn resolveOpacity(specified: Deferred, inherited: ?f64, stylesheet: ?Deferred, stylesheet_value: ?f64, resolver: *vars.Resolver) ParseError!f64 {
+    var scratch: [vars.max_tokens]u8 = undefined;
+    const resolved = switch (specified) {
+        .opacity => |value| value,
+        .variable => |value| (try resolver.resolve(value, 0, &scratch)) orelse return 1,
+        else => unreachable,
+    };
+    const token = LineHeight.singleToken(resolved) catch |err| switch (err) {
+        error.InvalidSyntax => return 1,
+        else => return error.UncertifiedComputedValue,
+    };
+    if (std.ascii.eqlIgnoreCase(token, "inherit")) return inherited orelse 1;
+    if (std.ascii.eqlIgnoreCase(token, "revert-layer")) {
+        if (stylesheet) |earlier| {
+            return resolveOpacity(earlier, inherited, null, null, resolver);
+        }
+        return stylesheet_value orelse 1;
+    }
+    if (isLineHeightWide(token)) return 1;
+    return Visual.opacity(token) catch |err| switch (err) {
+        error.InvalidSyntax => return 1,
+        else => return error.UncertifiedComputedValue,
+    };
+}
+
+// CSS Text Decoration: a decorating box's effect may paint through inline
+// descendants, but the text-decoration-line property itself is not inherited.
+// https://www.w3.org/TR/css-text-decor-4/#text-decoration-line-property
+const Decoration = union(enum) { inherit, line: TextDecorationLine };
+const DecorationPending = struct { raw: []const u8, shorthand: bool, variable: bool };
+
+fn parseDecoration(raw: []const u8, shorthand: bool) ParseError!Decoration {
+    var tokens: Visual.Tokens = .{ .raw = raw };
+    const first = (try tokens.next()) orelse return error.InvalidSyntax;
+    if (std.ascii.eqlIgnoreCase(first, "inherit") or std.ascii.eqlIgnoreCase(first, "initial") or std.ascii.eqlIgnoreCase(first, "unset")) {
+        if (try tokens.next() != null) return error.InvalidSyntax;
+        return if (std.ascii.eqlIgnoreCase(first, "inherit")) .inherit else .{ .line = .none };
+    }
+    var line: ?TextDecorationLine = null;
+    var style = false;
+    var color = false;
+    var thickness = false;
+    var next: ?[]const u8 = first;
+    while (next) |term| : (next = try tokens.next()) {
+        if (std.ascii.eqlIgnoreCase(term, "none") or std.ascii.eqlIgnoreCase(term, "underline")) {
+            if (line != null) return error.InvalidSyntax;
+            line = if (std.ascii.eqlIgnoreCase(term, "none")) .none else .underline;
+        } else if (shorthand and std.ascii.eqlIgnoreCase(term, "solid")) {
+            if (style) return error.InvalidSyntax;
+            style = true;
+        } else if (shorthand and std.ascii.eqlIgnoreCase(term, "currentColor")) {
+            if (color) return error.InvalidSyntax;
+            color = true;
+        } else if (shorthand and std.ascii.eqlIgnoreCase(term, "auto")) {
+            if (thickness) return error.InvalidSyntax;
+            thickness = true;
+        } else return error.UnsupportedValue; // Do not simplify other paint effects or UA rollback.
+    }
+    return .{ .line = line orelse .none };
+}
+
+fn putDecoration(declarations: *Declarations, raw: []const u8, shorthand: bool, variable: bool, important: bool) ParseError!void {
+    const index = comptime fieldIndex("text_decoration_line");
+    if (!variable) _ = parseDecoration(raw, shorthand) catch |err| switch (err) {
+        error.InvalidSyntax => return,
+        else => return err,
+    };
+    declarations.putDeferred("text_decoration_line", index, .{ .text_decoration = .{ .raw = raw, .shorthand = shorthand, .variable = variable } }, important);
+}
+
+fn resolveDecoration(specified: Deferred, inherited: ?TextDecorationLine, resolver: *vars.Resolver) ParseError!TextDecorationLine {
+    const recipe = specified.text_decoration;
+    var scratch: [vars.max_tokens]u8 = undefined;
+    const value = if (recipe.variable) (try resolver.resolve(recipe.raw, 0, &scratch)) orelse return .none else recipe.raw;
+    const decoration = parseDecoration(value, recipe.shorthand) catch |err| switch (err) {
+        error.InvalidSyntax => return .none,
+        else => return error.UncertifiedComputedValue,
+    };
+    return switch (decoration) {
+        .inherit => inherited orelse .none,
+        .line => |line| line,
+    };
+}
+
+fn evaluateFontSize(value: font.Expression, bases: FontBases) ParseError!f64 {
+    return value.evaluate(.{
+        .parent_font_px = bases.em,
+        .root_font_px = bases.rem,
+        .viewport = bases.viewport,
+    }) catch |err| switch (err) {
+        error.NoViewportBasis => error.MissingFontViewport,
+        else => error.ComputedLengthLimit,
+    };
+}
+
+fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
+    if (deferred == .font_size_expression) {
+        if (comptime !std.mem.eql(u8, field, "font_size")) unreachable;
+        const expression = font.parseFontSize(deferred.font_size_expression) catch return error.UnsupportedValue;
+        return try evaluateFontSize(expression, bases);
+    }
+    if (deferred == .length) {
+        if (comptime !isLengthField(field)) unreachable;
+        return try computedLength(field, deferred.length, bases);
+    }
+    if (deferred == .scheme) {
+        if (comptime !std.mem.eql(u8, field, "color_scheme")) unreachable;
+        return try chooseScheme(deferred.scheme, scheme_options);
+    }
+    if (deferred == .system_color) {
+        if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
+        return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
+    }
+    const inherited = comptime std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "font_size");
+    const invalid = if (inherited) @field(parent.style, field) else null;
+    var scratch: [vars.max_tokens]u8 = undefined;
+    const unresolved = switch (deferred) {
+        .variable, .flex_flow, .gap_shorthand => |raw| raw,
+        else => unreachable,
+    };
+    const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
+        if (color_inherits) |flag| flag.* = true;
+        if (comptime isScopedFlex(field)) return initialLonghand(field);
+        return invalid;
+    };
+    if (std.ascii.eqlIgnoreCase(value, "inherit")) {
+        if (color_inherits) |flag| flag.* = true;
+        return @field(parent.style, field);
+    }
+    if (std.ascii.eqlIgnoreCase(value, "initial")) {
+        if (comptime std.mem.eql(u8, field, "color_scheme")) return try chooseScheme("normal", scheme_options);
+        if (comptime std.mem.eql(u8, field, "color")) return systemRgb(.canvas_text, used_scheme orelse scheme_options.browser_default);
+        return initialLonghand(field);
+    }
+    if (std.ascii.eqlIgnoreCase(value, "unset")) {
+        if (color_inherits) |flag| flag.* = true;
+        if (comptime isScopedFlex(field)) return initialLonghand(field);
+        return invalid;
+    }
+    if (deferred == .flex_flow) {
+        if (comptime !std.mem.eql(u8, field, "flex_direction") and !std.mem.eql(u8, field, "flex_wrap")) unreachable;
+        const result = Flex.flow(value) catch return error.UncertifiedComputedValue;
+        return if (comptime std.mem.eql(u8, field, "flex_direction")) result.direction else result.wrap;
+    }
+    if (comptime isGap(field)) {
+        const token = if (deferred == .gap_shorthand) blk: {
+            const list = Flex.gaps(value) catch return error.UncertifiedComputedValue;
+            break :blk if (comptime std.mem.eql(u8, field, "row_gap")) list.row else list.column;
+        } else value;
+        const length = gapLength(token) catch return error.UncertifiedComputedValue;
+        return try computedLength(field, length, bases);
+    }
+    if (comptime isScopedFlex(field)) {
+        return parseLonghand(field, value) catch return error.UncertifiedComputedValue;
+    }
+    if (comptime std.mem.eql(u8, field, "font_size")) {
+        if (std.ascii.eqlIgnoreCase(value, "medium")) return font.initial_px;
+        const expression = font.parseFontSize(value) catch |err| switch (err) {
+            error.InvalidSyntax => return invalid,
+            error.ExpressionLimit => return error.ComputedLengthLimit,
+            else => return error.UncertifiedComputedValue,
+        };
+        return try evaluateFontSize(expression, bases);
+    }
+    if (comptime isLengthField(field)) {
+        if (admitLength(field, value)) |length| return try computedLength(field, length, bases);
+    }
+    if (comptime std.mem.eql(u8, field, "color_scheme")) {
+        // Bad substituted grammar is invalid at computed-value time. Only
+        // unreconciled implementation gaps remain strict-mode errors.
+        _ = ColorScheme.parse(value) catch |err| switch (err) {
+            error.InvalidSyntax => return invalid,
+            else => return if (certify_values) error.UncertifiedComputedValue else invalid,
+        };
+        return try chooseScheme(value, scheme_options);
+    }
+    if (comptime @typeInfo(@FieldType(Style, field)).optional.child == Color) {
+        if (SystemColor.lookup(value)) |system| return systemRgb(system, used_scheme orelse scheme_options.browser_default);
+        if (@import("rgb.zig").analyze(value)) |result| return switch (result) {
+            .opaque_rgb => |rgb| .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] },
+            .translucent => error.UnsupportedAlphaColor,
+            .unsupported => error.UncertifiedComputedValue,
+            .invalid => blk: {
+                if (color_inherits) |flag| flag.* = true;
+                break :blk invalid;
+            },
+        };
+    }
+    return parseLonghand(field, value) catch {
+        if (certify_values) return error.UncertifiedComputedValue;
+        if (color_inherits) |flag| flag.* = true;
+        return invalid;
+    };
+}
+
+fn chooseScheme(value: []const u8, options: ColorScheme.Options) ParseError!ColorScheme.Scheme {
+    const parsed = ColorScheme.parse(value) catch return error.UnsupportedValue;
+    const chosen = ColorScheme.choose(&parsed, options);
+    if (chosen.adjust_author_colors) return error.UnsupportedValue;
+    return chosen.scheme;
+}
+
+pub fn systemRgb(system: SystemColor, palette: ColorScheme.Scheme) Color {
+    const rgb = system.rgb(palette);
+    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] };
+}
+
+fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
+    if (comptime std.mem.eql(u8, field, "text_decoration_line"))
+        return putDecoration(declarations, value, false, deferred, important);
+    if (deferred) return declarations.putDeferred(field, index, .{ .variable = value }, important);
+    if (comptime isScopedFlex(field)) {
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, initialLonghand(field), important);
+    }
+    if (std.ascii.eqlIgnoreCase(value, "inherit") or
+        ((std.mem.eql(u8, field, "font_size") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color")) and std.ascii.eqlIgnoreCase(value, "unset"))) return declarations.putInherit(field, index, important);
+    if (comptime isGap(field))
+        return declarations.putDeferred(field, index, .{ .length = try gapLength(value) }, important);
+    if (comptime std.mem.eql(u8, field, "opacity")) {
+        if (!isLineHeightWide(value)) _ = Visual.opacity(value) catch |err| switch (err) {
+            error.InvalidSyntax => return,
+            error.UnsupportedValue => return error.UnsupportedValue,
+        };
+        return declarations.putDeferred(field, index, .{ .opacity = value }, important);
+    }
+    if (comptime std.mem.eql(u8, field, "font_weight") or std.mem.eql(u8, field, "text_align")) {
+        const parse_value = if (comptime std.mem.eql(u8, field, "font_weight")) TextStyle.parseWeight else TextStyle.parseAlign;
+        _ = parse_value(value) catch |err| switch (err) {
+            error.InvalidSyntax => return,
+            error.TextStyleLimit => return error.ComputedTextStyleLimit,
+            error.UnsupportedSyntax => return error.UnsupportedValue,
+        };
+        return declarations.putDeferred(field, index, .{ .text_style = value }, important);
+    }
+    if (comptime std.mem.eql(u8, field, "font_family")) {
+        _ = FontFamily.parse(value) catch |err| switch (err) {
+            error.InvalidSyntax => return, // Invalid direct declarations do not take a cascade slot.
+            error.FontFamilyLimit => return error.ComputedFontFamilyLimit,
+            error.UnsupportedSyntax => return error.UnsupportedValue,
+        };
+        return declarations.putDeferred(field, index, .{ .font_family = value }, important);
+    }
+    if (comptime std.mem.eql(u8, field, "line_height")) {
+        const token = LineHeight.singleToken(value) catch |err| switch (err) {
+            error.InvalidSyntax => return,
+            error.LineHeightLimit => return error.ComputedLineHeightLimit,
+            else => return error.UnsupportedValue,
+        };
+        if (!isLineHeightWide(token)) {
+            _ = LineHeight.parse(token) catch |err| switch (err) {
+                // A definitely malformed direct declaration never takes a
+                // cascade slot; larger unimplemented grammars fail closed.
+                error.InvalidSyntax => return,
+                error.LineHeightLimit => return error.ComputedLineHeightLimit,
+                else => return error.UnsupportedValue,
+            };
+        }
+        return declarations.putDeferred(field, index, .{ .line_height = token }, important);
+    }
+    if (comptime std.mem.eql(u8, field, "content")) {
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, GeneratedContent.suppressed, important);
+    }
+    if (comptime std.mem.eql(u8, field, "color_scheme")) {
+        const scheme = if (std.ascii.eqlIgnoreCase(value, "initial")) "normal" else value;
+        _ = ColorScheme.parse(scheme) catch return error.UnsupportedValue;
+        return declarations.putDeferred(field, index, .{ .scheme = scheme }, important);
+    }
+    if (comptime @typeInfo(@FieldType(Style, field)).optional.child == Color) {
+        if (comptime std.mem.eql(u8, field, "color")) {
+            if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.putDeferred(field, index, .{ .system_color = .canvas_text }, important);
+        }
+        if (SystemColor.lookup(value)) |system| return declarations.putDeferred(field, index, .{ .system_color = system }, important);
+        if (@import("rgb.zig").analyze(value)) |result| {
+            if (result == .invalid) return;
+        }
+    }
+    if (comptime std.mem.eql(u8, field, "font_size")) {
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "medium"))
+            return declarations.put(field, index, font.initial_px, important);
+        _ = font.parseFontSize(value) catch |err| switch (err) {
+            error.InvalidSyntax => return,
+            error.ExpressionLimit => return error.ComputedLengthLimit,
+            else => return error.UnsupportedValue,
+        };
+        return declarations.putDeferred(field, index, .{ .font_size_expression = value }, important);
+    }
+    if (comptime isLengthField(field)) {
+        if (admitLength(field, value)) |length| return declarations.putDeferred(field, index, .{ .length = length }, important);
+    }
+    declarations.put(field, index, try parseLonghand(field, value), important);
+}
+
+fn fontBoundaryError(err: FontFamily.Error) ParseError {
+    return switch (err) {
+        error.FontFamilyLimit => error.ComputedFontFamilyLimit,
+        error.InvalidSyntax => error.InvalidSyntax,
+        error.UnsupportedSyntax => error.UnsupportedValue,
+    };
+}
+
+const DeclarationEntries = struct {
+    rest: []const u8,
+
+    fn next(self: *DeclarationEntries) ParseError!?[]const u8 {
+        while (self.rest.len != 0) {
+            const name_end = std.mem.indexOfScalar(u8, self.rest, ':');
+            const is_font_family = if (name_end) |end| std.ascii.eqlIgnoreCase(trim(self.rest[0..end]), "font-family") else false;
+            const end = if (is_font_family)
+                FontFamily.declarationDelimiter(self.rest, ';') catch |err| return fontBoundaryError(err)
+            else
+                try vars.declarationEnd(self.rest);
+            const entry = trim(self.rest[0..end]);
+            self.rest = if (end < self.rest.len) self.rest[end + 1 ..] else "";
+            if (entry.len != 0) return entry;
+        }
+        return null;
+    }
+};
+
+const DeclarationEntry = struct {
+    name: []const u8,
+    value: []const u8,
+
+    fn split(raw: []const u8) ParseError!DeclarationEntry {
+        const sep = std.mem.indexOfScalar(u8, raw, ':') orelse return error.InvalidSyntax;
+        const name = trim(raw[0..sep]);
+        if (name.len == 0) return error.InvalidSyntax;
+        return .{ .name = name, .value = trim(raw[sep + 1 ..]) };
+    }
+
+    fn isCustom(self: DeclarationEntry) bool {
+        return std.mem.startsWith(u8, self.name, "--");
+    }
+};
+
+const StaticIdentity = enum { text_size_adjust, tap_highlight_color };
+
+fn staticIdentity(name: []const u8) ?StaticIdentity {
+    if (std.ascii.eqlIgnoreCase(name, "-webkit-text-size-adjust")) return .text_size_adjust;
+    if (std.ascii.eqlIgnoreCase(name, "-webkit-tap-highlight-color")) return .tap_highlight_color;
+    return null;
+}
+
+/// This renderer never auto-inflates text or dispatches/presents touch-tap
+/// highlights. These exact authored values preserve that already constrained
+/// behavior. Neither declaration turns on the broader CSS capability.
+fn checkStaticIdentity(identity: StaticIdentity, raw: []const u8) ParseError!void {
+    const bang = FontFamily.declarationDelimiter(raw, '!') catch |err| return fontBoundaryError(err);
+    if (bang != raw.len and !FontFamily.isImportant(raw[bang + 1 ..])) return error.UnsupportedValue;
+    const token = LineHeight.singleToken(raw[0..bang]) catch return error.UnsupportedValue;
+    const expected = switch (identity) {
+        .text_size_adjust => "100%",
+        .tap_highlight_color => "transparent",
+    };
+    if (!std.ascii.eqlIgnoreCase(token, expected)) return error.UnsupportedValue;
+}
+
+fn parseDeclarations(body: []const u8) ParseError!Declarations {
+    return parseDeclarationsWithStorage(body, null);
+}
+
+fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input) ParseError!Declarations {
+    var declarations: Declarations = .{};
+    var entries: DeclarationEntries = .{ .rest = body };
+    var ordinary_or_legacy_count: usize = 0;
+    var custom_count: usize = 0;
+    var identity_count: usize = 0;
+    while (try entries.next()) |raw| {
+        const entry = DeclarationEntry.split(raw) catch |err| {
+            // Preserve the previous error precedence for ordinary legacy input.
+            if (custom_storage == null and ordinary_or_legacy_count == max_declarations) return error.DeclarationLimit;
+            return err;
+        };
+        if (staticIdentity(entry.name)) |identity| {
+            if (identity_count == max_static_identity_declarations) return error.DeclarationLimit;
+            try checkStaticIdentity(identity, entry.value);
+            identity_count += 1;
+            continue;
+        }
+        if (custom_storage == null and ordinary_or_legacy_count == max_declarations) return error.DeclarationLimit;
+        const custom = entry.isCustom();
+        if (custom_storage) |storage| {
+            if (custom) {
+                if (custom_count == storage.len) return error.DeclarationLimit;
+                custom_count += 1;
+            } else {
+                if (ordinary_or_legacy_count == max_declarations) return error.DeclarationLimit;
+                ordinary_or_legacy_count += 1;
+            }
+        } else {
+            ordinary_or_legacy_count += 1;
+        }
+        const name = entry.name;
+        var value = entry.value;
+        var important = false;
+        const contains_var = std.ascii.findIgnoreCase(value, "var(") != null;
+        const bang_at: ?usize = if (std.ascii.eqlIgnoreCase(name, "font-family")) blk: {
+            const offset = FontFamily.declarationDelimiter(value, '!') catch |err| return fontBoundaryError(err);
+            break :blk if (offset == value.len) null else offset;
+        } else try vars.importantAt(value);
+        if (bang_at) |bang| {
+            const priority = value[bang + 1 ..];
+            const is_font_family = std.ascii.eqlIgnoreCase(name, "font-family");
+            if (!(if (is_font_family) FontFamily.isImportant(priority) else std.ascii.eqlIgnoreCase(trim(priority), "important"))) {
+                // A structurally delimited variable declaration with a broken
+                // priority suffix cannot participate in the cascade.
+                if (contains_var or is_font_family) continue;
+                return error.UnsupportedValue;
+            }
+            value = trim(value[0..bang]);
+            important = true;
+        }
+        if (custom) {
+            if (!vars.isName(name) or std.ascii.eqlIgnoreCase(value, "revert") or std.ascii.eqlIgnoreCase(value, "revert-layer")) return error.UnsupportedValue;
+            if (value.len > vars.max_tokens) return error.VariableLimit;
+            if (contains_var) _ = @import("conditional_value.zig").inspect(value) catch continue;
+            const slot = if (custom_storage) |storage| &storage[declarations.custom_count] else &declarations.declarations[declarations.custom_count];
+            slot.* = .{ .name = name, .raw = value, .priority = if (important) important_bit else 0 };
+            declarations.custom_count += 1;
+            continue;
+        }
+        if (value.len == 0) return error.InvalidSyntax;
+        if (contains_var and value.len > vars.max_tokens) return error.VariableLimit;
+        const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
+        const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
+        if (std.ascii.eqlIgnoreCase(name, "all")) {
+            if (!inherits) return error.UnsupportedValue;
+            // The current Style fields are all reset by 'all'; the excluded
+            // properties (direction, unicode-bidi, custom props) aren't fields.
+            inline for (style_fields, 0..) |field, index| {
+                if (comptime std.mem.eql(u8, field, "text_decoration_line"))
+                    try putDecoration(&declarations, "inherit", false, false, important)
+                else
+                    declarations.putInherit(field, index, important);
+            }
+            declarations.borders.add(.{ .group = .full }, "inherit", false, important, false);
+            declarations.borders.all_inherit = true;
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "gap") or std.ascii.eqlIgnoreCase(name, "flex-flow")) {
+            if (std.ascii.eqlIgnoreCase(name, "gap")) {
+                const row = comptime fieldIndex("row_gap");
+                const column = comptime fieldIndex("column_gap");
+                if (deferred) {
+                    declarations.putDeferred("row_gap", row, .{ .gap_shorthand = value }, important);
+                    declarations.putDeferred("column_gap", column, .{ .gap_shorthand = value }, important);
+                } else {
+                    const tokens = try Flex.gaps(value);
+                    try putLonghand(&declarations, "row_gap", row, tokens.row, false, important);
+                    try putLonghand(&declarations, "column_gap", column, tokens.column, false, important);
+                }
+            } else {
+                const direction = comptime fieldIndex("flex_direction");
+                const wrap = comptime fieldIndex("flex_wrap");
+                if (deferred) {
+                    declarations.putDeferred("flex_direction", direction, .{ .flex_flow = value }, important);
+                    declarations.putDeferred("flex_wrap", wrap, .{ .flex_flow = value }, important);
+                } else if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                    try putLonghand(&declarations, "flex_direction", direction, value, false, important);
+                    try putLonghand(&declarations, "flex_wrap", wrap, value, false, important);
+                } else {
+                    const selected = try Flex.flow(value);
+                    declarations.put("flex_direction", direction, selected.direction, important);
+                    declarations.put("flex_wrap", wrap, selected.wrap, important);
+                }
+            }
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "text-decoration")) {
+            try putDecoration(&declarations, value, true, deferred, important);
+            continue;
+        }
+        if (Visual.property(name)) |property| {
+            const legacy = try legacyBorder(&declarations, property, value, deferred, important);
+            if (!deferred) _ = try parseBorder(property, value);
+            declarations.borders.add(property, value, deferred, important, !legacy);
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "background")) {
+            // The only represented background longhand is the color. Accept
+            // the color-only shorthand, not a best-effort part of other layers.
+            const index = comptime fieldIndex("background_color");
+            try putLonghand(&declarations, "background_color", index, value, deferred, important);
+            continue;
+        }
+        const is_padding = std.ascii.eqlIgnoreCase(name, "padding");
+        const is_margin = std.ascii.eqlIgnoreCase(name, "margin");
+        if (is_padding or is_margin) {
+            const sizes = if (inherits) @as([4][]const u8, @splat(value)) else try spacing(value);
+            if (deferred) return error.UnsupportedValue;
+            inline for (style_fields, 0..) |field, index| {
+                const edges = .{ "top", "right", "bottom", "left" };
+                inline for (edges, 0..) |edge, side| {
+                    if (comptime std.mem.eql(u8, field, "padding_" ++ edge)) {
+                        if (is_padding) {
+                            try putLonghand(&declarations, field, index, sizes[side], false, important);
+                        }
+                    } else if (comptime std.mem.eql(u8, field, "margin_" ++ edge)) {
+                        if (is_margin) {
+                            try putLonghand(&declarations, field, index, sizes[side], false, important);
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        var matched = false;
+        inline for (style_fields, 0..) |field, index| {
+            const css_name = comptime cssName(field);
+            if (std.ascii.eqlIgnoreCase(name, css_name)) {
+                try putLonghand(&declarations, field, index, value, deferred, important);
+                matched = true;
+            }
+        }
+        if (!matched) return error.UnsupportedProperty;
+    }
+    if (custom_storage) |storage| declarations.compact_custom = storage[0..declarations.custom_count];
+    return declarations;
+}
+
+fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!Declarations {
+    var entries: DeclarationEntries = .{ .rest = body };
+    var custom_count: usize = 0;
+    var ordinary_count: usize = 0;
+    var identity_count: usize = 0;
+    while (try entries.next()) |raw| {
+        const entry = try DeclarationEntry.split(raw);
+        if (staticIdentity(entry.name) != null) {
+            if (identity_count == max_static_identity_declarations) return error.DeclarationLimit;
+            identity_count += 1;
+        } else if (entry.isCustom()) {
+            if (custom_count == max_compact_custom_declarations) return error.DeclarationLimit;
+            custom_count += 1;
+        } else {
+            if (ordinary_count == max_declarations) return error.DeclarationLimit;
+            ordinary_count += 1;
+        }
+    }
+    const storage = try arena.alloc(vars.Input, custom_count);
+    errdefer arena.free(storage);
+    return parseDeclarationsWithStorage(body, storage);
+}
+
+fn betweenRules(source: []const u8) ParseError![]const u8 {
+    var remaining = trim(source);
+    while (std.mem.startsWith(u8, remaining, "/*")) {
+        const end = std.mem.indexOfPos(u8, remaining, 2, "*/") orelse return error.InvalidSyntax;
+        remaining = trim(remaining[end + 2 ..]);
+    }
+    return remaining;
+}
+
+pub fn parse(source: []const u8) ParseError!Program {
+    var scratch: Program = undefined;
+    try parseInto(source, .inline_only, &scratch);
+    return scratch;
+}
+
+pub const SourceProfile = enum { inline_only, linked };
+
+/// Build into caller-owned scratch. On failure this scratch must be discarded.
+/// Linked input must have been admitted by the caller under a separate
+/// transport capability. Rule, selector and value limits are identical.
+pub fn parseInto(source: []const u8, profile: SourceProfile, program: *Program) ParseError!void {
+    parseIntoPolicy(source, profile, program, null) catch |err| switch (err) {
+        error.OutOfMemory => unreachable,
+        else => |known| return known,
+    };
+}
+
+/// The arena and source bytes must outlive this compiled Program.
+pub fn parseCompactInto(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!void {
+    return parseIntoPolicy(source, profile, program, arena);
+}
+
+fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator) (ParseError || error{OutOfMemory})!void {
+    const byte_limit: usize = if (profile == .linked) max_linked_source else max_source;
+    if (source.len > byte_limit) return error.SourceLimit;
+    program.certify_values = false;
+    program.has_generated = false;
+    program.font_viewport = null;
+    program.color_scheme_options = .{};
+    program.compact_variables = compact_arena != null;
+    program.count = 0;
+    program.selectors_count = 0;
+    program.parts_count = 0;
+    var rest = try betweenRules(source);
+    while (rest.len != 0) {
+        if (program.count == max_rules) return error.RuleLimit;
+        const boundary = try @import("rule_boundary.zig").find(rest);
+        const open = boundary.open;
+        const close = boundary.close;
+        const selectors = try parseSelectors(program, trim(rest[0..open]));
+        const body = rest[open + 1 .. close];
+        const declarations = parseDeclarations(body) catch |err| switch (err) {
+            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarations(body, arena) else return err,
+            else => return err,
+        };
+        program.rules[program.count] = .{ .selectors = selectors, .declarations = declarations };
+        program.count += 1;
+        rest = try betweenRules(rest[close + 1 ..]);
+    }
+}
+
+test "higher specificity wins independently per property" {
+    const sheet = try parse(
+        "#save { display: inline-block; } " ++
+            ".primary { color: #B0c034; } " ++
+            "BUTTON.primary { display: none; white-space: PRE-WRAP; } " ++
+            "button { color: #010203; } ",
+    );
+    const style = try sheet.compute(.{ .tag = "button", .id = "save", .classes = &.{"primary"} });
+    try std.testing.expectEqual(Display.inline_block, style.display.?);
+    try std.testing.expectEqual(WhiteSpace.pre_wrap, style.white_space.?);
+    try std.testing.expectEqual(Color{ .r = 0xb0, .g = 0xc0, .b = 0x34 }, style.color.?);
+}
+
+test "source order breaks equal specificity and text-identities case stays significant" {
+    const sheet = try parse(
+        "A.primary { display: block; } " ++
+            "a.primary { display: inline; display: none; } " ++
+            "a.Primary { display: inline-block; } ",
+    );
+    try std.testing.expectEqual(Display.none, (try sheet.compute(.{ .tag = "A", .classes = &.{"primary"} })).display.?);
+    try std.testing.expectEqual(Display.inline_block, (try sheet.compute(.{ .tag = "A", .classes = &.{"Primary"} })).display.?);
+    try std.testing.expect((try sheet.compute(.{ .tag = "div" })).display == null);
+}
+
+test "compounds require all terms and same id is case sensitive" {
+    const sheet = try parse("button.alpha#confirm.beta { display: none; }");
+    try std.testing.expect((try sheet.compute(.{ .tag = "BUTTON", .id = "confirm", .classes = &.{"alpha"} })).display == null);
+    try std.testing.expect((try sheet.compute(.{ .tag = "BUTTON", .id = "Confirm", .classes = &.{ "alpha", "beta" } })).display == null);
+    try std.testing.expectEqual(Display.none, (try sheet.compute(.{ .tag = "BUTTON", .id = "confirm", .classes = &.{ "beta", "alpha" } })).display.?);
+}
+
+test "CSS outside this subset is rejected with explicit category errors" {
+    const e = std.testing.expectError;
+    try e(error.UnsupportedSelector, parse("a:hover {display:none}"));
+    try e(error.UnsupportedSelector, parse("a#one#two {display:none}"));
+    try e(error.UnsupportedValue, parse("a{line-height:calc(1em + 2px)}"));
+    try e(error.UnsupportedValue, parse("a{display:grid}"));
+    try e(error.UnsupportedValue, parse("a{color:#12}"));
+    try e(error.UnsupportedValue, parse("a{color:##1234}"));
+    try e(error.InvalidSyntax, parse("a{display none}"));
+    try e(error.InvalidSyntax, parse("a{display:block"));
+}
+
+test "invalid replacement never publishes a partial stylesheet" {
+    var sheet = try parse("main {display:block; color:#112233}");
+    const input: Element = .{ .tag = "main" };
+    const before = try sheet.compute(input);
+    try std.testing.expectError(error.UnsupportedValue, sheet.replace("main{display:none} main{color:unknown}"));
+    try std.testing.expectEqual(before, try sheet.compute(input));
+    try sheet.replace("main{white-space:nowrap}");
+    try std.testing.expectEqual(Style{ .white_space = .nowrap }, try sheet.compute(input));
+}
+
+fn repeat(comptime text: []const u8, comptime count: usize) [text.len * count]u8 {
+    var out: [text.len * count]u8 = undefined;
+    for (0..count) |i| @memcpy(out[i * text.len ..][0..text.len], text);
+    return out;
+}
+
+test "exact bounds succeed and excess stops with named errors" {
+    const good = comptime repeat(".a.b.c.d{display:block;}", max_rules);
+    const sheet = try parse(&good);
+    try std.testing.expectEqual(max_rules, sheet.count);
+    try std.testing.expectError(error.RuleLimit, parse(&(good ++ (comptime repeat("a{}", 1)))));
+    try std.testing.expectError(error.SourceLimit, parse(&(@as([max_source + 1]u8, @splat(' ')))));
+    try std.testing.expectError(error.SelectorLimit, parse(".a.b.c.d.e{display:none}"));
+    try std.testing.expectError(error.SelectorLimit, parse(&(@as([max_ident_bytes + 1]u8, @splat('c')) ++ (comptime repeat("{}", 1)))));
+    _ = try parse(&((comptime repeat("a{", 1)) ++ (comptime repeat("display:block;", max_declarations)) ++ (comptime repeat("}", 1))));
+    try std.testing.expectError(error.DeclarationLimit, parse(&((comptime repeat("a{", 1)) ++ (comptime repeat("display:block;", max_declarations + 1)) ++ (comptime repeat("}", 1)))));
+    try std.testing.expectError(error.ElementLimit, sheet.compute(.{ .tag = "a", .classes = &(@as([max_element_classes + 1][]const u8, @splat("a"))) }));
+    try std.testing.expectEqual(Style{}, try (try parse(&(@as([max_source]u8, @splat(' '))))).compute(.{ .tag = "main" }));
+}
+
+test "deterministic repetition across full rule and class tables" {
+    const source = comptime repeat("p.first.second.third.fourth { display: none; color: #123456; white-space:pre; }", max_rules);
+    const sheet = try parse(&source);
+    var random = std.Random.DefaultPrng.init(37);
+    var shuffled: [max_element_classes][]const u8 = @splat("other");
+    @memcpy(shuffled[0..4], &[_][]const u8{ "first", "second", "third", "fourth" });
+    for (0..499) |_| {
+        random.random().shuffle([]const u8, &shuffled);
+        const styled = try sheet.compute(.{ .tag = "p", .classes = &shuffled });
+        try std.testing.expectEqual(Style{ .display = .none, .color = .{ .r = 0x12, .g = 0x34, .b = 0x56 }, .white_space = .pre }, styled);
+    }
+}
+
+test "descendant matching can retain a farther ancestor that has the correct parent" {
+    const sheet = try parse(".panel > article button {display:none}");
+    const button: Element = .{ .tag = "button" };
+    const panel: Element = .{ .tag = "section", .classes = &.{"panel"} };
+    const article: Element = .{ .tag = "article" };
+    try std.testing.expectEqual(Display.none, (try sheet.computeWithContext(button, &.{ article, .{ .tag = "div" }, article, panel }, null)).display.?);
+    try std.testing.expectEqual(null, (try sheet.computeWithContext(button, &.{ article, .{ .tag = "div" }, panel }, null)).display);
+}
+
+test "child does not skip a level and selector universal requires no type" {
+    const sheet = try parse("main>*{display:block} main button {height:10px}");
+    const button: Element = .{ .tag = "button" };
+    const main: Element = .{ .tag = "main" };
+    try std.testing.expectEqual(Style{ .display = .block, .height = 10 }, try sheet.computeWithContext(button, &.{main}, null));
+    try std.testing.expectEqual(Style{ .height = 10 }, try sheet.computeWithContext(button, &.{ .{ .tag = "section" }, main }, null));
+}
+
+test "selector lists use maximum matching specificity, not the largest unconditionally" {
+    const sheet = try parse(".action, #go {color:#112233} button.action {color:#332211}");
+    const a: Element = .{ .tag = "button", .classes = &.{"action"} };
+    var both = a;
+    both.id = "go";
+    try std.testing.expectEqual(Color{ .r = 0x33, .g = 0x22, .b = 0x11 }, (try sheet.compute(a)).color.?);
+    try std.testing.expectEqual(Color{ .r = 0x11, .g = 0x22, .b = 0x33 }, (try sheet.compute(both)).color.?);
+}
+
+test "attribute presence, exact quoted value, and ASCII case flags are independent" {
+    const sheet = try parse("[data-role] {display:block} [data-role='Ship,{A}' s] {width:24px} [data-role='ship,{a}' i] {height:48px}");
+    const action: Element = .{ .tag = "button", .attributes = &.{.{ .name = "DATA-ROLE", .value = "Ship,{A}" }} };
+    try std.testing.expectEqual(Style{ .display = .block, .width = .{ .px = 24 }, .height = 48 }, try sheet.compute(action));
+    try std.testing.expectEqual(Style{ .display = .block, .height = 48 }, try sheet.compute(.{
+        .tag = "a",
+        .attributes = &.{.{ .name = "data-role", .value = "SHIP,{A}" }},
+    }));
+    try std.testing.expectEqual(Style{}, try sheet.compute(.{ .tag = "a" }));
+}
+
+test "document state pseudo classes are explicit and contribute class specificity" {
+    const sheet = try parse(":root > button:first-child:disabled {display:none} :checked {width:20px} :enabled:last-child {height:30px}");
+    const doc: Element = .{ .tag = "html", .root = true };
+    try std.testing.expectEqual(Style{ .display = .none }, try sheet.computeWithContext(.{ .tag = "button", .first_child = true, .disabled = true }, &.{doc}, null));
+    try std.testing.expectEqual(Style{ .width = .{ .px = 20 }, .height = 30 }, try sheet.compute(.{ .tag = "button", .checked = true, .last_child = true, .enabled = true }));
+    try std.testing.expectEqual(Style{}, try sheet.computeWithContext(.{ .tag = "button", .first_child = true, .enabled = true }, &.{doc}, null));
+}
+
+test "important stylesheet declarations override normal inline; important inline wins within same origin" {
+    const sheet = try parse("button {color:#112233!important;width:12px} #go {color:#998877;width:44px!important;width:80px}");
+    const button: Element = .{ .tag = "button", .id = "go" };
+    try std.testing.expectEqual(Style{ .color = .{ .r = 0x11, .g = 0x22, .b = 0x33 }, .width = .{ .px = 44 } }, try sheet.computeWithContext(button, &.{}, "color:#112244; width:20px"));
+    try std.testing.expectEqual(Style{ .color = .{ .r = 0x55, .g = 0x22, .b = 0x44 }, .width = .{ .px = 60 } }, try sheet.computeWithContext(button, &.{}, "color:#552244! IMPORTANT; width:60px!important; width:10px"));
+}
+
+test "shorthand expansion competes with side declarations and preserves per-side importance" {
+    const sheet = try parse("p {padding:1px 2px 3px!important; padding-right:8px; margin:0 4px 5px 6px; box-sizing:border-box}");
+    const out = try sheet.computeWithContext(.{ .tag = "p" }, &.{}, "padding-left: 9px!important; margin-bottom: 0");
+    try std.testing.expectEqual(Style{
+        .padding_top = 1,
+        .padding_right = 2,
+        .padding_bottom = 3,
+        .padding_left = 9,
+        .margin_top = 0,
+        .margin_right = 4,
+        .margin_bottom = 0,
+        .margin_left = 6,
+        .box_sizing = .border_box,
+    }, out);
+    const shorter = try (try parse("p{margin:2px 6px; padding:7px}")).compute(.{ .tag = "p" });
+    try std.testing.expectEqual(Style{ .margin_top = 2, .margin_right = 6, .margin_bottom = 2, .margin_left = 6, .padding_top = 7, .padding_right = 7, .padding_bottom = 7, .padding_left = 7 }, shorter);
+}
+
+test "background and border contributions cascade separately from text color" {
+    const sheet = try parse("*{background-color:#005500;border-color:#a0b0c0;border-width:2px} button{border-width:0;color:#123456}");
+    const st = try sheet.compute(.{ .tag = "button" });
+    try std.testing.expectEqual(Color{ .r = 0x12, .g = 0x34, .b = 0x56 }, st.color.?);
+    try std.testing.expectEqual(Color{ .r = 0, .g = 0x55, .b = 0 }, st.background_color.?);
+    try std.testing.expectEqual(Color{ .r = 0xa0, .g = 0xb0, .b = 0xc0 }, st.border_color.?);
+    try std.testing.expectEqual(@as(u32, 0), st.border_width.?);
+}
+
+test "complex selectors, invalid branches, and unsupported units reject within explicit limits" {
+    const e = std.testing.expectError;
+    try e(error.SelectorLimit, parse("a a a a a a a a a{display:none}"));
+    try e(error.SelectorLimit, parse("a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q{display:none}"));
+    try e(error.InvalidSyntax, parse("a, {display:none}"));
+    try e(error.UnsupportedSelector, parse("a, b:hover {display:none}"));
+    try e(error.UnsupportedValue, parse("p{padding:2%}"));
+    try e(error.UnsupportedValue, parse("p{padding:1px 2px 3px 4px 5px}"));
+    try e(error.UnsupportedValue, parse("p{margin:-2px}"));
+    const prog = try parse("p {width:10px}");
+    try e(error.ElementLimit, prog.computeWithContext(.{ .tag = "p" }, &(@as([max_ancestors + 1]Element, @splat(.{ .tag = "p" }))), null));
+}
+
+test "attribute token, language tag, prefix, suffix and substring operators" {
+    const sheet = try parse("[role~=save]{width:24px}[lang|=en i]{height:48px}[title^=Ready][title$=' file'][title*=the]{color:#152}[title*='']{display:none}");
+    const element: Element = .{ .tag = "button", .attributes = &.{
+        .{ .name = "role", .value = "preview\tsave" },
+        .{ .name = "lang", .value = "EN-US" },
+        .{ .name = "title", .value = "Ready the file" },
+    } };
+    try std.testing.expectEqual(Style{ .color = .{ .r = 17, .g = 85, .b = 34 }, .width = .{ .px = 24 }, .height = 48 }, try sheet.compute(element));
+    try std.testing.expectEqual(Style{}, try sheet.compute(.{ .tag = "button", .attributes = &.{
+        .{ .name = "role", .value = "save-as" },
+        .{ .name = "lang", .value = "eng" },
+        .{ .name = "title", .value = "Ready file" },
+    } }));
+}
+
+test "16 named RGB colors and shortened hex are case-insensitive opaque colors" {
+    const prog = try parse("p {color:RED; background-color:blue; border-color:#1aF}");
+    try std.testing.expectEqual(Style{
+        .color = .{ .r = 0xff, .g = 0, .b = 0 },
+        .background_color = .{ .r = 0, .g = 0, .b = 0xff },
+        .border_color = .{ .r = 0x11, .g = 0xaa, .b = 0xff },
+    }, try prog.compute(.{ .tag = "p" }));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{color:transparent}"));
+}
+
+test "top-level comments can contain punctuation without creating or splitting rules" {
+    const prog = try parse("/* p{display:none}, x */p {color:red}/* } and { */p {color:blue}/* end */");
+    try std.testing.expectEqual(Style{ .color = .{ .r = 0, .g = 0, .b = 255 } }, try prog.compute(.{ .tag = "p" }));
+    try std.testing.expectError(error.InvalidSyntax, parse("p {display:none} /* not closed"));
+}
+
+test "all inherit participates per longhand in source order and importance" {
+    const program = try parse("p { color: blue; width: 30px; } .target { all: inherit; color: green; } p { background-color: blue !important; }");
+    const parent: Style = .{ .color = try parseColor("red"), .padding_left = 4 };
+    const e: Element = .{ .tag = "p", .classes = &.{"target"} };
+    const s = try program.computeWithParent(e, &.{}, null, parent);
+    try std.testing.expectEqual(try parseColor("green"), s.color.?);
+    try std.testing.expectEqual(@as(?Width, null), s.width);
+    try std.testing.expectEqual(@as(?u32, 4), s.padding_left);
+    try std.testing.expectEqual(try parseColor("blue"), s.background_color.?);
+    const important = try program.computeWithParent(e, &.{}, "all: inherit !important; color: white", parent);
+    var expected = parent;
+    // The inherited initial value remains an explicit author reset of any
+    // UA-installed decorating line on the target.
+    expected.text_decoration_line = .none;
+    try std.testing.expectEqual(expected, important);
+    const specific = try program.computeWithParent(e, &.{}, "all: inherit !important; color: white !important", parent);
+    try std.testing.expectEqual(try parseColor("white"), specific.color.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("p{all:revert-layer}"));
+}
+
+test "relative and absolute widths share a declaration slot and cascade normally" {
+    const sheet = try parse("button{width:40%;min-width:20px;max-width:75%}#go{width:90px!important}");
+    const elem: Element = .{ .tag = "button", .id = "go" };
+    const computed = try sheet.computeWithContext(elem, &.{}, "width:50%;min-width:0");
+    try std.testing.expectEqual(Style{ .width = .{ .px = 90 }, .min_width = .{ .px = 0 }, .max_width = .{ .percent = 75 } }, computed);
+    try std.testing.expectError(error.UnsupportedValue, parse("button{width:12.5%}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("button{min-width:-10%}"));
+}
+
+test "color-only background shorthand has the longhand's cascade slot and importance" {
+    const prog = try parse("p{background-color:blue!important} p{background:red} .a{background:green!important}");
+    try std.testing.expectEqual(try parseColor("blue"), (try prog.compute(.{ .tag = "p" })).background_color.?);
+    try std.testing.expectEqual(try parseColor("green"), (try prog.compute(.{ .tag = "p", .classes = &.{"a"} })).background_color.?);
+    try std.testing.expect(supportsDeclaration("background:green"));
+    try std.testing.expect(!supportsDeclaration("background:green no-repeat"));
+    try std.testing.expect(!supportsDeclaration(" "));
+}
+
+test "custom names, priority, values and unused fallbacks are resolved before inheritance" {
+    const sheet = try parse("body{--Key:green!important;--Key:red;--key:red;--shared:var(--Key)} p{--Key:red;color:var(--shared,var(--key))}");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const body: Element = .{ .tag = "body" };
+    const styles = try sheet.computeResolved(body, &.{}, null, .{}, arena.allocator());
+    const text = try sheet.computeResolved(.{ .tag = "p" }, &.{body}, null, styles, arena.allocator());
+    try std.testing.expectEqual(try parseColor("green"), text.style.color.?);
+}
+
+test "active variable cycles invalidate cycle members only, and losing declarations stay lost" {
+    const sheet = try parse("p{--a:var(--a,red);--safe:green;--b:var(--safe,var(--c));--c:var(--safe,var(--b));color:red;background:var(--a,green);width:var(--b,15px);color:var(--missing)}");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const old: Computed = .{ .style = .{ .color = try parseColor("blue") } };
+    const actual = try sheet.computeResolved(.{ .tag = "p" }, &.{}, null, old, arena.allocator());
+    try std.testing.expectEqual(try parseColor("blue"), actual.style.color.?);
+    try std.testing.expectEqual(try parseColor("green"), actual.style.background_color.?);
+    try std.testing.expect(actual.style.width == null); // present but invalid computed value, not the 15px fallback.
+    try std.testing.expect(actual.custom[0].value == null);
+    try std.testing.expectEqualStrings("green", actual.custom[2].value.?);
+    try std.testing.expectEqualStrings("green", actual.custom[3].value.?);
+}
+
+test "CSS supports validates actual variable grammar and bounded value syntax" {
+    try std.testing.expect(supportsDeclaration("--0: a"));
+    try std.testing.expect(supportsDeclaration("--0:"));
+    try std.testing.expect(supportsDeclaration("color:var(--a)"));
+    try std.testing.expect(supportsDeclaration("color:var(--a,(;))"));
+    try std.testing.expect(supportsDeclaration("color:var(--a,)"));
+    try std.testing.expect(!supportsDeclaration("color:var(--a,!)"));
+    try std.testing.expect(!supportsDeclaration("color:var(--a,[))"));
+    try std.testing.expect(supportsDeclaration("color:var(--a)red"));
+    try std.testing.expect(supportsDeclaration("width:var(--n)px"));
+    try std.testing.expect(supportsDeclaration("--tone:{[ var(--a) ]}"));
+    try std.testing.expect(supportsDeclaration("color:1px var(--a)var(--b) ! /**/ important"));
+    try std.testing.expect(!supportsDeclaration("color:var(--a) !important !important"));
+    try std.testing.expect(!supportsDeclaration("color:var(--a, ;)"));
+    try std.testing.expect(!supportsDeclaration("unknown:var(--a)"));
+    try std.testing.expect(!supportsDeclaration("color:'var(--a)'"));
+    try std.testing.expect(!supportsDeclaration("color:url(var(--a))"));
+}
+
+test "CDO and CDC are component tokens in supports expressions" {
+    try std.testing.expect(supportsDeclaration("color:var(--a) <!--"));
+    try std.testing.expect(supportsDeclaration("--c:var(--a) <!--"));
+    try std.testing.expect(supportsDeclaration("color:--> var(--a)"));
+    try std.testing.expect(!supportsDeclaration("color:var(--a) < ! --"));
+}
+
+test "invalid variable declaration does not replace an earlier cascade winner" {
+    const a = std.testing.allocator;
+    const sheet = try parse("p { --a:green; --a:var(--b,!); --a:var(--b,;); --a:var(--b) !important !important; color:var(--a); color:var(--b,!important); }");
+    const result = try sheet.computeResolved(.{ .tag = "p" }, &.{}, null, .{}, a);
+    defer a.free(result.custom);
+    try std.testing.expectEqual(Color{ .r = 0, .g = 128, .b = 0 }, result.style.color.?);
+    _ = try parse("p{color:var(--a)var(--b)}");
+}
+
+test "compound variable expansion preserves tokens and inherited value storage" {
+    const a = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const sheet = try parse("main{--rgb:rgb(var(--r),0,var(--b));--r:5;--b:10}p{color:var(--rgb);width:20px;width:var(--r)px;}");
+    const parent = try sheet.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, arena.allocator());
+    try std.testing.expect(parent.custom_storage.len > 0);
+    const result = try sheet.computeResolved(.{ .tag = "p" }, &.{.{ .tag = "main" }}, null, parent, arena.allocator());
+    try std.testing.expectEqual(Color{ .r = 5, .g = 0, .b = 10 }, result.style.color.?);
+    try std.testing.expect(result.style.width == null);
+}
+
+test "font cascade computes inherited values before geometry and preserves root basis" {
+    const a = std.testing.allocator;
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const sheet = try parse(":root{font-size:2rem} section{font-size:75%;width:2em} div{--s:1.5em;font-size:var(--s);width:inherit;height:2rem;margin-left:-.5em}");
+    const html: Element = .{ .tag = "html", .root = true };
+    const section: Element = .{ .tag = "section" };
+    const root = try sheet.computeResolved(html, &.{}, null, .{}, arena.allocator());
+    const parent = try sheet.computeResolved(section, &.{html}, null, root, arena.allocator());
+    const child = try sheet.computeResolved(.{ .tag = "div" }, &.{ section, html }, null, parent, arena.allocator());
+    try std.testing.expectEqual(@as(f64, 32), root.font_px);
+    try std.testing.expectEqual(@as(f64, 24), parent.font_px);
+    try std.testing.expectEqual(@as(f64, 36), child.font_px);
+    try std.testing.expectEqual(@as(?f64, 32), child.root_font_px);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 48 }), child.style.width);
+    try std.testing.expectEqual(@as(?u32, 64), child.style.height);
+    try std.testing.expectEqual(@as(?i32, -18), child.style.margin_left);
+}
+
+test "relative overflow and subpixel errors apply only to cascade winners" {
+    const e: Element = .{ .tag = "p" };
+    const sheet = try parse("p{width:.1em;margin:0 .1rem}p{width:4px;margin:0}");
+    try std.testing.expectEqual(@as(?Width, .{ .px = 4 }), (try sheet.compute(e)).width);
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.computeWithContext(e, &.{}, "width:.1rem"));
+    try std.testing.expectError(error.ComputedLengthLimit, sheet.computeWithContext(e, &.{}, "width:1e99em"));
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.computeWithContext(e, &.{}, "--n:.1em;width:var(--n)"));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{padding:-2em}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{margin:-2em 0}"));
+}
+
+test "quoted and nested custom values cannot terminate a rule body" {
+    const program = try parse("p{--token:\"{;}\";color:#123456}p{background:#882211}");
+    const p = try program.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(@as(?Color, .{ .r = 0x12, .g = 0x34, .b = 0x56 }), p.color);
+    try std.testing.expectEqual(@as(?Color, .{ .r = 0x88, .g = 0x22, .b = 0x11 }), p.background_color);
+}
+
+test "used color scheme controls system color after importance and variable substitution" {
+    var sheet = try parse("header{color-scheme:only dark!important;color:CanvasText;background:CANVAS} header{color-scheme:light} button{--scheme: light dark; color-scheme:var(--scheme);background-color:buttonface;border-color:Field;color:FieldText}");
+    const header: Element = .{ .tag = "header" };
+    const button: Element = .{ .tag = "button" };
+    const expected_dark: Color = .{ .r = 18, .g = 18, .b = 18 };
+    const white: Color = .{ .r = 255, .g = 255, .b = 255 };
+    const black: Color = .{ .r = 0, .g = 0, .b = 0 };
+    const header_style = try sheet.computeWithContext(header, &.{}, "color-scheme: light");
+    try std.testing.expectEqual(.dark, header_style.color_scheme.?);
+    try std.testing.expectEqual(expected_dark, header_style.background_color.?);
+    try std.testing.expectEqual(white, header_style.color.?);
+    const default_button = try sheet.computeWithParent(button, &.{header}, null, header_style);
+    try std.testing.expectEqual(.light, default_button.color_scheme.?);
+    try std.testing.expectEqual(black, default_button.color.?);
+    try std.testing.expectEqual(white, default_button.border_color.?);
+    try std.testing.expectEqual(systemRgb(.button_face, .light), default_button.background_color.?);
+
+    sheet.color_scheme_options.preferred = .dark;
+    const dark_button = try sheet.computeWithParent(button, &.{header}, null, header_style);
+    try std.testing.expectEqual(.dark, dark_button.color_scheme.?);
+    try std.testing.expectEqual(white, dark_button.color.?);
+    try std.testing.expectEqual(systemRgb(.field, .dark), dark_button.border_color.?);
+    try std.testing.expectEqual(systemRgb(.button_face, .dark), dark_button.background_color.?);
+
+    const inherited = try sheet.computeWithParent(.{ .tag = "span" }, &.{header}, "color:inherit;background:Canvas", header_style);
+    try std.testing.expectEqual(.dark, inherited.color_scheme.?);
+    try std.testing.expectEqual(white, inherited.color.?);
+    try std.testing.expectEqual(expected_dark, inherited.background_color.?);
+
+    const normal = try sheet.computeWithParent(.{ .tag = "span" }, &.{header}, "color-scheme:normal;color:inherit;background:Canvas", header_style);
+    try std.testing.expectEqual(.light, normal.color_scheme.?);
+    try std.testing.expectEqual(white, normal.color.?);
+    try std.testing.expectEqual(white, normal.background_color.?);
+    const initial = try sheet.computeWithParent(.{ .tag = "span" }, &.{header}, "color-scheme:initial;color:initial", header_style);
+    try std.testing.expectEqual(.light, initial.color_scheme.?);
+    try std.testing.expectEqual(black, initial.color.?);
+    const unset = try sheet.computeWithParent(.{ .tag = "span" }, &.{header}, "color-scheme:unset;color:initial", header_style);
+    try std.testing.expectEqual(.dark, unset.color_scheme.?);
+    try std.testing.expectEqual(white, unset.color.?);
+
+    const unrelated = try sheet.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(Style{}, unrelated);
+    const plain_system_color = try sheet.computeWithContext(.{ .tag = "p" }, &.{}, "color:CanvasText");
+    try std.testing.expectEqual(null, plain_system_color.color_scheme);
+    try std.testing.expectEqual(black, plain_system_color.color.?);
+}
+
+test "text declarations distinguish explicit inheritance even if absent in parent" {
+    const a = std.testing.allocator;
+    const p = try parse("");
+    const e: Element = .{ .tag = "button" };
+    const parent: Computed = .{ .style = .{ .color_scheme = .dark } };
+    const no_author = try p.computeResolved(e, &.{}, null, parent, a);
+    try std.testing.expect(!no_author.text_color_inherits_parent and no_author.style.color == null);
+    const inherited = try p.computeResolved(e, &.{}, "color:unset", parent, a);
+    try std.testing.expect(inherited.text_color_inherits_parent and inherited.style.color == null);
+    const bad_var = try p.computeResolved(e, &.{}, "color:var(--missing)", parent, a);
+    try std.testing.expect(bad_var.text_color_inherits_parent and bad_var.style.color == null);
+    const override = try p.computeResolved(e, &.{}, "color:inherit; color:ButtonText", parent, a);
+    try std.testing.expect(!override.text_color_inherits_parent and override.style.color != null);
+}
+
+test "mixed compact declarations retain ordinary priorities and deferred custom references" {
+    const a = std.testing.allocator;
+    var storage = std.heap.ArenaAllocator.init(a);
+    defer storage.deinit();
+    const sheet = try a.create(Program);
+    defer a.destroy(sheet);
+    const source =
+        "main{--a:one;--b:two;color-scheme:light;--c:three;--d:four;" ++
+        "--late:blue!important;--e:five;--f:six;color-scheme:dark!important;" ++
+        "--g:seven;color:var(--late);--late:red;color-scheme:light;display:block}" ++
+        "main{display:none}p{color:var(--late)}";
+    try parseCompactInto(source, .linked, sheet, storage.allocator());
+    const element: Element = .{ .tag = "main" };
+    const parent = try sheet.computeResolvedWithScratch(element, &.{}, null, .{}, storage.allocator(), a);
+    try std.testing.expectEqual(.dark, parent.style.color_scheme.?);
+    try std.testing.expectEqual(.none, parent.style.display.?);
+    const blue: Color = .{ .r = 0, .g = 0, .b = 255 };
+    try std.testing.expectEqual(blue, parent.style.color.?);
+    const child = try sheet.computeResolvedWithScratch(.{ .tag = "p" }, &.{element}, null, parent, storage.allocator(), a);
+    try std.testing.expectEqual(.dark, child.style.color_scheme.?);
+    try std.testing.expectEqual(blue, child.style.color.?);
+}
+
+test "mixed compact declarations retain independent ordinary and custom caps" {
+    const custom = comptime repeat("--token:';:';", max_compact_custom_declarations);
+    const ordinary = comptime repeat("display:block;", max_declarations);
+    const declarations = try parseCompactDeclarations(&(ordinary ++ custom), std.testing.allocator);
+    defer std.testing.allocator.free(declarations.compact_custom);
+    try std.testing.expectEqual(max_compact_custom_declarations, declarations.compact_custom.len);
+    try std.testing.expectEqual(.block, declarations.style.display.?);
+    try std.testing.expectError(error.DeclarationLimit, parseCompactDeclarations(&(custom ++ "--one-more:0;".* ++ ordinary), std.testing.allocator));
+    try std.testing.expectError(error.DeclarationLimit, parseCompactDeclarations(&(ordinary ++ custom ++ "display:none;".*), std.testing.allocator));
+    try std.testing.expectError(error.DeclarationLimit, parseDeclarations(&(ordinary ++ "--a:red;".*)));
+}
+
+test "mixed compact declarations reject unsupported ordinary declarations after the legacy limit" {
+    const custom = comptime repeat("--token:';:';", max_declarations + 1);
+    try std.testing.expectError(error.UnsupportedProperty, parseCompactDeclarations(&(custom ++ "unknown-property:42;".*), std.testing.allocator));
+    try std.testing.expectError(error.UnsupportedValue, parseCompactDeclarations(&(custom ++ "color-scheme:99;".*), std.testing.allocator));
+    try std.testing.expectError(error.InvalidSyntax, parseCompactDeclarations(&(custom ++ "color-scheme;".*), std.testing.allocator));
+}
+
+test "generated targets have isolated selector lists, terminal grammar and type specificity" {
+    const program = try parse(
+        "main > p, #unused::after {width:12px} " ++
+            "p::before {content:normal} " ++
+            ".note:BEFORE {content:'';width:14px} " ++
+            "p.note::after {content:'not painted'; display:none}",
+    );
+    try std.testing.expect(program.has_generated);
+    try std.testing.expectEqual(@as(u32, 2), program.selectors[2].rank);
+    try std.testing.expectEqual(@as(u32, 257), program.selectors[3].rank);
+    const origin: Element = .{ .tag = "p", .classes = &.{"note"} };
+    const ancestors: []const Element = &.{.{ .tag = "main" }};
+    const a = std.testing.allocator;
+    const parent = try program.computeResolved(origin, ancestors, null, .{}, a);
+    try std.testing.expectEqual(null, parent.style.content);
+    try std.testing.expectEqual(Width{ .px = 12 }, parent.style.width.?);
+    const before = try program.computeGeneratedWithScratch(.before, origin, ancestors, parent, a, a);
+    try std.testing.expectEqual(GeneratedContent.empty, before.style.content.?);
+    try std.testing.expectEqual(Width{ .px = 14 }, before.style.width.?);
+    const after = try program.computeGeneratedWithScratch(.after, origin, ancestors, parent, a, a);
+    try std.testing.expectEqual(GeneratedContent.unrepresented, after.style.content.?);
+    try std.testing.expectEqual(Display.none, after.style.display.?);
+    try std.testing.expectEqual(null, after.style.width);
+    for ([_][]const u8{
+        "p::before.foo{}",  "p::before em{}", "p::after > i{}", "p::before::after{}",
+        "p::before(){}",    "p::root{}",      "p:beforex{}",    "p::after[x]{}",
+        "p::after:hover{}",
+    }) |invalid| try std.testing.expectError(error.UnsupportedSelector, parse(invalid));
+}
+
+test "generated content inherits variable environment but not origin content by default" {
+    const program = try parse(
+        "main {--generate: '';content:'origin'} " ++
+            "main::before {content:var(--generate)!important;color:inherit} " ++
+            "main::before {content:none}",
+    );
+    const a = std.testing.allocator;
+    const element: Element = .{ .tag = "main" };
+    const origin = try program.computeResolved(element, &.{}, "color:red", .{}, a);
+    defer a.free(origin.custom);
+    defer a.free(origin.custom_storage);
+    const before = try program.computeGeneratedWithScratch(.before, element, &.{}, origin, a, a);
+    try std.testing.expectEqual(GeneratedContent.empty, before.style.content.?);
+    try std.testing.expectEqual(origin.style.color, before.style.color);
+    const after = try program.computeGeneratedWithScratch(.after, element, &.{}, origin, a, a);
+    try std.testing.expectEqual(null, after.style.content);
+    const suppressed = try parse("::after {content:initial} ::before {content:unset}");
+    const initial = try suppressed.computeGeneratedWithScratch(.after, element, &.{}, origin, a, a);
+    try std.testing.expectEqual(GeneratedContent.suppressed, initial.style.content.?);
+    const unset = try suppressed.computeGeneratedWithScratch(.before, element, &.{}, origin, a, a);
+    try std.testing.expectEqual(GeneratedContent.suppressed, unset.style.content.?);
+}
+
+test "line-height defaults to unauthored normal and explicit normal stays metric dependent" {
+    const sheet = try parse("span{line-height:NoRmAl}");
+    try std.testing.expectEqual(null, (try sheet.compute(.{ .tag = "main" })).line_height);
+    const explicit = (try sheet.compute(.{ .tag = "span" })).line_height.?;
+    try std.testing.expectEqual(LineHeight.Used.font_metrics, try explicit.used(16));
+}
+
+test "line-height unitless multiplier inherits and uses the child's own font" {
+    const sheet = try parse("main{font-size:16px;line-height:1.5} main > span{font-size:30px}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    const child = try sheet.computeResolved(.{ .tag = "span" }, &.{main}, null, parent, a);
+    try std.testing.expectEqual(LineHeight.Computed{ .number = 1.5 }, child.style.line_height.?);
+    try std.testing.expectEqual(LineHeight.Used{ .px = 45 }, try child.style.line_height.?.used(child.font_px));
+}
+
+test "line-height percentages resolve after local font-size and inherit frozen pixels" {
+    const sheet = try parse("main{line-height:150%;font-size:20px} span{font-size:32px}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    const child = try sheet.computeResolved(.{ .tag = "span" }, &.{main}, null, parent, a);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 30 }, parent.style.line_height.?);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 30 }, child.style.line_height.?);
+}
+
+test "line-height em rem and absolute units use independent font bases" {
+    const sheet = try parse("html{font-size:20px} main{font-size:32px}");
+    const a = std.testing.allocator;
+    const html: Element = .{ .tag = "html", .root = true };
+    const root = try sheet.computeResolved(html, &.{}, "line-height:1.5rem", .{}, a);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 30 }, root.style.line_height.?);
+    for ([_]struct { []const u8, f64 }{
+        .{ "line-height:.75EM", 24 }, .{ "line-height:1.5rem", 30 }, .{ "line-height:18pt", 24 },
+    }) |entry| {
+        const child = try sheet.computeResolved(.{ .tag = "main" }, &.{html}, entry[0], root, a);
+        try std.testing.expectEqual(LineHeight.Computed{ .px = entry[1] }, child.style.line_height.?);
+    }
+}
+
+test "line-height CSS wide inheritance initial unset and author-origin revert" {
+    const sheet = try parse("main{line-height:40px} p{line-height:12px}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    for ([_][]const u8{ "inherit", "unset", "revert", "/*lead*/inherit/**/" }) |keyword_value| {
+        var source: [96]u8 = undefined;
+        const inline_value = try std.fmt.bufPrint(&source, "line-height:{s}", .{keyword_value});
+        const child = try sheet.computeResolved(.{ .tag = "p" }, &.{main}, inline_value, parent, a);
+        try std.testing.expectEqual(LineHeight.Computed{ .px = 40 }, child.style.line_height.?);
+    }
+    const initial = try sheet.computeResolved(.{ .tag = "p" }, &.{main}, "line-height:initial", parent, a);
+    try std.testing.expectEqual(LineHeight.Computed.normal, initial.style.line_height.?);
+}
+
+test "line-height revert-layer rolls inline back to stylesheet and unlayered stylesheet back to inherited" {
+    const sheet = try parse("main{line-height:40px} p{line-height:12px} p.special{line-height:revert-layer}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    const inline_rollback = try sheet.computeResolved(.{ .tag = "p" }, &.{main}, "line-height:revert-layer", parent, a);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 12 }, inline_rollback.style.line_height.?);
+    const unlayered_rollback = try sheet.computeResolved(.{ .tag = "p", .classes = &.{"special"} }, &.{main}, "line-height:var(--missing, revert-layer)", parent, a);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 40 }, unlayered_rollback.style.line_height.?);
+}
+
+test "line-height variable winners and missing or negative substitutions inherit without restoring losers" {
+    const sheet = try parse("main{--leading:125%;line-height:44px} p{font-size:20px;line-height:8px;line-height:var(--leading)}");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const main: Element = .{ .tag = "main" };
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    const child = try sheet.computeResolved(.{ .tag = "p" }, &.{main}, null, parent, a);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 25 }, child.style.line_height.?);
+    for ([_][]const u8{ "line-height:var(--missing)", "line-height:var(--missing,-1)", "line-height:var(--missing,unset)" }) |raw| {
+        const inherited = try sheet.computeResolved(.{ .tag = "p" }, &.{main}, raw, parent, a);
+        try std.testing.expectEqual(LineHeight.Computed{ .px = 44 }, inherited.style.line_height.?);
+    }
+}
+
+test "line-height malformed direct values do not replace a winner and supports stays truthful" {
+    const a = std.testing.allocator;
+    const sheet = try parse("p{line-height:12px;line-height:-1!important;line-height:8 px!important}");
+    const p = try sheet.computeResolved(.{ .tag = "p" }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 12 }, p.style.line_height.?);
+    try std.testing.expect(!supportsDeclaration("line-height:-1"));
+    try std.testing.expect(supportsDeclaration("line-height:/**/150%"));
+    try std.testing.expect(supportsDeclaration("line-height:revert-layer"));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{line-height:1lh}"));
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeWithContext(.{ .tag = "p" }, &.{}, "line-height:var(--missing, 1lh)"));
+}
+
+test "line-height specificity importance inline overrides and computed bounds" {
+    const sheet = try parse(".lead{line-height:18px!important} #a{line-height:2000em} p{line-height:9000em}");
+    const e: Element = .{ .tag = "p", .id = "a", .classes = &.{"lead"} };
+    const winning = try sheet.computeWithContext(e, &.{}, "line-height:20px");
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 18 }, winning.line_height.?);
+    const inline_winning = try sheet.computeWithContext(e, &.{}, "line-height:20px!important");
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 20 }, inline_winning.line_height.?);
+    try std.testing.expectError(error.ComputedLineHeightLimit, sheet.compute(.{ .tag = "p" }));
+}
+
+test "line-height generated styles inherit the origin and use pseudo-local font-size" {
+    const sheet = try parse("main{font-size:20px;line-height:1.5} main::before{font-size:10px}");
+    const a = std.testing.allocator;
+    const e: Element = .{ .tag = "main" };
+    const origin = try sheet.computeResolved(e, &.{}, null, .{}, a);
+    const before = try sheet.computeGeneratedWithScratch(.before, e, &.{}, origin, a, a);
+    try std.testing.expectEqual(LineHeight.Used{ .px = 15 }, try before.style.line_height.?.used(before.font_px));
+}
+
+test "font-family cascades exact Bootstrap body variable stack and value owns expansion bytes" {
+    const sheet = try parse(
+        ":root{--bs-font-sans-serif:system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",\"Noto Sans\",\"Liberation Sans\",Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\",\"Segoe UI Symbol\",\"Noto Color Emoji\";" ++
+            "--bs-body-font-family:var(--bs-font-sans-serif)} body{font-family:var(--bs-body-font-family)}",
+    );
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const html: Element = .{ .tag = "html", .root = true };
+    const body: Element = .{ .tag = "body" };
+    const root = try sheet.computeResolved(html, &.{}, null, .{}, arena.allocator());
+    const parent = try sheet.computeResolved(body, &.{html}, null, root, arena.allocator());
+    const child = try sheet.computeResolved(.{ .tag = "p" }, &.{ body, html }, null, parent, arena.allocator());
+    const list = child.style.font_family.?;
+    try std.testing.expectEqual(@as(u8, 13), list.count);
+    try std.testing.expectEqual(FontFamily.Generic.system_ui, list.at(0).?.generic);
+    try std.testing.expectEqualStrings("-apple-system", list.at(1).?.name);
+    try std.testing.expectEqualStrings("Segoe UI", list.at(2).?.name);
+    try std.testing.expectEqual(FontFamily.Generic.sans_serif, list.at(8).?.generic);
+    try std.testing.expectEqualStrings("Noto Color Emoji", list.at(12).?.name);
+    const legacy = (try sheet.computeWithContext(body, &.{html}, "--local:'Retained Face';font-family:var(--local)")).font_family.?;
+    try std.testing.expectEqualStrings("Retained Face", legacy.at(0).?.name);
+}
+
+test "font-family priority rollback and initial preserve authored effects without selecting a face" {
+    const sheet = try parse("main{font-family:serif} p{font-family:Fallback} p.layer{font-family:revert-layer} p.important{font-family:cursive!important}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const p: Element = .{ .tag = "p" };
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    for ([_][]const u8{ "inherit", "unset", "revert", "var(--missing)" }) |value| {
+        var buf: [64]u8 = undefined;
+        const raw = try std.fmt.bufPrint(&buf, "font-family:{s}", .{value});
+        const result = (try sheet.computeResolved(p, &.{main}, raw, parent, a)).style.font_family.?;
+        try std.testing.expectEqual(FontFamily.Generic.serif, result.at(0).?.generic);
+    }
+    const initial = (try sheet.computeResolved(p, &.{main}, "font-family:initial", parent, a)).style.font_family.?;
+    try std.testing.expect(initial.isDefault());
+    const reverted = (try sheet.computeResolved(p, &.{main}, "font-family:revert-layer", parent, a)).style.font_family.?;
+    try std.testing.expectEqualStrings("Fallback", reverted.at(0).?.name);
+    const unlayered = (try sheet.computeResolved(.{ .tag = "p", .classes = &.{"layer"} }, &.{main}, null, parent, a)).style.font_family.?;
+    try std.testing.expectEqual(FontFamily.Generic.serif, unlayered.at(0).?.generic);
+    const winning = (try sheet.computeResolved(.{ .tag = "p", .classes = &.{"important"} }, &.{main}, "font-family:fantasy", parent, a)).style.font_family.?;
+    try std.testing.expectEqual(FontFamily.Generic.cursive, winning.at(0).?.generic);
+}
+
+test "font-family declaration boundaries protect comment and escaped punctuation without ignoring actual declarations" {
+    const sheet = try parse("p{font-family: Foo/*; !*/Bar, a\\;b, \"serif\" !/**/important; width:12px; font-family:low-priority; font-family:invalid,}");
+    const result = try sheet.compute(.{ .tag = "p" });
+    const list = result.font_family.?;
+    try std.testing.expectEqualStrings("Foo Bar", list.at(0).?.name);
+    try std.testing.expectEqualStrings("a;b", list.at(1).?.name);
+    try std.testing.expectEqualStrings("serif", list.at(2).?.name);
+    try std.testing.expectEqual(Width{ .px = 12 }, result.width.?);
+    try std.testing.expect(!supportsDeclaration("font-family: serif,"));
+    try std.testing.expect(supportsDeclaration("font-family: serif, 'A B'"));
+}
+
+test "frozen Bootstrap body font-weight variable computes 400 and undefined alignment inherits" {
+    const sheet = try parse(":root{--bs-body-font-weight:400} body{font-weight:var(--bs-body-font-weight);text-align:var(--bs-body-text-align)}");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const html: Element = .{ .tag = "html", .root = true };
+    const body: Element = .{ .tag = "body" };
+    const root = try sheet.computeResolved(html, &.{}, null, .{}, a);
+    const computed = try sheet.computeResolved(body, &.{html}, null, root, a);
+    try std.testing.expectEqual(@as(?f64, 400), computed.style.font_weight);
+    try std.testing.expectEqual(null, computed.style.text_align);
+    const aligned_root = try sheet.computeResolved(html, &.{}, "text-align:end", .{}, a);
+    const inherited = try sheet.computeResolved(body, &.{html}, null, aligned_root, a);
+    try std.testing.expectEqual(TextAlign.end, inherited.style.text_align.?);
+}
+
+test "font-weight relative and text-align inherit across normal, pseudo and variable scopes" {
+    const sheet = try parse("main{font-weight:550;text-align:RIGHT} span{font-weight:var(--x,bolder)} span::after{font-weight:lighter}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const span: Element = .{ .tag = "span" };
+    const root = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    const child = try sheet.computeResolved(span, &.{main}, null, root, a);
+    try std.testing.expectEqual(@as(?f64, 900), child.style.font_weight);
+    try std.testing.expectEqual(TextAlign.right, child.style.text_align.?);
+    const after = try sheet.computeGeneratedWithScratch(.after, span, &.{main}, child, a, a);
+    try std.testing.expectEqual(@as(?f64, 700), after.style.font_weight);
+    try std.testing.expectEqual(TextAlign.right, after.style.text_align.?);
+}
+
+test "font-weight and text-align priority CSS wide fallback and rollback honor author-only cascade" {
+    const sheet = try parse("main{font-weight:500;text-align:center} p{font-weight:424.5;text-align:right} p.important{font-weight:bold!important;text-align:start!important}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const p: Element = .{ .tag = "p" };
+    const root = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    const strong = try sheet.computeResolved(.{ .tag = "p", .classes = &.{"important"} }, &.{main}, "font-weight:300;text-align:end", root, a);
+    try std.testing.expectEqual(@as(?f64, 700), strong.style.font_weight);
+    try std.testing.expectEqual(TextAlign.start, strong.style.text_align.?);
+    const inherit = try sheet.computeResolved(p, &.{main}, "font-weight:unset;text-align:revert", root, a);
+    try std.testing.expectEqual(@as(?f64, 500), inherit.style.font_weight);
+    try std.testing.expectEqual(TextAlign.center, inherit.style.text_align.?);
+    const initial = try sheet.computeResolved(p, &.{main}, "font-weight:initial;text-align:initial", root, a);
+    try std.testing.expectEqual(@as(?f64, 400), initial.style.font_weight);
+    try std.testing.expectEqual(TextAlign.start, initial.style.text_align.?);
+    const rollback = try sheet.computeResolved(p, &.{main}, "font-weight:revert-layer;text-align:var(--x,revert-layer)", root, a);
+    try std.testing.expectEqual(@as(?f64, 424.5), rollback.style.font_weight);
+    try std.testing.expectEqual(TextAlign.right, rollback.style.text_align.?);
+}
+
+test "font-weight rejects invalid candidates and text-align rejects unsupported typography" {
+    const sheet = try parse("p{font-weight:350;font-weight:1001!important;text-align:LEFT}");
+    const valid_style = try sheet.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(@as(?f64, 350), valid_style.font_weight);
+    try std.testing.expectEqual(TextAlign.left, valid_style.text_align.?);
+    try std.testing.expect(!supportsDeclaration("font-weight:0"));
+    try std.testing.expect(!supportsDeclaration("font-weight:5px"));
+    try std.testing.expect(supportsDeclaration("font-weight:424.5"));
+    try std.testing.expect(!supportsDeclaration("text-align:justify"));
+    try std.testing.expect(supportsDeclaration("text-align:end"));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{text-align:match-parent}"));
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeWithContext(.{ .tag = "p" }, &.{}, "text-align:var(--x,justify)"));
+}
+
+test "static touch and text-inflation identities preserve exact frozen Bootstrap body declaration envelope" {
+    const sheet = try parse(
+        "body{margin:0;font-family:var(--bs-body-font-family);font-size:var(--bs-body-font-size);font-weight:var(--bs-body-font-weight);" ++
+            "line-height:var(--bs-body-line-height);color:var(--bs-body-color);text-align:var(--bs-body-text-align);" ++
+            "background-color:var(--bs-body-bg);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}",
+    );
+    const result = try sheet.compute(.{ .tag = "body" });
+    try std.testing.expectEqual(@as(?u32, 0), result.margin_top);
+    try std.testing.expectEqual(null, result.font_weight);
+    try std.testing.expectEqual(null, result.text_align);
+    const baseline = try parse("body{width:20px}");
+    const identity = try parse("body{width:20px;-webkit-text-size-adjust:100% !important;-webkit-tap-highlight-color:TRANSPARENT}");
+    try std.testing.expectEqual(try baseline.compute(.{ .tag = "body" }), try identity.compute(.{ .tag = "body" }));
+}
+
+test "static identities do not admit other values, conditional capabilities or extra ordinary declarations" {
+    for ([_][]const u8{
+        "-webkit-text-size-adjust:auto",    "-webkit-text-size-adjust:115%",   "-webkit-text-size-adjust:var(--factor,100%)",
+        "-webkit-text-size-adjust:inherit", "-webkit-tap-highlight-color:red", "-webkit-tap-highlight-color:rgba(0,0,0,0)",
+    }) |raw| try std.testing.expectError(error.UnsupportedValue, checkInline(raw));
+    try std.testing.expect(!supportsDeclaration("-webkit-text-size-adjust:100%"));
+    try std.testing.expect(!supportsDeclaration("-webkit-tap-highlight-color:transparent"));
+    try std.testing.expectError(error.DeclarationLimit, parse("p{-webkit-text-size-adjust:100%;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}"));
+    try std.testing.expectError(error.DeclarationLimit, parse("p{width:1px;width:1px;width:1px;width:1px;width:1px;width:1px;width:1px;width:1px;-webkit-text-size-adjust:100%;width:1px}"));
+}
+
+test "exact Bootstrap hr border reset top variable currentColor and opacity compute together" {
+    const sheet = try parse(":root{--bs-border-width:1px} hr{margin:1rem 0;color:inherit;border:0;border-top:var(--bs-border-width) solid;opacity:.25}");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const html: Element = .{ .tag = "html", .root = true };
+    const root = try sheet.computeResolved(html, &.{}, "color:#234567", .{}, a);
+    const hr = try sheet.computeResolved(.{ .tag = "hr" }, &.{html}, null, root, a);
+    const borders = hr.style.borders.?;
+    try std.testing.expectEqual(@as(u4, 15), borders.style_explicit_mask);
+    try std.testing.expectEqual(BorderEdge{ .width = 1, .style = .solid, .color = .current_color }, borders.get(.top));
+    for ([_]BorderSide{ .right, .bottom, .left }) |side| try std.testing.expectEqual(BorderEdge{}, borders.get(side));
+    try std.testing.expectEqual(@as(?f64, 0.25), hr.style.opacity);
+    try std.testing.expectEqual(root.style.color, hr.style.color);
+    try std.testing.expectEqual(@as(?u32, 16), hr.style.margin_top);
+    try std.testing.expectEqual(null, hr.style.border_width);
+}
+
+test "border longhands share independent per-side winners with symmetric shorthands" {
+    const sheet = try parse("p{border:2px solid #112233;border-width:1px 2px 3px 4px;border-top-color:currentColor!important;border-right-color:transparent;border-left-style:hidden} .high{border-bottom:medium solid rgb(10 20 30)}");
+    const p: Element = .{ .tag = "p", .classes = &.{"high"} };
+    const style = try sheet.computeWithContext(p, &.{}, "border-top:thick solid red");
+    const borders = style.borders.?;
+    try std.testing.expectEqual(@as(u4, 15), borders.style_explicit_mask);
+    try std.testing.expectEqual(BorderEdge{ .width = 5, .style = .solid, .color = .current_color }, borders.get(.top));
+    try std.testing.expectEqual(BorderEdge{ .width = 2, .style = .solid, .color = .transparent }, borders.get(.right));
+    try std.testing.expectEqual(BorderEdge{ .width = 3, .style = .solid, .color = .{ .rgb = .{ .r = 10, .g = 20, .b = 30 } } }, borders.get(.bottom));
+    try std.testing.expectEqual(@as(u32, 0), borders.get(.left).width);
+    try std.testing.expectEqual(BorderStyle.hidden, borders.get(.left).style);
+}
+
+test "borders keep contextual color and style certainty separate from legacy symmetric values" {
+    const sheet = try parse("p{border-width:2px;border-color:blue} hr{border-top:solid} b{border-top:inherit}");
+    const a = std.testing.allocator;
+    const p = try sheet.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(null, p.borders);
+    try std.testing.expectEqual(@as(?u32, 2), p.border_width);
+    const hr: Element = .{ .tag = "hr" };
+    const top = try sheet.computeResolved(hr, &.{}, null, .{}, a);
+    try std.testing.expectEqual(@as(u4, 1), top.style.borders.?.style_explicit_mask);
+    try std.testing.expectEqual(@as(u32, 3), top.style.borders.?.get(.top).width);
+    const child = try sheet.computeResolved(.{ .tag = "b" }, &.{hr}, "color:red", top, a);
+    try std.testing.expectEqual(BorderColor.current_color, child.style.borders.?.get(.top).color);
+    try std.testing.expectEqual(@as(u4, 1), child.style.borders.?.style_explicit_mask);
+    const reverted = try sheet.computeWithContext(hr, &.{}, "border-top:revert");
+    try std.testing.expectEqual(@as(u4, 0), reverted.borders.?.style_explicit_mask);
+}
+
+test "border unsupported styles and subpixel geometry are never silently painted" {
+    for ([_][]const u8{ "dashed", "dotted", "double", "inset", "groove" }) |keyword_value| {
+        var buffer: [64]u8 = undefined;
+        const declaration = try std.fmt.bufPrint(&buffer, "border:1px {s}", .{keyword_value});
+        try std.testing.expectError(error.UnsupportedValue, checkInline(declaration));
+    }
+    const sheet = try parse("hr{border:.5px solid}");
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.compute(.{ .tag = "hr" }));
+    try std.testing.expect(supportsDeclaration("border-top:var(--w, 1px) solid"));
+    try std.testing.expect(!supportsDeclaration("border-image:red"));
+}
+
+test "opacity clamps CSS numbers and percentages and is not inherited by default" {
+    const sheet = try parse("main{opacity:25%} p{opacity:.9} .strong{opacity:-12%!important}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    try std.testing.expectEqual(@as(?f64, 0.25), parent.style.opacity);
+    try std.testing.expectEqual(null, (try sheet.computeResolved(.{ .tag = "aside" }, &.{main}, null, parent, a)).style.opacity);
+    for ([_]struct { []const u8, f64 }{
+        .{ "opacity:inherit", 0.25 },     .{ "opacity:initial", 1 }, .{ "opacity:2.5", 1 },
+        .{ "opacity:-1.3", 0 },           .{ "opacity:+5e1%", 0.5 }, .{ "opacity:var(--missing, 33%)", 0.33 },
+        .{ "opacity:var(--missing)", 1 }, .{ "opacity:unset", 1 },   .{ "opacity:revert-layer", 0.9 },
+        .{ "opacity:2px", 0.9 },
+    }) |value| {
+        const child = try sheet.computeResolved(.{ .tag = "p" }, &.{main}, value[0], parent, a);
+        try std.testing.expectEqual(@as(?f64, value[1]), child.style.opacity);
+    }
+    const strong = try sheet.computeResolved(.{ .tag = "p", .classes = &.{"strong"} }, &.{main}, "opacity:1", parent, a);
+    try std.testing.expectEqual(@as(?f64, 0), strong.style.opacity);
+    try std.testing.expect(!supportsDeclaration("opacity:calc(.5)"));
+    try std.testing.expect(!supportsDeclaration("opacity:1px"));
+    try std.testing.expect(supportsDeclaration("opacity:105%"));
+}
+
+test "frozen Bootstrap heading selector list admits all twelve alternatives with branch-specific specificity" {
+    const selector = ".h1,.h2,.h3,.h4,.h5,.h6,h1,h2,h3,h4,h5,h6";
+    const sheet = try parse(selector ++ "{width:12px} .override{width:18px} h3{width:21px}");
+    try std.testing.expectEqual(@as(usize, 14), sheet.selectors_count);
+    for ([_][]const u8{ "h1", "h2", "h4", "h5", "h6" }) |tag| {
+        const matched = try sheet.compute(.{ .tag = tag });
+        try std.testing.expectEqual(Width{ .px = 12 }, matched.width.?);
+        const override = try sheet.compute(.{ .tag = tag, .classes = &.{"override"} });
+        // The unmatched class branches do not contribute specificity.
+        try std.testing.expectEqual(Width{ .px = 18 }, override.width.?);
+    }
+    const h3_type = try sheet.compute(.{ .tag = "h3" });
+    try std.testing.expectEqual(Width{ .px = 21 }, h3_type.width.?);
+    const h3_class = try sheet.compute(.{ .tag = "h3", .classes = &.{"h3"} });
+    try std.testing.expectEqual(Width{ .px = 12 }, h3_class.width.?);
+    const matching_class_only = try sheet.compute(.{ .tag = "p", .classes = &.{"h6"} });
+    try std.testing.expectEqual(Width{ .px = 12 }, matching_class_only.width.?);
+    const unrelated = try sheet.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(null, unrelated.width);
+}
+
+test "sixteen alternatives are exact and aggregate selector and invalid-list bounds remain strict" {
+    const sixteen = "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p";
+    const rule = sixteen ++ "{display:block}";
+    const sheet = try parse(rule);
+    try std.testing.expectEqual(@as(usize, 16), sheet.selectors_count);
+    try std.testing.expectError(error.SelectorLimit, parse(sixteen ++ ",q{display:block}"));
+    const four = try parse(rule ++ rule ++ rule ++ rule);
+    try std.testing.expectEqual(max_program_selectors, four.selectors_count);
+    try std.testing.expectError(error.SelectorLimit, parse(rule ++ rule ++ rule ++ rule ++ "z{}"));
+    try std.testing.expectError(error.InvalidSyntax, parse("a,b, {display:none}"));
+    try std.testing.expectError(error.UnsupportedSelector, parse("a,b:hover,c{display:none}"));
+}
+
+test "responsive Bootstrap font-size cascade uses the requested viewport and fractional inherited metrics" {
+    const frozen = ".h1,h1{font-size:calc(1.375rem + 1.5vw)}.h2,h2{font-size:calc(1.325rem + .9vw)}.h3,h3{font-size:calc(1.3rem + .6vw)}.h4,h4{font-size:calc(1.275rem + .3vw)}";
+    var sheet = try parse(frozen ++ "h1{line-height:1.2} span{width:1rem}");
+    const e: Element = .{ .tag = "h1" };
+    const a = std.testing.allocator;
+    try std.testing.expectError(error.MissingFontViewport, sheet.compute(e));
+    for ([_]struct { u32, f64 }{ .{ 360, 27.4 }, .{ 768, 33.52 }, .{ 1199, 39.985 } }) |probe| {
+        sheet.font_viewport = .{ .width = probe[0], .height = 800 };
+        const html: Element = .{ .tag = "html", .root = true };
+        const root = try sheet.computeResolved(html, &.{}, null, .{}, a);
+        const h1 = try sheet.computeResolved(e, &.{html}, null, root, a);
+        try std.testing.expectApproxEqAbs(probe[1], h1.font_px, 1e-10);
+        try std.testing.expectApproxEqAbs(probe[1] * 1.2, (try h1.style.line_height.?.used(h1.font_px)).px, 1e-10);
+        const child = try sheet.computeResolved(.{ .tag = "span" }, &.{ e, html }, null, h1, a);
+        try std.testing.expectEqual(Width{ .px = 16 }, child.style.width.?);
+        try std.testing.expectApproxEqAbs(probe[1], child.font_px, 1e-10);
+    }
+    // Media flattening selects this fixed above-breakpoint override upstream.
+    try sheet.replace(frozen ++ "h1{font-size:2.5rem}");
+    try std.testing.expectEqual(@as(?f64, 40), (try sheet.compute(e)).font_size);
+    try std.testing.expectEqual(@as(u32, 1199), sheet.font_viewport.?.width);
+}
+
+test "font-size calc variables and parent/root/viewport bases compute before dependent longhands" {
+    var sheet = try parse(":root{font-size:calc(1rem + 2vw)} section{--relsize:calc(50% + 1rem + 1vh);font-size:var(--relsize)} p{font-size:calc(1em + 1vw);line-height:150%}");
+    sheet.font_viewport = .{ .width = 400, .height = 800 };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const html: Element = .{ .tag = "html", .root = true };
+    const root = try sheet.computeResolved(html, &.{}, null, .{}, a);
+    try std.testing.expectEqual(@as(f64, 24), root.font_px);
+    const section: Element = .{ .tag = "section" };
+    const parent = try sheet.computeResolved(section, &.{html}, null, root, a);
+    try std.testing.expectEqual(@as(f64, 44), parent.font_px);
+    const p = try sheet.computeResolved(.{ .tag = "p" }, &.{ section, html }, null, parent, a);
+    try std.testing.expectEqual(@as(f64, 48), p.font_px);
+    try std.testing.expectEqual(LineHeight.Computed{ .px = 72 }, p.style.line_height.?);
+}
+
+test "font-size invalid direct math loses and invalid substitution inherits; unsupported dimensions fail closed" {
+    const sheet = try parse("main{font-size:18px} p{font-size:20px;font-size:calc(2px +3px)!important}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    const paragraph: Element = .{ .tag = "p" };
+    try std.testing.expectEqual(@as(f64, 20), (try sheet.computeResolved(paragraph, &.{main}, null, parent, a)).font_px);
+    try std.testing.expectEqual(@as(f64, 18), (try sheet.computeResolved(paragraph, &.{main}, "font-size:var(--missing,calc(1px + 2))", parent, a)).font_px);
+    try std.testing.expectEqual(@as(f64, 0), (try sheet.computeResolved(paragraph, &.{main}, "font-size:calc(1px - 1rem)", parent, a)).font_px);
+    try std.testing.expectError(error.UnsupportedValue, parse("p{font-size:10dvw}"));
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeWithContext(paragraph, &.{}, "font-size:var(--missing,calc(20vi))"));
+    try std.testing.expect(!supportsDeclaration("font-size:calc(1px + 2)"));
+    try std.testing.expect(supportsDeclaration("font-size:calc(1.375rem + 1.5vw)"));
+}
+
+test "authored weight provenance separates universal own weight explicit inheritance and UA rollback" {
+    const sheet = try parse("*{font-weight:400} h2{font-weight:revert} h3{font-weight:inherit}");
+    const a = std.testing.allocator;
+    const parent: Computed = .{ .style = .{ .font_weight = 500 } };
+    const no_author = try (try parse("")).computeResolved(.{ .tag = "h1" }, &.{}, null, parent, a);
+    try std.testing.expect(!no_author.font_weight_authored);
+    const normal = try sheet.computeResolved(.{ .tag = "h1" }, &.{}, null, parent, a);
+    try std.testing.expect(normal.font_weight_authored);
+    const reverted = try sheet.computeResolved(.{ .tag = "h2" }, &.{}, "font-weight:revert-layer", parent, a);
+    try std.testing.expect(!reverted.font_weight_authored);
+    const inherited = try sheet.computeResolved(.{ .tag = "h3" }, &.{}, "font-weight:revert-layer", parent, a);
+    try std.testing.expect(inherited.font_weight_authored);
+    try std.testing.expectEqual(@as(?f64, 500), inherited.style.font_weight);
+    const var_invalid = try sheet.computeResolved(.{ .tag = "h2" }, &.{}, "font-weight:var(--undefined)", parent, a);
+    try std.testing.expect(var_invalid.font_weight_authored);
+}
+
+test "exact Bootstrap link rule computes opaque RGB and authored underline from its variable triplet" {
+    const sheet = try parse(
+        ":root{--bs-link-color-rgb:13,110,253}[data-bs-theme=dark]{--bs-link-color-rgb:110,168,254}" ++
+            "a{color:rgba(var(--bs-link-color-rgb),var(--bs-link-opacity,1));text-decoration:underline}",
+    );
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_]struct { []const Attribute, Color }{
+        .{ &.{}, .{ .r = 13, .g = 110, .b = 253 } },
+        .{ &.{.{ .name = "data-bs-theme", .value = "dark" }}, .{ .r = 110, .g = 168, .b = 254 } },
+    }) |entry| {
+        const html: Element = .{ .tag = "html", .root = true, .attributes = entry[0] };
+        const root = try sheet.computeResolved(html, &.{}, null, .{}, a);
+        const link = try sheet.computeResolved(.{ .tag = "a" }, &.{html}, null, root, a);
+        try std.testing.expectEqual(entry[1], link.style.color.?);
+        try std.testing.expectEqual(TextDecorationLine.underline, link.style.text_decoration_line.?);
+        const opaque_override = try sheet.computeResolved(.{ .tag = "a" }, &.{html}, "--bs-link-opacity:150%", root, a);
+        try std.testing.expectEqual(entry[1], opaque_override.style.color.?);
+        try std.testing.expectError(error.UnsupportedAlphaColor, sheet.computeResolved(.{ .tag = "a" }, &.{html}, "--bs-link-opacity:.5", root, a));
+    }
+}
+
+test "RGB cascade recovers from invalid syntax but refuses actual translucent colors instead of inheriting them" {
+    const sheet = try parse("main{color:green}p{color:red;color:rgb(1,2%,3)!important;color:var(--requested,red)}");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const main: Element = .{ .tag = "main" };
+    const p: Element = .{ .tag = "p" };
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    const unaffected = try sheet.computeResolved(p, &.{main}, null, parent, a);
+    try std.testing.expectEqual(try parseColor("red"), unaffected.style.color.?);
+    const invalid = try sheet.computeResolved(p, &.{main}, "--requested:rgb(1,2%,3)", parent, a);
+    try std.testing.expectEqual(parent.style.color, invalid.style.color);
+    try std.testing.expect(invalid.text_color_inherits_parent);
+    try std.testing.expectError(error.UnsupportedAlphaColor, sheet.computeResolved(p, &.{main}, "--requested:rgba(1,2,3,.1)", parent, a));
+    try std.testing.expectError(error.UnsupportedAlphaColor, parse("p{color:rgb(1 2 3 / 75%)}"));
+    try std.testing.expect(!supportsDeclaration("color:rgb(1,2%,3)"));
+    try std.testing.expect(supportsDeclaration("color:rgb(1/**/2/**/3/100%)"));
+}
+
+test "decoration values cascade across shorthand longhand and variables without pretending paint inheritance" {
+    const sheet = try parse("main{text-decoration:currentColor solid underline auto} span.special{text-decoration:underline!important}");
+    const a = std.testing.allocator;
+    const main: Element = .{ .tag = "main" };
+    const root = try sheet.computeResolved(main, &.{}, null, .{}, a);
+    try std.testing.expectEqual(TextDecorationLine.underline, root.style.text_decoration_line.?);
+    const ordinary = try sheet.computeResolved(.{ .tag = "span" }, &.{main}, null, root, a);
+    try std.testing.expectEqual(null, ordinary.style.text_decoration_line);
+    const inherited = try sheet.computeResolved(.{ .tag = "span" }, &.{main}, "text-decoration-line:inherit", root, a);
+    try std.testing.expectEqual(TextDecorationLine.underline, inherited.style.text_decoration_line.?);
+    const author_absent = try sheet.computeResolved(.{ .tag = "a" }, &.{}, "text-decoration:inherit", .{}, a);
+    try std.testing.expectEqual(TextDecorationLine.none, author_absent.style.text_decoration_line.?);
+    const strong = try sheet.computeResolved(.{ .tag = "span", .classes = &.{"special"} }, &.{main}, "text-decoration-line:none", root, a);
+    try std.testing.expectEqual(TextDecorationLine.underline, strong.style.text_decoration_line.?);
+    const explicit = try sheet.computeResolved(.{ .tag = "span", .classes = &.{"special"} }, &.{main}, "text-decoration:var(--missing,none)!important", root, a);
+    try std.testing.expectEqual(TextDecorationLine.none, explicit.style.text_decoration_line.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("p{text-decoration:underline dotted}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{text-decoration:underline red}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{text-decoration-line:line-through}"));
+    try std.testing.expect(supportsDeclaration("text-decoration:var(--line)"));
+    try std.testing.expect(!supportsDeclaration("text-decoration-line:none underline"));
+}
+
+test "negated attribute selectors use actual absence, not empty values, and compose by class specificity" {
+    const sheet = try parse("a:not([href]):NOT( [class] ) { width:12px } a.note{width:18px} a{width:30px}");
+    const plain = try sheet.compute(.{ .tag = "a" });
+    try std.testing.expectEqual(Width{ .px = 12 }, plain.width.?);
+    const empty_href = try sheet.compute(.{ .tag = "a", .attributes = &.{.{ .name = "HREF" }} });
+    try std.testing.expectEqual(Width{ .px = 30 }, empty_href.width.?);
+    const empty_class = try sheet.compute(.{ .tag = "a", .attributes = &.{.{ .name = "class" }} });
+    try std.testing.expectEqual(Width{ .px = 30 }, empty_class.width.?);
+    const matching_class = try sheet.compute(.{ .tag = "a", .classes = &.{"note"}, .attributes = &.{.{ .name = "class", .value = "note" }} });
+    try std.testing.expectEqual(Width{ .px = 18 }, matching_class.width.?);
+    try std.testing.expectEqual(@as(u32, 513), sheet.selectors[0].rank);
+}
+
+test "negated attributes honor case flags and do not broaden unsupported argument lists or functions" {
+    const sheet = try parse("main > a:not([data-mode='inert' i]), button {width:5px}");
+    const info: Element = .{ .tag = "main" };
+    const live = try sheet.computeWithContext(.{ .tag = "a", .attributes = &.{.{ .name = "data-mode", .value = "active" }} }, &.{info}, null);
+    try std.testing.expectEqual(Width{ .px = 5 }, live.width.?);
+    const dead = try sheet.computeWithContext(.{ .tag = "a", .attributes = &.{.{ .name = "data-mode", .value = "INERT" }} }, &.{info}, null);
+    try std.testing.expectEqual(null, dead.width);
+    for ([_][]const u8{ "a:not([href],[class]){}", "a:not(.ghost){}", "a:not([href] > b){}", "a:not ([href]){}", "a::not([href]){}", "a:not(:not([href])){}", "input:not([type=BUTTON]){}" }) |invalid| {
+        try std.testing.expectError(error.UnsupportedSelector, parse(invalid));
+    }
+}
+
+test "bounded flex row declaration computes gap shorthand longhand precedence and alignment components" {
+    const sheet = try parse(".row {display:flex; flex-flow:row nowrap; gap:9px 20px; justify-content:space-between; align-items:center;} .row{column-gap:14px!important}");
+    const row = try sheet.computeWithContext(.{ .tag = "main", .classes = &.{"row"} }, &.{}, "column-gap:17px");
+    try std.testing.expectEqual(Display.flex, row.display.?);
+    try std.testing.expectEqual(FlexDirection.row, row.flex_direction.?);
+    try std.testing.expectEqual(FlexWrap.nowrap, row.flex_wrap.?);
+    try std.testing.expectEqual(JustifyContent.space_between, row.justify_content.?);
+    try std.testing.expectEqual(AlignItems.center, row.align_items.?);
+    try std.testing.expectEqual(@as(?u32, 9), row.row_gap);
+    try std.testing.expectEqual(@as(?u32, 14), row.column_gap);
+}
+
+test "flex and gap shorthands resolve variables as one recipe with real font bases and independent winners" {
+    const sheet = try parse(".row{--flow:row wrap;--gaps:.5em 1rem;display:flex;flex-flow:var(--flow);gap:var(--gaps);font-size:20px} .row{flex-wrap:nowrap!important;row-gap:2px}");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const html: Element = .{ .tag = "html", .root = true };
+    const root = try sheet.computeResolved(html, &.{}, "font-size:16px", .{}, a);
+    const row = try sheet.computeResolved(.{ .tag = "main", .classes = &.{"row"} }, &.{html}, null, root, a);
+    try std.testing.expectEqual(FlexDirection.row, row.style.flex_direction.?);
+    try std.testing.expectEqual(FlexWrap.nowrap, row.style.flex_wrap.?);
+    try std.testing.expectEqual(@as(?u32, 2), row.style.row_gap);
+    try std.testing.expectEqual(@as(?u32, 16), row.style.column_gap);
+    try std.testing.expect(supportsDeclaration("gap:var(--x)"));
+    try std.testing.expect(supportsDeclaration("flex-flow:var(--x)"));
+    try std.testing.expect(!supportsDeclaration("gap:inherit 2px"));
+}
+
+test "unsupported flex properties and gap effects refuse rather than falling through ordinary layout" {
+    for ([_][]const u8{ "display:inline-flex", "gap:12%", "row-gap:calc(10px + 4%)", "justify-content:safe center", "align-items:last baseline" }) |unsupported| {
+        try std.testing.expectError(error.UnsupportedValue, checkInline(unsupported));
+    }
+    for ([_][]const u8{ "flex:1", "flex-grow:2", "order:1", "flex-shrink:0", "flex-basis:30px" }) |unsupported| {
+        try std.testing.expectError(error.UnsupportedProperty, checkInline(unsupported));
+    }
+    const sheet = try parse("main{display:flex;gap:.5px}");
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.compute(.{ .tag = "main" }));
+    const nonpercent = try parse("main{display:flex;gap:var(--g,8%)}");
+    try std.testing.expectError(error.UncertifiedComputedValue, nonpercent.compute(.{ .tag = "main" }));
+    const initial = try (try parse("main{display:flex;gap:14px;row-gap:normal;column-gap:unset}")).compute(.{ .tag = "main" });
+    try std.testing.expectEqual(@as(?u32, 0), initial.row_gap);
+    try std.testing.expectEqual(@as(?u32, 0), initial.column_gap);
+}

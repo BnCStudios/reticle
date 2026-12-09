@@ -1,0 +1,363 @@
+{
+  "scope": "Author fixtures. Native only compares parent/child names and does not yet expose namespaces.",
+  "chromium": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "native_sha256": "ffdf69adbfa3ba9a4a69c4468321cb6acb047d94220340e326f2d401ac44d570",
+  "rows": [
+    {
+      "id": "paths-and-use",
+      "source": "<svg><path d='M0 0'/><use href='#p'/></svg><p>After</p>",
+      "source_sha256": "613ca128aecf2606aa3965d82bdaf77d52586cac571ff77a8a3b885ee322c1c0",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "path",
+              "http://www.w3.org/2000/svg",
+              []
+            ],
+            [
+              "use",
+              "http://www.w3.org/2000/svg",
+              []
+            ]
+          ]
+        ],
+        [
+          "p",
+          "http://www.w3.org/1999/xhtml",
+          []
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "nested-group",
+      "source": "<svg><g><path d='M0 0'/></g><g><circle r='1'/></g></svg><p>After</p>",
+      "source_sha256": "3214948f4bf3f665d811632670a89d2167d0746eac4960177ee3d8faf54f89de",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "g",
+              "http://www.w3.org/2000/svg",
+              [
+                [
+                  "path",
+                  "http://www.w3.org/2000/svg",
+                  []
+                ]
+              ]
+            ],
+            [
+              "g",
+              "http://www.w3.org/2000/svg",
+              [
+                [
+                  "circle",
+                  "http://www.w3.org/2000/svg",
+                  []
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "p",
+          "http://www.w3.org/1999/xhtml",
+          []
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "no-attributes",
+      "source": "<svg><path/><use/><g/></svg>",
+      "source_sha256": "d95f56fba88ebd5c0480cebc1a947fb11b86a9a5ae99f96c3aaf35bb170baac4",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "path",
+              "http://www.w3.org/2000/svg",
+              []
+            ],
+            [
+              "use",
+              "http://www.w3.org/2000/svg",
+              []
+            ],
+            [
+              "g",
+              "http://www.w3.org/2000/svg",
+              []
+            ]
+          ]
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "space-after-unquoted",
+      "source": "<svg><use href=#p /><path d='M0 0' /></svg>",
+      "source_sha256": "813e74b485165e3f52279b3ef800f833fcf4f19be093868af4ef0d995ca14164",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "use",
+              "http://www.w3.org/2000/svg",
+              []
+            ],
+            [
+              "path",
+              "http://www.w3.org/2000/svg",
+              []
+            ]
+          ]
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "unquoted-slash-is-value",
+      "source": "<svg><path fill=red/></path><g/></svg>",
+      "source_sha256": "edbb2536b35c5a417a1350b648eb05c5843331e0011c08967b90550f41eb4628",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "path",
+              "http://www.w3.org/2000/svg",
+              []
+            ],
+            [
+              "g",
+              "http://www.w3.org/2000/svg",
+              []
+            ]
+          ]
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "double-quoted-slash",
+      "source": "<svg><use href=\"#p/\"/><path/></svg>",
+      "source_sha256": "0faa16949a330aa5d28d883e29dcb55cf758d8bbc83fc711e22db6203a6b6694",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "use",
+              "http://www.w3.org/2000/svg",
+              []
+            ],
+            [
+              "path",
+              "http://www.w3.org/2000/svg",
+              []
+            ]
+          ]
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "svg-root",
+      "source": "<svg/><div>Next</div>",
+      "source_sha256": "fac0ddfaca9304e0a80e81908f2df767726d517c0ee5051a26f6f811db131810",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          []
+        ],
+        [
+          "div",
+          "http://www.w3.org/1999/xhtml",
+          []
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "svg-title-html-children",
+      "source": "<svg><title><span>Title</span></title><path/></svg>",
+      "source_sha256": "349c1d5ebc34e7eddad140b13f9f7dee73a018b85a07c1971ea2bbba7b623665",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "title",
+              "http://www.w3.org/2000/svg",
+              [
+                [
+                  "span",
+                  "http://www.w3.org/1999/xhtml",
+                  []
+                ]
+              ]
+            ],
+            [
+              "path",
+              "http://www.w3.org/2000/svg",
+              []
+            ]
+          ]
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "foreign-object",
+      "source": "<svg><foreignObject><div>Text</div><svg><path/></svg></foreignObject><path/></svg>",
+      "source_sha256": "505426a7e2bca2fd0ebe0c7d1650cdb360a5a254ea97889a746736d14c155915",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "foreignobject",
+              "http://www.w3.org/2000/svg",
+              [
+                [
+                  "div",
+                  "http://www.w3.org/1999/xhtml",
+                  []
+                ],
+                [
+                  "svg",
+                  "http://www.w3.org/2000/svg",
+                  [
+                    [
+                      "path",
+                      "http://www.w3.org/2000/svg",
+                      []
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            [
+              "path",
+              "http://www.w3.org/2000/svg",
+              []
+            ]
+          ]
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "description-html-children",
+      "source": "<svg><desc><div>Text</div></desc><path/></svg>",
+      "source_sha256": "2febd46e3f752a987039439ba3617ff71b1ce44e0217affcbfe693bbf50202f4",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "desc",
+              "http://www.w3.org/2000/svg",
+              [
+                [
+                  "div",
+                  "http://www.w3.org/1999/xhtml",
+                  []
+                ]
+              ]
+            ],
+            [
+              "path",
+              "http://www.w3.org/2000/svg",
+              []
+            ]
+          ]
+        ]
+      ],
+      "status": "native_tree_matches_chromium_structure"
+    },
+    {
+      "id": "html-nonvoid",
+      "source": "<div><span/></div>",
+      "source_sha256": "d4b4589f8156e8b9cfcd3294b6142c678bb49e7742c01aa8217665ba5c4a4a88",
+      "chromium_tree": [
+        [
+          "div",
+          "http://www.w3.org/1999/xhtml",
+          [
+            [
+              "span",
+              "http://www.w3.org/1999/xhtml",
+              []
+            ]
+          ]
+        ]
+      ],
+      "status": "strict_source_subset_rejects_chromium_recovers"
+    },
+    {
+      "id": "foreign-object-html-nonvoid",
+      "source": "<svg><foreignObject><div/></foreignObject></svg>",
+      "source_sha256": "06bbbb0052c0dde79f76bd335c3aaffefb995f1609a80f30be2d2214c72362c5",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "foreignobject",
+              "http://www.w3.org/2000/svg",
+              [
+                [
+                  "div",
+                  "http://www.w3.org/1999/xhtml",
+                  []
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "status": "strict_source_subset_rejects_chromium_recovers"
+    },
+    {
+      "id": "unquoted-slash-lacks-close",
+      "source": "<svg><path fill=red/></svg>",
+      "source_sha256": "0d97de8b4233a343c486cab203ea678f197eae6dfa679a2b08c30d4134602ad8",
+      "chromium_tree": [
+        [
+          "svg",
+          "http://www.w3.org/2000/svg",
+          [
+            [
+              "path",
+              "http://www.w3.org/2000/svg",
+              []
+            ]
+          ]
+        ]
+      ],
+      "status": "strict_source_subset_rejects_chromium_recovers"
+    }
+  ]
+}

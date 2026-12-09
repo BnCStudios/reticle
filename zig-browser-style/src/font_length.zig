@@ -1,0 +1,354 @@
+const std = @import("std");
+
+pub const initial_px: f64 = 16;
+pub const max_px: f64 = 32768;
+pub const Viewport = struct { width: u32, height: u32 };
+pub const Unit = enum { px, em, rem, percent };
+pub const Length = struct {
+    magnitude: f64,
+    unit: Unit,
+
+    pub fn resolve(self: Length, em: f64, rem: f64) f64 {
+        return switch (self.unit) {
+            .px => self.magnitude,
+            .em => self.magnitude * em,
+            .rem => self.magnitude * rem,
+            .percent => (self.magnitude / 100) * em,
+        };
+    }
+};
+
+/// CSS decimal spelling with optional sign and exponent. Reject Zig-only
+/// spellings (underscores, hex, inf, NaN), including through var().
+fn number(raw: []const u8) ?f64 {
+    var i: usize = 0;
+    if (raw.len > 0 and (raw[0] == '+' or raw[0] == '-')) i += 1;
+    const start = i;
+    while (i < raw.len and std.ascii.isDigit(raw[i])) : (i += 1) {}
+    const integral_digits = i - start;
+    if (i + 1 < raw.len and raw[i] == '.' and std.ascii.isDigit(raw[i + 1])) {
+        i += 2;
+        while (i < raw.len and std.ascii.isDigit(raw[i])) : (i += 1) {}
+    } else if (integral_digits == 0) return null;
+    if (i < raw.len and (raw[i] == 'e' or raw[i] == 'E')) {
+        i += 1;
+        if (i < raw.len and (raw[i] == '+' or raw[i] == '-')) i += 1;
+        const exponent_start = i;
+        while (i < raw.len and std.ascii.isDigit(raw[i])) : (i += 1) {}
+        if (i == exponent_start) return null;
+    }
+    if (i != raw.len) return null;
+    const n = std.fmt.parseFloat(f64, raw) catch return null;
+    return if (std.math.isFinite(n)) n else null;
+}
+
+pub fn parse(raw: []const u8) ?Length {
+    for ([_]struct { suffix: []const u8, unit: Unit }{
+        .{ .suffix = "rem", .unit = .rem },
+        .{ .suffix = "em", .unit = .em },
+        .{ .suffix = "px", .unit = .px },
+        .{ .suffix = "%", .unit = .percent },
+    }) |unit| {
+        if (raw.len > unit.suffix.len and std.ascii.eqlIgnoreCase(raw[raw.len - unit.suffix.len ..], unit.suffix)) {
+            return .{ .magnitude = number(raw[0 .. raw.len - unit.suffix.len]) orelse return null, .unit = unit.unit };
+        }
+    }
+    return if ((number(raw) orelse return null) == 0) .{ .magnitude = 0, .unit = .px } else null;
+}
+
+test "decimal CSS numbers, exponent, zero and rejected spellings" {
+    try std.testing.expectEqual(@as(f64, 24), parse("+1.5e0EM").?.resolve(16, 32));
+    try std.testing.expectEqual(@as(f64, 4), parse(".125rem").?.resolve(16, 32));
+    try std.testing.expectEqual(@as(f64, 0), parse("-0").?.resolve(16, 32));
+    for ([_][]const u8{ "1.rem", "1_6px", "0x1p0em", "infpx", "1 e2em", "1e+px", "12", "em" }) |raw| {
+        try std.testing.expect(parse(raw) == null);
+    }
+}
+
+// CSS Values and Units Level 4 (§ viewport-relative lengths and § calc()):
+// https://www.w3.org/TR/css-values-4/#viewport-relative-lengths
+// https://www.w3.org/TR/css-values-4/#calc-notation
+pub const Basis = struct { parent_font_px: f64, root_font_px: f64, viewport: ?Viewport = null };
+pub const max_expression_bytes = 512;
+pub const max_expression_terms = 64;
+pub const max_expression_depth = 12;
+pub const ExpressionError = error{ InvalidSyntax, UnsupportedSyntax, ExpressionLimit, NoViewportBasis };
+
+const Coefficient = enum { px, em, rem, percent, vw, vh };
+const Linear = [std.enums.values(Coefficient).len]f64;
+const Term = union(enum) { number: f64, length: Linear };
+
+pub const Expression = struct {
+    coefficients: Linear,
+    /// Only a math expression clamps a negative result at computed-value
+    /// time. Negative literal sizes cannot take a cascade slot.
+    clamp_negative: bool = false,
+
+    pub fn evaluate(self: Expression, basis: Basis) ExpressionError!f64 {
+        if (!std.math.isFinite(basis.parent_font_px) or !std.math.isFinite(basis.root_font_px) or
+            basis.parent_font_px < 0 or basis.root_font_px < 0)
+            return error.ExpressionLimit;
+        const c = self.coefficients;
+        var value = c[@backingInt(Coefficient.px)] + c[@backingInt(Coefficient.em)] * basis.parent_font_px +
+            c[@backingInt(Coefficient.rem)] * basis.root_font_px +
+            c[@backingInt(Coefficient.percent)] * (basis.parent_font_px / 100);
+        if (c[@backingInt(Coefficient.vw)] != 0 or c[@backingInt(Coefficient.vh)] != 0) {
+            const viewport = basis.viewport orelse return error.NoViewportBasis;
+            value += c[@backingInt(Coefficient.vw)] * (@as(f64, @floatFromInt(viewport.width)) / 100);
+            value += c[@backingInt(Coefficient.vh)] * (@as(f64, @floatFromInt(viewport.height)) / 100);
+        }
+        if (!std.math.isFinite(value)) return error.ExpressionLimit;
+        if (self.clamp_negative) value = @max(0.0, value);
+        if (value < 0 or value > max_px) return error.ExpressionLimit;
+        return value;
+    }
+};
+
+fn whitespace(ch: u8) bool {
+    return switch (ch) {
+        ' ', '\r', '\n', '\t', '\x0c' => true,
+        else => false,
+    };
+}
+
+fn signed(ch: u8) bool {
+    return ch == '+' or ch == '-';
+}
+
+fn unitTerm(amount: f64, suffix: []const u8) ?Term {
+    if (suffix.len == 0) return .{ .number = amount };
+    for ([_]struct { []const u8, Coefficient, f64 }{
+        .{ "px", .px, 1 },           .{ "em", .em, 1 },           .{ "rem", .rem, 1 },         .{ "%", .percent, 1 },
+        .{ "vw", .vw, 1 },           .{ "vh", .vh, 1 },           .{ "in", .px, 96 },          .{ "cm", .px, 96.0 / 2.54 },
+        .{ "mm", .px, 96.0 / 25.4 }, .{ "q", .px, 96.0 / 101.6 }, .{ "pt", .px, 96.0 / 72.0 }, .{ "pc", .px, 16 },
+    }) |entry| {
+        if (std.ascii.eqlIgnoreCase(suffix, entry[0])) {
+            var result: Linear = @splat(0);
+            result[@backingInt(entry[1])] = amount * entry[2];
+            return .{ .length = result };
+        }
+    }
+    return null;
+}
+
+const Parser = struct {
+    bytes: []const u8,
+    i: usize = 0,
+    terms: usize = 0,
+
+    fn peek(p: *const Parser) ?u8 {
+        return if (p.i == p.bytes.len) null else p.bytes[p.i];
+    }
+
+    fn starts(p: *const Parser, literal: []const u8) bool {
+        return std.ascii.startsWithIgnoreCase(p.bytes[p.i..], literal);
+    }
+
+    /// CSS comments separate tokens but do not themselves add whitespace.
+    fn trivia(p: *Parser) ExpressionError!bool {
+        var had_space = false;
+        while (p.peek()) |ch| {
+            if (whitespace(ch)) {
+                had_space = true;
+                p.i += 1;
+            } else if (p.starts("/*")) {
+                const close = std.mem.indexOfPos(u8, p.bytes, p.i + 2, "*/") orelse return error.InvalidSyntax;
+                p.i = close + 2;
+            } else break;
+        }
+        return had_space;
+    }
+
+    fn bump(p: *Parser) ExpressionError!void {
+        if (p.terms == max_expression_terms) return error.ExpressionLimit;
+        p.terms += 1;
+    }
+
+    fn atom(p: *Parser, depth: usize, in_math: bool) ExpressionError!Term {
+        if (depth > max_expression_depth) return error.ExpressionLimit;
+        try p.bump();
+        _ = try p.trivia();
+        if (p.starts("calc(") or (in_math and p.peek() == '(')) {
+            p.i += if (p.starts("calc(")) @as(usize, 5) else 1;
+            const value = try p.sum(depth + 1);
+            _ = try p.trivia();
+            if (p.peek() != ')') return error.InvalidSyntax;
+            p.i += 1;
+            return value;
+        }
+        const begin = p.i;
+        if (p.peek()) |ch| if (signed(ch)) {
+            p.i += 1;
+        };
+        const integer_start = p.i;
+        while (p.peek()) |ch| {
+            if (!std.ascii.isDigit(ch)) break;
+            p.i += 1;
+        }
+        const integer_digits = p.i - integer_start;
+        if (p.peek() == '.' and p.i + 1 < p.bytes.len and std.ascii.isDigit(p.bytes[p.i + 1])) {
+            p.i += 1;
+            while (p.peek()) |ch| {
+                if (!std.ascii.isDigit(ch)) break;
+                p.i += 1;
+            }
+        } else if (integer_digits == 0) {
+            const ch = p.peek() orelse return error.InvalidSyntax;
+            return if (std.ascii.isAlphabetic(ch) or ch == '\\' or ch >= 0x80) error.UnsupportedSyntax else error.InvalidSyntax;
+        }
+        if (p.peek()) |ch| if (ch == 'e' or ch == 'E') {
+            var digits = p.i + 1;
+            if (digits < p.bytes.len and signed(p.bytes[digits])) digits += 1;
+            if (digits < p.bytes.len and std.ascii.isDigit(p.bytes[digits])) {
+                p.i = digits + 1;
+                while (p.peek()) |digit| {
+                    if (!std.ascii.isDigit(digit)) break;
+                    p.i += 1;
+                }
+            }
+        };
+        const scalar = number(p.bytes[begin..p.i]) orelse return error.ExpressionLimit;
+        const start_unit = p.i;
+        if (p.peek() == '%') {
+            p.i += 1;
+        } else {
+            while (p.peek()) |ch| {
+                if (ch == '\\' or ch >= 0x80) return error.UnsupportedSyntax;
+                if (!std.ascii.isAlphabetic(ch)) break;
+                p.i += 1;
+            }
+        }
+        return unitTerm(scalar, p.bytes[start_unit..p.i]) orelse error.UnsupportedSyntax;
+    }
+
+    fn prod(p: *Parser, depth: usize) ExpressionError!Term {
+        var value = try p.atom(depth, true);
+        while (true) {
+            const undo = p.i;
+            _ = try p.trivia();
+            const op = p.peek();
+            if (op != '*' and op != '/') {
+                p.i = undo;
+                return value;
+            }
+            try p.bump();
+            p.i += 1;
+            value = try multiply(value, try p.atom(depth, true), op.? == '/');
+        }
+    }
+
+    fn sum(p: *Parser, depth: usize) ExpressionError!Term {
+        var value = try p.prod(depth);
+        while (true) {
+            const undo = p.i;
+            const before = try p.trivia();
+            const op = p.peek();
+            if (op != '+' and op != '-') {
+                p.i = undo;
+                return value;
+            }
+            p.i += 1;
+            if (!before or !try p.trivia()) return error.InvalidSyntax;
+            try p.bump();
+            value = try add(value, try p.prod(depth), op.? == '-');
+        }
+    }
+};
+
+fn finite(value: f64) ExpressionError!f64 {
+    return if (std.math.isFinite(value)) value else error.ExpressionLimit;
+}
+
+fn scale(term: Term, factor: f64) ExpressionError!Term {
+    return switch (term) {
+        .number => |n| .{ .number = try finite(n * factor) },
+        .length => |list| blk: {
+            var next: Linear = undefined;
+            for (list, 0..) |amount, i| next[i] = try finite(amount * factor);
+            break :blk .{ .length = next };
+        },
+    };
+}
+
+fn add(left: Term, right: Term, subtract: bool) ExpressionError!Term {
+    if (std.meta.activeTag(left) != std.meta.activeTag(right)) return error.InvalidSyntax;
+    const sign: f64 = if (subtract) -1 else 1;
+    return switch (left) {
+        .number => |n| .{ .number = try finite(n + sign * right.number) },
+        .length => |list| blk: {
+            var result: Linear = undefined;
+            for (list, 0..) |value, i| result[i] = try finite(value + sign * right.length[i]);
+            break :blk .{ .length = result };
+        },
+    };
+}
+
+fn multiply(left: Term, right: Term, divide: bool) ExpressionError!Term {
+    if (divide) {
+        if (right != .number or right.number == 0) return error.UnsupportedSyntax;
+        return scale(left, try finite(1 / right.number));
+    }
+    if (right == .number) return scale(left, right.number);
+    if (left == .number) return scale(right, left.number);
+    // Values 4 defines compound dimensions, but this scoped evaluator does
+    // not represent them or later cancellation of higher powers.
+    return error.UnsupportedSyntax;
+}
+
+pub fn parseFontSize(source: []const u8) ExpressionError!Expression {
+    if (source.len > max_expression_bytes) return error.ExpressionLimit;
+    var p: Parser = .{ .bytes = source };
+    _ = try p.trivia();
+    const is_math = p.starts("calc(");
+    const token = try p.atom(0, false);
+    _ = try p.trivia();
+    if (p.peek() != null) return error.InvalidSyntax;
+    if (token == .number) {
+        if (is_math or token.number != 0) return error.InvalidSyntax;
+        return .{ .coefficients = @splat(0) };
+    }
+    for (token.length) |coef| {
+        if (!std.math.isFinite(coef)) return error.ExpressionLimit;
+        if (!is_math and coef < 0) return error.InvalidSyntax;
+    }
+    return .{ .coefficients = token.length, .clamp_negative = is_math };
+}
+
+test "typed font calc adds length-percentage terms, preserves multiplication precedence and resolves real bases" {
+    const basis: Basis = .{ .parent_font_px = 20, .root_font_px = 16, .viewport = .{ .width = 360, .height = 800 } };
+    for ([_]struct { []const u8, f64 }{
+        .{ "calc(1.375rem + 1.5vw)", 27.4 },
+        .{ "calc(1.325rem + .9vw)", 24.44 },
+        .{ "calc(1.3rem + .6vw)", 22.96 },
+        .{ "calc(1.275rem + .3vw)", 21.48 },
+        .{ "calc(50% + 0.5em + 1vh)", 28 },
+        .{ "calc(2px + 3 * (1em - 4px) / 2)", 26 },
+        .{ "calc(2*calc(.5in - 1rem))", 64 },
+        .{ "+.5vw", 1.8 },
+        .{ "CALC(1e1px + 1E-1vw)", 10.36 },
+        .{ "calc(1px - 2rem)", 0 },
+        .{ "calc(0 * 1px)", 0 },
+    }) |case| {
+        try std.testing.expectApproxEqAbs(case[1], try (try parseFontSize(case[0])).evaluate(basis), 1e-10);
+    }
+}
+
+test "typed font calc rejects mixed numbers, forged token whitespace and missing or unsupported bases" {
+    for ([_][]const u8{
+        "calc(1px+2px)",       "calc(1px +2px)", "calc(1px/*space*/+ 2px)", "calc(1px +/*space*/2px)",
+        "calc(1px + 2)",       "calc(2)",        "calc(0)",                 "calc(2px + )",
+        "calc((1px)",          "1 px",           "-1vw",                    "(2rem)",
+        "calc(1px + 2px) 1vw",
+    }) |raw| try std.testing.expectError(error.InvalidSyntax, parseFontSize(raw));
+    for ([_][]const u8{
+        "calc(1px / 0)", "calc(1px / 1rem)", "calc(2px * 3px)", "calc(infinity * 1px)", "calc(10svw)", "min(1rem,2rem)",
+    }) |raw| try std.testing.expectError(error.UnsupportedSyntax, parseFontSize(raw));
+    const missing: Basis = .{ .parent_font_px = 16, .root_font_px = 16 };
+    try std.testing.expectError(error.NoViewportBasis, (try parseFontSize("calc(1rem + 1vw)")).evaluate(missing));
+    try std.testing.expectEqual(@as(f64, 16), try (try parseFontSize("calc(1rem + 1vh - 1vh)")).evaluate(missing));
+    try std.testing.expectError(error.ExpressionLimit, (try parseFontSize("calc(40000px)")).evaluate(missing));
+    const deep = "calc(" ++ "(((((((((((((1px)))))))))))))" ++ ")";
+    try std.testing.expectError(error.ExpressionLimit, parseFontSize(deep));
+    const overlong: [max_expression_bytes + 1]u8 = @splat('1');
+    try std.testing.expectError(error.ExpressionLimit, parseFontSize(&overlong));
+}

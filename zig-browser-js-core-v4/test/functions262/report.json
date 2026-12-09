@@ -1,0 +1,771 @@
+{
+  "test262_revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "chromium_version": "158.0.8127.107",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "passed": 34,
+  "total": 34,
+  "cases": [
+    {
+      "case": "test/language/statements/function/dflt-params-arg-val-undefined.js",
+      "source_sha256": "06ae03d7dcac2e82c9337efad6a68d620ed8fb5dfea46284b14e6968d56cf576",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/dflt-params-arg-val-undefined.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/dflt-params-ref-prior.js",
+      "source_sha256": "e55e58e22e37dcb4c7edb99a90f220334b1766d1ded306b962a6b1ff40ab89d2",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/dflt-params-ref-prior.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/dflt-params-trailing-comma.js",
+      "source_sha256": "60b637476f80cb0fba34a7b0a57574cc03ba1370d2dcf38a93d9f40d343ee43a",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/dflt-params-trailing-comma.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/params-trailing-comma-multiple.js",
+      "source_sha256": "c5672d4c1ab5c7c94e7aab91795cd90662be4f2b512f6a472c95492bb6c9dfec",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/params-trailing-comma-multiple.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/params-trailing-comma-single.js",
+      "source_sha256": "89ae3feb4b1daa0275c7caf9badf0971d539413d70f3ddf73768af9a9a972ce7",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 3,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/params-trailing-comma-single.js",
+        "assertions": 3,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-duplicated-non-strict.js",
+      "source_sha256": "0fd0d248e7ae8517f33f1fb929973e612f86c7179a7a4dc400de16398cbbada2",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-duplicated-non-strict.js",
+        "assertions": 0,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/name-arguments-non-strict.js",
+      "source_sha256": "97cb808bc781d734147cc45caee88b41f3047b27aa1947445dfb244b839ca09d",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/name-arguments-non-strict.js",
+        "assertions": 0,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/name-eval-non-strict.js",
+      "source_sha256": "281afdfe29e96bc7b4d568b463b7e5d5f427909f71732ef9fc1eec217817d692",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/name-eval-non-strict.js",
+        "assertions": 0,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-arguments-non-strict.js",
+      "source_sha256": "b1d10536b5983a10cea106073a507d66d95987e1a878fe53869431b51b1fbbed",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-arguments-non-strict.js",
+        "assertions": 0,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-eval-non-strict.js",
+      "source_sha256": "3373db68c02f8f5bce1c7d74f171f033832f8a54e2a3da987735ba8f23824e09",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-eval-non-strict.js",
+        "assertions": 0,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/statements/function/dflt-params-duplicates.js",
+      "source_sha256": "54e9b02b5c61a76593585e0d7d085dd964b7a521ecf8440d124d408782da421e",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/dflt-params-duplicates.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/use-strict-with-non-simple-param.js",
+      "source_sha256": "c5366888817d36085031887df7e133e34665004211f77d782b37611c4f645720",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/use-strict-with-non-simple-param.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-duplicated-strict-1.js",
+      "source_sha256": "3a4a4b5e3d70da582993165ab4592c7616abb528c864e022f4fd82ac26ee56aa",
+      "mode": "strict",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-duplicated-strict-1.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-duplicated-strict-2.js",
+      "source_sha256": "ef27feaae26ec89e3d3f01dd035185c349734cead1dc61bca3872524f69c8243",
+      "mode": "strict",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-duplicated-strict-2.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-duplicated-strict-3.js",
+      "source_sha256": "3677fd090b90466a7a7a60475d908aefcc2633b39ab1bbad0757f4d919149298",
+      "mode": "strict",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-duplicated-strict-3.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-duplicated-strict-body-1.js",
+      "source_sha256": "9f0d2ccbd9dc565f031cb775bbb3b10ac51768f7b3ff041654645afc955409f7",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-duplicated-strict-body-1.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-duplicated-strict-body-2.js",
+      "source_sha256": "eadb6e40ea6b4f2ce5f1e0a3776f6e8f69830ac050ba0b76c4f868649d1585d8",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-duplicated-strict-body-2.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-duplicated-strict-body-3.js",
+      "source_sha256": "672d51545bdbee750d0a37860c969cf8aa4e76a1460134d7753edfc9176f6c6f",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-duplicated-strict-body-3.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/name-arguments-strict.js",
+      "source_sha256": "4da0b9e0fdcedaa31fdec68331e162cf20df024133a0ab86d4bbe10dc06b9465",
+      "mode": "strict",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/name-arguments-strict.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/name-arguments-strict-body.js",
+      "source_sha256": "559f654cde195aa14337a327313c23867521b99cc7e89be62d9929b572eef6bf",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/name-arguments-strict-body.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/name-eval-strict.js",
+      "source_sha256": "23e4cf74db2034bc3ec30e5069b2a81c396bfab79933923e1b950d6d572c2706",
+      "mode": "strict",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/name-eval-strict.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/name-eval-strict-body.js",
+      "source_sha256": "347cda54aacbf370612edf8b77b9874e3e5e4f331b4f92bb6797ae6abe112c94",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/name-eval-strict-body.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-arguments-strict.js",
+      "source_sha256": "98d302da800ee0671d17bd488447603bb311872933e7eaf383ca25f9a360ff8d",
+      "mode": "strict",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-arguments-strict.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-arguments-strict-body.js",
+      "source_sha256": "dcb54b0b7197861ea86b8746443d6511f0d5c85cbe82f2f124bd86a654112171",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-arguments-strict-body.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-eval-strict.js",
+      "source_sha256": "ce4757ecf041a7d76afd244f8bbc5eb0997005567c696a40e664625891bcb1a7",
+      "mode": "strict",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-eval-strict.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/function/param-eval-strict-body.js",
+      "source_sha256": "b856726e9b47dd66b1c9d6fdf8f4ed1885c6b248f463828a81173da0a49d3971",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/function/param-eval-strict-body.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/return/S12.9_A1_T1.js",
+      "source_sha256": "bc84790726a54897193596753ab94a938d2ce31689bdc04e3e976a40eb0203a5",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/return/S12.9_A1_T1.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/return/S12.9_A1_T2.js",
+      "source_sha256": "f52c9bf878cd27bd55d6039bd195a6366e29456fbd3d7c0d360d4fed3a27926f",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/return/S12.9_A1_T2.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/return/S12.9_A1_T4.js",
+      "source_sha256": "fd1138f446a9cbfc5a8c384446c202c12b13f7373254620eec2323c9c66f94d0",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/return/S12.9_A1_T4.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/return/S12.9_A1_T5.js",
+      "source_sha256": "da40f25748a743d732874f3522141c4ca2f4f59d806e29580792c34d48677efb",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/return/S12.9_A1_T5.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/return/S12.9_A1_T6.js",
+      "source_sha256": "fb77ed7883bf2e5f165d1ab6aa262287d34b46871444ccfab6a9018f9e668d47",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/return/S12.9_A1_T6.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/return/S12.9_A1_T7.js",
+      "source_sha256": "96df0cac4b440191d4cf4c993884269c15f6f5ea321650867bb8ca9a7766b86f",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/return/S12.9_A1_T7.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/return/S12.9_A1_T8.js",
+      "source_sha256": "77cc65eee6885625d17686d8091c5445413630c2dc7ddf6aac066cfd1d8cdbbd",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/return/S12.9_A1_T8.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/statements/return/S12.9_A1_T10.js",
+      "source_sha256": "8f0e34b71ef93beff6d389d0a6e97b4ae08f6c0e8ad9e6575d21599feaeca9ce",
+      "mode": "normal",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/statements/return/S12.9_A1_T10.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    }
+  ],
+  "original_controls": [
+    {
+      "control": "direct function declaration hoists",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "direct function declaration hoists",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "control": "caller locals are not inherited dynamically",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "caller locals are not inherited dynamically",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "control": "default can read outer name before body var exists",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "default can read outer name before body var exists",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "control": "undefined activates default but null does not",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "undefined activates default but null does not",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "control": "return escapes switch and loop",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "return escapes switch and loop",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "control": "return followed by line break does not execute expression",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "return followed by line break does not execute expression",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "control": "finite recursion has lexical parameters",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "finite recursion has lexical parameters",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "control": "formal length and type are distinct from body",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "formal length and type are distinct from body",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "control": "function strict mode does not leak to script",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 1,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "function strict mode does not leak to script",
+        "assertions": 1,
+        "error": null
+      }
+    },
+    {
+      "control": "forward default parameter remains TDZ",
+      "status": "pass",
+      "zig": {
+        "error_name": "MissingBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "runtime"
+      },
+      "chromium": {
+        "id": "forward default parameter remains TDZ",
+        "assertions": 0,
+        "error": "ReferenceError"
+      }
+    },
+    {
+      "control": "strict body rejects strict assignment target",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "strict body rejects strict assignment target",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "control": "local lexical declaration cannot redeclare parameter",
+      "status": "pass",
+      "zig": {
+        "error_name": "DuplicateBinding",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "local lexical declaration cannot redeclare parameter",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    }
+  ],
+  "baseline_disjoint": true,
+  "baseline_count": 399
+}

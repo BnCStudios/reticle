@@ -1,0 +1,244 @@
+const std = @import("std");
+const integer = std.math.big.int;
+const Limb = std.math.big.Limb;
+
+pub const max_bits = 4096;
+const limb_bits = @bitSizeOf(Limb);
+const value_limbs = max_bits / limb_bits;
+const work_limbs = value_limbs * 2 + 4;
+pub const store_limbs = 2048;
+pub const decimal_capacity = (max_bits + 1) / 3 + 2;
+pub const Error = error{ BigIntLimit, BigIntTypeError, BigIntRangeError, InvalidBigInt, WorkLimit, StringLimit, StaleBigInt };
+
+pub const Ref = struct {
+    epoch: u64,
+    start: u16,
+    len: u16,
+    positive: bool,
+};
+
+pub const Store = struct {
+    data: [store_limbs]Limb = undefined,
+    len: usize = 0,
+    present: bool = false,
+    epoch: u64 = 1,
+
+    pub fn get(self: *const Store, ref: Ref) Error!integer.Const {
+        if (ref.epoch != self.epoch) return error.StaleBigInt;
+        if (ref.len == 0) {
+            if (ref.start != 0 or !ref.positive) return error.StaleBigInt;
+            return zero;
+        }
+        if (ref.len > value_limbs or ref.start >= self.len or ref.len > self.len - ref.start) return error.StaleBigInt;
+        const slice = self.data[ref.start..][0..ref.len];
+        if (slice[slice.len - 1] == 0) return error.StaleBigInt;
+        return .{ .limbs = slice, .positive = ref.positive };
+    }
+
+    pub fn put(self: *Store, v: integer.Const) Error!Ref {
+        if (v.eqlZero()) {
+            self.present = true;
+            return .{ .epoch = self.epoch, .start = 0, .len = 0, .positive = true };
+        }
+        if (v.bitCountAbs() > max_bits or v.limbs.len > self.data.len - self.len) return error.BigIntLimit;
+        const start = self.len;
+        @memcpy(self.data[start..][0..v.limbs.len], v.limbs);
+        self.len += v.limbs.len;
+        self.present = true;
+        return .{ .epoch = self.epoch, .start = @intCast(start), .len = @intCast(v.limbs.len), .positive = v.positive };
+    }
+
+    pub fn flip(self: *const Store, ref: Ref) Error!Ref {
+        _ = try self.get(ref);
+        var result = ref;
+        if (ref.len != 0) result.positive = !ref.positive;
+        return result;
+    }
+};
+
+const zero: integer.Const = .{ .limbs = &.{0}, .positive = true };
+pub const one: integer.Const = .{ .limbs = &.{1}, .positive = true };
+const neg_one: integer.Const = .{ .limbs = &.{1}, .positive = false };
+
+fn mutable(storage: []Limb) integer.Mutable {
+    return .{ .limbs = storage, .len = 1, .positive = true };
+}
+
+pub fn debit(fuel: *usize, amount: usize) Error!void {
+    if (amount > fuel.*) return error.WorkLimit;
+    fuel.* -= amount;
+}
+
+/// Internal digit decoder. The lexer separately enforces literal grammar;
+/// callers parsing a StringToBigInt must exclude separators before calling.
+pub fn parse(out: *Store, base: u8, digits: []const u8, negative: bool, fuel: *usize) Error!Ref {
+    var start: usize = 0;
+    while (start < digits.len and (digits[start] == '0' or digits[start] == '_')) start += 1;
+    try debit(fuel, 1 + digits.len / 8);
+    if (start == digits.len) return out.put(zero);
+    const src = digits[start..];
+    var significant: usize = 0;
+    for (src) |c| {
+        if (c != '_') significant += 1;
+    }
+    if ((significant - 1) * std.math.log2_int(u8, base) + 1 > max_bits) return error.BigIntLimit;
+    const area = integer.calcSetStringLimbCount(base, significant);
+    if (area > work_limbs) return error.BigIntLimit;
+    try debit(fuel, area * (1 + significant / 32));
+    var limbs: [work_limbs]Limb = undefined;
+    var target = mutable(limbs[0..area]);
+    target.setString(base, src) catch return error.InvalidBigInt;
+    target.positive = !negative;
+    return out.put(target.toConst());
+}
+
+pub fn fromNumber(out: *Store, number: f64) Error!Ref {
+    if (!std.math.isFinite(number) or @trunc(number) != number) return error.BigIntRangeError;
+    var limbs: [work_limbs]Limb = undefined;
+    var target = mutable(&limbs);
+    _ = target.setFloat(number, .trunc);
+    return out.put(target.toConst());
+}
+
+pub fn format(value: integer.Const, buffer: []u8, fuel: *usize) Error![]const u8 {
+    try debit(fuel, value.limbs.len * value.limbs.len + 1);
+    if (buffer.len < value.sizeInBaseUpperBound(10)) return error.StringLimit;
+    var workspace: [integer.calcToStringLimbsBufferLen(value_limbs, 10)]Limb = undefined;
+    return buffer[0..value.toString(buffer, 10, .lower, &workspace)];
+}
+
+pub fn compareNumber(value: integer.Const, number: f64) ?std.math.Order {
+    if (std.math.isNan(number)) return null;
+    if (std.math.isInf(number)) return if (number > 0) .lt else .gt;
+    var limbs: [work_limbs]Limb = undefined;
+    var as_int = mutable(&limbs);
+    const exact = as_int.setFloat(number, .trunc);
+    const order = value.order(as_int.toConst());
+    if (order != .eq or exact == .exact) return order;
+    return if (number > 0) .lt else .gt;
+}
+
+pub fn wrap(store: *Store, value: integer.Const, bits: u64, signed: bool, fuel: *usize) Error!Ref {
+    if (bits == 0) return store.put(zero);
+    if (bits > max_bits) {
+        if (signed or value.positive) return store.put(value);
+        return error.BigIntLimit;
+    }
+    try debit(fuel, 1 + @max(value.limbs.len, @as(usize, @intCast(bits)) / limb_bits));
+    var result: [work_limbs]Limb = undefined;
+    var dst = mutable(&result);
+    dst.truncate(value, if (signed) .signed else .unsigned, @intCast(bits));
+    return store.put(dst.toConst());
+}
+
+pub const Operator = enum { add, sub, mul, div, rem, power, bit_and, bit_or, bit_xor, shl, shr, complement };
+
+pub fn apply(store: *Store, op: Operator, a: integer.Const, b: integer.Const, fuel: *usize) Error!Ref {
+    const a_len = a.limbs.len;
+    const b_len = b.limbs.len;
+    try debit(fuel, 1 + switch (op) {
+        .div, .rem, .mul => a_len * b_len,
+        else => @max(a_len, b_len),
+    });
+    var storage: [work_limbs]Limb = undefined;
+    var dst = mutable(&storage);
+    switch (op) {
+        .add => dst.add(a, b),
+        .sub => dst.sub(a, b),
+        .mul => dst.mulNoAlias(a, b, null),
+        .div, .rem => {
+            if (b.eqlZero()) return error.BigIntRangeError;
+            var rem_storage: [work_limbs]Limb = undefined;
+            var rem = mutable(&rem_storage);
+            var scratch: [integer.calcDivLimbsBufferLen(value_limbs, value_limbs)]Limb = undefined;
+            dst.divTrunc(&rem, a, b, scratch[0..integer.calcDivLimbsBufferLen(a_len, b_len)]);
+            if (op == .rem) return store.put(rem.toConst());
+        },
+        .power => {
+            if (!b.positive) return error.BigIntRangeError;
+            if (b.eqlZero()) return store.put(one);
+            if (a.eqlZero()) return store.put(zero);
+            if (a.limbs.len == 1 and a.limbs[0] == 1)
+                return store.put(if (!a.positive and b.limbs[0] & 1 == 1) neg_one else one);
+            var n = b.toInt(usize) catch return error.BigIntLimit;
+            if (n > max_bits / (a.bitCountAbs() - 1)) return error.BigIntLimit;
+            var power_storage: [work_limbs]Limb = undefined;
+            var power = mutable(&power_storage);
+            power.copy(a);
+            dst.set(1);
+            var scratch: [work_limbs]Limb = undefined;
+            var product = mutable(&scratch);
+            while (n != 0) : (n >>= 1) {
+                if (n & 1 == 1) {
+                    try multiplyBounded(&product, dst.toConst(), power.toConst(), fuel);
+                    dst.copy(product.toConst());
+                }
+                if (n > 1) {
+                    try multiplyBounded(&product, power.toConst(), power.toConst(), fuel);
+                    power.copy(product.toConst());
+                }
+            }
+        },
+        .bit_and => dst.bitAnd(a, b),
+        .bit_or => dst.bitOr(a, b),
+        .bit_xor => dst.bitXor(a, b),
+        .complement => dst.sub(neg_one, a),
+        .shl, .shr => {
+            if (a.eqlZero()) return store.put(zero);
+            const left = (op == .shl) == b.positive;
+            const magnitude = if (b.positive) b else b.negate();
+            const shift = magnitude.toInt(usize) catch {
+                if (left) return error.BigIntLimit;
+                return store.put(if (a.positive) zero else neg_one);
+            };
+            if (left) {
+                if (shift > max_bits - a.bitCountAbs()) return error.BigIntLimit;
+                try debit(fuel, 1 + shift / limb_bits);
+                dst.shiftLeft(a, shift);
+            } else if (shift >= a.bitCountAbs()) {
+                return store.put(if (a.positive) zero else neg_one);
+            } else dst.shiftRight(a, shift);
+        },
+    }
+    return store.put(dst.toConst());
+}
+
+fn multiplyBounded(dst: *integer.Mutable, a: integer.Const, b: integer.Const, fuel: *usize) Error!void {
+    try debit(fuel, 1 + a.limbs.len * b.limbs.len);
+    dst.mulNoAlias(a, b, null);
+    if (dst.toConst().bitCountAbs() > max_bits) return error.BigIntLimit;
+}
+
+test "seeded arithmetic stays canonical and replays exactly" {
+    var rng = std.Random.DefaultPrng.init(0xb17_128);
+    const random = rng.random();
+    for (0..384) |_| {
+        const a: i128 = random.int(i64);
+        const raw_b: i128 = random.int(i64);
+        const b = if (raw_b == 0) 1 else raw_b;
+        var store: Store = .{};
+        var lhs_storage: [work_limbs]Limb = undefined;
+        var rhs_storage: [work_limbs]Limb = undefined;
+        var lhs = mutable(&lhs_storage);
+        var rhs = mutable(&rhs_storage);
+        lhs.set(a);
+        rhs.set(b);
+        var fuel: usize = 256;
+        for ([_]Operator{ .add, .sub, .mul, .div, .rem, .bit_and, .bit_xor, .bit_or }) |op| {
+            const expected = switch (op) {
+                .add => a + b,
+                .sub => a - b,
+                .mul => a * b,
+                .div => @divTrunc(a, b),
+                .rem => @rem(a, b),
+                .bit_and => a & b,
+                .bit_xor => a ^ b,
+                .bit_or => a | b,
+                else => unreachable,
+            };
+            const result = try store.get(try apply(&store, op, lhs.toConst(), rhs.toConst(), &fuel));
+            try std.testing.expectEqual(expected, try result.toInt(i128));
+            try std.testing.expect(!result.eqlZero() or result.positive);
+        }
+    }
+}

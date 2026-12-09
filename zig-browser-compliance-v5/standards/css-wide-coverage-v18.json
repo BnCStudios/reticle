@@ -1,0 +1,302 @@
+{
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "chromium": {
+    "inconclusive_uniform_raster": 34,
+    "mismatch": 236,
+    "pass": 944
+  },
+  "eligible": 4716,
+  "executed": 1214,
+  "executed_shards": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "groups": {
+    "CSS2": {
+      "executed": 40,
+      "native_mismatch": 2,
+      "unscored": 38
+    },
+    "compositing": {
+      "executed": 5,
+      "unscored": 5
+    },
+    "css-align": {
+      "executed": 6,
+      "unscored": 6
+    },
+    "css-anchor-position": {
+      "executed": 13,
+      "unscored": 13
+    },
+    "css-animations": {
+      "executed": 3,
+      "unscored": 3
+    },
+    "css-backgrounds": {
+      "executed": 22,
+      "unscored": 22
+    },
+    "css-borders": {
+      "executed": 7,
+      "unscored": 7
+    },
+    "css-box": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-break": {
+      "executed": 39,
+      "unscored": 39
+    },
+    "css-cascade": {
+      "both_match_upstream_relationship": 1,
+      "executed": 3,
+      "unscored": 2
+    },
+    "css-color": {
+      "executed": 32,
+      "unscored": 32
+    },
+    "css-color-adjust": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-conditional": {
+      "both_match_upstream_relationship": 8,
+      "executed": 20,
+      "unscored": 12
+    },
+    "css-contain": {
+      "executed": 45,
+      "unscored": 45
+    },
+    "css-content": {
+      "executed": 13,
+      "unscored": 13
+    },
+    "css-counter-styles": {
+      "executed": 6,
+      "unscored": 6
+    },
+    "css-display": {
+      "executed": 5,
+      "unscored": 5
+    },
+    "css-flexbox": {
+      "executed": 106,
+      "unscored": 106
+    },
+    "css-fonts": {
+      "executed": 6,
+      "unscored": 6
+    },
+    "css-gaps": {
+      "executed": 122,
+      "unscored": 122
+    },
+    "css-grid": {
+      "executed": 171,
+      "unscored": 171
+    },
+    "css-images": {
+      "executed": 15,
+      "unscored": 15
+    },
+    "css-inline": {
+      "executed": 2,
+      "unscored": 2
+    },
+    "css-lists": {
+      "executed": 31,
+      "unscored": 31
+    },
+    "css-logical": {
+      "executed": 3,
+      "unscored": 3
+    },
+    "css-masking": {
+      "executed": 19,
+      "unscored": 19
+    },
+    "css-multicol": {
+      "executed": 19,
+      "unscored": 19
+    },
+    "css-nesting": {
+      "executed": 2,
+      "unscored": 2
+    },
+    "css-overflow": {
+      "executed": 62,
+      "unscored": 62
+    },
+    "css-painting": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-position": {
+      "executed": 13,
+      "unscored": 13
+    },
+    "css-pseudo": {
+      "executed": 14,
+      "unscored": 14
+    },
+    "css-rhythm": {
+      "executed": 2,
+      "unscored": 2
+    },
+    "css-ruby": {
+      "executed": 22,
+      "unscored": 22
+    },
+    "css-scroll-snap": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-shapes": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-sizing": {
+      "executed": 12,
+      "unscored": 12
+    },
+    "css-tables": {
+      "executed": 17,
+      "unscored": 17
+    },
+    "css-text": {
+      "executed": 80,
+      "unscored": 80
+    },
+    "css-text-decor": {
+      "executed": 39,
+      "unscored": 39
+    },
+    "css-transforms": {
+      "executed": 47,
+      "unscored": 47
+    },
+    "css-ui": {
+      "executed": 6,
+      "unscored": 6
+    },
+    "css-values": {
+      "executed": 26,
+      "unscored": 26
+    },
+    "css-variables": {
+      "both_match_upstream_relationship": 31,
+      "executed": 35,
+      "unscored": 4
+    },
+    "css-viewport": {
+      "executed": 21,
+      "unscored": 21
+    },
+    "css-will-change": {
+      "executed": 8,
+      "unscored": 8
+    },
+    "css-writing-modes": {
+      "executed": 8,
+      "unscored": 8
+    },
+    "filter-effects": {
+      "executed": 19,
+      "unscored": 19
+    },
+    "mediaqueries": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "motion": {
+      "executed": 10,
+      "unscored": 10
+    },
+    "selectors": {
+      "executed": 12,
+      "unscored": 12
+    }
+  },
+  "input_report_sha256": {
+    "css-01-of-32.json": "684a78b7d690724b4abc4c0631a6326daf2521378034afc00f54cc1d1c222740",
+    "css-02-of-32.json": "7debbc2707738fecdc31cfa6d154fc4d849e941da05c5aae96cc443d52ffcd46",
+    "css-03-of-32.json": "7a4335804d828223ad577aa7a9a1b249f875197fa9112600c51d15e7f63b6bdd",
+    "css-04-of-32.json": "460b1f247b36071f0643fe3f21dad90a811c3a5bd238131bf00c9b276c9abb4a",
+    "css-05-of-32.json": "1ed78ed0c57b242468164c0ebedb80c6322c13d5dca4a699e4c055a38ff60d09",
+    "css-06-of-32.json": "57579beee40cbabcac3457c7a0dfb5f7b05d0d6ee7e76698c3ef56fe8706c8f0",
+    "css-07-of-32.json": "c96efb3bfae250a402cac3681f9dfeb5f9a537b43e187984c701d35aa8bcf3cc",
+    "wide_css_report_v18.json": "cbe101482ac00c72ff5902a9c824e7a3367aba340ccc7c539bf7af05c5df67d9"
+  },
+  "inventory_sha256": "46753f0c92ffbe58c0420f59cb117b947eb6016cf68b966364a7457b49616737",
+  "native_error_case_counts": {
+    "ElementLimit": 1,
+    "InvalidMetrics": 1,
+    "InvalidSyntax": 2,
+    "UnclosedElement": 120,
+    "UnsupportedAtRule": 10,
+    "UnsupportedAttributeSyntax": 12,
+    "UnsupportedDimensionTarget": 33,
+    "UnsupportedDisplay": 5,
+    "UnsupportedElement": 3,
+    "UnsupportedEndTag": 55,
+    "UnsupportedMedia": 1,
+    "UnsupportedProperty": 644,
+    "UnsupportedSelector": 21,
+    "UnsupportedSupports": 5,
+    "UnsupportedText": 3,
+    "UnsupportedTextEntity": 6,
+    "UnsupportedValue": 410
+  },
+  "not_run_eligible": 3502,
+  "not_run_shards": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+  ],
+  "paired": {
+    "both_match_upstream_relationship": 40,
+    "native_mismatch": 2,
+    "unscored": 1172
+  },
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "scope": "Unique URLs from entire executed wide CSS shards; not a browser-wide parity percentage.",
+  "zig": {
+    "mismatch": 2,
+    "pass": 40,
+    "unsupported": 1172
+  }
+}

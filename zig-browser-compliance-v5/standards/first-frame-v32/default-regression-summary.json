@@ -1,0 +1,19 @@
+{
+  "scope": "Default profile, comparison to prior same-case outcomes; new reference is coverage expansion, not an engine fix.",
+  "original_case_count": 4716,
+  "retained_paired": 99,
+  "native_dispositions": {
+    "unsupported": 4517,
+    "mismatch": 62,
+    "pass": 134,
+    "inconclusive_uniform_raster": 3
+  },
+  "added_reference_cases": 145,
+  "newly_paired": 5,
+  "reference_scored_cases": 3403,
+  "without_reference": 1313,
+  "paired_total": 104,
+  "previous_report_sha256": "f5004aef04edb0f831d803f011d3b57183fcce150afe2b2b5af0e9d421673db9",
+  "current_report_sha256": "d4b0c873569b76e1faaf493a5e6b6826a926449dd7352a4f8007057b909bd369",
+  "added_shard_sha256": "c004bff64a383159b686d145eff77abff1ab99a48f1cf5c80d2c15735a45aed2"
+}

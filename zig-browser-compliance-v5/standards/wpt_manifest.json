@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "suite": "web-platform-tests",
+  "upstream": "https://github.com/web-platform-tests/wpt",
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "test": "css/css-cascade/all-prop-inherit-color.html",
+  "reference": "css/css-cascade/reference/ref-green-text.html",
+  "kind": "reftest",
+  "status": "not_run",
+  "files": [
+    {
+      "path": "LICENSE.md",
+      "sha256": "5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570"
+    },
+    {
+      "path": "css/css-cascade/all-prop-inherit-color.html",
+      "sha256": "6caaf2d45b4d306fba80680216510dab5cae9681236b2be4237b3eefd08b3c8d"
+    },
+    {
+      "path": "css/css-cascade/reference/ref-green-text.html",
+      "sha256": "b7a9dcf82ab486cbdcd2652c4f11908645a0f19335a672d8e852b16c8229cb1d"
+    }
+  ]
+}

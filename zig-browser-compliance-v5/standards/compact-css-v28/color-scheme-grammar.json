@@ -1,0 +1,311 @@
+{
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "fixture_sha256": {
+    "css/css-color-adjust/parsing/color-scheme-valid.html": "9053e9d515ed9b3dc1f1e1f701a367a57b5d84182f61d17e4c3bef058c5e31f9",
+    "css/css-color-adjust/parsing/color-scheme-invalid.html": "c4c887ccd9ce9d591b9e111b08f84edd60d5ec2c5f9f06f91a521bb8fd965292"
+  },
+  "chromium_version": "158.0.8127.107",
+  "rows": [
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "normal",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "light",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "dark",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "light dark",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "dark light",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "only light",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "light only",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "light dark only",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "light light",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "dark dark",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "light purple",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "purple dark interesting",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "none",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "light none",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "inherit",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "delegated-to-cascade"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "initial",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "delegated-to-cascade"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "unset",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "delegated-to-cascade"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "revert",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "delegated-to-cascade"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "only light dark",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "only light light",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "only light purple",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-valid.html",
+      "value": "only none",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "only normal",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "normal dark",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "normal purple",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "light normal",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "light, dark",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "light inherit",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "light initial",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "light unset",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "light revert",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "light revert-layer",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "default",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "light default",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "only",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "only only",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "light only dark",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "value": "only light only",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    },
+    {
+      "source": "supplemental",
+      "value": "dark/**/light",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "supplemental",
+      "value": "--future",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "supplemental",
+      "value": "d\\61 rk",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "unsupported-escape"
+    },
+    {
+      "source": "supplemental",
+      "value": "dark\u2003light",
+      "expected": true,
+      "chromium_accepts": true,
+      "zig_standalone": "accepts"
+    },
+    {
+      "source": "supplemental",
+      "value": "light only dark",
+      "expected": false,
+      "chromium_accepts": false,
+      "zig_standalone": "rejects"
+    }
+  ]
+}

@@ -1,0 +1,192 @@
+{
+  "scope": "Authored computed color controls, not WPT",
+  "browser": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "native_sha256": "803147ff7fa483d7af02a3b216d622591f0faa7b5c29aa3b3f813bfa6e54a86c",
+  "passed": 14,
+  "total": 16,
+  "failed": [
+    "bad_url_token",
+    "unmatched_square_bracket"
+  ],
+  "results": {
+    "mixed_deferred_tokens": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports (color: 3px calc(var(--tone) + 1px)) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "adjacent_references": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports (background-color:var(--tone)var(--shade)) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "empty_custom_value": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports (--token:) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "nested_block_fallback": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports (color:var(--tone, [red; blue])) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "quoted_function_spelling": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports not (color:'var(--tone)') {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "not_a_custom_identifier": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports not (color:var(tone)) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "unknown_property": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports not (unknown-demo-property:var(--tone)) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "two_priorities": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports not (--tone:var(--a) !important !important) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "invalid_fallback_semicolon": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports not (color:var(--tone, ;)) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "nested_curly_blocks": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports (--token:{[var(--tone)]}) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "fallback_inherit": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>body{--ink:green}p{--ink:var(--absent,inherit);color:var(--ink,red)}</style><p id='probe'>Ink</p>"
+    },
+    "fallback_unset": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>body{--ink:green}p{--ink:var(--absent,unset);color:var(--ink,red)}</style><p id='probe'>Ink</p>"
+    },
+    "fallback_initial": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>body{--ink:red}p{--ink:var(--absent,initial);color:var(--ink,green)}</style><p id='probe'>Ink</p>"
+    },
+    "inherit_missing_parent": {
+      "expected_css_color": "rgb(0, 128, 0)",
+      "chromium_css_color": "rgb(0, 128, 0)",
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc"
+      },
+      "source": "<!doctype html><style>p{--ink:var(--absent,inherit);color:var(--ink,green)}</style><p id='probe'>Ink</p>"
+    },
+    "bad_url_token": {
+      "expected_css_color": "rgb(255, 0, 0)",
+      "chromium_css_color": "rgb(255, 0, 0)",
+      "zig": {
+        "status": "mismatch",
+        "different_pixels": 201,
+        "test_rgb_sha256": "65f51c8c725e2d2d34eda7128bf26e665f5cb81a00bfe69d455b84e29acb2fdc",
+        "reference_rgb_sha256": "88eb8d39069c43e6ed9f5f4b0413cfc885f4703429753043af2e604cc8a2dceb"
+      },
+      "source": "<!doctype html><style>p{color:red} @supports not (color:url(var(--tone))) {p{color:green}}</style><p id='probe'>Ink</p>"
+    },
+    "unmatched_square_bracket": {
+      "expected_css_color": "rgb(255, 0, 0)",
+      "chromium_css_color": "rgb(255, 0, 0)",
+      "zig": {
+        "status": "unsupported",
+        "stage": "zig_snapshot",
+        "error": "InvalidSyntax",
+        "exit": 1
+      },
+      "source": "<!doctype html><style>p{color:red} @supports not (color:var(--tone,[)) {p{color:green}}</style><p id='probe'>Ink</p>"
+    }
+  }
+}

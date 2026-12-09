@@ -1,0 +1,341 @@
+{
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "chromium": {
+    "error": 1,
+    "inconclusive_uniform_raster": 70,
+    "mismatch": 484,
+    "pass": 1843
+  },
+  "eligible": 4716,
+  "executed": 2398,
+  "executed_shards": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "groups": {
+    "CSS2": {
+      "executed": 80,
+      "native_mismatch": 2,
+      "unscored": 78
+    },
+    "compositing": {
+      "executed": 6,
+      "unscored": 6
+    },
+    "css-align": {
+      "executed": 9,
+      "unscored": 9
+    },
+    "css-anchor-position": {
+      "executed": 26,
+      "unscored": 26
+    },
+    "css-animations": {
+      "executed": 5,
+      "unscored": 5
+    },
+    "css-backgrounds": {
+      "executed": 36,
+      "unscored": 36
+    },
+    "css-borders": {
+      "executed": 19,
+      "unscored": 19
+    },
+    "css-box": {
+      "executed": 4,
+      "unscored": 4
+    },
+    "css-break": {
+      "executed": 79,
+      "unscored": 79
+    },
+    "css-cascade": {
+      "both_match_upstream_relationship": 1,
+      "executed": 7,
+      "unscored": 6
+    },
+    "css-color": {
+      "executed": 55,
+      "unscored": 55
+    },
+    "css-color-adjust": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-conditional": {
+      "both_match_upstream_relationship": 14,
+      "executed": 46,
+      "unscored": 32
+    },
+    "css-contain": {
+      "executed": 88,
+      "unscored": 88
+    },
+    "css-content": {
+      "executed": 20,
+      "unscored": 20
+    },
+    "css-counter-styles": {
+      "executed": 16,
+      "unscored": 16
+    },
+    "css-display": {
+      "executed": 12,
+      "unscored": 12
+    },
+    "css-flexbox": {
+      "executed": 211,
+      "unscored": 211
+    },
+    "css-fonts": {
+      "executed": 10,
+      "unscored": 10
+    },
+    "css-gaps": {
+      "executed": 259,
+      "unscored": 259
+    },
+    "css-grid": {
+      "executed": 317,
+      "unscored": 317
+    },
+    "css-images": {
+      "executed": 21,
+      "unscored": 21
+    },
+    "css-inline": {
+      "executed": 5,
+      "unscored": 5
+    },
+    "css-lists": {
+      "executed": 58,
+      "unscored": 58
+    },
+    "css-logical": {
+      "executed": 5,
+      "unscored": 5
+    },
+    "css-masking": {
+      "executed": 33,
+      "unscored": 33
+    },
+    "css-multicol": {
+      "executed": 36,
+      "unscored": 36
+    },
+    "css-nesting": {
+      "executed": 5,
+      "unscored": 5
+    },
+    "css-overflow": {
+      "executed": 135,
+      "unscored": 135
+    },
+    "css-painting": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-position": {
+      "executed": 22,
+      "unscored": 22
+    },
+    "css-properties-values-api": {
+      "executed": 3,
+      "unscored": 3
+    },
+    "css-pseudo": {
+      "executed": 19,
+      "unscored": 19
+    },
+    "css-rhythm": {
+      "executed": 4,
+      "unscored": 4
+    },
+    "css-ruby": {
+      "executed": 43,
+      "unscored": 43
+    },
+    "css-scroll-snap": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-scrollbars": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-shapes": {
+      "executed": 5,
+      "unscored": 5
+    },
+    "css-sizing": {
+      "executed": 32,
+      "unscored": 32
+    },
+    "css-tables": {
+      "executed": 36,
+      "unscored": 36
+    },
+    "css-text": {
+      "executed": 155,
+      "unscored": 155
+    },
+    "css-text-decor": {
+      "executed": 77,
+      "unscored": 77
+    },
+    "css-transforms": {
+      "executed": 102,
+      "unscored": 102
+    },
+    "css-ui": {
+      "executed": 9,
+      "unscored": 9
+    },
+    "css-values": {
+      "executed": 54,
+      "unscored": 54
+    },
+    "css-variables": {
+      "both_match_upstream_relationship": 58,
+      "executed": 62,
+      "unscored": 4
+    },
+    "css-view-transitions": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-viewport": {
+      "executed": 44,
+      "unscored": 44
+    },
+    "css-will-change": {
+      "executed": 17,
+      "unscored": 17
+    },
+    "css-writing-modes": {
+      "executed": 22,
+      "unscored": 22
+    },
+    "filter-effects": {
+      "executed": 37,
+      "unscored": 37
+    },
+    "mediaqueries": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "motion": {
+      "executed": 22,
+      "unscored": 22
+    },
+    "selectors": {
+      "executed": 24,
+      "unscored": 24
+    }
+  },
+  "input_report_sha256": {
+    "css-01-of-32.json": "684a78b7d690724b4abc4c0631a6326daf2521378034afc00f54cc1d1c222740",
+    "css-02-of-32.json": "7debbc2707738fecdc31cfa6d154fc4d849e941da05c5aae96cc443d52ffcd46",
+    "css-03-of-32.json": "7a4335804d828223ad577aa7a9a1b249f875197fa9112600c51d15e7f63b6bdd",
+    "css-04-of-32.json": "460b1f247b36071f0643fe3f21dad90a811c3a5bd238131bf00c9b276c9abb4a",
+    "css-05-of-32.json": "1ed78ed0c57b242468164c0ebedb80c6322c13d5dca4a699e4c055a38ff60d09",
+    "css-06-of-32.json": "57579beee40cbabcac3457c7a0dfb5f7b05d0d6ee7e76698c3ef56fe8706c8f0",
+    "css-07-of-32.json": "c96efb3bfae250a402cac3681f9dfeb5f9a537b43e187984c701d35aa8bcf3cc",
+    "css-08-of-32.json": "4a27a4dcde3a2dfa107c7d6bde8972956e21485c3f407b1cc19122cadd8925d7",
+    "css-09-of-32.json": "d10ea5f276b335490ad5dba980fde824d1f435098c45fa75de45ca97794ab7a3",
+    "css-10-of-32.json": "8726a2fe5bbd05e5bb9333e733af21ef067fd5d9afe510dbf3fe0b69cf9a7fec",
+    "css-11-of-32.json": "7f5162b8dafd10ed4298525c9f90d288d65bacd2fecca1b84d898b003de3de7f",
+    "css-12-of-32.json": "8bad159b0be86d5ebfbc72dbcfcbcabaa90ebd5a98bd2eb67df7060f80498735",
+    "css-13-of-32.json": "16e9c27748e5b3098f1072be6a0d89331b4cb3f2344c7c96c57d31f1ce7f8cbd",
+    "css-14-of-32.json": "bbfd1b86dd9b84ab70982bda1fb9945e4004911934c371b367df043677e69880",
+    "css-15-of-32.json": "8137cf9c545ed8dc09e346b12099897ac6ec6a367068f57fc3badaa0e2d0aed4",
+    "wide_css_report_v22.json": "cbe101482ac00c72ff5902a9c824e7a3367aba340ccc7c539bf7af05c5df67d9"
+  },
+  "inventory_sha256": "46753f0c92ffbe58c0420f59cb117b947eb6016cf68b966364a7457b49616737",
+  "native_error_case_counts": {
+    "ElementLimit": 1,
+    "InvalidMetrics": 4,
+    "InvalidSyntax": 5,
+    "UnclosedElement": 232,
+    "UnsupportedAtRule": 28,
+    "UnsupportedAttributeSyntax": 19,
+    "UnsupportedDimensionTarget": 56,
+    "UnsupportedDisplay": 7,
+    "UnsupportedElement": 7,
+    "UnsupportedEndTag": 130,
+    "UnsupportedMedia": 3,
+    "UnsupportedProperty": 1254,
+    "UnsupportedSelector": 47,
+    "UnsupportedSupports": 13,
+    "UnsupportedText": 6,
+    "UnsupportedTextEntity": 13,
+    "UnsupportedValue": 808
+  },
+  "not_run_eligible": 2318,
+  "not_run_shards": [
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+  ],
+  "paired": {
+    "both_match_upstream_relationship": 73,
+    "native_mismatch": 2,
+    "unscored": 2323
+  },
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "scope": "Cumulative sealed shards 0–15; checkpoint_by_shard distinguishes new runs and retained earlier evidence.",
+  "zig": {
+    "mismatch": 2,
+    "pass": 73,
+    "unsupported": 2323
+  },
+  "checkpoint_by_shard": {
+    "0": 22,
+    "1": 18,
+    "2": 18,
+    "3": 18,
+    "4": 18,
+    "5": 18,
+    "6": 18,
+    "7": 18,
+    "8": 19,
+    "9": 19,
+    "10": 20,
+    "11": 20,
+    "12": 21,
+    "13": 21,
+    "14": 22,
+    "15": 22
+  }
+}

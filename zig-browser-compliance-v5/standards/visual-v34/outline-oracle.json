@@ -1,0 +1,9 @@
+{
+  "face_sha256": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d",
+  "fontTools": "4.61.1",
+  "simple_glyphs": 1819,
+  "simple_segments": 47537,
+  "empty_glyphs": 33,
+  "refused_composites": 1465,
+  "expectation_sha256": "48b592a9e3313fd3d5d7e033a692e47d45f0fce0ff861c6af548a48faff7ecff"
+}

@@ -1,0 +1,68 @@
+test_coordinate_and_semantic_activation_produce_same_frame (__main__.Journey.test_coordinate_and_semantic_activation_produce_same_frame) ... ok
+test_live_linked_css_journey_with_atomic_failures_and_cached_history (__main__.Journey.test_live_linked_css_journey_with_atomic_failures_and_cached_history) ... ok
+test_unsupported_initial_route_never_reaches_loopback_server (__main__.Journey.test_unsupported_initial_route_never_reaches_loopback_server) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.550s
+
+OK
+test_action_rectangle_and_css_color_match_burin_svg (__main__.StyledRuntimeTests.test_action_rectangle_and_css_color_match_burin_svg) ... ok
+test_aggregate_stylesheet_rule_budget_has_no_partial_snapshot (__main__.StyledRuntimeTests.test_aggregate_stylesheet_rule_budget_has_no_partial_snapshot) ... ok
+test_authored_dimensions_match_glyph_flow_action_rect_and_burin_box (__main__.StyledRuntimeTests.test_authored_dimensions_match_glyph_flow_action_rect_and_burin_box) ... ok
+test_bordered_background_css_boxes_remain_one_action (__main__.StyledRuntimeTests.test_bordered_background_css_boxes_remain_one_action) ... ok
+test_different_viewport_lays_out_shared_glyphs_and_actions (__main__.StyledRuntimeTests.test_different_viewport_lays_out_shared_glyphs_and_actions) ... ok
+test_document_path_resolves_relative_and_root_stylesheets_at_the_same_origin (__main__.StyledRuntimeTests.test_document_path_resolves_relative_and_root_stylesheets_at_the_same_origin) ... ok
+test_fixed_first_frame_rejects_other_modes_before_paint (__main__.StyledRuntimeTests.test_fixed_first_frame_rejects_other_modes_before_paint) ... ok
+test_fixed_first_frame_scroll_behavior_keeps_paint_and_actions (__main__.StyledRuntimeTests.test_fixed_first_frame_scroll_behavior_keeps_paint_and_actions) ... ok
+test_full_specificity_and_ties_reach_glyph_paint (__main__.StyledRuntimeTests.test_full_specificity_and_ties_reach_glyph_paint) ... ok
+test_hidden_and_clipped_controls_have_no_rect_or_glyph (__main__.StyledRuntimeTests.test_hidden_and_clipped_controls_have_no_rect_or_glyph) ... ok
+test_hidden_subtree_changes_neither_paint_nor_agent_output (__main__.StyledRuntimeTests.test_hidden_subtree_changes_neither_paint_nor_agent_output) ... ok
+test_http_streaming_document_budget_for_each_body_framing (__main__.StyledRuntimeTests.test_http_streaming_document_budget_for_each_body_framing) ... ok
+test_identical_fixture_over_network_and_stdin (__main__.StyledRuntimeTests.test_identical_fixture_over_network_and_stdin) ... ok
+test_inherited_text_color_and_default_control_color_keep_distinct_paint (__main__.StyledRuntimeTests.test_inherited_text_color_and_default_control_color_keep_distinct_paint) ... ok
+test_inline_color_prefers_cascade_value_and_moves_box_after_reveal (__main__.StyledRuntimeTests.test_inline_color_prefers_cascade_value_and_moves_box_after_reveal) ... ok
+test_invalid_cli_options_never_emit_partial_frames (__main__.StyledRuntimeTests.test_invalid_cli_options_never_emit_partial_frames) ... ok
+test_invalid_dimensions_are_rejected_without_partial_snapshot (__main__.StyledRuntimeTests.test_invalid_dimensions_are_rejected_without_partial_snapshot) ... ok
+test_linked_stylesheets_follow_document_cascade_without_preprocessing (__main__.StyledRuntimeTests.test_linked_stylesheets_follow_document_cascade_without_preprocessing) ... ok
+test_native_script_from_live_http_revises_actual_burin_frame (__main__.StyledRuntimeTests.test_native_script_from_live_http_revises_actual_burin_frame) ... ok
+test_non_control_background_does_not_inherit_or_bind_action (__main__.StyledRuntimeTests.test_non_control_background_does_not_inherit_or_bind_action) ... ok
+test_partial_viewport_clips_the_action_rect_and_glyphs (__main__.StyledRuntimeTests.test_partial_viewport_clips_the_action_rect_and_glyphs) ... ok
+test_percentage_width_constraint_matches_burin_and_action_geometry (__main__.StyledRuntimeTests.test_percentage_width_constraint_matches_burin_and_action_geometry) ... ok
+test_rejected_styles_send_no_partial_snapshot (__main__.StyledRuntimeTests.test_rejected_styles_send_no_partial_snapshot) ... ok
+test_responsive_styles_change_the_visible_button_and_svg (__main__.StyledRuntimeTests.test_responsive_styles_change_the_visible_button_and_svg) ... ok
+test_scroll_removes_old_action_and_translates_visible_glyphs (__main__.StyledRuntimeTests.test_scroll_removes_old_action_and_translates_visible_glyphs) ... ok
+test_snapshot_tree_capacity_on_same_size_wide_and_deep_pages (__main__.StyledRuntimeTests.test_snapshot_tree_capacity_on_same_size_wide_and_deep_pages) ... ok
+test_stable_js_reveals_panel_without_retargeting_a_published_action (__main__.StyledRuntimeTests.test_stable_js_reveals_panel_without_retargeting_a_published_action) ... ok
+test_stable_page_pins_stylesheets_to_navigation_and_never_refetches_on_activation (__main__.StyledRuntimeTests.test_stable_page_pins_stylesheets_to_navigation_and_never_refetches_on_activation) ... ok
+test_stdin_document_budget_preserves_tail_and_protects_every_mode (__main__.StyledRuntimeTests.test_stdin_document_budget_preserves_tail_and_protects_every_mode) ... ok
+test_stylesheet_capability_denies_unapproved_references_before_network (__main__.StyledRuntimeTests.test_stylesheet_capability_denies_unapproved_references_before_network) ... ok
+test_stylesheet_http_and_css_limits_fail_without_publishing_partial_frame (__main__.StyledRuntimeTests.test_stylesheet_http_and_css_limits_fail_without_publishing_partial_frame) ... ok
+test_stylesheet_ingress_accepts_exact_aggregate_limit_and_refuses_one_extra_byte (__main__.StyledRuntimeTests.test_stylesheet_ingress_accepts_exact_aggregate_limit_and_refuses_one_extra_byte) ... ok
+test_stylesheet_integrity_gates_exact_bytes_before_cascade (__main__.StyledRuntimeTests.test_stylesheet_integrity_gates_exact_bytes_before_cascade) ... ok
+test_truncated_http_document_has_no_partial_snapshot (__main__.StyledRuntimeTests.test_truncated_http_document_has_no_partial_snapshot) ... ok
+test_verified_linked_css_uses_larger_compiler_source_budget (__main__.StyledRuntimeTests.test_verified_linked_css_uses_larger_compiler_source_budget) ... ok
+test_wrong_http_media_type_has_no_partial_snapshot (__main__.StyledRuntimeTests.test_wrong_http_media_type_has_no_partial_snapshot) ... ok
+
+----------------------------------------------------------------------
+Ran 36 tests in 1.003s
+
+OK
+Build Summary: 15/15 steps succeeded; 13/13 tests passed
+test-journey success
++- run python3 success 1s
+   +- compile exe zig-styled-browser safe native success 53s MaxRSS:854M
+      +- options success
+      +- options success
+audit success
++- test success
+|  +- run python3 success 1s
+|  |  +- compile exe zig-styled-browser safe native (+2 more reused dependencies)
+|  +- run test 4 pass (4 total) 14ms MaxRSS:5M
+|  |  +- compile test safe native success 44s MaxRSS:831M
+|  |     +- options (reused)
+|  +- run test 6 pass (6 total) 1ms MaxRSS:2M
+|  |  +- compile test safe native success 20s MaxRSS:454M
+|  +- run test 3 pass (3 total) 2ms MaxRSS:2M
+|     +- compile test safe native success 22s MaxRSS:447M
++- zig fmt --check success
+

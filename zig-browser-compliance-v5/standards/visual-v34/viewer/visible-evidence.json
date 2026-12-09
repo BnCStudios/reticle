@@ -1,0 +1,399 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "chromium_version": "158.0.8127.107",
+  "input_sha256": {
+    "/fixture": "7198761b51a8ea314d783fb4ad67b9a080a32e5053e2b926438f34705420d62d",
+    "/story.css": "e7dea61cf87b0c8d85a4d79caec0e02252a52b5519e712ae30ed089b275b49d3",
+    "field-notes": "7a2eb1b6cb5f2f2d160d28cb2a547b0ab8bb4886067634238c6293ca30cb2d35"
+  },
+  "integrated_compared_revisions": 7,
+  "native_action_sequence": [
+    [
+      1,
+      "16"
+    ],
+    [
+      2,
+      "19"
+    ],
+    [
+      3,
+      "22"
+    ],
+    [
+      4,
+      "25"
+    ],
+    [
+      5,
+      "16"
+    ],
+    [
+      6,
+      "28"
+    ]
+  ],
+  "native_sha256": "403d001bf73e8f2f60b4f7636a258c9f6529f94db748f5b9470b99631d2891be",
+  "rasterizer": "Inkscape 1.4 (e7c3feb100, 2024-10-09)",
+  "revisions": [
+    {
+      "actions": [
+        {
+          "id": 16,
+          "key": "16",
+          "name": "Review & choose",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 8
+          }
+        }
+      ],
+      "chromium_png_sha256": "0f4968af98728ecd24e92421d64bb8448d331ffdf55f7c4c3042ecc03f3564a2",
+      "input": null,
+      "native_png_sha256": "20252101dea16d602a57a4b2fd816a8bb45a2e8ea4d0c03c7476967cd91656d1",
+      "native_svg_sha256": "730ba559d809fe2e6cc8fe28233cce1ef95a583ebd3c1c6c3014c5f81a57da8a",
+      "panels": {
+        "preview": null,
+        "summary": null
+      },
+      "revision": 1,
+      "summary": "The first named action is available.",
+      "title": "Ready"
+    },
+    {
+      "actions": [
+        {
+          "id": 19,
+          "key": "19",
+          "name": "Show shared fields",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 40
+          }
+        },
+        {
+          "id": 22,
+          "key": "22",
+          "name": "Confirm locally",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 64
+          }
+        },
+        {
+          "id": 28,
+          "key": "28",
+          "name": "Reset",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 88
+          }
+        }
+      ],
+      "chromium_png_sha256": "b2d4f236807d9462605edd35d049d121af9dff2f800cce6a1a1502a350db6f5e",
+      "input": [
+        "review",
+        true,
+        1
+      ],
+      "native_png_sha256": "72cab7e9e6bf0c9aea99bde45c298e39d3ea9bf4d7a1753d806578ad88414a43",
+      "native_svg_sha256": "4926f3e7b068044b262eca3379a7104ec857d90510d03ac71b916226d30eb1d2",
+      "panels": {
+        "preview": null,
+        "summary": {
+          "color": "rgb(34, 68, 102)",
+          "rect": {
+            "height": 32,
+            "width": 240,
+            "x": 8,
+            "y": 8
+          }
+        }
+      },
+      "revision": 2,
+      "summary": "A real pointer activation shows the shift summary.",
+      "title": "Review"
+    },
+    {
+      "actions": [
+        {
+          "id": 22,
+          "key": "22",
+          "name": "Confirm locally",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 64
+          }
+        },
+        {
+          "id": 28,
+          "key": "28",
+          "name": "Reset",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 88
+          }
+        }
+      ],
+      "chromium_png_sha256": "cb00979ee3fcad513cfe8cb67f2faee7e832d8ae0245e52b1dd76fd6a9002eb3",
+      "input": [
+        "details",
+        true,
+        0
+      ],
+      "native_png_sha256": "b462915feb4508e167eecf7683e8b30f0561a0c2cc0ccdfed3e5ee33bb315893",
+      "native_svg_sha256": "60fdc4721a402d4d5af77dfd147e1e4a9f165cb0a13db0b5d4755f00095298d8",
+      "panels": {
+        "preview": {
+          "color": "rgb(102, 51, 34)",
+          "rect": {
+            "height": 24,
+            "width": 216,
+            "x": 8,
+            "y": 40
+          }
+        },
+        "summary": {
+          "color": "rgb(34, 68, 102)",
+          "rect": {
+            "height": 32,
+            "width": 240,
+            "x": 8,
+            "y": 8
+          }
+        }
+      },
+      "revision": 3,
+      "summary": "A real keyboard activation reveals the fields; control coordinates are compared against Zig.",
+      "title": "Disclosure"
+    },
+    {
+      "actions": [
+        {
+          "id": 25,
+          "key": "25",
+          "name": "Undo 9007199254740999",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 8
+          }
+        }
+      ],
+      "chromium_png_sha256": "f2a32ba5c7786513c7e536ee2f0680da68f0f72fc5cfb1f138bbb5310b36f0aa",
+      "input": [
+        "confirm",
+        true,
+        1
+      ],
+      "native_png_sha256": "fbcdc406696f29714a17b13e861c89dd51ff0b314eff5d92ca7f258e507c3f5b",
+      "native_svg_sha256": "dc0f76f14f83a12fac821828f09d2b65eadcafc9e5875004949b3d9bc4475ad2",
+      "panels": {
+        "preview": null,
+        "summary": null
+      },
+      "revision": 4,
+      "summary": "The run preserves a confirmation number above JavaScript's Number exact-integer range.",
+      "title": "Confirmed"
+    },
+    {
+      "actions": [
+        {
+          "id": 16,
+          "key": "16",
+          "name": "Cancelled 21",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 8
+          }
+        }
+      ],
+      "chromium_png_sha256": "58281da1e918ca59bb3bf7ffccedb7f63ab76f1b3b5df96d4d16f40ce38b8bad",
+      "input": [
+        "cancel",
+        true,
+        0
+      ],
+      "native_png_sha256": "3fed38268ce102d84f2b693bdc70498f25ffbc331545faee89819053d19f1783",
+      "native_svg_sha256": "fdac0d35d04b878441c4b16e5fed4c22f9edd90cf889014fc7fb1f3e5d5d9dcb",
+      "panels": {
+        "preview": null,
+        "summary": null
+      },
+      "revision": 5,
+      "summary": "Undo runs through the actual script and updates the visible action label.",
+      "title": "Cancelled"
+    },
+    {
+      "actions": [
+        {
+          "id": 19,
+          "key": "19",
+          "name": "Show shared fields",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 40
+          }
+        },
+        {
+          "id": 22,
+          "key": "22",
+          "name": "Confirm locally",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 64
+          }
+        },
+        {
+          "id": 28,
+          "key": "28",
+          "name": "Reset",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 88
+          }
+        }
+      ],
+      "chromium_png_sha256": "b2d4f236807d9462605edd35d049d121af9dff2f800cce6a1a1502a350db6f5e",
+      "input": [
+        "review",
+        true,
+        1
+      ],
+      "native_png_sha256": "72cab7e9e6bf0c9aea99bde45c298e39d3ea9bf4d7a1753d806578ad88414a43",
+      "native_svg_sha256": "4926f3e7b068044b262eca3379a7104ec857d90510d03ac71b916226d30eb1d2",
+      "panels": {
+        "preview": null,
+        "summary": {
+          "color": "rgb(34, 68, 102)",
+          "rect": {
+            "height": 32,
+            "width": 240,
+            "x": 8,
+            "y": 8
+          }
+        }
+      },
+      "revision": 6,
+      "summary": "Hide/show preserves the native key and the Chromium object reference.",
+      "title": "Review again"
+    },
+    {
+      "actions": [
+        {
+          "id": 16,
+          "key": "16",
+          "name": "Review & choose",
+          "rect": {
+            "height": 24,
+            "width": 176,
+            "x": 8,
+            "y": 8
+          }
+        }
+      ],
+      "chromium_png_sha256": "0f4968af98728ecd24e92421d64bb8448d331ffdf55f7c4c3042ecc03f3564a2",
+      "input": [
+        "reset",
+        true,
+        1
+      ],
+      "native_png_sha256": "20252101dea16d602a57a4b2fd816a8bb45a2e8ea4d0c03c7476967cd91656d1",
+      "native_svg_sha256": "730ba559d809fe2e6cc8fe28233cce1ef95a583ebd3c1c6c3014c5f81a57da8a",
+      "panels": {
+        "preview": null,
+        "summary": null
+      },
+      "revision": 7,
+      "summary": "The final native SVG is byte-identical to the opening frame.",
+      "title": "Reset"
+    },
+    {
+      "actions": [
+        {
+          "id": 17,
+          "name": "Review shift",
+          "rect": {
+            "height": 30,
+            "width": 150,
+            "x": 26,
+            "y": 183
+          }
+        }
+      ],
+      "body": {
+        "height": 209,
+        "width": 404,
+        "x": 18,
+        "y": 12
+      },
+      "chromium_png_sha256": "8a692b2b3b79b52937822e34308dc591426a783bd28b5ee83a5680021d241320",
+      "native_png_sha256": "d55371a81c6a188f34d4b8c6d560e95caf69d339bdbe2b70f7b8bfdab2d96fa0",
+      "native_svg_sha256": "efd46ba6c192f7b8d81d27172bf647723956b8af2f9fc7f706aa24a95b0fb465",
+      "source_sha256": "7a2eb1b6cb5f2f2d160d28cb2a547b0ab8bb4886067634238c6293ca30cb2d35",
+      "split_paint_samples": {
+        "body": {
+          "chromium_rgb": [
+            238,
+            232,
+            222
+          ],
+          "native_rgb": [
+            238,
+            232,
+            222
+          ],
+          "point": [
+            20,
+            14
+          ]
+        },
+        "root": {
+          "chromium_rgb": [
+            24,
+            55,
+            48
+          ],
+          "native_rgb": [
+            24,
+            55,
+            48
+          ],
+          "point": [
+            1,
+            1
+          ]
+        }
+      },
+      "summary": "The dark root frame and light body paint both match at sampled pixels. The body and action boxes match.",
+      "title": "Field Notes"
+    }
+  ],
+  "scope": "Actual captures. Geometry and milestone-scoped comparisons only; no full screenshot parity.",
+  "size": [
+    440,
+    300
+  ],
+  "source_story_sha256": "63561f7fde2632ebbeb823311b41960b4ce25203d88893baac5e062a099a8895"
+}

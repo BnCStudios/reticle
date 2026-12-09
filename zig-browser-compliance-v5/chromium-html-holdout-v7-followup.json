@@ -1,0 +1,4992 @@
+{
+  "schema": 1,
+  "scope": "element localName, literal text, and preorder parent indices only",
+  "browser": {
+    "version": "Google Chrome for Testing 158.0.8127.107",
+    "binary_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "strict_binary_sha256": "6679a0ae893cb05fae3d45bf81090a6abd7b7a9d903539141725871e114c5ef0",
+  "strict": {
+    "pass": 2,
+    "fail": 38,
+    "not_run": 0
+  },
+  "cases": [
+    {
+      "id": "HTML-H001",
+      "group": "document",
+      "feature": "Empty input",
+      "source": "",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [],
+          "first_difference": {
+            "chromium_rows": 3,
+            "zig_rows": 0
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H002",
+      "group": "document",
+      "feature": "Doctype and title without body",
+      "source": "<!doctype html><title>Hours</title>",
+      "source_sha256": "7bb8f3e7ec92cded76c72fc10a9a80326f4816348b5ef23bf842049b29e87a94",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 1,
+          "value": "title"
+        },
+        {
+          "kind": "text",
+          "parent": 2,
+          "value": "Hours"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "title"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "Hours"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "title"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "title"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Hours"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H003",
+      "group": "document",
+      "feature": "Literal text before the first block",
+      "source": "Front desk<main><h1>Hours</h1></main>",
+      "source_sha256": "97affbb9419eb991840efe7286130a5627a5e55835ed1ecac391900ecef5ba62",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "text",
+          "parent": 2,
+          "value": "Front desk"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "main"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "h1"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "Hours"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "text",
+              "parent": null,
+              "value": "Front desk"
+            },
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "main"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "h1"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Hours"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "text",
+              "parent": null,
+              "value": "Front desk"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Front desk"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "main"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "h1"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Hours"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H004",
+      "group": "document",
+      "feature": "Metadata followed by body without end tags",
+      "source": "<meta charset=utf-8><title>Field notes</title><article>Notes",
+      "source_sha256": "f12c2bf1b5ddba9c24d33a8aaaab4b121f4aea46183309b6f32deec39ebd5563",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 1,
+          "value": "meta"
+        },
+        {
+          "kind": "element",
+          "parent": 1,
+          "value": "title"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Field notes"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 5,
+          "value": "article"
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": "Notes"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnclosedElement"
+          },
+          "first_difference": {
+            "parse_error": "UnclosedElement"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "meta"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "title"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Field notes"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 5,
+              "value": "article"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": "Notes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H005",
+      "group": "document",
+      "feature": "Explicit body and omitted head",
+      "source": "<html lang=en><body><nav>Map</nav></body></html>",
+      "source_sha256": "6376e51aaa1ecea57654b9891962056f3fc0d8edba4aba03b942b8948e3932be",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "nav"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Map"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "nav"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Map"
+            }
+          ],
+          "first_difference": {
+            "row": 1,
+            "chromium": {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "nav"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Map"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H006",
+      "group": "document",
+      "feature": "Text after the explicit body",
+      "source": "<html><head></head><body><section>Inside</section></body>Outside</html>",
+      "source_sha256": "a460290efe29617a6ad33e15dfc161baaabb6272d81c2dbfec06b321e2f778fc",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "section"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Inside"
+        },
+        {
+          "kind": "text",
+          "parent": 2,
+          "value": "Outside"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "section"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Inside"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "Outside"
+            }
+          ],
+          "first_difference": {
+            "row": 5,
+            "chromium": {
+              "kind": "text",
+              "parent": 2,
+              "value": "Outside"
+            },
+            "zig": {
+              "kind": "text",
+              "parent": 0,
+              "value": "Outside"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "section"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Inside"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Outside"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H007",
+      "group": "document",
+      "feature": "Explicit empty document",
+      "source": "<!doctype html><html><head></head><body></body></html>",
+      "source_sha256": "166a4ec3cb90d525f7f744c7616c01b36bebd6dcecd486c8f5be14ccc0a7b3da",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            }
+          ]
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H008",
+      "group": "document",
+      "feature": "Ordered document siblings with nested anchor",
+      "source": "<html><head></head><body><header>Library</header><article><p><a>Guide</a> for visitors</p></article><footer>Hours</footer></body></html>",
+      "source_sha256": "71749a93472cfa0ee0b34edd308cba91051b040e69dd9c65b7333b968ea9a23d",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "header"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Library"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "article"
+        },
+        {
+          "kind": "element",
+          "parent": 5,
+          "value": "p"
+        },
+        {
+          "kind": "element",
+          "parent": 6,
+          "value": "a"
+        },
+        {
+          "kind": "text",
+          "parent": 7,
+          "value": "Guide"
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": " for visitors"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "footer"
+        },
+        {
+          "kind": "text",
+          "parent": 10,
+          "value": "Hours"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "header"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Library"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "article"
+            },
+            {
+              "kind": "element",
+              "parent": 5,
+              "value": "p"
+            },
+            {
+              "kind": "element",
+              "parent": 6,
+              "value": "a"
+            },
+            {
+              "kind": "text",
+              "parent": 7,
+              "value": "Guide"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": " for visitors"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "footer"
+            },
+            {
+              "kind": "text",
+              "parent": 10,
+              "value": "Hours"
+            }
+          ]
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "header"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Library"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "article"
+            },
+            {
+              "kind": "element",
+              "parent": 5,
+              "value": "p"
+            },
+            {
+              "kind": "element",
+              "parent": 6,
+              "value": "a"
+            },
+            {
+              "kind": "text",
+              "parent": 7,
+              "value": "Guide"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": " for visitors"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "footer"
+            },
+            {
+              "kind": "text",
+              "parent": 10,
+              "value": "Hours"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H009",
+      "group": "recovery",
+      "feature": "Paragraph followed by section",
+      "source": "<p>Opening<section>Chapter</section>Closing",
+      "source_sha256": "dad36a27323e8b23b4183baccd32ccf7a2011983b128717cc8bb78edce260e42",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Opening"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "section"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "Chapter"
+        },
+        {
+          "kind": "text",
+          "parent": 2,
+          "value": "Closing"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnclosedElement"
+          },
+          "first_difference": {
+            "parse_error": "UnclosedElement"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Opening"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "section"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Chapter"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Closing"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H010",
+      "group": "recovery",
+      "feature": "Nested unordered list and optional item end tags",
+      "source": "<ul><li>Fruit<ul><li>Apple<li>Pear</ul><li>Bread</ul>",
+      "source_sha256": "85a8d79a804337d1b56c4dac25137817d24b13ab7c62a195b18ef790cc08c487",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "ul"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "li"
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Fruit"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "ul"
+        },
+        {
+          "kind": "element",
+          "parent": 6,
+          "value": "li"
+        },
+        {
+          "kind": "text",
+          "parent": 7,
+          "value": "Apple"
+        },
+        {
+          "kind": "element",
+          "parent": 6,
+          "value": "li"
+        },
+        {
+          "kind": "text",
+          "parent": 9,
+          "value": "Pear"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "li"
+        },
+        {
+          "kind": "text",
+          "parent": 11,
+          "value": "Bread"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "ul"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "li"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "Fruit"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "ul"
+            },
+            {
+              "kind": "element",
+              "parent": 6,
+              "value": "li"
+            },
+            {
+              "kind": "text",
+              "parent": 7,
+              "value": "Apple"
+            },
+            {
+              "kind": "element",
+              "parent": 6,
+              "value": "li"
+            },
+            {
+              "kind": "text",
+              "parent": 9,
+              "value": "Pear"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "li"
+            },
+            {
+              "kind": "text",
+              "parent": 11,
+              "value": "Bread"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H011",
+      "group": "recovery",
+      "feature": "Headings closed by another heading",
+      "source": "<h2>First<h3>Second</h3><p>Next",
+      "source_sha256": "4a7dc34d01816e8200085cc0d4032f210604ed92f1c8bde0780052f43b78513a",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "h2"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "First"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "h3"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "Second"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 7,
+          "value": "Next"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnclosedElement"
+          },
+          "first_difference": {
+            "parse_error": "UnclosedElement"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "h2"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "First"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "h3"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Second"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 7,
+              "value": "Next"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H012",
+      "group": "recovery",
+      "feature": "Nested misordered inline nodes",
+      "source": "<p><strong>Bold<em>Both</strong>Italic</em>Plain</p>",
+      "source_sha256": "3b656d05956e59ec09899254f42802131e9266328696f21a25016a2ccce97386",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "strong"
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Bold"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "em"
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": "Both"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "em"
+        },
+        {
+          "kind": "text",
+          "parent": 8,
+          "value": "Italic"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Plain"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "strong"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "Bold"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "em"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": "Both"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "em"
+            },
+            {
+              "kind": "text",
+              "parent": 8,
+              "value": "Italic"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Plain"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H013",
+      "group": "recovery",
+      "feature": "Missing paragraph start with trailing close",
+      "source": "<section>Lead</p><span>Trail</span></section>",
+      "source_sha256": "b88ef92d8cf6222d1bdd033843802253942e8e0fae3a0da699342d1c1436aa38",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "section"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Lead"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "p"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "span"
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": "Trail"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "section"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Lead"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "p"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "span"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": "Trail"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H014",
+      "group": "recovery",
+      "feature": "Unmatched end tag around balanced elements",
+      "source": "<div><em>First</em></aside>Second</div>",
+      "source_sha256": "7d9e9d3e75f987e0796489b6c849c9ffcce1550771937ddd87ba84842260881f",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "div"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "em"
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "First"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Second"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "div"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "em"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "First"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Second"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H015",
+      "group": "recovery",
+      "feature": "Self-closing syntax on an HTML non-void tag",
+      "source": "<article/><p>Read</p>",
+      "source_sha256": "6f34e0c6ff2031010fdb5e787b3215b9cf6adb3b118ce45cce13c50a3df27dfa",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "article"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Read"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnclosedElement"
+          },
+          "first_difference": {
+            "parse_error": "UnclosedElement"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "article"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "Read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H016",
+      "group": "recovery",
+      "feature": "Void closing tag handled in body context",
+      "source": "<p>Before</br>After</p>",
+      "source_sha256": "e4c0f0b632dada2a8c65e6f3142ad985fd11952be8e411c52edb7485ae6ad813",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Before"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "br"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "After"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Before"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "br"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "After"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H017",
+      "group": "table/forms",
+      "feature": "Consecutive rows and cells without end tags",
+      "source": "<table><tr><th>Day<th>Hours<tr><td>Mon<td>9-5</table>",
+      "source_sha256": "2ec71a728c80e98fc7e1c6efe6e163c5938ede2d7fb94ee39c728c9437a3f053",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "table"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "tbody"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "tr"
+        },
+        {
+          "kind": "element",
+          "parent": 5,
+          "value": "th"
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": "Day"
+        },
+        {
+          "kind": "element",
+          "parent": 5,
+          "value": "th"
+        },
+        {
+          "kind": "text",
+          "parent": 8,
+          "value": "Hours"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "tr"
+        },
+        {
+          "kind": "element",
+          "parent": 10,
+          "value": "td"
+        },
+        {
+          "kind": "text",
+          "parent": 11,
+          "value": "Mon"
+        },
+        {
+          "kind": "element",
+          "parent": 10,
+          "value": "td"
+        },
+        {
+          "kind": "text",
+          "parent": 13,
+          "value": "9-5"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "table"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "tbody"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 5,
+              "value": "th"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": "Day"
+            },
+            {
+              "kind": "element",
+              "parent": 5,
+              "value": "th"
+            },
+            {
+              "kind": "text",
+              "parent": 8,
+              "value": "Hours"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 10,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 11,
+              "value": "Mon"
+            },
+            {
+              "kind": "element",
+              "parent": 10,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 13,
+              "value": "9-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H018",
+      "group": "table/forms",
+      "feature": "Colgroup implied for col children",
+      "source": "<table><col><col><tr><td>A</td><td>B</td></tr></table>",
+      "source_sha256": "e9e61b2078b5d61f86af427ecd1bab8510bde744e9719bfd64f93f25dd463ade",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "table"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "colgroup"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "col"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "col"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "tbody"
+        },
+        {
+          "kind": "element",
+          "parent": 7,
+          "value": "tr"
+        },
+        {
+          "kind": "element",
+          "parent": 8,
+          "value": "td"
+        },
+        {
+          "kind": "text",
+          "parent": 9,
+          "value": "A"
+        },
+        {
+          "kind": "element",
+          "parent": 8,
+          "value": "td"
+        },
+        {
+          "kind": "text",
+          "parent": 11,
+          "value": "B"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "table"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "col"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "col"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "A"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": "B"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "table"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "table"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "colgroup"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "col"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "col"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "tbody"
+            },
+            {
+              "kind": "element",
+              "parent": 7,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 8,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 9,
+              "value": "A"
+            },
+            {
+              "kind": "element",
+              "parent": 8,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 11,
+              "value": "B"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H019",
+      "group": "table/forms",
+      "feature": "Caption, explicit rowgroup and footer",
+      "source": "<table><caption>Market</caption><tbody><tr><td>Fruit</td></tr></tbody><tfoot><tr><td>Total</td></tr></tfoot></table>",
+      "source_sha256": "5d195ddf3322cd443648c20b26aa9a18236f8a71bb5645513ef782b5ec83b134",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "table"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "caption"
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Market"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "tbody"
+        },
+        {
+          "kind": "element",
+          "parent": 6,
+          "value": "tr"
+        },
+        {
+          "kind": "element",
+          "parent": 7,
+          "value": "td"
+        },
+        {
+          "kind": "text",
+          "parent": 8,
+          "value": "Fruit"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "tfoot"
+        },
+        {
+          "kind": "element",
+          "parent": 10,
+          "value": "tr"
+        },
+        {
+          "kind": "element",
+          "parent": 11,
+          "value": "td"
+        },
+        {
+          "kind": "text",
+          "parent": 12,
+          "value": "Total"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "table"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "caption"
+            },
+            {
+              "kind": "text",
+              "parent": 1,
+              "value": "Market"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "tbody"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Fruit"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "tfoot"
+            },
+            {
+              "kind": "element",
+              "parent": 7,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 8,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 9,
+              "value": "Total"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "table"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "table"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "caption"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "Market"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "tbody"
+            },
+            {
+              "kind": "element",
+              "parent": 6,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 7,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 8,
+              "value": "Fruit"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "tfoot"
+            },
+            {
+              "kind": "element",
+              "parent": 10,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 11,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 12,
+              "value": "Total"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H020",
+      "group": "table/forms",
+      "feature": "Foster parent an element before table",
+      "source": "<section><table><p>Legend</p><tr><td>Cell</td></tr></table></section>",
+      "source_sha256": "c72631c5010f26b78e7bc702662e8aa98aebea9e3c4e339ebba5b8d9242cc91b",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "section"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Legend"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "table"
+        },
+        {
+          "kind": "element",
+          "parent": 6,
+          "value": "tbody"
+        },
+        {
+          "kind": "element",
+          "parent": 7,
+          "value": "tr"
+        },
+        {
+          "kind": "element",
+          "parent": 8,
+          "value": "td"
+        },
+        {
+          "kind": "text",
+          "parent": 9,
+          "value": "Cell"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "section"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "table"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Legend"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Cell"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "section"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "section"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "Legend"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "table"
+            },
+            {
+              "kind": "element",
+              "parent": 6,
+              "value": "tbody"
+            },
+            {
+              "kind": "element",
+              "parent": 7,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 8,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 9,
+              "value": "Cell"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H021",
+      "group": "table/forms",
+      "feature": "Text adjacent to table rowgroup",
+      "source": "<div>Before<table>Loose<tbody><tr><td>Cell</td></tr></tbody></table>After</div>",
+      "source_sha256": "48ae285f02da844df881e037bedd8f7b1d129e545983333a4ad08e998b074eec",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "div"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "BeforeLoose"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "table"
+        },
+        {
+          "kind": "element",
+          "parent": 5,
+          "value": "tbody"
+        },
+        {
+          "kind": "element",
+          "parent": 6,
+          "value": "tr"
+        },
+        {
+          "kind": "element",
+          "parent": 7,
+          "value": "td"
+        },
+        {
+          "kind": "text",
+          "parent": 8,
+          "value": "Cell"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "After"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "div"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "Before"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "table"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Loose"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "tbody"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 5,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": "Cell"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "After"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "div"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "div"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "BeforeLoose"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "table"
+            },
+            {
+              "kind": "element",
+              "parent": 5,
+              "value": "tbody"
+            },
+            {
+              "kind": "element",
+              "parent": 6,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 7,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 8,
+              "value": "Cell"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "After"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H022",
+      "group": "table/forms",
+      "feature": "Options implicitly close within select",
+      "source": "<select><option>January<option>February<option>March</select>",
+      "source_sha256": "bfdb651c1eb095399b692dc32308e43521c8037ee642c0ac8be8e47067e60684",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "select"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "option"
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "January"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "option"
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": "February"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "option"
+        },
+        {
+          "kind": "text",
+          "parent": 8,
+          "value": "March"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "select"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "option"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "January"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "option"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": "February"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "option"
+            },
+            {
+              "kind": "text",
+              "parent": 8,
+              "value": "March"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H023",
+      "group": "table/forms",
+      "feature": "Nested form start is ignored",
+      "source": "<form><p>Address<form><label>Street<input></label></form><button>Save</button></form>",
+      "source_sha256": "ad10984b00d2c9b46c348231a2478ea2987451dd54e80b45792afd723e77c0e3",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "form"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "Address"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "label"
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": "Street"
+        },
+        {
+          "kind": "element",
+          "parent": 6,
+          "value": "input"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "button"
+        },
+        {
+          "kind": "text",
+          "parent": 9,
+          "value": "Save"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "form"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "Address"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "label"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": "Street"
+            },
+            {
+              "kind": "element",
+              "parent": 6,
+              "value": "input"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "button"
+            },
+            {
+              "kind": "text",
+              "parent": 9,
+              "value": "Save"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H024",
+      "group": "table/forms",
+      "feature": "Option group boundaries",
+      "source": "<select><optgroup label=North><option>Maple<optgroup label=South><option>Pine</select>",
+      "source_sha256": "bd1896c1089ad8016b237df0a5950a78d2dcbe440ee02ffb2d6ec92c49c59656",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "select"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "optgroup"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "option"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "Maple"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "optgroup"
+        },
+        {
+          "kind": "element",
+          "parent": 7,
+          "value": "option"
+        },
+        {
+          "kind": "text",
+          "parent": 8,
+          "value": "Pine"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "select"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "optgroup"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "option"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Maple"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "optgroup"
+            },
+            {
+              "kind": "element",
+              "parent": 7,
+              "value": "option"
+            },
+            {
+              "kind": "text",
+              "parent": 8,
+              "value": "Pine"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H025",
+      "group": "text/tokenizer",
+      "feature": "Named entities chosen by longest match",
+      "source": "<p>&notin; &notit; &copy; &amp;</p>",
+      "source_sha256": "ab74dc3ddeba6a3e304681c431094b6878660386613a43db997469484b06ad41",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "∉ ¬it; © &"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "&notin; &notit; &copy; &amp;"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "∉ ¬it; © &"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H026",
+      "group": "text/tokenizer",
+      "feature": "Two-codepoint and uncommon named entities",
+      "source": "<p>&NotEqualTilde; &CounterClockwiseContourIntegral; &fjlig;</p>",
+      "source_sha256": "3c3d2ff666a78c4c5f88a326e3af64bffb17ea8c143d27339f096e3247483488",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "≂̸ ∳ fj"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "&NotEqualTilde; &CounterClockwiseContourIntegral; &fjlig;"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "≂̸ ∳ fj"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H027",
+      "group": "text/tokenizer",
+      "feature": "Numeric range replacement and Windows-1252 remapping",
+      "source": "<p>&#128; &#xD800; &#x110000; &#x80; &#160;</p>",
+      "source_sha256": "2b846b77e2e9a1fe90409dd8348efe3d4fb6640b7f6a2827ffe5a1650c4d9399",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "€ � � €  "
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "&#128; &#xD800; &#x110000; &#x80; &#160;"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "€ � � €  "
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H028",
+      "group": "text/tokenizer",
+      "feature": "Missing numeric-reference semicolon",
+      "source": "<p>Code &#65 text and &#x42!</p>",
+      "source_sha256": "f68bde535764bb22634c904168fc46eb237486ad34250f4bc8e8047ffed95913",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Code A text and B!"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "Code &#65 text and &#x42!"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Code A text and B!"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H029",
+      "group": "text/tokenizer",
+      "feature": "Unknown reference and bare ampersand",
+      "source": "<p>North & South &bogus; &amp; West</p>",
+      "source_sha256": "543710961c96ba7610982693f1989324a56da034de9ac9a069aa8320c4d6aee2",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "North & South &bogus; & West"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "North & South &bogus; &amp; West"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "North & South &bogus; & West"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H030",
+      "group": "text/tokenizer",
+      "feature": "Ordinary CRLF and CR text normalization",
+      "source": "<article>one\r\ntwo\rthree\nfour</article>",
+      "source_sha256": "bad2fef6c373a0f242d862cedb15079f2d96536dfc8e5f0b16d59563d6772ff4",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "article"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "one\ntwo\nthree\nfour"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "article"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "one\r\ntwo\rthree\nfour"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "article"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "article"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "one\ntwo\nthree\nfour"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H031",
+      "group": "text/tokenizer",
+      "feature": "Declaration resumes body tokens",
+      "source": "<main>a<?note item?><p>b</p><!-- okay -->c</main>",
+      "source_sha256": "0a463053a144cbf659c400d3e659cea199d39357df0cc5e3376c27a29f8c5dcd",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "main"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "a"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "b"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "c"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "main"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "a"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "<?note item?>"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "b"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "c"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "main"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "main"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "a"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "b"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "c"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H032",
+      "group": "text/tokenizer",
+      "feature": "Incomplete trailing start tag",
+      "source": "<p>A</p><address class='open",
+      "source_sha256": "16f9591369995b1dc850c2db96f7bfcb3e27a042dabdfa4a31321f838cfbd8f6",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "A"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnterminatedMarkup"
+          },
+          "first_difference": {
+            "parse_error": "UnterminatedMarkup"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "A"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H033",
+      "group": "special content",
+      "feature": "Title RCDATA and named reference in an omitted head",
+      "source": "<title>Q &quot;A&quot; <note></title><aside>From title</aside>",
+      "source_sha256": "07eafacd5e6190169659f572de86ab89dbf1cdda98aa77aa1acda8c8c1923f85",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 1,
+          "value": "title"
+        },
+        {
+          "kind": "text",
+          "parent": 2,
+          "value": "Q \"A\" <note>"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "aside"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "From title"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "title"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "Q &quot;A&quot; <note>"
+            },
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "aside"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "From title"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "title"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "title"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Q \"A\" <note>"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "aside"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "From title"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H034",
+      "group": "special content",
+      "feature": "RCDATA treats apparent start tag as text",
+      "source": "<textarea>first &lt;x&gt; <b>literal</b> &copy;</textarea><p>Read</p>",
+      "source_sha256": "5b1618bf6c741dba9b692c937d78ea52603402e6d10ddb559d008c91c1f16076",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "textarea"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "first <x> <b>literal</b> ©"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "Read"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "textarea"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "first &lt;x&gt; <b>literal</b> &copy;"
+            },
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Read"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "textarea"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "textarea"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "first <x> <b>literal</b> ©"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H035",
+      "group": "special content",
+      "feature": "Raw style leaves reference text unchanged",
+      "source": "<style>p::before{content:'&amp; <b>'}</style><p>Read</p>",
+      "source_sha256": "0a60bb5fb096629111a443839bb8920498386e5412326d3f0487582001b7f2f3",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 1,
+          "value": "style"
+        },
+        {
+          "kind": "text",
+          "parent": 2,
+          "value": "p::before{content:'&amp; <b>'}"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "Read"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "style"
+            },
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 1,
+              "value": "Read"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "style"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "style"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "p::before{content:'&amp; <b>'}"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H036",
+      "group": "special content",
+      "feature": "Raw script data and surrounding siblings",
+      "source": "<main>Before<script type='application/json'>{\"name\":\"A&B\",\"text\":\"<item>\"}</script>After</main>",
+      "source_sha256": "19bc2932aa4c302d33102c0df8f52912984141bfb4cd61f925f0b8407c4f1737",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "main"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Before"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "script"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "{\"name\":\"A&B\",\"text\":\"<item>\"}"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "After"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "main"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "Before"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "script"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "After"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "main"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "main"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Before"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "script"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "{\"name\":\"A&B\",\"text\":\"<item>\"}"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "After"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H037",
+      "group": "special content",
+      "feature": "Leading newline in listing mode",
+      "source": "<listing>\nfirst\nsecond</listing><p>After</p>",
+      "source_sha256": "2e73df3a705df80dd2e6aef1a99151c5e23a8334952aa0511017cf506a65122f",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "listing"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "first\nsecond"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "After"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "listing"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "\nfirst\nsecond"
+            },
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "After"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "listing"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "listing"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "first\nsecond"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "After"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H038",
+      "group": "special content",
+      "feature": "Template contains nested template and table",
+      "source": "<section>Before<template><table><tr><td>Cell</td></tr></table><template>Inner</template></template>After</section>",
+      "source_sha256": "252a92d135d4440fce7a4e591da130390a8524dc526d4ea32e4e0fe72370a44a",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "section"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "Before"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "template"
+        },
+        {
+          "kind": "text",
+          "parent": 3,
+          "value": "After"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "section"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "Before"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "template"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "table"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "tr"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "td"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Cell"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "template"
+            },
+            {
+              "kind": "text",
+              "parent": 7,
+              "value": "Inner"
+            },
+            {
+              "kind": "text",
+              "parent": 0,
+              "value": "After"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "section"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "section"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "Before"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "template"
+            },
+            {
+              "kind": "text",
+              "parent": 3,
+              "value": "After"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H039",
+      "group": "special content",
+      "feature": "SVG adjusted names and HTML integration point",
+      "source": "<svg viewBox='0 0 1 1'><foreignObject><section>Note</section></foreignObject><clipPath></clipPath></svg>",
+      "source_sha256": "179afd455ebb36567a3549e78856cbdc8c42803ac8d761470afa3b9296cabd66",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "foreignObject"
+        },
+        {
+          "kind": "element",
+          "parent": 4,
+          "value": "section"
+        },
+        {
+          "kind": "text",
+          "parent": 5,
+          "value": "Note"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "clipPath"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "svg"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "foreignobject"
+            },
+            {
+              "kind": "element",
+              "parent": 1,
+              "value": "section"
+            },
+            {
+              "kind": "text",
+              "parent": 2,
+              "value": "Note"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "clippath"
+            }
+          ],
+          "first_difference": {
+            "row": 0,
+            "chromium": {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            "zig": {
+              "kind": "element",
+              "parent": null,
+              "value": "svg"
+            }
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "svg"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "foreignObject"
+            },
+            {
+              "kind": "element",
+              "parent": 4,
+              "value": "section"
+            },
+            {
+              "kind": "text",
+              "parent": 5,
+              "value": "Note"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "clipPath"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "HTML-H040",
+      "group": "special content",
+      "feature": "Foreign SVG CDATA followed by normal markup",
+      "source": "<svg><desc><![CDATA[a<b & c]]></desc></svg><p>After</p>",
+      "source_sha256": "bfc20c6558e1b4b2ac53df51908e1bfb6604ddf9bd922a827197a451c4922c2f",
+      "chromium": [
+        {
+          "kind": "element",
+          "parent": null,
+          "value": "html"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "head"
+        },
+        {
+          "kind": "element",
+          "parent": 0,
+          "value": "body"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "svg"
+        },
+        {
+          "kind": "element",
+          "parent": 3,
+          "value": "desc"
+        },
+        {
+          "kind": "text",
+          "parent": 4,
+          "value": "a<b & c"
+        },
+        {
+          "kind": "element",
+          "parent": 2,
+          "value": "p"
+        },
+        {
+          "kind": "text",
+          "parent": 6,
+          "value": "After"
+        }
+      ],
+      "native": {
+        "strict": {
+          "status": "fail",
+          "nodes": {
+            "parse_error": "UnsupportedEndTag"
+          },
+          "first_difference": {
+            "parse_error": "UnsupportedEndTag"
+          }
+        },
+        "candidate": {
+          "status": "pass",
+          "nodes": [
+            {
+              "kind": "element",
+              "parent": null,
+              "value": "html"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "head"
+            },
+            {
+              "kind": "element",
+              "parent": 0,
+              "value": "body"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "svg"
+            },
+            {
+              "kind": "element",
+              "parent": 3,
+              "value": "desc"
+            },
+            {
+              "kind": "text",
+              "parent": 4,
+              "value": "a<b & c"
+            },
+            {
+              "kind": "element",
+              "parent": 2,
+              "value": "p"
+            },
+            {
+              "kind": "text",
+              "parent": 6,
+              "value": "After"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "candidate": {
+    "pass": 40,
+    "fail": 0,
+    "not_run": 0
+  },
+  "candidate_binary_sha256": "6679a0ae893cb05fae3d45bf81090a6abd7b7a9d903539141725871e114c5ef0",
+  "recovered": [
+    "HTML-H001",
+    "HTML-H002",
+    "HTML-H003",
+    "HTML-H004",
+    "HTML-H005",
+    "HTML-H006",
+    "HTML-H009",
+    "HTML-H010",
+    "HTML-H011",
+    "HTML-H012",
+    "HTML-H013",
+    "HTML-H014",
+    "HTML-H015",
+    "HTML-H016",
+    "HTML-H017",
+    "HTML-H018",
+    "HTML-H019",
+    "HTML-H020",
+    "HTML-H021",
+    "HTML-H022",
+    "HTML-H023",
+    "HTML-H024",
+    "HTML-H025",
+    "HTML-H026",
+    "HTML-H027",
+    "HTML-H028",
+    "HTML-H029",
+    "HTML-H030",
+    "HTML-H031",
+    "HTML-H032",
+    "HTML-H033",
+    "HTML-H034",
+    "HTML-H035",
+    "HTML-H036",
+    "HTML-H037",
+    "HTML-H038",
+    "HTML-H039",
+    "HTML-H040"
+  ],
+  "regressed": []
+}

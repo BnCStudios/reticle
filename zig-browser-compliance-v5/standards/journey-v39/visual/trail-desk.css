@@ -1,0 +1,10 @@
+html{background-color:#18322b}
+body{margin:18px 22px;padding:14px;background-color:#f6efe1;color:#18322b;font-family:"Noto Sans";font-size:16px;font-weight:400;line-height:22px}
+#mast{display:block;margin:0;padding:7px;background-color:#214f3e;color:#fff;font-size:15px;font-weight:700;line-height:20px}
+#title{display:block;margin:12px 0 9px;font-size:25px;font-weight:700;line-height:32px}
+#notes{display:block;margin:16px 0 0;padding:6px;color:#324f41}
+#cards{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:start;align-items:start;gap:12px;background-color:#ded5be}
+a{display:block;width:132px;height:49px;margin:0;padding:8px;color:#fff;text-decoration:none}
+#west{background-color:#285948}
+#east{background-color:#466981}
+#north{background-color:#915039}

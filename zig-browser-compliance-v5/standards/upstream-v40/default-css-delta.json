@@ -1,0 +1,19 @@
+{
+  "scope": "Sealed default CSS reftests; do not pool opt-in body results",
+  "cases": 4716,
+  "native_status": {
+    "unsupported": 4514,
+    "mismatch": 63,
+    "pass": 136,
+    "inconclusive_uniform_raster": 3
+  },
+  "added_reference": 0,
+  "previous_paired": 136,
+  "current_paired": 136,
+  "pairs_from_new_reference": 0,
+  "missing_reference": 0,
+  "native_disposition_changes": [],
+  "lost": [],
+  "previous_report_sha256": "f716871abd4cbcfd3774630fb60164940dca042dbdf53e8f19cd80ec63c5408c",
+  "current_report_sha256": "ba50b40ba66345851022c64dc24d0e1696978265fb1a176cf484887f06d5eede"
+}

@@ -1,0 +1,426 @@
+{
+  "scope": "All files in seven pinned String prototype families inventoried; original bytes and both modes on fully admitted literal assertion files",
+  "test262_revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "chromium_version": "158.0.8127.107",
+  "native_harness_sha256": "2b76120fb1b7e22f77fa32cef4d8d52f61b6cb4e33a7d586d131bd3f71193442",
+  "identified": 127,
+  "attempted": 12,
+  "verified_passing": 10,
+  "excluded": {
+    "unsupported lexeme": 85,
+    "special harness or negative semantics": 23,
+    "expression outside lane": 5,
+    "unsafe binding": 2
+  },
+  "files": [
+    {
+      "path": "test/built-ins/String/prototype/charAt/pos-coerce-string.js",
+      "git_blob": "fdecad8b616873ddc00f8a4da5f25aedd229a0f6",
+      "sha256": "0222e335b684f9c86da1e1a312f25d6f9f6b32d1e2480e57f5ae985a42a26743",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 1,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/charAt/pos-coerce-string.js:sloppy",
+            "assertions": 1,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 1,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/charAt/pos-coerce-string.js:strict",
+            "assertions": 1,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "path": "test/built-ins/String/prototype/charAt/pos-rounding.js",
+      "git_blob": "1f0af9b47bf5551db0cdc43fb426279b0dc3f477",
+      "sha256": "09f5e3a97acd6adefd6aaea782a0f09487c3d95935014e0727a8b3b0bd8609b2",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 6,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/charAt/pos-rounding.js:sloppy",
+            "assertions": 6,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 6,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/charAt/pos-rounding.js:strict",
+            "assertions": 6,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "path": "test/built-ins/String/prototype/charCodeAt/pos-coerce-string.js",
+      "git_blob": "6c457e65f9a55c6fbc949a1d59c7d6e23eb6d1be",
+      "sha256": "bbfab35f15f7b86d54c77259365199c92535df80dddd51c8c1cbee67bbdadac3",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 1,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/charCodeAt/pos-coerce-string.js:sloppy",
+            "assertions": 1,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 1,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/charCodeAt/pos-coerce-string.js:strict",
+            "assertions": 1,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "path": "test/built-ins/String/prototype/charCodeAt/pos-rounding.js",
+      "git_blob": "87710123d210210db0cb148d998d1e0d9a5617cf",
+      "sha256": "e1a10338edd67a2cdf64e9e8478a3c9a27556a28976df5933f5d49b2139fdaa5",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 6,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/charCodeAt/pos-rounding.js:sloppy",
+            "assertions": 6,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 6,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/charCodeAt/pos-rounding.js:strict",
+            "assertions": 6,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "path": "test/built-ins/String/prototype/codePointAt/return-first-code-unit.js",
+      "git_blob": "7d7c3f9e55bf7f277943eaba05ee73d443f9aa2c",
+      "sha256": "db55154534eea222f5d0a07ac6727bfb03105cc4e4475738f08251a3e7f410a5",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": "InvalidString",
+            "assertions": 0,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/return-first-code-unit.js:sloppy",
+            "assertions": 12,
+            "error": null
+          },
+          "pass": false
+        },
+        "strict": {
+          "native": {
+            "error_name": "InvalidString",
+            "assertions": 0,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/return-first-code-unit.js:strict",
+            "assertions": 12,
+            "error": null
+          },
+          "pass": false
+        }
+      },
+      "pass": false
+    },
+    {
+      "path": "test/built-ins/String/prototype/codePointAt/return-single-code-unit.js",
+      "git_blob": "8933a27c81d17b4cf5bfae06c091d717b088f42e",
+      "sha256": "633ea983d8a6d0e19a6eea5cf1eb86da8afd25a88b6fe6ed60bf7f5395f20759",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": "InvalidString",
+            "assertions": 0,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/return-single-code-unit.js:sloppy",
+            "assertions": 10,
+            "error": null
+          },
+          "pass": false
+        },
+        "strict": {
+          "native": {
+            "error_name": "InvalidString",
+            "assertions": 0,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/return-single-code-unit.js:strict",
+            "assertions": 10,
+            "error": null
+          },
+          "pass": false
+        }
+      },
+      "pass": false
+    },
+    {
+      "path": "test/built-ins/String/prototype/codePointAt/return-utf16-decode.js",
+      "git_blob": "98d6185258222d47b409a2048cfefdadc943edc1",
+      "sha256": "3ab42fb5ae478fb230f2d2197fa432aa8eaffe03f34865daf4a29d7cec226c41",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 9,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/return-utf16-decode.js:sloppy",
+            "assertions": 9,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 9,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/return-utf16-decode.js:strict",
+            "assertions": 9,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "path": "test/built-ins/String/prototype/codePointAt/returns-undefined-on-position-equal-or-more-than-size.js",
+      "git_blob": "10bb4db59f578dfd0dceeab0282b22a4c35bd064",
+      "sha256": "f1b02e76f433e28a6f6b2f1a299e15fb38fc50ff570a1c26917a171ab72b3310",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 3,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/returns-undefined-on-position-equal-or-more-than-size.js:sloppy",
+            "assertions": 3,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 3,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/returns-undefined-on-position-equal-or-more-than-size.js:strict",
+            "assertions": 3,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "path": "test/built-ins/String/prototype/codePointAt/returns-undefined-on-position-less-than-zero.js",
+      "git_blob": "960cb06f6001830f1b0a37520af2b1ddb9642e73",
+      "sha256": "c66bcc050ac6c05bf020190fa70c7f371cfdae9bde36d77f51980e0cb40354c2",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 2,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/returns-undefined-on-position-less-than-zero.js:sloppy",
+            "assertions": 2,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 2,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/codePointAt/returns-undefined-on-position-less-than-zero.js:strict",
+            "assertions": 2,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "path": "test/built-ins/String/prototype/repeat/count-coerced-to-zero-returns-empty-string.js",
+      "git_blob": "f5acb92cbbecb748b500478a7cbc4ac875a5f10b",
+      "sha256": "e0f3e878b67be18baf73f3c70950e55a1bdcc4a1af4b35e9e47ec5ffc6802d73",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 6,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/repeat/count-coerced-to-zero-returns-empty-string.js:sloppy",
+            "assertions": 6,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 6,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/repeat/count-coerced-to-zero-returns-empty-string.js:strict",
+            "assertions": 6,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "path": "test/built-ins/String/prototype/repeat/count-is-zero-returns-empty-string.js",
+      "git_blob": "10e903da27f192cbf56debefd4b5d8bb3052c398",
+      "sha256": "8f36c5a11a1b1e0be30c1e8973f23727c1063dc96d682021d15a67e0992c8a73",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 1,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/repeat/count-is-zero-returns-empty-string.js:sloppy",
+            "assertions": 1,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 1,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/repeat/count-is-zero-returns-empty-string.js:strict",
+            "assertions": 1,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    },
+    {
+      "path": "test/built-ins/String/prototype/repeat/empty-string-returns-empty.js",
+      "git_blob": "e35c5291dc37aa49904b97e997c9dfc098b8e96a",
+      "sha256": "086b08c487481be6b3057ba58fc48dce39ecc121529cc467b3dfe3e81ff0d621",
+      "modes": {
+        "sloppy": {
+          "native": {
+            "error_name": null,
+            "assertions": 3,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/repeat/empty-string-returns-empty.js:sloppy",
+            "assertions": 3,
+            "error": null
+          },
+          "pass": true
+        },
+        "strict": {
+          "native": {
+            "error_name": null,
+            "assertions": 3,
+            "assertion_failed": false
+          },
+          "chromium": {
+            "id": "test/built-ins/String/prototype/repeat/empty-string-returns-empty.js:strict",
+            "assertions": 3,
+            "error": null
+          },
+          "pass": true
+        }
+      },
+      "pass": true
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema": "zig-styled-browser/1",
+  "generation": 2,
+  "viewport": {
+    "width": 480,
+    "height": 260
+  },
+  "actions": [
+    {
+      "id": 14,
+      "name": "Finish check-in",
+      "rect": {
+        "x": 16,
+        "y": 96,
+        "width": 448,
+        "height": 34
+      },
+      "key": "finish"
+    }
+  ]
+}

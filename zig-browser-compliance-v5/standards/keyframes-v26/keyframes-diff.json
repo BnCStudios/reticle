@@ -1,0 +1,712 @@
+{
+  "scope": "Owned static fixtures with exact Bootstrap and optional pinned WPT keyframes projections (not full WPT tests). Paint is only compared for inert definitions. Chromium active animation is measured, native must reject; no Dashboard render.",
+  "baseline": false,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "06b85e82c81c3ab47b587699152830b4c1250720785692695cf916e79bb7d4ee",
+  "rows": [
+    {
+      "id": "bootstrap-progress-bar-stripes",
+      "lane": "inert",
+      "html_sha256": "8ad21217d8013b7fd54d838b4d34ce1df0a2892bf672d0a3c2aa7f216eaa167a",
+      "source_projections": [
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 103096,
+          "end": 103180,
+          "rule_sha256": "48511643c1b4c456edadeef94756e332a8ed55dd35392a008d9e61a0b40cabf3"
+        }
+      ],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "progress-bar-stripes",
+            "frames": 1,
+            "keys": [
+              "0%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "bootstrap-spinner-border",
+      "lane": "inert",
+      "html_sha256": "07d7c7622c8133530fb147f305afb3a5cfe09ddc8db90c16446a5a82e06f09cb",
+      "source_projections": [
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 139585,
+          "end": 139640,
+          "rule_sha256": "8c57862c51c96b5a903082dec8f2c029c89a84e78f97bbd1b2d9ee80f87157de"
+        }
+      ],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "spinner-border",
+            "frames": 1,
+            "keys": [
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "bootstrap-spinner-grow",
+      "lane": "inert",
+      "html_sha256": "588e0ce3b5d08afef304664ccd34387f49560d3ec42dbf9e3f4dc1d4884c32d3",
+      "source_projections": [
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 140041,
+          "end": 140117,
+          "rule_sha256": "a377d15be5d6573d5352a3a83f890d3a7236bdcb4d4444f3cb7b2c4697c9c189"
+        }
+      ],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "spinner-grow",
+            "frames": 2,
+            "keys": [
+              "0%",
+              "50%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "bootstrap-placeholder-glow",
+      "lane": "inert",
+      "html_sha256": "0226e6bdaca574951993196bd554a9d433ea6107b10b338c0ba29fd6badebaca",
+      "source_projections": [
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 152050,
+          "end": 152094,
+          "rule_sha256": "c7ea94c76532ba763bc4b323e2f89020860b2460681c0db81417b459a73fc159"
+        }
+      ],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "placeholder-glow",
+            "frames": 1,
+            "keys": [
+              "50%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "bootstrap-placeholder-wave",
+      "lane": "inert",
+      "html_sha256": "a3876e25cd840e2ea06bf00e55c7b9edf0a9226a0056f0685a04d6cb7f60e031",
+      "source_projections": [
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 152433,
+          "end": 152521,
+          "rule_sha256": "b16bc1cd3ec801b3fb7d56fb8289152669d8548c70cb8a98ae1947a080ebc38a"
+        }
+      ],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "placeholder-wave",
+            "frames": 1,
+            "keys": [
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "bootstrap-all-five",
+      "lane": "inert",
+      "html_sha256": "6451c52651b2cfd75bfccf3accc2cbd59888d81cf6a07e6f25ff85b25dacb47d",
+      "source_projections": [
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 103096,
+          "end": 103180,
+          "rule_sha256": "48511643c1b4c456edadeef94756e332a8ed55dd35392a008d9e61a0b40cabf3"
+        },
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 139585,
+          "end": 139640,
+          "rule_sha256": "8c57862c51c96b5a903082dec8f2c029c89a84e78f97bbd1b2d9ee80f87157de"
+        },
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 140041,
+          "end": 140117,
+          "rule_sha256": "a377d15be5d6573d5352a3a83f890d3a7236bdcb4d4444f3cb7b2c4697c9c189"
+        },
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 152050,
+          "end": 152094,
+          "rule_sha256": "c7ea94c76532ba763bc4b323e2f89020860b2460681c0db81417b459a73fc159"
+        },
+        {
+          "stylesheet_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+          "offset": 152433,
+          "end": 152521,
+          "rule_sha256": "b16bc1cd3ec801b3fb7d56fb8289152669d8548c70cb8a98ae1947a080ebc38a"
+        }
+      ],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "progress-bar-stripes",
+            "frames": 1,
+            "keys": [
+              "0%"
+            ]
+          },
+          {
+            "name": "spinner-border",
+            "frames": 1,
+            "keys": [
+              "100%"
+            ]
+          },
+          {
+            "name": "spinner-grow",
+            "frames": 2,
+            "keys": [
+              "0%",
+              "50%"
+            ]
+          },
+          {
+            "name": "placeholder-glow",
+            "frames": 1,
+            "keys": [
+              "50%"
+            ]
+          },
+          {
+            "name": "placeholder-wave",
+            "frames": 1,
+            "keys": [
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "plain-reference",
+      "lane": "inert",
+      "html_sha256": "2845ac7755b62952d73ea31da73d067f0dbf96c01b6568d1afee44ac8295dd65",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "aliases-plus-comma-list",
+      "lane": "inert",
+      "html_sha256": "d6a9ce5767991922605d260f5415f978e129d6e8e1a07bd141ebb7f037b7cf2a",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "p",
+            "frames": 2,
+            "keys": [
+              "0%, 25%, 50%",
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "duplicate-offsets-still-inert",
+      "lane": "inert",
+      "html_sha256": "e09008027b6db6894df3f7e40e9c46e10a8c05a91f3ad06c7465b78cbdf2d1c6",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "duplicate",
+            "frames": 3,
+            "keys": [
+              "50%",
+              "50%",
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "fractional-offset-inactive",
+      "lane": "inert",
+      "html_sha256": "88aaf0b7794560f7af9508380126f2f8e5efe9645e7ae1e9f7fb0598f05d1be6",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "fraction",
+            "frames": 2,
+            "keys": [
+              "25.5%",
+              "74.25%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "animation-definition-inside-active-media",
+      "lane": "inert",
+      "html_sha256": "94daf5b8dd96acfdaa9c84a427ea3322f4c06bfb2a1323f0d80b79992807c948",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "local",
+            "frames": 2,
+            "keys": [
+              "0%",
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "bad-offset-recovery",
+      "lane": "inert",
+      "html_sha256": "e57cf85b7d025032e85dc0b499a9147649cbdbc9edf86785cffaccd60fe22f6b",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "k",
+            "frames": 0,
+            "keys": []
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "bad-keyword-recovery",
+      "lane": "inert",
+      "html_sha256": "6039c538cbd6fd6559fb614a95a8bba1b33e723a96e765c92eb89a8f991f2d50",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "k",
+            "frames": 1,
+            "keys": [
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "invalid-selector-list-drops-whole-frame",
+      "lane": "inert",
+      "html_sha256": "d8a2e3a7d27b2ba7f76f4e80910f23fcd049883767dd606e1b71d665bb198e9f",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "k",
+            "frames": 1,
+            "keys": [
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "escaped-name-not-in-native-profile",
+      "lane": "invalid",
+      "html_sha256": "b780654039ab1ecf7b05c6aa6a319c5957ad4c7823aba9cbcc1b84563c67747d",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "name",
+            "frames": 2,
+            "keys": [
+              "0%",
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 1,
+        "error": "UnsupportedKeyframes",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "invalid-missing-name",
+      "lane": "invalid",
+      "html_sha256": "b34f02d8f6fd7a6fab8b4f86cd7c0cf0e48c6d1bcbe222fd3e1f41d919825ff2",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 1,
+        "error": "InvalidKeyframes",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "active-longhand-fails-closed",
+      "lane": "active",
+      "html_sha256": "14fa33594e3d86a104f0493fe2bc53e829f35d15dd5b4802cb3dfa6e185fd777",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(138, 0, 51)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "pulse",
+            "frames": 2,
+            "keys": [
+              "0%",
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "pulse",
+        "active_count": 1
+      },
+      "native": {
+        "exit": 1,
+        "error": "UnsupportedProperty",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "active-shorthand-fails-closed",
+      "lane": "active",
+      "html_sha256": "1ae626666ce95d14f955c6d7327d607a58da61d3d33813d4e7e5634a7f394b2a",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(138, 0, 51)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "pulse",
+            "frames": 2,
+            "keys": [
+              "0%",
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "pulse",
+        "active_count": 1
+      },
+      "native": {
+        "exit": 1,
+        "error": "UnsupportedProperty",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "active-inline-fails-closed",
+      "lane": "active",
+      "html_sha256": "eb063bb7e17ce6ca882f08b1e986e1b91a8b98ddb2656fb365e61ceac74d8712",
+      "source_projections": [],
+      "chromium": {
+        "color": "rgb(138, 0, 51)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "pulse",
+            "frames": 2,
+            "keys": [
+              "0%",
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "pulse",
+        "active_count": 1
+      },
+      "native": {
+        "exit": 1,
+        "error": "UnsupportedProperty",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "wpt-projected-multiple-from-to-keyframes",
+      "lane": "inert",
+      "html_sha256": "51ec3c8b5ed84b57ac1d51f3b52007b431c08657329365ab479e42b5c88b0244",
+      "source_projections": [
+        {
+          "wpt_path": "css/css-animations/animation-multiple-from-to-keyframes-with-only-timing-function.html",
+          "wpt_blob": "d389b2b96240249d1e9a1170a84cd3462f09055b",
+          "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+          "rule_sha256": "4f75ac5a812d7f5088993ba71baa53f50ed17a8258cc27c1849058120ef71e89"
+        }
+      ],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "multiple-from-to-keyframes",
+            "frames": 3,
+            "keys": [
+              "0%, 100%",
+              "0%",
+              "100%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    },
+    {
+      "id": "wpt-projected-test",
+      "lane": "inert",
+      "html_sha256": "ff14eecbfd2bd5fdacd9412770287a6fab4d473c59b4d03311a609053141d3f4",
+      "source_projections": [
+        {
+          "wpt_path": "css/css-animations/keyframes-unrelated-custom-property.html",
+          "wpt_blob": "c9ba7688a94c6176294c19c06b4343d4daa258cc",
+          "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+          "rule_sha256": "d052c0679ef27f54076f969a0bed33b6ca0d12323805f80c7d1e3bbad6370c7d"
+        }
+      ],
+      "chromium": {
+        "color": "rgb(18, 52, 86)",
+        "width": 120,
+        "height": 40,
+        "keyframes": [
+          {
+            "name": "test",
+            "frames": 3,
+            "keys": [
+              "0%",
+              "100%",
+              "0%"
+            ]
+          }
+        ],
+        "computed_animation": "none",
+        "active_count": 0
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#123456",
+        "width": 120.0,
+        "height": 40.0
+      }
+    }
+  ]
+}

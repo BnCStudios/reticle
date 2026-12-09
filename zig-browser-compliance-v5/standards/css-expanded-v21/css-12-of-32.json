@@ -1,0 +1,4446 @@
+{
+  "chromium": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "counts": {
+    "chromium": {
+      "inconclusive_uniform_raster": 3,
+      "mismatch": 32,
+      "pass": 109
+    },
+    "eligible": 4716,
+    "paired": {
+      "both_match_upstream_relationship": 5,
+      "unscored": 139
+    },
+    "selected": 144,
+    "zig": {
+      "pass": 5,
+      "unsupported": 139
+    }
+  },
+  "inventory_sha256": "46753f0c92ffbe58c0420f59cb117b947eb6016cf68b966364a7457b49616737",
+  "native_sha256": "4f58a363407c47e10a245056f97020f872369a48fb17fac308038d22fe5bec2e",
+  "results": [
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1",
+        "status": "pass",
+        "test_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-200px-square.html",
+      "reference_blob": "d8d71f86201219171c2a6f84eab9cfb987da879e",
+      "test": "css/CSS2/borders/border-conflict-style-107.html",
+      "test_blob": "a2405e4edfb062f2e33e5eb8e5ef05527b99ad7e",
+      "url": "/css/CSS2/borders/border-conflict-style-107.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "74b67115c3b3d00801822606e56344e8c1e60c8710dcb1ae542d79bf855ff7a0",
+        "status": "pass",
+        "test_rgb_sha256": "74b67115c3b3d00801822606e56344e8c1e60c8710dcb1ae542d79bf855ff7a0"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/CSS2/box-display/three-block-in-inlines-cascading-margins-ref.html",
+      "reference_blob": "e2ab9353936bf7ea044a937f130aede665f90944",
+      "test": "css/CSS2/box-display/three-block-in-inlines-cascading-margins.html",
+      "test_blob": "c017c13f83a70854792b1bfc0edabf0a57b8a763",
+      "url": "/css/CSS2/box-display/three-block-in-inlines-cascading-margins.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedDimensionTarget",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedDimensionTarget",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "3629df8a10775a588e0e7a3af52b48053b20a83c0c2d1a45377a8d64ba5b870f",
+        "status": "pass",
+        "test_rgb_sha256": "3629df8a10775a588e0e7a3af52b48053b20a83c0c2d1a45377a8d64ba5b870f"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/CSS2/box/negative-margin-inline-003-ref.html",
+      "reference_blob": "b063f3ed2ad558fb0e0ba4d1df89efba026d0158",
+      "test": "css/CSS2/box/negative-margin-inline-003.html",
+      "test_blob": "ed51a41760028d14844be677342e9e74b5eed1df",
+      "url": "/css/CSS2/box/negative-margin-inline-003.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html",
+      "reference_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+      "test": "css/CSS2/floats-clear/clear-after-top-margin.html",
+      "test_blob": "95b445657cc4d79566f572b281093b4ee9752f4d",
+      "url": "/css/CSS2/floats-clear/clear-after-top-margin.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "b9c26a38fdddf2cf1eea2fdb4c2e9fff660717b9352e151a78e6521d3ea62bde",
+        "status": "pass",
+        "test_rgb_sha256": "b9c26a38fdddf2cf1eea2fdb4c2e9fff660717b9352e151a78e6521d3ea62bde"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/CSS2/floats/float-avoider-next-to-float-with-fractional-height-ref.html",
+      "reference_blob": "f194880f6262728531cd60b36d734c9e0abae056",
+      "test": "css/CSS2/floats/float-avoider-next-to-float-with-fractional-height.html",
+      "test_blob": "cf91c8eda00d7d4b970a11fc87eb62913ee95355",
+      "url": "/css/CSS2/floats/float-avoider-next-to-float-with-fractional-height.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "29118787aa5c7929544990a90d6ac4fff5614d4d1021453252e2000561dd90cf",
+        "status": "pass",
+        "test_rgb_sha256": "29118787aa5c7929544990a90d6ac4fff5614d4d1021453252e2000561dd90cf"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/CSS2/normal-flow/block-in-inline-align-001-ref.html",
+      "reference_blob": "da8d91657f950f68935d20b9fbfaf378aed8cf82",
+      "test": "css/CSS2/normal-flow/block-in-inline-align-001.html",
+      "test_blob": "70abbbfd023fc2d93632caf07156ab2a14c26c3f",
+      "url": "/css/CSS2/normal-flow/block-in-inline-align-001.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "09505a87d6a8d4b684e4e87d08f803253c5f70d1ce2696acd62dd538a51bf7bb",
+        "status": "pass",
+        "test_rgb_sha256": "09505a87d6a8d4b684e4e87d08f803253c5f70d1ce2696acd62dd538a51bf7bb"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/CSS2/visuren/percent-height-1-ref.html",
+      "reference_blob": "0f74e18a85a0539026e9c85c61cd773f2be9fa3c",
+      "test": "css/CSS2/visuren/percent-height-1.html",
+      "test_blob": "91c1594b2775dffcbd1fa8224c19b3ee8e98b7ab",
+      "url": "/css/CSS2/visuren/percent-height-1.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedDimensionTarget",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "3d88b95589e013cf6707e6ae9fa5cf9a5595e7cc4f299a3818f9fa98f55cd59f",
+        "status": "pass",
+        "test_rgb_sha256": "3d88b95589e013cf6707e6ae9fa5cf9a5595e7cc4f299a3818f9fa98f55cd59f"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/CSS2/visuren/table-pseudo-in-part3-1-ref.html",
+      "reference_blob": "b21050370d4819ed10910bcfc4f2ff763cc4c8e6",
+      "test": "css/CSS2/visuren/table-pseudo-in-part3-1.html",
+      "test_blob": "cb50af9ca87c4d276cbbdf5f99eaddb7fdd33d3a",
+      "url": "/css/CSS2/visuren/table-pseudo-in-part3-1.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "44cd910fdbc7c3136ede3ad70763637e353e6ff01c0a781a8b123aa622e159aa",
+        "status": "pass",
+        "test_rgb_sha256": "44cd910fdbc7c3136ede3ad70763637e353e6ff01c0a781a8b123aa622e159aa"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-anchor-position/anchor-center-no-default-static-position-ref.html",
+      "reference_blob": "8997b6db31e76998f0eb9dcfa9c121dc1b4a5fb0",
+      "test": "css/css-anchor-position/anchor-center-no-default-static-position.html",
+      "test_blob": "6002662a3ea0d2ddd1ae7c96e5843635926dc0ac",
+      "url": "/css/css-anchor-position/anchor-center-no-default-static-position.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "8d54efc2c7630a5e64924d5c5f5234104ec3e920d323e359da1d069b20f8aed2",
+        "status": "pass",
+        "test_rgb_sha256": "8d54efc2c7630a5e64924d5c5f5234104ec3e920d323e359da1d069b20f8aed2"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-anchor-position/anchor-center-overflow-004-ref.html",
+      "reference_blob": "5ece35c66eeacee0d638bf12675fba1db0f49eff",
+      "test": "css/css-anchor-position/anchor-center-overflow-004.html",
+      "test_blob": "805c828aaf885340975a4b035f82882688cd3b06",
+      "url": "/css/css-anchor-position/anchor-center-overflow-004.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html",
+      "reference_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+      "test": "css/css-anchor-position/position-anchor-auto-pseudo-element-implicit-002.html",
+      "test_blob": "fa8103e0bdc240018cf30be42879e916cfff6d09",
+      "url": "/css/css-anchor-position/position-anchor-auto-pseudo-element-implicit-002.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedSelector",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "2cd9d89c60386653c6b4901f0a118941dd0f851ef6ea057e1c928d82eb43b1a7",
+        "status": "pass",
+        "test_rgb_sha256": "2cd9d89c60386653c6b4901f0a118941dd0f851ef6ea057e1c928d82eb43b1a7"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-backgrounds/box-shadow/slice-block-fragmentation-002-ref.html",
+      "reference_blob": "1453d544c23ad01177b7eb32fc786e316b1fe7ca",
+      "test": "css/css-backgrounds/box-shadow/slice-block-fragmentation-002.html",
+      "test_blob": "b645ed82eaf3bd9795474b83b657e2a2376016f2",
+      "url": "/css/css-backgrounds/box-shadow/slice-block-fragmentation-002.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "6d8609c3f7654a1fa0e6be5464b5eca6a68905d9d5359966e66afe723ab68981",
+        "status": "pass",
+        "test_rgb_sha256": "6d8609c3f7654a1fa0e6be5464b5eca6a68905d9d5359966e66afe723ab68981"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-backgrounds/inset-box-shadow-scroll-ref.html",
+      "reference_blob": "55be941bfc35e8d064e811335242fd06dc28da67",
+      "test": "css/css-backgrounds/inset-box-shadow-stacking-context-scroll.html",
+      "test_blob": "edd79b88be2a71fc6054e7e866c8cabe03948a89",
+      "url": "/css/css-backgrounds/inset-box-shadow-stacking-context-scroll.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "0740d724c4d3667c0896de35e7484f2c615e163c056f421928e7a485ed8e606d",
+        "status": "pass",
+        "test_rgb_sha256": "0740d724c4d3667c0896de35e7484f2c615e163c056f421928e7a485ed8e606d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-borders/border-radius-currentcolor-ref.html",
+      "reference_blob": "96f4098ba62c4e898f57ef1f28e854b8f2b71838",
+      "test": "css/css-borders/border-radius-currentcolor.html",
+      "test_blob": "77dfd6a74644044c55a9b34e266ad12516d1b3f1",
+      "url": "/css/css-borders/border-radius-currentcolor.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "3a6f471bb726306e59ba8f2038a021b51c44937b4b7b6824a69def76596cf7e8",
+        "status": "pass",
+        "test_rgb_sha256": "3a6f471bb726306e59ba8f2038a021b51c44937b4b7b6824a69def76596cf7e8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-break/flexbox/multi-line-row-flex-fragmentation-048-ref.html",
+      "reference_blob": "1ffc07387d4015ae5df7b33b4df08a0178b9d367",
+      "test": "css/css-break/flexbox/multi-line-row-flex-fragmentation-048.html",
+      "test_blob": "5c32606312d3de0c528f28a31586a737c69e281f",
+      "url": "/css/css-break/flexbox/multi-line-row-flex-fragmentation-048.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "d1059c4f19e2cba81c91e81c40ebe4ea08168bc3c4b6fa5ca6ba7c96d8512c76",
+        "status": "pass",
+        "test_rgb_sha256": "d1059c4f19e2cba81c91e81c40ebe4ea08168bc3c4b6fa5ca6ba7c96d8512c76"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-break/grid/grid-item-oof-013-ref.html",
+      "reference_blob": "cfa734b79e741457087d4db2335198fcb016a035",
+      "test": "css/css-break/grid/grid-item-oof-013.html",
+      "test_blob": "9a138f9c5da59d480d41584c3ff5f2047676384e",
+      "url": "/css/css-break/grid/grid-item-oof-013.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedAttributeSyntax",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html",
+      "reference_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+      "test": "css/css-break/monolithic-content-with-forced-break-003.html",
+      "test_blob": "deabd8fde26d52caca9b58e91750a5006a50821f",
+      "url": "/css/css-break/monolithic-content-with-forced-break-003.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "016f4bea6517d885f5ee8e9bbd6632948fecfaac8c1f8da9200172a812e59822",
+        "status": "pass",
+        "test_rgb_sha256": "016f4bea6517d885f5ee8e9bbd6632948fecfaac8c1f8da9200172a812e59822"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-color/greensquare-090-ref.html",
+      "reference_blob": "18bdcf55c47a0710011c58ff1613daba080ed129",
+      "test": "css/css-color/predefined-002.html",
+      "test_blob": "9ed4b392d1ee7a92cb0afea734d741382e8763f4",
+      "url": "/css/css-color/predefined-002.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test": "css/css-conditional/at-supports-030.html",
+      "test_blob": "a2b66cfa63382b289b3c04faa90b88110bc7f783",
+      "url": "/css/css-conditional/at-supports-030.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "InvalidSyntax",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test": "css/css-conditional/at-supports-036.html",
+      "test_blob": "f352d5dbcf6108e9dacfe419958e67f3fe85b4be",
+      "url": "/css/css-conditional/at-supports-036.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "status": "pass",
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa",
+        "status": "pass",
+        "test_rgb_sha256": "debccd5de262197495fad1d8235376f663a268464f46933d765cea6ae4daaafa"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-conditional/at-supports-001-ref.html",
+      "reference_blob": "a8157aa752192e39da0911705d61fb863dba20df",
+      "test": "css/css-conditional/at-supports-037.html",
+      "test_blob": "7f23db6fdd334467e278820c0123875b1a16ca7e",
+      "url": "/css/css-conditional/at-supports-037.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe",
+        "status": "pass",
+        "test_rgb_sha256": "f24296e0e52a4fdb8ec54230b381e6e2eee51f33cb8f49b595e73ec844c862fe"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "1d2bc7762f96cc712078c4a620363530f93f404cb2221fae29c460065e775dad",
+        "status": "pass",
+        "test_rgb_sha256": "1d2bc7762f96cc712078c4a620363530f93f404cb2221fae29c460065e775dad"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-contain/reference/contain-size-063-ref.html",
+      "reference_blob": "9544ebcac23af0c2caaa279154878c10349990ae",
+      "test": "css/css-contain/contain-size-063.html",
+      "test_blob": "9c843ab7cc88c8ce450e1a34fab452a76c021372",
+      "url": "/css/css-contain/contain-size-063.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "87834f6c56c7e30707e34ea316604468879a93d5d4a80fa795dce5f009615d0b",
+        "status": "pass",
+        "test_rgb_sha256": "87834f6c56c7e30707e34ea316604468879a93d5d4a80fa795dce5f009615d0b"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-contain/contain-size-inline-block-003-ref.html",
+      "reference_blob": "6079764591ff8806c88bc2644c4248e12ea0ca0a",
+      "test": "css/css-contain/contain-size-inline-block-003.html",
+      "test_blob": "7ea22635d35b4471362545d0abcf7f417511323d",
+      "url": "/css/css-contain/contain-size-inline-block-003.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "dc62bad291993fe4a3e8496b5d87166b6f1f4fae3de700596d5efe41db44ee3b",
+        "status": "pass",
+        "test_rgb_sha256": "dc62bad291993fe4a3e8496b5d87166b6f1f4fae3de700596d5efe41db44ee3b"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-content/reference/quotes-018-ref.html",
+      "reference_blob": "c022d3f413c310247b5950843bfd2f119c075142",
+      "test": "css/css-content/quotes-018.html",
+      "test_blob": "48bd318398d894a32301c7cd0d02dad9ed6eddb6",
+      "url": "/css/css-content/quotes-018.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e8bfb2aa3687227b5bfa827d43480dab5512ff91b897fb4038cc5075158642af",
+        "status": "pass",
+        "test_rgb_sha256": "e8bfb2aa3687227b5bfa827d43480dab5512ff91b897fb4038cc5075158642af"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-content/reference/quotes-035-ref.html",
+      "reference_blob": "a9df2d14aae19de06c3b2743f389c59fe4f84910",
+      "test": "css/css-content/quotes-035.html",
+      "test_blob": "8427e1cb54e275aae593653c7b40cbf49deb1cff",
+      "url": "/css/css-content/quotes-035.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 17192,
+        "reference_rgb_sha256": "19786fb8ea0f68b1ee53cc3fdc6a028e2413289eee20cd76f42121ddc887d3d5",
+        "status": "mismatch",
+        "test_rgb_sha256": "b80a08e3fbdcfcfbe958b82df2d82f469eae533141efdb7686b68a2af495a21e"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-counter-styles/japanese-formal/counter-japanese-formal-extended-range-ref.html",
+      "reference_blob": "adaf0996990425b8b3496c647de35229687fdde1",
+      "test": "css/css-counter-styles/japanese-formal/counter-japanese-formal-extended-range.optional.html",
+      "test_blob": "df303e5b7e6ff952c8e9a5ad406439ef26109192",
+      "url": "/css/css-counter-styles/japanese-formal/counter-japanese-formal-extended-range.optional.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "481164f5c593d541f26868297232b0b6a83fee47b4414ba01420bb699c408fd6",
+        "status": "pass",
+        "test_rgb_sha256": "481164f5c593d541f26868297232b0b6a83fee47b4414ba01420bb699c408fd6"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal-extended-range-ref.html",
+      "reference_blob": "48681f6c8b90efdac870f705f4c2ed536579baf4",
+      "test": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal-extended-range.optional.html",
+      "test_blob": "b5084887e1afefeacbb75a52c836daf2ea3ef7de",
+      "url": "/css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal-extended-range.optional.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "24f9f1b2b18cb371d35d1d664eed35903255707703d8277f29ab4f00cfb80051",
+        "status": "pass",
+        "test_rgb_sha256": "24f9f1b2b18cb371d35d1d664eed35903255707703d8277f29ab4f00cfb80051"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-flexbox/flexbox-with-pseudo-elements-001-ref.html",
+      "reference_blob": "98d23cc8de2108606b24e9ddfc3de5b3a3ff5c8c",
+      "test": "css/css-flexbox/flexbox-with-pseudo-elements-001.html",
+      "test_blob": "0abf6ea898a7fe69a3232327d4c176a4ddd0e3e1",
+      "url": "/css/css-flexbox/flexbox-with-pseudo-elements-001.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e3ede005577828092697eb7d9e3ab6864ea0c00e24cbb0ceb46e1d7ed9d3ecb0",
+        "status": "pass",
+        "test_rgb_sha256": "e3ede005577828092697eb7d9e3ab6864ea0c00e24cbb0ceb46e1d7ed9d3ecb0"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-flexbox/flexbox_align-items-flexend-2-ref.html",
+      "reference_blob": "b010dbe610d4edd1136c298232c33a070dfeae56",
+      "test": "css/css-flexbox/flexbox_align-items-flexend-2.html",
+      "test_blob": "d71458518b304c63b00dafcf408092b2346080ac",
+      "url": "/css/css-flexbox/flexbox_align-items-flexend-2.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "365cf468f2cdf8c2641c2efb5c13dd8a4d81eacc0681cdf6706665c4a3d3fdc4",
+        "status": "pass",
+        "test_rgb_sha256": "365cf468f2cdf8c2641c2efb5c13dd8a4d81eacc0681cdf6706665c4a3d3fdc4"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-flexbox/flexbox_box-clear-ref.html",
+      "reference_blob": "cc0c329a4ca7908d5fc926881834d8a57a6512fe",
+      "test": "css/css-flexbox/flexbox_box-clear.html",
+      "test_blob": "356f6ee9d2b4a5e094eea4d0a962622d9d8a0c12",
+      "url": "/css/css-flexbox/flexbox_box-clear.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "3eff4a53e84d8c910119500397f2cd3e9202b73f76dfba36abe0dd6f72559e9d",
+        "status": "pass",
+        "test_rgb_sha256": "3eff4a53e84d8c910119500397f2cd3e9202b73f76dfba36abe0dd6f72559e9d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-flexbox/flexbox_flex-0-N-Npercent-shrink-ref.html",
+      "reference_blob": "1af66b1a0c92f700c05a92ed85cf0aff8d4e295d",
+      "test": "css/css-flexbox/flexbox_flex-0-N-Npercent-shrink.html",
+      "test_blob": "df275096d15eee96417e332129889ac2f9d578ea",
+      "url": "/css/css-flexbox/flexbox_flex-0-N-Npercent-shrink.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "07979612cdb99828ac52a95c1dd58408409dee87e7d4a76361aa2e178decda38",
+        "status": "pass",
+        "test_rgb_sha256": "07979612cdb99828ac52a95c1dd58408409dee87e7d4a76361aa2e178decda38"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-flexbox/flexbox_flex-N-1-auto-shrink-ref.html",
+      "reference_blob": "02c43b8961aefb3760f42dda692bf69b65bcabb0",
+      "test": "css/css-flexbox/flexbox_flex-N-1-auto-shrink.html",
+      "test_blob": "addb21384f5b69150a9b6390e9a93fa31cfb8645",
+      "url": "/css/css-flexbox/flexbox_flex-N-1-auto-shrink.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e6007c24ab70d90fe707ede8fd8b379c14cfe739a08a54b91969bc6fb73d02a4",
+        "status": "pass",
+        "test_rgb_sha256": "e6007c24ab70d90fe707ede8fd8b379c14cfe739a08a54b91969bc6fb73d02a4"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-flexbox/flexbox_justifycontent-spacearound-only-ref.html",
+      "reference_blob": "80b7db6d386ba6d65a1130a8bbaaa5a5431281bf",
+      "test": "css/css-flexbox/flexbox_justifycontent-spacearound-only.html",
+      "test_blob": "62bfd90f0dcae9bc18fe93ea6c47f78ba43640ca",
+      "url": "/css/css-flexbox/flexbox_justifycontent-spacearound-only.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "b6c2e0ba896f049875f3a153e3a0725a55b51393820be47bfcd1fe5ba5081ebc",
+        "status": "pass",
+        "test_rgb_sha256": "b6c2e0ba896f049875f3a153e3a0725a55b51393820be47bfcd1fe5ba5081ebc"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-flexbox/reference/text-overflow-on-flexbox-001-ref.html",
+      "reference_blob": "571b9a13578140db58db75fbe63800394fde31b6",
+      "test": "css/css-flexbox/text-overflow-on-flexbox-001.html",
+      "test_blob": "ba0430999460c1aa2bf2b3021ac899524761dd97",
+      "url": "/css/css-flexbox/text-overflow-on-flexbox-001.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f892b72597033dd13daeed038a6b963ea435914e9e4fc9d843d2ef48f550347e",
+        "status": "pass",
+        "test_rgb_sha256": "f892b72597033dd13daeed038a6b963ea435914e9e4fc9d843d2ef48f550347e"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/flex/flex-gap-decorations-auto-repeat-flex-direction-reverse-ref.html",
+      "reference_blob": "0b0721a4fa29b243c8d412be2b8a719ba61da04c",
+      "test": "css/css-gaps/flex/flex-gap-decorations-auto-repeat-flex-direction-reverse.html",
+      "test_blob": "8a301069584454bc1e5ff087b8a984ebeaf66526",
+      "url": "/css/css-gaps/flex/flex-gap-decorations-auto-repeat-flex-direction-reverse.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "37376435784619609d55252745e9c9173e0419be792cbdf5d2409d758776afe6",
+        "status": "pass",
+        "test_rgb_sha256": "37376435784619609d55252745e9c9173e0419be792cbdf5d2409d758776afe6"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/flex/flex-gap-decorations-multi-value-width-flex-direction-reverse-ref.html",
+      "reference_blob": "73fcda813dfc21f1c82a92d99a001084ec3a6278",
+      "test": "css/css-gaps/flex/flex-gap-decorations-multi-value-width-flex-direction-reverse.html",
+      "test_blob": "ed2236a79b2d12258fcd5320ee4bd05b294540ab",
+      "url": "/css/css-gaps/flex/flex-gap-decorations-multi-value-width-flex-direction-reverse.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "4f7c836cfc6dbe650df60e3861ab3a83b6fce0fe88f1a16d987953af71ff98b8",
+        "status": "pass",
+        "test_rgb_sha256": "4f7c836cfc6dbe650df60e3861ab3a83b6fce0fe88f1a16d987953af71ff98b8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/flex/flex-gap-decorations-writing-mode-ref.html",
+      "reference_blob": "ae562f040304f4fc1aacf1faf63181d82aa5a02b",
+      "test": "css/css-gaps/flex/flex-gap-decorations-writing-mode.html",
+      "test_blob": "46eef881b049421757d383bb37d911ab2f63a818",
+      "url": "/css/css-gaps/flex/flex-gap-decorations-writing-mode.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "1d7fe67e71ad97bb906fea7ef18e14cdd639a6f77bba24b764e61d0f24546c74",
+        "status": "pass",
+        "test_rgb_sha256": "1d7fe67e71ad97bb906fea7ef18e14cdd639a6f77bba24b764e61d0f24546c74"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-011-ref.html",
+      "reference_blob": "d8f95fe16fe36e84dd498247ff2d0532a2ef81e4",
+      "test": "css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-011.html",
+      "test_blob": "f36a4c87332a14a1492749b75953880ce8a282fa",
+      "url": "/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-011.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "e1b499d81ecb3ddfe158752893d991b052550367819462426c1713813f49fc91",
+        "status": "pass",
+        "test_rgb_sha256": "e1b499d81ecb3ddfe158752893d991b052550367819462426c1713813f49fc91"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-018-ref.html",
+      "reference_blob": "fd0c9682e2e05beb276736ea809337821269e021",
+      "test": "css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-018.html",
+      "test_blob": "aa18fd18ba972678f7e9321488b32fe4fcd420a4",
+      "url": "/css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-018.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 4664,
+        "reference_rgb_sha256": "0562d34fabd952e1d42e3c3e9135d332365b8dfcf4b692200f784e1d05a26f5c",
+        "status": "mismatch",
+        "test_rgb_sha256": "283540bfa7aeb33d66dbb0513b9fa604d11d21b581219ca0339730882b2307ed"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid-lanes/column-gap-decorations-003-ref.html",
+      "reference_blob": "94f99b8efe0b139aa4e1932560c59f5acbccc5d7",
+      "test": "css/css-gaps/grid-lanes/column-gap-decorations-003.html",
+      "test_blob": "987ca121ae79f37ed6175b06c46ecfd593b54158",
+      "url": "/css/css-gaps/grid-lanes/column-gap-decorations-003.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "status": "inconclusive_uniform_raster"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-ref.html",
+      "reference_blob": "a2780eff143cf37e06ee9854aa742f64a8057d65",
+      "test": "css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join.html",
+      "test_blob": "90f9e058cefe02f91ce5ef8b4b238da879b5f814",
+      "url": "/css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "status": "inconclusive_uniform_raster"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-all-002-ref.html",
+      "reference_blob": "fb37397093bd5671c5a83d750e29b7c263127d67",
+      "test": "css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-all-002.html",
+      "test_blob": "1aa70d920c4b52d0dbf8cc123fffdf809331fad2",
+      "url": "/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-all-002.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "status": "inconclusive_uniform_raster"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-018-ref.html",
+      "reference_blob": "1a3b9eb6f73ba63b7a08e685605e44abdf1a7985",
+      "test": "css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-018.html",
+      "test_blob": "f2675d1fc23855017e2e0d0426db755834698d24",
+      "url": "/css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-018.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 27200,
+        "reference_rgb_sha256": "86a10443cc886fa606f9eed473f32aabc9cb19f99dc487ad7609e0f746b3c752",
+        "status": "mismatch",
+        "test_rgb_sha256": "53dabd635f631d3106e08cc0054c8aec1a2e0d971bcca6f9b997e74bb7893937"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-009-ref.html",
+      "reference_blob": "996a5196164da00b7e58bd9a52d9ad3c406d2d92",
+      "test": "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-009.html",
+      "test_blob": "a433e731ee4f5929a173f7497709877d45124094",
+      "url": "/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-009.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 3424,
+        "reference_rgb_sha256": "e3811db43f295bd14fd22bc4520f6a9b53972e27bee9b579fc56084a54344c6e",
+        "status": "mismatch",
+        "test_rgb_sha256": "48afdfa6d829ccc8497ba8a5e82850217bebe97677e5bdbb5e5bf2543017ac88"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid-lanes/row-gap-decorations-006-ref.html",
+      "reference_blob": "7510295a1d4aab2d53dee9ab6fa6c98cb1cf63ca",
+      "test": "css/css-gaps/grid-lanes/row-gap-decorations-006.html",
+      "test_blob": "c10704c514f0f3d0aedd53eeb09b9b7e87da297f",
+      "url": "/css/css-gaps/grid-lanes/row-gap-decorations-006.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 1144,
+        "reference_rgb_sha256": "895bc8177e9f05cbc45297a84999959113646cff3ea8224782b7e4c9694e3474",
+        "status": "mismatch",
+        "test_rgb_sha256": "cd49587b3c90e373b7576f9d26bf91451725a37309aa17251fac62dab8734593"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid-lanes/row-gap-decorations-008-ref.html",
+      "reference_blob": "ddf40cc359b1fe0845a8908f785d04cf83108f05",
+      "test": "css/css-gaps/grid-lanes/row-gap-decorations-008.html",
+      "test_blob": "58e5f20ed2b7bac141aa3e2087ddcac2df83fc80",
+      "url": "/css/css-gaps/grid-lanes/row-gap-decorations-008.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 2040,
+        "reference_rgb_sha256": "c5da36a156e88e94d3a0d7148c579c19689d813cc3fcf6388056297230d5c08e",
+        "status": "mismatch",
+        "test_rgb_sha256": "6bd59c165c4c1ebc39ee2a3ec12f01f7d5da4380187e5adccb82b6624e90f607"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid-lanes/row-gap-decorations-011-ref.html",
+      "reference_blob": "e699a98e3cea22df312142a8b0696f166a030797",
+      "test": "css/css-gaps/grid-lanes/row-gap-decorations-011.html",
+      "test_blob": "5c051c791df4285cee225f975a6fb5228cca2bc6",
+      "url": "/css/css-gaps/grid-lanes/row-gap-decorations-011.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 1200,
+        "reference_rgb_sha256": "c33145ba5137176c7da065b2d060a6e6fa9af40c56bdc0d98b98e6706a92e6ad",
+        "status": "mismatch",
+        "test_rgb_sha256": "008c6f6fe252756923897b358de449e7f5d1325fa1bc80e1dc3d57e605d5cebd"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid-lanes/row-gap-decorations-list-rtl-ref.html",
+      "reference_blob": "3491eac399bedbe4c6a5b42ae4f45f19bcffd3a8",
+      "test": "css/css-gaps/grid-lanes/row-gap-decorations-list-rtl.html",
+      "test_blob": "441f62bc7f4e5fdcf1cf82691b012215d622499a",
+      "url": "/css/css-gaps/grid-lanes/row-gap-decorations-list-rtl.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "67cfe4d888579a147e9b6db53700b0eb4d779460000643674f1a5288b31002a9",
+        "status": "pass",
+        "test_rgb_sha256": "67cfe4d888579a147e9b6db53700b0eb4d779460000643674f1a5288b31002a9"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-021-ref.html",
+      "reference_blob": "59d4d2d6a30f5b7b413474fb735f15645f589d13",
+      "test": "css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-021.html",
+      "test_blob": "2bb0acec241398064e295006dbd49892ba51bfd9",
+      "url": "/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-021.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "c34b4dff40d80a3cb3e56df780833d26d854e5123e1802bf5767970af292947b",
+        "status": "pass",
+        "test_rgb_sha256": "c34b4dff40d80a3cb3e56df780833d26d854e5123e1802bf5767970af292947b"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-041-ref.html",
+      "reference_blob": "41d1f180b1e92bd378060d5bab4be084c51d2cf8",
+      "test": "css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-041.html",
+      "test_blob": "6f368d9953428728e913acef18d224894b714df6",
+      "url": "/css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-041.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "056e8f258934e9bb9f74465741b75282b25b423f87c0276edaa464271da7a4b6",
+        "status": "pass",
+        "test_rgb_sha256": "056e8f258934e9bb9f74465741b75282b25b423f87c0276edaa464271da7a4b6"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid/grid-gap-decorations-014-ref.html",
+      "reference_blob": "8fdf2be5f6c68edb8a38101a80408ca7a9ffb8c6",
+      "test": "css/css-gaps/grid/grid-gap-decorations-014.html",
+      "test_blob": "caf068b7b18eddb083ab52477fbfc99ebacd928e",
+      "url": "/css/css-gaps/grid/grid-gap-decorations-014.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "4b6de32d4b29549c943159e661d7cdab58032cda95d8e15bdfedc678793bb059",
+        "status": "pass",
+        "test_rgb_sha256": "4b6de32d4b29549c943159e661d7cdab58032cda95d8e15bdfedc678793bb059"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid/grid-gap-decorations-052-ref.html",
+      "reference_blob": "0f5f2e9d990789de6c51bb2229e699a4bb0c60d0",
+      "test": "css/css-gaps/grid/grid-gap-decorations-052.html",
+      "test_blob": "e8c6d65f2cd93733df6d24e32892dc7fe76a1c58",
+      "url": "/css/css-gaps/grid/grid-gap-decorations-052.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "0069639ed60667c4498d471225dc4ebcfaf4fa524e996b19879e4d74a71c42bd",
+        "status": "pass",
+        "test_rgb_sha256": "0069639ed60667c4498d471225dc4ebcfaf4fa524e996b19879e4d74a71c42bd"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid/grid-gap-decorations-069-ref.html",
+      "reference_blob": "77aaa569c7ae6909ad6ae996c853ca4aa67129cf",
+      "test": "css/css-gaps/grid/grid-gap-decorations-069.html",
+      "test_blob": "615daf24e7d0299bb0acd24b43c34582b7acfe23",
+      "url": "/css/css-gaps/grid/grid-gap-decorations-069.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "b65452680ae2d5e00edca2f21725edacff0e50388761124979c7abdbbeb06d14",
+        "status": "pass",
+        "test_rgb_sha256": "b65452680ae2d5e00edca2f21725edacff0e50388761124979c7abdbbeb06d14"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid/grid-gap-decorations-074-ref.html",
+      "reference_blob": "1ad213df6305c03898675e2ef7f2283af95f9ad1",
+      "test": "css/css-gaps/grid/grid-gap-decorations-074.html",
+      "test_blob": "a317ba1c5bcfbf80c263cf865a076d46d65d1e35",
+      "url": "/css/css-gaps/grid/grid-gap-decorations-074.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "056e8f258934e9bb9f74465741b75282b25b423f87c0276edaa464271da7a4b6",
+        "status": "pass",
+        "test_rgb_sha256": "056e8f258934e9bb9f74465741b75282b25b423f87c0276edaa464271da7a4b6"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid/grid-gap-decorations-012-ref.html",
+      "reference_blob": "9fb291c2333ed4a371537890a4548c9d975ee346",
+      "test": "css/css-gaps/grid/subgrid/subgrid-gap-decorations-008.html",
+      "test_blob": "1ccd8beb9f1a4e01d04d7d9981db3a69a675bff4",
+      "url": "/css/css-gaps/grid/subgrid/subgrid-gap-decorations-008.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "c383c0b89932c7bc3e488e6e10877e8f545d77b6eab21c121290c92ed0b39404",
+        "status": "pass",
+        "test_rgb_sha256": "c383c0b89932c7bc3e488e6e10877e8f545d77b6eab21c121290c92ed0b39404"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/grid/subgrid/subgrid-gap-decorations-015-ref.html",
+      "reference_blob": "220335f98d4073cf12a60f1e48e2aefeab0e791e",
+      "test": "css/css-gaps/grid/subgrid/subgrid-gap-decorations-015.html",
+      "test_blob": "a7010d199e414d1b290a432a7437a517cda34bf3",
+      "url": "/css/css-gaps/grid/subgrid/subgrid-gap-decorations-015.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "6925948162285ff803108c902b2245a0664232e1f6a1529d657a4d04abe15b28",
+        "status": "pass",
+        "test_rgb_sha256": "6925948162285ff803108c902b2245a0664232e1f6a1529d657a4d04abe15b28"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-gaps/multicol/multicol-gap-decorations-multi-value-direction-ref.html",
+      "reference_blob": "7dd75acee6096f7fd1e89afa0f2eca84db521768",
+      "test": "css/css-gaps/multicol/multicol-gap-decorations-multi-value-direction.html",
+      "test_blob": "dc4d85031350370c8d6a408e05c1c7d0ea6b3ad3",
+      "url": "/css/css-gaps/multicol/multicol-gap-decorations-multi-value-direction.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "285f37dd0e2b940831d3fb1243ea789a5e582c852579966bee0f2414bd029f57",
+        "status": "pass",
+        "test_rgb_sha256": "285f37dd0e2b940831d3fb1243ea789a5e582c852579966bee0f2414bd029f57"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/abspos/grid-abspos-staticpos-align-self-center-large-border-padding-ref.html",
+      "reference_blob": "f9b3436eebb305d7fb5274adc4b5ae5cc8f29094",
+      "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-center-large-border-padding.html",
+      "test_blob": "e238346f14d786ef8ac1c55697dc41d206d4754b",
+      "url": "/css/css-grid/abspos/grid-abspos-staticpos-align-self-center-large-border-padding.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f935cd9f3576136aebe5964037fafe6fbbfaf3802a121ed963cb719b5454ad49",
+        "status": "pass",
+        "test_rgb_sha256": "f935cd9f3576136aebe5964037fafe6fbbfaf3802a121ed963cb719b5454ad49"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/abspos/grid-abspos-staticpos-align-self-flex-end-ref.html",
+      "reference_blob": "868717bc53ba75e1d6244fbaccddcf178c8c14da",
+      "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-flex-end.html",
+      "test_blob": "54c772e60873118e346c04cb2b6dfec908f6b73d",
+      "url": "/css/css-grid/abspos/grid-abspos-staticpos-align-self-flex-end.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "75222079faa2091748dfada38a890eacb373782b37d1a57f02f08061bc381676",
+        "status": "pass",
+        "test_rgb_sha256": "75222079faa2091748dfada38a890eacb373782b37d1a57f02f08061bc381676"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/abspos/orthogonal-positioned-grid-items-013-ref.html",
+      "reference_blob": "b822730f32077c1051afa1d32de40ec093b652b8",
+      "test": "css/css-grid/abspos/orthogonal-positioned-grid-items-013.html",
+      "test_blob": "b78f706fd83a2a81f8266b8e70899aa6d30d7da0",
+      "url": "/css/css-grid/abspos/orthogonal-positioned-grid-items-013.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1",
+        "status": "pass",
+        "test_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-200px-square.html",
+      "reference_blob": "d8d71f86201219171c2a6f84eab9cfb987da879e",
+      "test": "css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-002.html",
+      "test_blob": "a48c377ef321b018742e3275f5c9fbc8f09663c7",
+      "url": "/css/css-grid/alignment/grid-content-distribution-with-collapsed-tracks-002.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+        "status": "pass",
+        "test_rgb_sha256": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/alignment/grid-item-auto-margins-overflow-002-ref.html",
+      "reference_blob": "c58a6b19b25c777b2e6c31469a4ffde3547af95e",
+      "test": "css/css-grid/alignment/grid-item-auto-margins-overflow-002.html",
+      "test_blob": "f839685113d6aff570d3052a20341b33be9d2d47",
+      "url": "/css/css-grid/alignment/grid-item-auto-margins-overflow-002.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9dc7ea3accbd31f35e462cf9d993d468fb74a0456b88a141d6f289a9af91abe8",
+        "status": "pass",
+        "test_rgb_sha256": "9dc7ea3accbd31f35e462cf9d993d468fb74a0456b88a141d6f289a9af91abe8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/reference/grid-auto-repeat-multiple-values-001-ref.html",
+      "reference_blob": "0b8ef6d39bf6f01d994f6025f34c0136cc2908cf",
+      "test": "css/css-grid/grid-definition/grid-auto-repeat-multiple-values-001.html",
+      "test_blob": "085d94996f1142d11f9f9c6076e6d9afc025c39c",
+      "url": "/css/css-grid/grid-definition/grid-auto-repeat-multiple-values-001.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "6f9c4bc354ed8ee6227b4f88b18d5421dc5a1d96b29aa17f54b4c67c8ea948e3",
+        "status": "pass",
+        "test_rgb_sha256": "6f9c4bc354ed8ee6227b4f88b18d5421dc5a1d96b29aa17f54b4c67c8ea948e3"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/grid-items/grid-item-percentage-size-in-positioned-grid-001-ref.html",
+      "reference_blob": "d610f0b2c0ef29125fd0e677bf493ce06ebe205d",
+      "test": "css/css-grid/grid-items/grid-item-percentage-size-in-positioned-grid-001.html",
+      "test_blob": "038a44a362ec59bf66ccf1581794af9e596819f8",
+      "url": "/css/css-grid/grid-items/grid-item-percentage-size-in-positioned-grid-001.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 62988,
+        "reference_rgb_sha256": "9c03c0615edc78a7fadf1e3abdb695393996f102d1764bc0236cc3ac75b34cd8",
+        "status": "mismatch",
+        "test_rgb_sha256": "0c97abf597544cfd9a1359fef1a57e213b63eccb300ce1ede24f52a6c7eb0094"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/grid-lanes/abspos/row-grid-lanes-alignment-ref.html",
+      "reference_blob": "f1ea470a391f5ccdebe6c6bc64ea169f39aae3a8",
+      "test": "css/css-grid/grid-lanes/abspos/row-grid-lanes-alignment.html",
+      "test_blob": "86204942ffdd1b4000b028f03edd1be3fa6d5f12",
+      "url": "/css/css-grid/grid-lanes/abspos/row-grid-lanes-alignment.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f7b76129af749a494a72e3883b483c43982574f05725daad8649671a89f4aed2",
+        "status": "pass",
+        "test_rgb_sha256": "f7b76129af749a494a72e3883b483c43982574f05725daad8649671a89f4aed2"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-003-ref.html",
+      "reference_blob": "dab2739460af15a5fca59a3e8e33cece7d51fad3",
+      "test": "css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-003.html",
+      "test_blob": "5c855fb63870a95a503ef445b112f3850de3c17f",
+      "url": "/css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-003.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 118551,
+        "reference_rgb_sha256": "934ea0d1289efcd2bdac01e62042cfffb2d94eed4cb6890cd4082b1cadc5789a",
+        "status": "mismatch",
+        "test_rgb_sha256": "dc9f451a22d77f3035c07f11b2b659f2dcc8ae4a207e33d0f8918b70c8b4c253"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/grid-lanes/item-placement/dense-packing/column-dense-packing-007-ref.html",
+      "reference_blob": "4fae370be554eb257d5d263af35805f9808d1e48",
+      "test": "css/css-grid/grid-lanes/item-placement/dense-packing/column-dense-packing-007.html",
+      "test_blob": "5d2b27e34c2d4cd8ecb9a4bffb15e954c741b843",
+      "url": "/css/css-grid/grid-lanes/item-placement/dense-packing/column-dense-packing-007.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 18000,
+        "reference_rgb_sha256": "af4d4816c115a519573303766a725005b9ab3ee4dc0da0425eef0e2408958893",
+        "status": "mismatch",
+        "test_rgb_sha256": "02bae2fe6cca9263cb8351e3f5142b351ee239705e6d435747edc03001472987"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-multi-span-004-ref.html",
+      "reference_blob": "9c19bde5759737a4a9b66e77e096e26e3cb3962b",
+      "test": "css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-multi-span-004.html",
+      "test_blob": "6dc1e8c597e5007439ab0c12ceafb8fac5d5a8ee",
+      "url": "/css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-multi-span-004.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 4800,
+        "reference_rgb_sha256": "d286ca7353cd00db95d115bdf8e0574c40fb9bd193757c8c1e6e297fd6dfbae6",
+        "status": "mismatch",
+        "test_rgb_sha256": "b1e52afde577a0f7b6bbac7a19dc0a12c05db1883eda6cd8552e55a198f9cab9"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-014-ref.html",
+      "reference_blob": "28ae8d723db002f5132ec125d17b7b0665b49d60",
+      "test": "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-014.html",
+      "test_blob": "01c73dbe7b69a3a09eebc6344d218b3b2906bcb3",
+      "url": "/css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/line-names/column-line-names-014.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 6451,
+        "reference_rgb_sha256": "5feb4614752d84242d0d81ac53d2c3a6925b3bb8c7b9472f59a1db5f9d4a6ea5",
+        "status": "mismatch",
+        "test_rgb_sha256": "728938c51ef8621a91d2d6ec32451745c3ac07cbd5affc3979a3c9028176ca9e"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/row/grid-lanes-subgrid-002f-ref.html",
+      "reference_blob": "d2590e28000602437b718431107e99dc31d2f4ae",
+      "test": "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/row/grid-lanes-subgrid-002f.html",
+      "test_blob": "357e336dc4b3478f3ea872942e3521d39de22cbc",
+      "url": "/css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/row/grid-lanes-subgrid-002f.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html",
+      "reference_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+      "test": "css/css-grid/grid-within-flexbox-definite-change.html",
+      "test_blob": "03b3e67b24ab329ebf75a2c74b1b7cf46b3a2d0d",
+      "url": "/css/css-grid/grid-within-flexbox-definite-change.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1",
+        "status": "pass",
+        "test_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-200px-square.html",
+      "reference_blob": "d8d71f86201219171c2a6f84eab9cfb987da879e",
+      "test": "css/css-inline/model/phantom-line-boxes-001.html",
+      "test_blob": "da0e9095b7a37e6b4a897269e753175c68039a34",
+      "url": "/css/css-inline/model/phantom-line-boxes-001.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 5256,
+        "reference_rgb_sha256": "53915d790752af97f783e506a1463b420007af884a1170908b5b2166f313ea21",
+        "status": "mismatch",
+        "test_rgb_sha256": "b2d3d92160366656a91c76698a80eb2d41a923ed3d45b3889f14337a2d885bff"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-lists/counter-list-item-ref.html",
+      "reference_blob": "70d2febaae29ac4fd255c37b310d638374bd3d17",
+      "test": "css/css-lists/counter-list-item.html",
+      "test_blob": "c0b89d49fd0bb38cacb71e7d875ba29bab31da70",
+      "url": "/css/css-lists/counter-list-item.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedSelector",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 76,
+        "reference_rgb_sha256": "e7e1df40fc71aa31e45ca81549f3a7476e576047c7c00ee50c61f0badc9e1479",
+        "status": "mismatch",
+        "test_rgb_sha256": "16008dc714bbfa24d4539e4252462b111233f6cfaaa0f4a13b9bfe7cc7fabac8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-lists/counter-7-ref.html",
+      "reference_blob": "3d1b67228fb65c34a861c1c682f0e29583cbdfd9",
+      "test": "css/css-lists/counter-reset-reversed-not-list-item-start.html",
+      "test_blob": "368ed81ee7c4212411f6130781b96cb3825212c6",
+      "url": "/css/css-lists/counter-reset-reversed-not-list-item-start.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 186,
+        "reference_rgb_sha256": "0d91b683286896d7d54b9d10ba6b749e789fc389548d392a74ba6fc36f5b5a45",
+        "status": "mismatch",
+        "test_rgb_sha256": "7da253af7b1e8e1c70543f96633771fb4290b2d39aa358a2761536b8ac5a66d3"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-lists/counter-reset-reversed-siblings-001-ref.html",
+      "reference_blob": "eadbfc21fca4aee6b30ed4f288e59351a0cab2ff",
+      "test": "css/css-lists/counter-reset-reversed-siblings-001b.html",
+      "test_blob": "2ac814cb2d76fe112870c8971ed45a044087b9aa",
+      "url": "/css/css-lists/counter-reset-reversed-siblings-001b.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedSelector",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedSelector",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 581,
+        "reference_rgb_sha256": "dfd159baf964c20838922ba17c07ebff5df5cb111e080cdc4d4776b99c39e742",
+        "status": "mismatch",
+        "test_rgb_sha256": "9058fde1876355194c61e371a424c856a79bcf725a6169bae0488072385c780d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-lists/li-value-reversed-008-ref.html",
+      "reference_blob": "28cfde924807fb282bb72f7062fc17f96ee20069",
+      "test": "css/css-lists/li-value-reversed-008b.html",
+      "test_blob": "17e81f8189a37eb254364e419523ae042c4a0e25",
+      "url": "/css/css-lists/li-value-reversed-008b.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 192,
+        "reference_rgb_sha256": "1043a486323e1f0d0e71a1e23b8e7b591405ee437bfa1644c6077b01c6faf256",
+        "status": "mismatch",
+        "test_rgb_sha256": "0258828dccd9a5d9a9b7ec46d231aabe66d49e392ab2a62e5010359d295a159a"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-lists/li-value-reversed-011-ref.html",
+      "reference_blob": "2d8ba7ac998cb8c46174e8c304cfd9e360288b0e",
+      "test": "css/css-lists/li-value-reversed-012.html",
+      "test_blob": "e6e78ac3180f59a13681e3304bc66dee250f82c4",
+      "url": "/css/css-lists/li-value-reversed-012.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 345,
+        "reference_rgb_sha256": "8c5ee5a7ec04188d188a17ebb41eafa8a79ee1f512fb15ea244b91f9ff37e06d",
+        "status": "mismatch",
+        "test_rgb_sha256": "2743a32f607921a6be4f0ccbc8f935d41795e152f8bc409e3bb7384fe83dc1d8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-lists/li-value-reversed-014-ref.html",
+      "reference_blob": "c1deed9d32e5a9b4f0d107cf25c507d6f2cf218a",
+      "test": "css/css-lists/li-value-reversed-014.html",
+      "test_blob": "0908362dd668ab2a2f0928011658a30f64c8f283",
+      "url": "/css/css-lists/li-value-reversed-014.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 124,
+        "reference_rgb_sha256": "1043a486323e1f0d0e71a1e23b8e7b591405ee437bfa1644c6077b01c6faf256",
+        "status": "mismatch",
+        "test_rgb_sha256": "10fa7aff73981fcee0da22b7537a4c27ffcd452b79bd559c3e2d7de662afed0f"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-lists/li-value-reversed-011-ref.html",
+      "reference_blob": "2d8ba7ac998cb8c46174e8c304cfd9e360288b0e",
+      "test": "css/css-lists/li-value-reversed-028.html",
+      "test_blob": "fe0cf0c47b0e0260d1d36afea60a789877001035",
+      "url": "/css/css-lists/li-value-reversed-028.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "92e0064d7a131adaa50504f36ae8ae963d0ca0d45c25e7d54f86499213b51ec8",
+        "status": "pass",
+        "test_rgb_sha256": "92e0064d7a131adaa50504f36ae8ae963d0ca0d45c25e7d54f86499213b51ec8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-lists/outside-marker-with-relpos-block-content-ref.html",
+      "reference_blob": "95dc807ec5d17fcbb338e9b4ecc53c664e093c3e",
+      "test": "css/css-lists/outside-marker-with-relpos-block-content.html",
+      "test_blob": "892575c0bc703e25b3f49fbb613e915d9d2289ed",
+      "url": "/css/css-lists/outside-marker-with-relpos-block-content.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "7b5a4b9a546758f842d3893577cd5e82ff4ede60c582c149129f798347fed60d",
+        "status": "pass",
+        "test_rgb_sha256": "7b5a4b9a546758f842d3893577cd5e82ff4ede60c582c149129f798347fed60d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-multicol/multicol-list-item-008-ref.html",
+      "reference_blob": "c0abd5164cdc42765020d387a8a8a3383463059c",
+      "test": "css/css-multicol/multicol-list-item-008.html",
+      "test_blob": "c77c2c2497b7d92cb81700499ce86ba6f3fba734",
+      "url": "/css/css-multicol/multicol-list-item-008.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "3298d78e6e8cab380d8580afdc35c0cf8c7b786bae838ca763f9ad78282e6159",
+        "status": "pass",
+        "test_rgb_sha256": "3298d78e6e8cab380d8580afdc35c0cf8c7b786bae838ca763f9ad78282e6159"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-multicol/multicol-span-all-button-003-ref.html",
+      "reference_blob": "7020b6b85b358643668f76df555bcdc1cb6fcaf5",
+      "test": "css/css-multicol/multicol-span-all-button-003.html",
+      "test_blob": "8c98ca3fa360caec7173690966e21b9380ac2ee0",
+      "url": "/css/css-multicol/multicol-span-all-button-003.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a6e288c6cef553c767cd8107493408a3b25190a6c87f5957ba6bd5ede334cc0b",
+        "status": "pass",
+        "test_rgb_sha256": "a6e288c6cef553c767cd8107493408a3b25190a6c87f5957ba6bd5ede334cc0b"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-multicol/multicol-span-all-list-item-001-ref.html",
+      "reference_blob": "d26f58f442f8839f3190e57fac92dd56eecd8ea9",
+      "test": "css/css-multicol/multicol-span-all-list-item-001.html",
+      "test_blob": "2cbf740751852d01aa7d720af4e6fc15f7468633",
+      "url": "/css/css-multicol/multicol-span-all-list-item-001.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "8a34780f9e90453f90be2680448ba2d7b43bded72303ff33786bad78ce827da3",
+        "status": "pass",
+        "test_rgb_sha256": "8a34780f9e90453f90be2680448ba2d7b43bded72303ff33786bad78ce827da3"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-nesting/supports-rule-ref.html",
+      "reference_blob": "1be71b225233ed934bc40b8051f4c9b2682118c8",
+      "test": "css/css-nesting/supports-rule.html",
+      "test_blob": "653af0f831275aebc1d2b833629a0877736af8ca",
+      "url": "/css/css-nesting/supports-rule.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedSupports",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f20fb9a9e67ebe1bedcc698f299641c0f883bf43891be91a876117d96e0dbd53",
+        "status": "pass",
+        "test_rgb_sha256": "f20fb9a9e67ebe1bedcc698f299641c0f883bf43891be91a876117d96e0dbd53"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/flex-nested-container-with-scrollable-descendant-ref.html",
+      "reference_blob": "0ba979cf3d408e488f2b9d924216e503a6955826",
+      "test": "css/css-overflow/flex-nested-container-with-scrollable-descendant.html",
+      "test_blob": "666f532bcc0ecf4951b1ab0938b9f2e5221788fc",
+      "url": "/css/css-overflow/flex-nested-container-with-scrollable-descendant.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "1d8519713679a9a93c3dbf2227ced218c1c9b7bb3a8553f6da809920cc4250c8",
+        "status": "pass",
+        "test_rgb_sha256": "1d8519713679a9a93c3dbf2227ced218c1c9b7bb3a8553f6da809920cc4250c8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/line-clamp/reference/line-clamp-039-ref.html",
+      "reference_blob": "6539eacb51a2d9f237fdba0b72ff4471051476b0",
+      "test": "css/css-overflow/line-clamp/line-clamp-039.html",
+      "test_blob": "72d1c1a14afa696e763640a5cccd2580c6060d7e",
+      "url": "/css/css-overflow/line-clamp/line-clamp-039.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "4922ac0656fd2fd079bd0d80a8565f20d73714cdaa992d34fd8a198a3580e366",
+        "status": "pass",
+        "test_rgb_sha256": "4922ac0656fd2fd079bd0d80a8565f20d73714cdaa992d34fd8a198a3580e366"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/line-clamp/reference/webkit-line-clamp-001-ref.html",
+      "reference_blob": "ef28e01dac0223c9a2768d3fd1415fb9ef2f1c6b",
+      "test": "css/css-overflow/line-clamp/line-clamp-auto-006.html",
+      "test_blob": "ab6915f52163f9cbd1c4c2f2fa4e9d8bf90a3a88",
+      "url": "/css/css-overflow/line-clamp/line-clamp-auto-006.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 416,
+        "reference_rgb_sha256": "7ffc1511159a05e3fe323623e8af65bcc881d4fd5d4abbeacc6672a1fc8749aa",
+        "status": "mismatch",
+        "test_rgb_sha256": "1c7cf99fe9b7051b57363f3a47399ccb7ec2dc591f2a16051d141a76c59c4255"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/line-clamp/reference/line-clamp-auto-058-ref.html",
+      "reference_blob": "da75e76234d19d1d62766f7da2253ca322807083",
+      "test": "css/css-overflow/line-clamp/line-clamp-auto-060.html",
+      "test_blob": "d7700daa6f1c186347f440863a195e68d6dc0c47",
+      "url": "/css/css-overflow/line-clamp/line-clamp-auto-060.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 1850,
+        "reference_rgb_sha256": "35c6c085060a13a39c3453cb66167347a572712b1cb44001c6f385d0780afb94",
+        "status": "mismatch",
+        "test_rgb_sha256": "0ee1ef3de75b6956d3c3804eb95d638d4774f16cae6781fa91d6823a107c4263"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/line-clamp/reference/line-clamp-text-intrinsic-size-001-ref.html",
+      "reference_blob": "422cdbf01db3c314d0623ef6d361096b0f85267e",
+      "test": "css/css-overflow/line-clamp/line-clamp-intrinsic-size-001.html",
+      "test_blob": "ed75f57e356903d73ca1f59639ea2cf2fd27314a",
+      "url": "/css/css-overflow/line-clamp/line-clamp-intrinsic-size-001.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 1310,
+        "reference_rgb_sha256": "35c6c085060a13a39c3453cb66167347a572712b1cb44001c6f385d0780afb94",
+        "status": "mismatch",
+        "test_rgb_sha256": "ab07311b647c409b967197be1d701da21b55b8c62afafc1413861d2aa4f7e1c7"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/line-clamp/reference/line-clamp-text-intrinsic-size-001-ref.html",
+      "reference_blob": "422cdbf01db3c314d0623ef6d361096b0f85267e",
+      "test": "css/css-overflow/line-clamp/line-clamp-intrinsic-size-003.html",
+      "test_blob": "802f17459f43055e37df747703f98a46ce4e7ca3",
+      "url": "/css/css-overflow/line-clamp/line-clamp-intrinsic-size-003.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 25106,
+        "reference_rgb_sha256": "ddabbd26cb57b0649796b769404551a71d5ccc1ee160440cbfa4ac3c0dbe69d8",
+        "status": "mismatch",
+        "test_rgb_sha256": "f8867c23d60026fd1f391619bfe5a4204b565d19832c3ebcf03f4e54c8384798"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/line-clamp/reference/line-clamp-with-abspos-005-ref.html",
+      "reference_blob": "9825838e7b434d38c53cc49f830c7c9120a995ab",
+      "test": "css/css-overflow/line-clamp/line-clamp-with-abspos-005.html",
+      "test_blob": "bae4582e842b187daf498fde10d67cde65e54bb7",
+      "url": "/css/css-overflow/line-clamp/line-clamp-with-abspos-005.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a4b80cd005b888e6a5fdd8b7474e7c0d97c7aefc3722bc22745230d5dc471ca3",
+        "status": "pass",
+        "test_rgb_sha256": "a4b80cd005b888e6a5fdd8b7474e7c0d97c7aefc3722bc22745230d5dc471ca3"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/reference/overflow-body-propagation-ref.html",
+      "reference_blob": "340bda9de92352fe1ef6633610da31e867013299",
+      "test": "css/css-overflow/overflow-body-propagation-005.html",
+      "test_blob": "e4de5769584611f61ec2fecd99c2324916a3d6ec",
+      "url": "/css/css-overflow/overflow-body-propagation-005.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a4b80cd005b888e6a5fdd8b7474e7c0d97c7aefc3722bc22745230d5dc471ca3",
+        "status": "pass",
+        "test_rgb_sha256": "a4b80cd005b888e6a5fdd8b7474e7c0d97c7aefc3722bc22745230d5dc471ca3"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/reference/overflow-body-propagation-ref.html",
+      "reference_blob": "340bda9de92352fe1ef6633610da31e867013299",
+      "test": "css/css-overflow/overflow-body-propagation-006.html",
+      "test_blob": "475815068357ee24cfe9f22f968b0289ca982383",
+      "url": "/css/css-overflow/overflow-body-propagation-006.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "2dbc5816e6d9f6754c7555600f6cc14aa79153a3ac7c1a66f5ffffdf9b3663ec",
+        "status": "pass",
+        "test_rgb_sha256": "2dbc5816e6d9f6754c7555600f6cc14aa79153a3ac7c1a66f5ffffdf9b3663ec"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-overflow/scroll-markers/scroll-buttons-001-ref.html",
+      "reference_blob": "95d820a7b63cf17c86962af3d699cfaa3797b218",
+      "test": "css/css-overflow/scroll-markers/scroll-buttons-003.html",
+      "test_blob": "dae822892f556b2778150a78632a01080d62aedc",
+      "url": "/css/css-overflow/scroll-markers/scroll-buttons-003.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1",
+        "status": "pass",
+        "test_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-200px-square.html",
+      "reference_blob": "d8d71f86201219171c2a6f84eab9cfb987da879e",
+      "test": "css/css-position/position-static-001.html",
+      "test_blob": "38647cbb0feb64a50cf176379cbdcd8c4f189812",
+      "url": "/css/css-position/position-static-001.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html",
+      "reference_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+      "test": "css/css-position/static-position/inline-level-absolute-in-block-level-context-003.html",
+      "test_blob": "90db2d4f80d069c17cc490280e9ab82db8b61d9d",
+      "url": "/css/css-position/static-position/inline-level-absolute-in-block-level-context-003.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "340c261018cf1a87070e7f98bf4bc5be180c61fb4581d7f188ec79d47a190db2",
+        "status": "pass",
+        "test_rgb_sha256": "340c261018cf1a87070e7f98bf4bc5be180c61fb4581d7f188ec79d47a190db2"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-ruby/empty-ruby-text-container-ref.html",
+      "reference_blob": "9b513c9adaed3cb7a5d00057a7642d0776cb6163",
+      "test": "css/css-ruby/empty-ruby-text-container.html",
+      "test_blob": "972013c6621b553f647c97040a2a76afd45de75a",
+      "url": "/css/css-ruby/empty-ruby-text-container.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 3675,
+        "reference_rgb_sha256": "5aecb30df07035b579467252a485c97263815d3dae9b99734b44891159035da7",
+        "status": "mismatch",
+        "test_rgb_sha256": "63983b89de3ba1116e58a52e989c3a4f0be2dad735189af8e928228a66c32dcb"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-ruby/nested-ruby-pairing-001-ref.html",
+      "reference_blob": "8c470232876d5a3d3b0c988f2cfef0936d142a10",
+      "test": "css/css-ruby/nested-ruby-pairing-001.html",
+      "test_blob": "d502dbca9b2d4c8a6e47668a2158a3f4d0995105",
+      "url": "/css/css-ruby/nested-ruby-pairing-001.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 274,
+        "reference_rgb_sha256": "be1e3fed4bc3a32a71e80730a6dc13858d7932006997e260adff198abe6f5275",
+        "status": "mismatch",
+        "test_rgb_sha256": "4c5d3eb62f6f1214291ce5e1e45bf1c95d3bca0fe072ea2131a093a0070db4b8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-ruby/ruby-autohide-001-ref.html",
+      "reference_blob": "43945ce1b20792f97f693d9ffd809ae4ea2c2876",
+      "test": "css/css-ruby/ruby-autohide-004.html",
+      "test_blob": "4499cf3e16f76f7fca45ec16eb9107bab6f240cc",
+      "url": "/css/css-ruby/ruby-autohide-004.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedText",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedText",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "ec618830bc9700a437f85bf3d4cfca226ee67c38dfb9565fd52ed144a63a5862",
+        "status": "pass",
+        "test_rgb_sha256": "ec618830bc9700a437f85bf3d4cfca226ee67c38dfb9565fd52ed144a63a5862"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-ruby/ruby-overhang-spaces-004-ref.html",
+      "reference_blob": "51f64dbd2cc1400fe200270fb58669bfdcc45dca",
+      "test": "css/css-ruby/ruby-overhang-spaces-004.html",
+      "test_blob": "729d5b606544eba1176ed6d5ee12e32e5084d675",
+      "url": "/css/css-ruby/ruby-overhang-spaces-004.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "511380527713a8bf11a081b2c20ea3a380f189b1e799423217899007ea5181a3",
+        "status": "pass",
+        "test_rgb_sha256": "511380527713a8bf11a081b2c20ea3a380f189b1e799423217899007ea5181a3"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-ruby/ruby-overhang-spaces-022-ref.html",
+      "reference_blob": "e4cf3c7f21d8212aaf0e314039d970f8190ef4ab",
+      "test": "css/css-ruby/ruby-overhang-spaces-022.html",
+      "test_blob": "7ed444ef8bb145d2393ac6fc32a96f8baa88dae0",
+      "url": "/css/css-ruby/ruby-overhang-spaces-022.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "38c2c8528ad2ac17ba07d28779ba2db6893b519ba21a02906e65b4d36bd1d928",
+        "status": "pass",
+        "test_rgb_sha256": "38c2c8528ad2ac17ba07d28779ba2db6893b519ba21a02906e65b4d36bd1d928"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-ruby/ruby-overhang-spaces-vertical-005-ref.html",
+      "reference_blob": "e54998550c104cff7404b5d83e9745bbb2009903",
+      "test": "css/css-ruby/ruby-overhang-spaces-vertical-005.html",
+      "test_blob": "d8d8b45614add3b7aae438aca020e6dc9593233d",
+      "url": "/css/css-ruby/ruby-overhang-spaces-vertical-005.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedEndTag",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "14b87ac2cecfd6f55002934a8cc3218375e92894a315020e7dbd94dbe73274a6",
+        "status": "pass",
+        "test_rgb_sha256": "14b87ac2cecfd6f55002934a8cc3218375e92894a315020e7dbd94dbe73274a6"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-shapes/shape-outside/shape-image/gradients/reference/shape-outside-linear-gradient-004-ref.html",
+      "reference_blob": "7a021199817c5356650585a60a9daa4911531491",
+      "test": "css/css-shapes/shape-outside/shape-image/gradients/shape-outside-linear-gradient-004.html",
+      "test_blob": "80048a1465c2fcd39df3ad7eab3a4f805fb4ee6f",
+      "url": "/css/css-shapes/shape-outside/shape-image/gradients/shape-outside-linear-gradient-004.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "0f2284b44a306acabdc8d30a30e1baea60dd76ec27e5da96917509e5373e0f99",
+        "status": "pass",
+        "test_rgb_sha256": "0f2284b44a306acabdc8d30a30e1baea60dd76ec27e5da96917509e5373e0f99"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-shapes/shape-outside/supported-shapes/inset/shape-outside-inset-asymmetric-rtl-ref.html",
+      "reference_blob": "8610904bf20da6cea9c18bbb3556e58e1004608f",
+      "test": "css/css-shapes/shape-outside/supported-shapes/inset/shape-outside-inset-asymmetric-rtl.html",
+      "test_blob": "10916777f04e6e5d1b2d2bdc95c34c9bbb9046c2",
+      "url": "/css/css-shapes/shape-outside/supported-shapes/inset/shape-outside-inset-asymmetric-rtl.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html",
+      "reference_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+      "test": "css/css-sizing/aspect-ratio/flex-aspect-ratio-053.html",
+      "test_blob": "05b9874798c2c4532b73e7933f907a3ac7b7da23",
+      "url": "/css/css-sizing/aspect-ratio/flex-aspect-ratio-053.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "2f52c8dfb14fca9fa78283d28711c5288cd6623d571324af6a0dbbed9e9d7c30",
+        "status": "pass",
+        "test_rgb_sha256": "2f52c8dfb14fca9fa78283d28711c5288cd6623d571324af6a0dbbed9e9d7c30"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-023-ref.html",
+      "reference_blob": "eccbecb6c000917ce8af58b8993a8d1729c6435d",
+      "test": "css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-023.html",
+      "test_blob": "f8e3a607f1e3842e434864e707efab40f9df2f69",
+      "url": "/css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-023.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "3f0cb4f6006bfd75643b33f12df49b1000d73d9bd7839e0f91b0d2fdd40b03e5",
+        "status": "pass",
+        "test_rgb_sha256": "3f0cb4f6006bfd75643b33f12df49b1000d73d9bd7839e0f91b0d2fdd40b03e5"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-tables/border-collapse-rowspan-cell-ref.html",
+      "reference_blob": "53774da48a30f60eae0750e989c2e19db8bd97cc",
+      "test": "css/css-tables/border-collapse-rowspan-cell.html",
+      "test_blob": "8a4bdede0ea4edafffbb5bb6c7f93684f1265368",
+      "url": "/css/css-tables/border-collapse-rowspan-cell.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "64e610abbafcfc491d413e60ef98d4bca7837d5c2ee9e0f1779fb1c81679b7b1",
+        "status": "pass",
+        "test_rgb_sha256": "64e610abbafcfc491d413e60ef98d4bca7837d5c2ee9e0f1779fb1c81679b7b1"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-tables/row-group-margin-border-padding-ref.html",
+      "reference_blob": "aa3e68e6ab2830a817f8612e240888c2cc6e7a6a",
+      "test": "css/css-tables/row-group-margin-border-padding.html",
+      "test_blob": "97c7a6e5b9ce29ab7143a5b0b06e57916097ce02",
+      "url": "/css/css-tables/row-group-margin-border-padding.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 10565,
+        "reference_rgb_sha256": "9deab08e214305ceb1da1cff345a98681f32520cfeec6cc7826b7f2376f6d52d",
+        "status": "mismatch",
+        "test_rgb_sha256": "18c0a83f53e8a7375e92e74f3307f4fd52e60ce3ba2dd9242fe8ca95efc037f9"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text-decor/reference/text-decoration-dotted-002-ref.html",
+      "reference_blob": "3c0be01d4d74b237baa9db17f86382c62138ad5a",
+      "test": "css/css-text-decor/text-decoration-dotted-002.html",
+      "test_blob": "69f5af919ddecfd19d914ec4d9d6f804443d833b",
+      "url": "/css/css-text-decor/text-decoration-dotted-002.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 110,
+        "reference_rgb_sha256": "24038ac2795a68f525db5c31445dd88c3aea1b123ae949ff4872189121533974",
+        "status": "mismatch",
+        "test_rgb_sha256": "ca5c50fc9000e85430531d28f2c97c507f2ef7d22454343cf5cd9beea736002b"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text-decor/text-emphasis-position-property-004-ref.html",
+      "reference_blob": "b82a758f830632122aefa3eef0d4d3dc0d7364c4",
+      "test": "css/css-text-decor/text-emphasis-position-property-004f.html",
+      "test_blob": "0d808df8317c181dd2f4506d5b748a7f05d05041",
+      "url": "/css/css-text-decor/text-emphasis-position-property-004f.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 230,
+        "reference_rgb_sha256": "cb6cf653892e17f4edba7384d1875e513ddf74b16e43ad825d2560a34262bc96",
+        "status": "mismatch",
+        "test_rgb_sha256": "0487b1f8f7ec8710fc801f7bca4fbbb3c8aa9efdd516d116b29e74641a018a4d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text-decor/reference/text-emphasis-style-007.html",
+      "reference_blob": "1ce419d751fa3c7cb9d5256909784fea4ffcc102",
+      "test": "css/css-text-decor/text-emphasis-style-007.html",
+      "test_blob": "1cd1123ee49dccdc9c866fb801798011074b412f",
+      "url": "/css/css-text-decor/text-emphasis-style-007.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 330,
+        "reference_rgb_sha256": "ad7388a7a82e925629765eb133a82f73686aaacd83cc276eeba6200626af7d96",
+        "status": "mismatch",
+        "test_rgb_sha256": "fb919ffc21a0db42efb281fb254087a4df122708e54a2155832130feccd047c7"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text-decor/reference/text-emphasis-style-010-ref.html",
+      "reference_blob": "390e2fe5439d3c2f00155d53445d1fcf073be343",
+      "test": "css/css-text-decor/text-emphasis-style-010.html",
+      "test_blob": "52f94858067a82378afa4cd50b0d315c664f41a0",
+      "url": "/css/css-text-decor/text-emphasis-style-010.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f345952737395312da14e74c2b9df68ba71966fa3ab88482f5c4ebcc5c41aeb",
+        "status": "pass",
+        "test_rgb_sha256": "9f345952737395312da14e74c2b9df68ba71966fa3ab88482f5c4ebcc5c41aeb"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text-decor/text-emphasis-style-property-015-ref.html",
+      "reference_blob": "0b0cc8da3740e0f8178cdc452ca41d7a05248c7b",
+      "test": "css/css-text-decor/text-emphasis-style-property-015b.html",
+      "test_blob": "dcc30c0cf9aefd222704ead2cc4e381115dcf780",
+      "url": "/css/css-text-decor/text-emphasis-style-property-015b.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "19ab53f88ad5f7d3a16cc171132b797c069f51d6225fe68ea8e8ef56071a42a8",
+        "status": "pass",
+        "test_rgb_sha256": "19ab53f88ad5f7d3a16cc171132b797c069f51d6225fe68ea8e8ef56071a42a8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text-decor/reference/text-underline-position-001-ref.html",
+      "reference_blob": "aae441ac4e02ddb6e44bfa9004ff33c376cb6548",
+      "test": "css/css-text-decor/text-underline-position-001a.html",
+      "test_blob": "f79fc9d39fe1a5e5ff21a4c7d16d2becc00a3e96",
+      "url": "/css/css-text-decor/text-underline-position-001a.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "19ab53f88ad5f7d3a16cc171132b797c069f51d6225fe68ea8e8ef56071a42a8",
+        "status": "pass",
+        "test_rgb_sha256": "19ab53f88ad5f7d3a16cc171132b797c069f51d6225fe68ea8e8ef56071a42a8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text-decor/reference/text-underline-position-001-ref.html",
+      "reference_blob": "aae441ac4e02ddb6e44bfa9004ff33c376cb6548",
+      "test": "css/css-text-decor/text-underline-position-001b.html",
+      "test_blob": "f8c6ff9aadace4b90490089901801bc3c4f7cc14",
+      "url": "/css/css-text-decor/text-underline-position-001b.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "34d64941dc61311fa05cf7e474f43787568954d791ef25f361b507dcd933c7d9",
+        "status": "pass",
+        "test_rgb_sha256": "34d64941dc61311fa05cf7e474f43787568954d791ef25f361b507dcd933c7d9"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text/text-align/text-align-last-010-ref.html",
+      "reference_blob": "2f26b42723d0e736ef8d01ddc72ec3cc5e69d088",
+      "test": "css/css-text/text-align/text-align-last-010.html",
+      "test_blob": "40d288ade328ea91c72d6c7abdff89f98c8139d4",
+      "url": "/css/css-text/text-align/text-align-last-010.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 710,
+        "reference_rgb_sha256": "ce5fab472ce4c3db00650220f7f1d585836fa3fcaad030efeca6d77112dac88d",
+        "status": "mismatch",
+        "test_rgb_sha256": "38240eb03f4561d05fff51871fc7b02568547fdec8cf7b7c1d6d54bb6f10540c"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text/text-transform/text-transform-letter-spacing-002-ref.html",
+      "reference_blob": "2ea013854d0f45c1fb72d5a8058af605d89052a5",
+      "test": "css/css-text/text-transform/text-transform-letter-spacing-002.html",
+      "test_blob": "e7e9396588af98b955c997b3e60db2253e216b95",
+      "url": "/css/css-text/text-transform/text-transform-letter-spacing-002.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 202,
+        "reference_rgb_sha256": "88de6380f9fcc4b9287cf022859d4bdfafab29e33e0b6a09412793b76dabcc23",
+        "status": "mismatch",
+        "test_rgb_sha256": "6d83f39511c23b2c6a2cca36a7a464c40c351666d09cd3c977f19e16c06d140e"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text/white-space/reference/white-space-trim-generated-content-ref.html",
+      "reference_blob": "f5342bc224e4b88ff2f07541162e99af5f1a37ed",
+      "test": "css/css-text/white-space/white-space-trim-generated-content.html",
+      "test_blob": "005e9acce3dfb0b31d211802fec4d02109ec8372",
+      "url": "/css/css-text/white-space/white-space-trim-generated-content.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedSelector",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "bb7d64490e591a4b2a22ca6d90a8e59cd7e0e3d57f083ff4396be436477e8f3a",
+        "status": "pass",
+        "test_rgb_sha256": "bb7d64490e591a4b2a22ca6d90a8e59cd7e0e3d57f083ff4396be436477e8f3a"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text/white-space/reference/ws-break-spaces-applies-to-001-ref.html",
+      "reference_blob": "842f46913d1c705e5c648c0b01e4f184d313ef5f",
+      "test": "css/css-text/white-space/ws-break-spaces-applies-to-001.html",
+      "test_blob": "c1ba7a4d8f01e6335e4b057204336fa71d67fb81",
+      "url": "/css/css-text/white-space/ws-break-spaces-applies-to-001.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "18a566114b8f54ef72daff479f4bbe29054bcec463fca739dae3471c9d879ac2",
+        "status": "pass",
+        "test_rgb_sha256": "18a566114b8f54ef72daff479f4bbe29054bcec463fca739dae3471c9d879ac2"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text/word-break/reference/word-break-keep-all-005-ref.html",
+      "reference_blob": "2a33ce75e23f6c65ec98a2a808633349b1ae465e",
+      "test": "css/css-text/word-break/word-break-keep-all-006.html",
+      "test_blob": "7bf9a15a9ccf252bb72f8f9719b650c7f779da9b",
+      "url": "/css/css-text/word-break/word-break-keep-all-006.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 16789,
+        "reference_rgb_sha256": "6f665b335073fc5106c31c89a6ddf39a123fc6c887768167548ac389dca0bae6",
+        "status": "pass",
+        "test_rgb_sha256": "66c32a099a5b2518a6891d631284db923c2c73bef4fb812e2158feed3d937e98"
+      },
+      "operator": "!=",
+      "paired": "unscored",
+      "reference": "css/css-text/word-break/reference/word-break-normal-003-ref.html",
+      "reference_blob": "15843b7296ef70a33f2e8a167330174c019f4b66",
+      "test": "css/css-text/word-break/word-break-normal-003.html",
+      "test_blob": "bb6c2b477a16810f17e4096edf497a355c7f2815",
+      "url": "/css/css-text/word-break/word-break-normal-003.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 7181,
+        "reference_rgb_sha256": "865531e17ca14868111d28d60868f13ca4fc8a2592ae6550448896e87b25c25b",
+        "status": "mismatch",
+        "test_rgb_sha256": "8c75e0be13ed9a8ec3717ed78c63337f5a9d03ff540cbfdd017475abfe9e0354"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-text/word-space-transform/reference/word-space-transform-013-ref.html",
+      "reference_blob": "9490e52d1ba6d4ad4a0e62528f9688efebc4a091",
+      "test": "css/css-text/word-space-transform/word-space-transform-013.html",
+      "test_blob": "2f3fe9c661dbae86e968bc1bd0aadd1eca217c33",
+      "url": "/css/css-text/word-space-transform/word-space-transform-013.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "0bfacda83f9678cd7ad57d1c3f9efa5640238b4ea027320ab06828f16e59eb8b",
+        "status": "pass",
+        "test_rgb_sha256": "0bfacda83f9678cd7ad57d1c3f9efa5640238b4ea027320ab06828f16e59eb8b"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-transforms/overflow-perspective-ref.html",
+      "reference_blob": "a5b7b8c4238e38e1a07d91d265fd0ec80ef782c4",
+      "test": "css/css-transforms/overflow-perspective-002.html",
+      "test_blob": "1ad113a26fbf52773d0ab0d1bf184a08d5e5a154",
+      "url": "/css/css-transforms/overflow-perspective-002.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "81c7c9d40993deacf4178ca1151909a839662ff88f2697b28c181b941e82e07e",
+        "status": "pass",
+        "test_rgb_sha256": "81c7c9d40993deacf4178ca1151909a839662ff88f2697b28c181b941e82e07e"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-transforms/transform-transformable-table-header-group-ref.html",
+      "reference_blob": "1b9abeb2b76240661ce2bdb9e484bfe78fad0f44",
+      "test": "css/css-transforms/transform-transformable-table-header-group.html",
+      "test_blob": "a3665fcb1b153b8d99d0ca01b13e3ee21e2d5cc0",
+      "url": "/css/css-transforms/transform-transformable-table-header-group.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "890411b2ffc220ade39b783980fb928e0bbf1113c3bb6f856b318bdd0b102abd",
+        "status": "pass",
+        "test_rgb_sha256": "890411b2ffc220ade39b783980fb928e0bbf1113c3bb6f856b318bdd0b102abd"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-transforms/transform-transformed-caption-contains-fixed-position-ref.html",
+      "reference_blob": "5400f2a70dd49cd58ef0e4b7eff0b02388b3876c",
+      "test": "css/css-transforms/transform-transformed-caption-contains-fixed-position.html",
+      "test_blob": "69de54b900f1d2b3e00258e3cb271dfd47227295",
+      "url": "/css/css-transforms/transform-transformed-caption-contains-fixed-position.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "413675c11c24936be4216ac75676e8140199328453f14be96760390be94410b1",
+        "status": "pass",
+        "test_rgb_sha256": "413675c11c24936be4216ac75676e8140199328453f14be96760390be94410b1"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-transforms/reference/transformed-preserve-3d-1-ref.html",
+      "reference_blob": "06f7257c50a98359a625c8b6f34c309628858f93",
+      "test": "css/css-transforms/transformed-preserve-3d-1.html",
+      "test_blob": "14ab46e29a1285857df09b7abfbee641b9658c68",
+      "url": "/css/css-transforms/transformed-preserve-3d-1.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "127a29e40fb8f3e52867d87f9134a76e114b22e9298488ea5a77481a688ca931",
+        "status": "pass",
+        "test_rgb_sha256": "127a29e40fb8f3e52867d87f9134a76e114b22e9298488ea5a77481a688ca931"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-values/calc-padding-block-1-ref.html",
+      "reference_blob": "400e5b103e77ebc3e6aad8750c51458ba1ade9eb",
+      "test": "css/css-values/calc-padding-block-1.html",
+      "test_blob": "c1bb97eaf6d293748e7bd8c2ee17a0ace131c47c",
+      "url": "/css/css-values/calc-padding-block-1.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html",
+      "reference_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+      "test": "css/css-values/calc-size/calc-size-flex-006.html",
+      "test_blob": "02e9f993bd9e91b2c8e59f4f884b7667afb3e137",
+      "url": "/css/css-values/calc-size/calc-size-flex-006.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/reference/ref-filled-green-100px-square-only.html",
+      "reference_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+      "test": "css/css-values/calc-size/calc-size-min-max-sizes-004.html",
+      "test_blob": "b2ed44adbcd71792d3ca505b924aa212d8ff228c",
+      "url": "/css/css-values/calc-size/calc-size-min-max-sizes-004.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test": "css/css-variables/variable-declaration-05.html",
+      "test_blob": "0403bcaec181757b9869e3453e400f0cea3fbe4c",
+      "url": "/css/css-variables/variable-declaration-05.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "status": "pass",
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test": "css/css-variables/variable-declaration-51.html",
+      "test_blob": "eac02079bfa4c2014687871481c4846d27be8db7",
+      "url": "/css/css-variables/variable-declaration-51.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "status": "pass",
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b",
+        "status": "pass",
+        "test_rgb_sha256": "9f40f361248275cf4a743a401903db73ec3a31b3afc5b30f2755a64b9dd06c6b"
+      },
+      "operator": "==",
+      "paired": "both_match_upstream_relationship",
+      "reference": "css/css-variables/support/color-green-ref.html",
+      "reference_blob": "0eabe58c81f60fa197fc0ed08393d70b44d6d87f",
+      "test": "css/css-variables/variable-reference-17.html",
+      "test_blob": "2f677a6a1c14f9ee7d4e5fb329d7486b0ea7ce21",
+      "url": "/css/css-variables/variable-reference-17.html",
+      "zig": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c",
+        "status": "pass",
+        "test_rgb_sha256": "44afdeaf1927aa51d11166aa3a055ccb42aa2276b2e9faa02b8bf5f13747000c"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "3593e85c2768feca481858375a31a22a70e3c485e815d5f13cc37f84fbc05160",
+        "status": "pass",
+        "test_rgb_sha256": "3593e85c2768feca481858375a31a22a70e3c485e815d5f13cc37f84fbc05160"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-viewport/zoom/green-square-100px.html",
+      "reference_blob": "6677176230e33cd39424ee3dc8bc9c0af321774c",
+      "test": "css/css-viewport/zoom/explicit-inherit/right.html",
+      "test_blob": "54b0a207fcff14b9d37b466e61b5fd5e96ecbe83",
+      "url": "/css/css-viewport/zoom/explicit-inherit/right.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "33c0ddf8de39e5528dd7034ba4fb131710072de32d1b134c7b71b213da344c79",
+        "status": "pass",
+        "test_rgb_sha256": "33c0ddf8de39e5528dd7034ba4fb131710072de32d1b134c7b71b213da344c79"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-viewport/zoom/reference/grid-ref.html",
+      "reference_blob": "a5469f0fd2d563c865938ce22e7f37bbe85225ba",
+      "test": "css/css-viewport/zoom/grid.html",
+      "test_blob": "9c0501eff58f17cf2bca4bcb09ee95f84ba01c3c",
+      "url": "/css/css-viewport/zoom/grid.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "f4a88aeb6a7375f21ca5aa5cac030fe5567039d39602e3795e207915f7245e74",
+        "status": "pass",
+        "test_rgb_sha256": "f4a88aeb6a7375f21ca5aa5cac030fe5567039d39602e3795e207915f7245e74"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-viewport/zoom/matrix3d-zoom-ref.html",
+      "reference_blob": "cef71e0cc9e34f93cef1676ea0ed088847cee2e0",
+      "test": "css/css-viewport/zoom/matrix3d-zoom.html",
+      "test_blob": "2cbd1f5e863a45003f70eade4ef45d8f8584375e",
+      "url": "/css/css-viewport/zoom/matrix3d-zoom.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9890b597bba185c1606214dcada729364b65f3c77ac8ebc78a4169cc1dd0ae84",
+        "status": "pass",
+        "test_rgb_sha256": "9890b597bba185c1606214dcada729364b65f3c77ac8ebc78a4169cc1dd0ae84"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-viewport/zoom/reference/shape-outside-ellipse-ref.html",
+      "reference_blob": "3bee30c15ab098dc017c8a92afe6d67f1bf3277f",
+      "test": "css/css-viewport/zoom/shape-outside-ellipse.html",
+      "test_blob": "9a06efa55b2b11f7941de36d62f388228ca5baeb",
+      "url": "/css/css-viewport/zoom/shape-outside-ellipse.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "43c5d6ce3be9bb98b50d32c13c13fe9ef6884c9989f9551b435f255afa54fda8",
+        "status": "pass",
+        "test_rgb_sha256": "43c5d6ce3be9bb98b50d32c13c13fe9ef6884c9989f9551b435f255afa54fda8"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-viewport/zoom/reference/text-stroke-width-ref.html",
+      "reference_blob": "1fb1b9c08861287ce2957869af953c756b6405d2",
+      "test": "css/css-viewport/zoom/text-stroke-width.html",
+      "test_blob": "1bba3236894181e7ff411dc8fc50b21ab969b196",
+      "url": "/css/css-viewport/zoom/text-stroke-width.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "c90c14badf8419af94e8d89ac60766276f7ed8dce3e660601a89a463772a6cae",
+        "status": "pass",
+        "test_rgb_sha256": "c90c14badf8419af94e8d89ac60766276f7ed8dce3e660601a89a463772a6cae"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-will-change/green-square-100-by-100-ref.html",
+      "reference_blob": "c49bf5a21db575fe8f8ca7f29bcb70a22b884031",
+      "test": "css/css-will-change/will-change-stacking-context-backdrop-filter-1.html",
+      "test_blob": "0081e93c4fa2c0eb14e1e51545c45a50c2d565de",
+      "url": "/css/css-will-change/will-change-stacking-context-backdrop-filter-1.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedDimensionTarget",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "c90c14badf8419af94e8d89ac60766276f7ed8dce3e660601a89a463772a6cae",
+        "status": "pass",
+        "test_rgb_sha256": "c90c14badf8419af94e8d89ac60766276f7ed8dce3e660601a89a463772a6cae"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-will-change/green-square-100-by-100-ref.html",
+      "reference_blob": "c49bf5a21db575fe8f8ca7f29bcb70a22b884031",
+      "test": "css/css-will-change/will-change-stacking-context-mask-image-1.html",
+      "test_blob": "9a2e03d57afb33901582dac236176cb3ebebd620",
+      "url": "/css/css-will-change/will-change-stacking-context-mask-image-1.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedDimensionTarget",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "61f309248514f229a77f5946260b1ba4187593e0e86548f538d7ed5bbde411c6",
+        "status": "pass",
+        "test_rgb_sha256": "61f309248514f229a77f5946260b1ba4187593e0e86548f538d7ed5bbde411c6"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/css-writing-modes/reference/two-levels-of-orthogonal-flows-percentage.html",
+      "reference_blob": "2f00515d2c92532c6c592de7cf8e8a534491e3d2",
+      "test": "css/css-writing-modes/two-levels-of-orthogonal-flows-percentage.html",
+      "test_blob": "ff65534e78d30f21742474a3a4528ab90e87c206",
+      "url": "/css/css-writing-modes/two-levels-of-orthogonal-flows-percentage.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedValue",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "d1e037e248ca7cb98bb739ee60f259415584a1d118fdbf1538dbdc419d208707",
+        "status": "pass",
+        "test_rgb_sha256": "d1e037e248ca7cb98bb739ee60f259415584a1d118fdbf1538dbdc419d208707"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/filter-effects/backdrop-filter-basic-ref.html",
+      "reference_blob": "71e42e5ca7c96b389320f03143c089fa57827797",
+      "test": "css/filter-effects/backdrop-filter-basic.html",
+      "test_blob": "d5d170d795a2e5f6b8d82174fb3f33cf9c688bc0",
+      "url": "/css/filter-effects/backdrop-filter-basic.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "d8fab4c17d90b26cb436da403a841eedb8167dac1067800f0c266d633b32ee0d",
+        "status": "pass",
+        "test_rgb_sha256": "d8fab4c17d90b26cb436da403a841eedb8167dac1067800f0c266d633b32ee0d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/motion/offset-path-coord-box-002-ref.html",
+      "reference_blob": "41f65dc0164b896c3f84da20e6d8efee78c99d0b",
+      "test": "css/motion/offset-path-coord-box-002.html",
+      "test_blob": "40b94727d373fd47859ff29d909a28c00276a6e3",
+      "url": "/css/motion/offset-path-coord-box-002.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnsupportedProperty",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "53b7f80ade23cb6c1d94680dabb122bab064b5fa33a7e408470de9a216459400",
+        "status": "pass",
+        "test_rgb_sha256": "53b7f80ade23cb6c1d94680dabb122bab064b5fa33a7e408470de9a216459400"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/selectors/nth-last-child-of-style-sharing-1-ref.html",
+      "reference_blob": "14ca8e42c7e3e22670da3c53a5ba5fd239080539",
+      "test": "css/selectors/nth-last-child-of-style-sharing-1.html",
+      "test_blob": "17ea008b2d8da04d709b2bba11041b9fa91a368e",
+      "url": "/css/selectors/nth-last-child-of-style-sharing-1.html",
+      "zig": {
+        "details": {
+          "test": {
+            "error": "UnsupportedSelector",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    },
+    {
+      "chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "69524da99513826f9f84ce98a171094a09f8260ba6ac8bbc10673bc1bf53787d",
+        "status": "pass",
+        "test_rgb_sha256": "69524da99513826f9f84ce98a171094a09f8260ba6ac8bbc10673bc1bf53787d"
+      },
+      "operator": "==",
+      "paired": "unscored",
+      "reference": "css/selectors/selectors-4/lang-000-ref.html",
+      "reference_blob": "466e9f464b906a114094b87249130bc8ff585a3b",
+      "test": "css/selectors/selectors-4/lang-006.html",
+      "test_blob": "d249a4c8c06a5e9a10b40df6a9bab68f367a69d2",
+      "url": "/css/selectors/selectors-4/lang-006.html",
+      "zig": {
+        "details": {
+          "reference": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          },
+          "test": {
+            "error": "UnclosedElement",
+            "exit": 1,
+            "stage": "zig_snapshot",
+            "status": "unsupported"
+          }
+        },
+        "status": "unsupported"
+      }
+    }
+  ],
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "schema": 1,
+  "scope": "Exact safe static WPT CSS pairs, within-engine raster relationship.",
+  "shard": {
+    "count": 32,
+    "index": 12,
+    "selection": "SHA256 canonical WPT URL mod count"
+  },
+  "viewport": {
+    "device_scale": 1,
+    "height": 600,
+    "width": 800
+  }
+}

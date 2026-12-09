@@ -1,0 +1,32 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const dom = b.createModule(.{ .root_source_file = b.path("../zig-headless/src/dom.zig"), .target = target, .optimize = optimize });
+    const layout = b.createModule(.{ .root_source_file = b.path("../zig-browser-layout/layout.zig"), .target = target, .optimize = optimize });
+    const cascade = b.createModule(.{ .root_source_file = b.path("../zig-browser-style/src/cascade.zig"), .target = target, .optimize = optimize });
+    const vm = b.createModule(.{ .root_source_file = b.path("../zig-browser-js-core-v4/src/vm.zig"), .target = target, .optimize = optimize });
+    const events = b.createModule(.{ .root_source_file = b.path("../zig-browser-native-events-v4/src/events.zig"), .target = target, .optimize = optimize });
+    const intake = b.createModule(.{ .root_source_file = b.path("../zig-browser-css-intake/src/intake.zig"), .target = target, .optimize = optimize });
+    intake.addImport("dom", dom);
+    intake.addImport("cascade", cascade);
+    intake.addImport("layout", layout);
+    const core = b.createModule(.{ .root_source_file = b.path("src/page.zig"), .target = target, .optimize = optimize });
+    core.addImport("dom", dom);
+    core.addImport("layout", layout);
+    core.addImport("intake", intake);
+    core.addImport("vm", vm);
+    core.addImport("events", events);
+    const cli = b.addExecutable(.{ .name = "zig-js-page", .root_module = b.createModule(.{ .root_source_file = b.path("src/cli.zig"), .target = target, .optimize = optimize }) });
+    cli.root_module.addImport("page", core);
+    b.installArtifact(cli);
+    const cli_tests = b.addSystemCommand(&.{ "python3", "-B", "test/test_cli.py" });
+    cli_tests.addArtifactArg(cli);
+    const native = b.addRunArtifact(b.addTest(.{ .root_module = core }));
+    const fmt = b.addFmt(.{ .paths = &.{ b.path("src"), b.path("build.zig") }, .check = true });
+    const audit = b.step("audit", "Run native and actual CLI tests");
+    audit.dependOn(&fmt.step);
+    audit.dependOn(&cli_tests.step);
+    audit.dependOn(&native.step);
+}

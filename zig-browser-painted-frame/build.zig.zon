@@ -1,0 +1,13 @@
+.{
+    .name = .painted_frame,
+    .version = "0.1.0",
+    .fingerprint = 0x267fa31d71073896,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .burin = .{
+            .url = "git+https://github.com/William-BnCRocks/burin#6c8844d65dfdb3e0119be2ae7bfc3179a106b49d",
+            .hash = "burin-0.1.0-SQgOl5IXPwAJFl9gptP_DSIvB3D6qm1hUIs_OVZfPIu_",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "fixtures", "README.md" },
+}

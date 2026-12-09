@@ -1,0 +1,48 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const cli = b.addExecutable(.{ .name = "zig-js-core", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/cli.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    b.installArtifact(cli);
+    const unit = b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("src/vm.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) }));
+    const test_cli = b.addSystemCommand(&.{ "python3", "-B", "test/test_cli.py" });
+    test_cli.setCwd(b.path("."));
+    test_cli.addArtifactArg(cli);
+    const test_step = b.step("test", "Test the native engine and stdin command");
+    test_step.dependOn(&unit.step);
+    test_step.dependOn(&test_cli.step);
+
+    const bigint_test = b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("src/bigint.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) }));
+    const test_vm = b.step("test-js-core", "Verify VM semantics, transaction rollback, and the stdin entry point");
+    test_vm.dependOn(test_step);
+    const test_bigint = b.step("test-bigint", "Verify native bounded arbitrary-precision operations");
+    test_bigint.dependOn(&bigint_test.step);
+    test_step.dependOn(test_bigint);
+    const map = b.addSystemCommand(&.{ "python3", "-B", "test/audit_map.py" });
+    map.setCwd(b.path("."));
+    const audit_map = b.step("audit-map", "List files and their native verification steps");
+    audit_map.dependOn(&map.step);
+    const pure_target = b.resolveTargetQuery(.{ .cpu_arch = .aarch64, .os_tag = .freestanding });
+    const pure = b.addObject(.{ .name = "js-core-freestanding", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/freestanding.zig"),
+        .target = pure_target,
+        .optimize = .ReleaseSafe,
+    }) });
+    const audit = b.step("audit", "Audit pure code and native CLI");
+    audit.dependOn(test_step);
+    audit.dependOn(&pure.step);
+    audit.dependOn(&b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("src") }, .check = true }).step);
+}

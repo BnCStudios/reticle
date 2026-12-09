@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "test262_revision": "b0f0d0972a66d8d35665c16edba725889faef15b",
+  "license_sha256": "4dd9244dfe8197c75348c4b24ab53d29d3b1cfad143ac76b5a3d8942aa354ce0",
+  "cases": [
+    {
+      "upstream_path": "test/language/statements/switch/S12.11_A3_T3.js",
+      "file": "S12.11_A3_T3.js",
+      "sha256": "e11843b07514cf126d1b0d277faa30e8cc92dd4e20fae95904b84c500f97a226",
+      "assertions": 0,
+      "phase": "parse",
+      "zig_error": "InvalidSyntax",
+      "chromium_error": "SyntaxError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/scope-lex-const.js",
+      "file": "scope-lex-const.js",
+      "sha256": "0b63e6c2a19e1b2e86c04c1ff4bfe672a8aa2492da5d74ed6193d2bbcec37421",
+      "assertions": 0,
+      "phase": "runtime",
+      "zig_error": "MissingBinding",
+      "chromium_error": "ReferenceError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/scope-lex-let.js",
+      "file": "scope-lex-let.js",
+      "sha256": "5488eb40e784086d64aaa30ce8944892ef65f1da2d898c17e54550205417d4c2",
+      "assertions": 0,
+      "phase": "runtime",
+      "zig_error": "MissingBinding",
+      "chromium_error": "ReferenceError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-let.js",
+      "file": "syntax--redeclaration--let-name-redeclaration-attempt-with-let.js",
+      "sha256": "37a4a1182de10846bd17c7b61a2ab476c57660bc699a9b54e1e527eb752e2ea9",
+      "assertions": 0,
+      "phase": "parse",
+      "zig_error": "DuplicateBinding",
+      "chromium_error": "SyntaxError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-const.js",
+      "file": "syntax--redeclaration--let-name-redeclaration-attempt-with-const.js",
+      "sha256": "a4e04b39dbb8f565ce57dfd02ce862b2509943a400459339cb0060d7d91f0caa",
+      "assertions": 0,
+      "phase": "parse",
+      "zig_error": "DuplicateBinding",
+      "chromium_error": "SyntaxError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-let.js",
+      "file": "syntax--redeclaration--const-name-redeclaration-attempt-with-let.js",
+      "sha256": "a2c2ec8b722dd2fd45b29dd7cf6baed7f4211ec6715995f72f9e49aa775d814e",
+      "assertions": 0,
+      "phase": "parse",
+      "zig_error": "DuplicateBinding",
+      "chromium_error": "SyntaxError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-const.js",
+      "file": "syntax--redeclaration--const-name-redeclaration-attempt-with-const.js",
+      "sha256": "1972cdeb86260fb5ea56f52817bad942b2cac6292daffb13946ae6409bbc4e46",
+      "assertions": 0,
+      "phase": "parse",
+      "zig_error": "DuplicateBinding",
+      "chromium_error": "SyntaxError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-var.js",
+      "file": "syntax--redeclaration--let-name-redeclaration-attempt-with-var.js",
+      "sha256": "831135b6568ce1b34d4e32e41b1e3c75e83a9d8d67b06dd4ed7f31f33a2d14b0",
+      "assertions": 0,
+      "phase": "parse",
+      "zig_error": "DuplicateBinding",
+      "chromium_error": "SyntaxError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-var.js",
+      "file": "syntax--redeclaration--const-name-redeclaration-attempt-with-var.js",
+      "sha256": "97d8005d5207bd5c04fc61021152a96cfd3012403dba20531a5363ccb5a67c35",
+      "assertions": 0,
+      "phase": "parse",
+      "zig_error": "DuplicateBinding",
+      "chromium_error": "SyntaxError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/syntax/redeclaration/var-name-redeclaration-attempt-with-let.js",
+      "file": "syntax--redeclaration--var-name-redeclaration-attempt-with-let.js",
+      "sha256": "79f0032721919e2b77520dad57cf8f4762bfbb290ea6a77a8ecf7b8e41dea299",
+      "assertions": 0,
+      "phase": "parse",
+      "zig_error": "DuplicateBinding",
+      "chromium_error": "SyntaxError"
+    },
+    {
+      "upstream_path": "test/language/statements/switch/syntax/redeclaration/var-name-redeclaration-attempt-with-const.js",
+      "file": "syntax--redeclaration--var-name-redeclaration-attempt-with-const.js",
+      "sha256": "f82fd3fb6396bc5db0047a95892a8a530cfbe6bd7aeafeaf931f95e0b2cd6cb0",
+      "assertions": 0,
+      "phase": "parse",
+      "zig_error": "DuplicateBinding",
+      "chromium_error": "SyntaxError"
+    }
+  ]
+}

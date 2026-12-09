@@ -1,0 +1,179 @@
+{
+  "scope": "Byte-exact mixed CSS rule, explicit paint and fallback priorities; not full Dashboard render.",
+  "bootstrap_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+  "exact_theme_rule_sha256": "7bc64eaff945bc77aa8c7338c36413f64dc5e0d8d254274c6d1293cc1ed13714",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "ecaa57c9f78d43b44ea9868352f435081bca8be9e6605bea244eeffdb1fa2e65",
+  "paired_paints": 18,
+  "rows": [
+    {
+      "name": "frozen-second-rule",
+      "pref": "light",
+      "paired": {
+        "UA": {
+          "background": "6b6b6b",
+          "foreground": "ffffff"
+        },
+        "0": {
+          "background": "212529",
+          "foreground": "dee2e6"
+        },
+        "1": {
+          "background": "031633",
+          "foreground": "6ea8fe"
+        },
+        "2": {
+          "background": "495057",
+          "foreground": "ffda6a"
+        },
+        "3": {
+          "background": "343a40",
+          "foreground": "ea868f"
+        },
+        "4": {
+          "background": "664d03",
+          "foreground": "dee2e6"
+        },
+        "5": {
+          "background": "2b3035",
+          "foreground": "75b798"
+        }
+      },
+      "receipt": {
+        "scope": "static-css-admission-v1",
+        "source_sha256": "a1992b9c0f40942eec0dceff825e5834ea8a283d72d0fb001e587c92663b35cb",
+        "document_sha256": "e3883bf8a2e75c7d5811891c9cf9d67c1b43121df1a15d793a6728b53b12adb7",
+        "rules_examined": 2,
+        "rules_proven_absent": 0,
+        "rules_admitted": 2,
+        "exact_compact_rules": 1,
+        "custom_declarations_examined": 0,
+        "custom_declarations_retained": 0,
+        "absent_rule_numbers": [],
+        "absent_rule_offsets": [],
+        "absent_trace_truncated": false
+      }
+    },
+    {
+      "name": "frozen-second-rule",
+      "pref": "dark",
+      "paired": {
+        "UA": {
+          "background": "6b6b6b",
+          "foreground": "ffffff"
+        },
+        "0": {
+          "background": "212529",
+          "foreground": "dee2e6"
+        },
+        "1": {
+          "background": "031633",
+          "foreground": "6ea8fe"
+        },
+        "2": {
+          "background": "495057",
+          "foreground": "ffda6a"
+        },
+        "3": {
+          "background": "343a40",
+          "foreground": "ea868f"
+        },
+        "4": {
+          "background": "664d03",
+          "foreground": "dee2e6"
+        },
+        "5": {
+          "background": "2b3035",
+          "foreground": "75b798"
+        }
+      },
+      "receipt": {
+        "scope": "static-css-admission-v1",
+        "source_sha256": "a1992b9c0f40942eec0dceff825e5834ea8a283d72d0fb001e587c92663b35cb",
+        "document_sha256": "e3883bf8a2e75c7d5811891c9cf9d67c1b43121df1a15d793a6728b53b12adb7",
+        "rules_examined": 2,
+        "rules_proven_absent": 0,
+        "rules_admitted": 2,
+        "exact_compact_rules": 1,
+        "custom_declarations_examined": 0,
+        "custom_declarations_retained": 0,
+        "absent_rule_numbers": [],
+        "absent_rule_offsets": [],
+        "absent_trace_truncated": false
+      }
+    },
+    {
+      "name": "interleaved-priority-and-order",
+      "pref": "light",
+      "paired": {
+        "InheritDark": {
+          "background": "6b6b6b",
+          "foreground": "ffffff"
+        },
+        "Winners": {
+          "background": "123456",
+          "foreground": "e7dddd"
+        }
+      },
+      "receipt": {
+        "scope": "static-css-admission-v1",
+        "source_sha256": "76b668752148b285cb6ad460d1dd84e157d779ca3fc19d6a041302854003a304",
+        "document_sha256": "9873e225b426173c8d07e4083822faee50a3953b59390baaf2463c7b8c0b2193",
+        "rules_examined": 4,
+        "rules_proven_absent": 0,
+        "rules_admitted": 4,
+        "exact_compact_rules": 1,
+        "custom_declarations_examined": 0,
+        "custom_declarations_retained": 0,
+        "absent_rule_numbers": [],
+        "absent_rule_offsets": [],
+        "absent_trace_truncated": false
+      }
+    },
+    {
+      "name": "interleaved-priority-and-order",
+      "pref": "dark",
+      "paired": {
+        "InheritDark": {
+          "background": "6b6b6b",
+          "foreground": "ffffff"
+        },
+        "Winners": {
+          "background": "123456",
+          "foreground": "e7dddd"
+        }
+      },
+      "receipt": {
+        "scope": "static-css-admission-v1",
+        "source_sha256": "76b668752148b285cb6ad460d1dd84e157d779ca3fc19d6a041302854003a304",
+        "document_sha256": "9873e225b426173c8d07e4083822faee50a3953b59390baaf2463c7b8c0b2193",
+        "rules_examined": 4,
+        "rules_proven_absent": 0,
+        "rules_admitted": 4,
+        "exact_compact_rules": 1,
+        "custom_declarations_examined": 0,
+        "custom_declarations_retained": 0,
+        "absent_rule_numbers": [],
+        "absent_rule_offsets": [],
+        "absent_trace_truncated": false
+      }
+    }
+  ],
+  "refused": [
+    {
+      "reason": "UnsupportedProperty",
+      "atomic": true,
+      "diagnosis": "CSS admission refused: normalized rule 2, byte 70: UnsupportedProperty\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "reason": "UnsupportedValue",
+      "atomic": true,
+      "diagnosis": "CSS admission refused: normalized rule 2, byte 70: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "reason": "DeclarationLimit",
+      "atomic": true,
+      "diagnosis": "CSS admission refused: normalized rule 2, byte 70: DeclarationLimit\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet"
+    }
+  ]
+}

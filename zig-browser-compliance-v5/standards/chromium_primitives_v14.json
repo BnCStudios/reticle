@@ -1,0 +1,550 @@
+{
+  "scope": "Authored regression inputs; independent of broad upstream Test262 counts.",
+  "chromium": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "total": 29,
+  "matched": 29,
+  "cases": [
+    {
+      "id": "loose-equality-coerces",
+      "source": "2 == '2'",
+      "source_sha256": "f8d34dd7c06e73c42aa240e61c1d5f329d4afb1cb9b003d0ad41cea5677a8918",
+      "chromium": {
+        "id": "loose-equality-coerces",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "loose-inequality-coerces",
+      "source": "2 != '2'",
+      "source_sha256": "ff34387133e9652ec0d9dc23dd471419e05efa89a139069847420a0afb7bfb17",
+      "chromium": {
+        "id": "loose-inequality-coerces",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": false
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": false
+      },
+      "match": true
+    },
+    {
+      "id": "numeric-string-addition-coercion",
+      "source": "3 + '1'",
+      "source_sha256": "f1ef965a26cbe89b6af8469233abacd69833ec336ee7c1545e8e635a875c07a0",
+      "chromium": {
+        "id": "numeric-string-addition-coercion",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "31"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "31"
+      },
+      "match": true
+    },
+    {
+      "id": "numeric-boolean-subtraction-coercion",
+      "source": "5 - true",
+      "source_sha256": "a6381ca885aebe56c88e769de4392ea51f1f730712f1c84ffb325bb5d1aefd19",
+      "chromium": {
+        "id": "numeric-boolean-subtraction-coercion",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 4
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 4.0
+      },
+      "match": true
+    },
+    {
+      "id": "string-relational-ordering",
+      "source": "'a' < 'b'",
+      "source_sha256": "6bfdf01d9b2aa56371149fca6aaaf95d3ace0b429a388befd3574ccc4068857c",
+      "chromium": {
+        "id": "string-relational-ordering",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "boolean-unary-plus-coercion",
+      "source": "+true",
+      "source_sha256": "eb7d0b382c4b15907b80d408c163bfce565dbaf7f760e6d9110c2c394b6903d5",
+      "chromium": {
+        "id": "boolean-unary-plus-coercion",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 1
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 1.0
+      },
+      "match": true
+    },
+    {
+      "id": "null-unary-minus-coercion",
+      "source": "-null",
+      "source_sha256": "3dff81f4989f906425662408d474b231b69d19f420075374532da365e05dd40f",
+      "chromium": {
+        "id": "null-unary-minus-coercion",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 0
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "special": "-0"
+      },
+      "match": true
+    },
+    {
+      "id": "function-scoped-var",
+      "source": "var x=3; x",
+      "source_sha256": "6c5c9d606439529c05f2a20df808e4c1be888dd2327bca53cd2c2fe32bd930e1",
+      "chromium": {
+        "id": "function-scoped-var",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 3
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 3.0
+      },
+      "match": true
+    },
+    {
+      "id": "bitwise-and",
+      "source": "6 & 3",
+      "source_sha256": "cccee9e161a02f440c5828bc7c0dfc720a2b338da7b1caab911550febc8bc05f",
+      "chromium": {
+        "id": "bitwise-and",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 2
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 2.0
+      },
+      "match": true
+    },
+    {
+      "id": "power-operator",
+      "source": "2 ** 3",
+      "source_sha256": "2352242f88371e20d036d68536788fe6cfa05eccc71c04ca7771660b608eae0f",
+      "chromium": {
+        "id": "power-operator",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 8
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 8.0
+      },
+      "match": true
+    },
+    {
+      "id": "postfix-update",
+      "source": "let i=1; i++",
+      "source_sha256": "218d2d59c387e88527467bb2979f364d909124589596d330679053e12bd409da",
+      "chromium": {
+        "id": "postfix-update",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 1
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 1.0
+      },
+      "match": true
+    },
+    {
+      "id": "verify-signed-zero",
+      "source": "Object.is(-null, -0)",
+      "source_sha256": "3de6a68dcd014690ac367248e100a68f403b9378ce5d191b53a8d72aa82100f5",
+      "chromium": {
+        "id": "verify-signed-zero",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "strict-equality-does-not-coerce",
+      "source": "2 === '2'",
+      "source_sha256": "72ab56452be48be447d0683d0b13bd93fd6748d9208417ab2b46ba38eec28eac",
+      "chromium": {
+        "id": "strict-equality-does-not-coerce",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": false
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": false
+      },
+      "match": true
+    },
+    {
+      "id": "nullish-equality-no-number-coercion",
+      "source": "undefined == null && !(null == 0)",
+      "source_sha256": "9708dd170160256c4b22e822f8e86c642948b9417cab4ca13c2db1209577427e",
+      "chromium": {
+        "id": "nullish-equality-no-number-coercion",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "supplementary-utf16-order",
+      "source": "'\\uD83D\\uDE00' < '\\uE000'",
+      "source_sha256": "0edf4e7dc0a12701a25f86bf7886fa863969441194ae3d8fb956c1d8f0ff968f",
+      "chromium": {
+        "id": "supplementary-utf16-order",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "numeric-coercion-of-string-input",
+      "source": "+'\\uFEFF  0x2a\\u2029'",
+      "source_sha256": "f1a7747e94619ec7b74ae8f8d0cee15ca93f2ce23e934991cc5c330c9fb626f3",
+      "chromium": {
+        "id": "numeric-coercion-of-string-input",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 42
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 42.0
+      },
+      "match": true
+    },
+    {
+      "id": "lone-missing-name-with-update",
+      "source": "typeof missing++",
+      "source_sha256": "f7202a2289889c268dd6dee7359d551acb6785c93237155dd6fad98a097d6013",
+      "chromium": {
+        "id": "lone-missing-name-with-update",
+        "assertions": 0,
+        "error": "ReferenceError"
+      },
+      "zig": {
+        "error": "zig-js-core: MissingBinding",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "unsigned-and-masked-shift",
+      "source": "(-1 >>> 0) - (1 << 33)",
+      "source_sha256": "998a774f0be13ed84c86c80821d849bee505a5f9963c46eca3435643c7ca8b50",
+      "chromium": {
+        "id": "unsigned-and-masked-shift",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 4294967293
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 4294967293.0
+      },
+      "match": true
+    },
+    {
+      "id": "right-associative-power",
+      "source": "2 ** 3 ** 2",
+      "source_sha256": "ca32dbe231011b22256ac2e24bc50c02d8f76fad8dd5325277201a533ff971cb",
+      "chromium": {
+        "id": "right-associative-power",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 512
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 512.0
+      },
+      "match": true
+    },
+    {
+      "id": "parenthesized-power-base",
+      "source": "(-2) ** 2",
+      "source_sha256": "381529733d08cc6c4c62980c5f0692c53595157353d23a981035cfb582353107",
+      "chromium": {
+        "id": "parenthesized-power-base",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 4
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 4.0
+      },
+      "match": true
+    },
+    {
+      "id": "unary-power-base-is-syntax-error",
+      "source": "false && -2 ** 2",
+      "source_sha256": "b501c3fa4ee03e076896ca9df78fd9ff4386abb8960e028bd27676ba22474307",
+      "chromium": {
+        "id": "unary-power-base-is-syntax-error",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "negative-power-exponent",
+      "source": "2 ** -2",
+      "source_sha256": "025c9b6c760e843959a61b06c49e5ab0173a1a76230b8d5c7007b688ee0f4935",
+      "chromium": {
+        "id": "negative-power-exponent",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 0.25
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 0.25
+      },
+      "match": true
+    },
+    {
+      "id": "var-hoisted-out-of-skipped-branch",
+      "source": "if(false) { var never = 5; } Object.is(never, undefined)",
+      "source_sha256": "a2701abfec7888e44e771ea62650cc3e8308924401436637858b430f7b7ab280",
+      "chromium": {
+        "id": "var-hoisted-out-of-skipped-branch",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "var-aliases-global-within-block",
+      "source": "var x=0; {var x=4;} x",
+      "source_sha256": "2425b00d8cc34d0ec863aab7fc1ad759addcb493fb283341e669ee6b2b5134ac",
+      "chromium": {
+        "id": "var-aliases-global-within-block",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 4
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 4.0
+      },
+      "match": true
+    },
+    {
+      "id": "lexical-shadow-in-sibling-block",
+      "source": "{let x=99;} {var x=7;} x",
+      "source_sha256": "4cdb6eafa1dc6a97f202df9a4213e7c09dcd7105a6ea20847a7f7701809f0da5",
+      "chromium": {
+        "id": "lexical-shadow-in-sibling-block",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 7
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 7.0
+      },
+      "match": true
+    },
+    {
+      "id": "var-hoisting-lexical-conflict",
+      "source": "{let x; {var x;}}",
+      "source_sha256": "ff1bb48823b788981338ab0f033aac60f09dc65d6b816257e954d80bd4ac5ce6",
+      "chromium": {
+        "id": "var-hoisting-lexical-conflict",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: DuplicateBinding",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "var-decl-without-initializer-keeps-value",
+      "source": "var x=3; var x; x",
+      "source_sha256": "9cdbebafe5effaa996c2d800e6ee4fbaa1a6c3b493abb4aabbd67950a1cbe0f5",
+      "chromium": {
+        "id": "var-decl-without-initializer-keeps-value",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 3
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 3.0
+      },
+      "match": true
+    },
+    {
+      "id": "numeric-prefix-and-postfix",
+      "source": "let x='2'; ++x === 3 && x-- === 3 && x === 2",
+      "source_sha256": "321464af0cb90288de2e19a124d54622ec4aec4c522d81647b0db4841875c6ed",
+      "chromium": {
+        "id": "numeric-prefix-and-postfix",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "const-update-error",
+      "source": "const x=1; x++;",
+      "source_sha256": "c6ddfbb27a29c8e7cc2e974376ed2fbf0e5f4db5f0b7e2da4c2502b2440efd3d",
+      "chromium": {
+        "id": "const-update-error",
+        "assertions": 0,
+        "error": "TypeError"
+      },
+      "zig": {
+        "error": "zig-js-core: ImmutableBinding",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    }
+  ]
+}

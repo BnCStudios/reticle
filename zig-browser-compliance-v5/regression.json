@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "changes": [
+    {
+      "id": "JS-S012",
+      "before": "fail",
+      "after": "pass",
+      "previous_evidence": "js_reference",
+      "evidence": "js_reference",
+      "errors": []
+    },
+    {
+      "id": "JS-S050",
+      "before": "fail",
+      "after": "pass",
+      "previous_evidence": "js_reference",
+      "evidence": "js_reference",
+      "errors": []
+    },
+    {
+      "id": "JS-L041",
+      "before": "fail",
+      "after": "pass",
+      "previous_evidence": "js_reference",
+      "evidence": "js_reference",
+      "errors": []
+    }
+  ],
+  "blocked": 0
+}

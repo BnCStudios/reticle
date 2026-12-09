@@ -1,0 +1,364 @@
+const std = @import("std");
+const paint = @import("painter");
+const transport = @import("transport");
+const scripted = @import("scripted_page");
+const stable = @import("stable_page");
+const journey = @import("journey_http.zig");
+
+pub fn main(init: std.process.Init) u8 {
+    run(init) catch |err| {
+        var buffer: [256]u8 = undefined;
+        var stderr = std.Io.File.stderr().writer(init.io, &buffer);
+        if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--certify-static [--fixed-first-frame] [--standards-body-flow [--font-regular FILE [--font-bold FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+        } else {
+            stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
+        }
+        stderr.interface.flush() catch {};
+        return if (err == error.InvalidPort or err == error.InvalidViewportArgument) 2 else 1;
+    };
+    return 0;
+}
+
+fn run(init: std.process.Init) !void {
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (args.len < 2 or args[1].len == 0) return error.InvalidPort;
+    var options = paint.default_options;
+    var saw_viewport = false;
+    var saw_scroll = false;
+    var use_scripted_view = false;
+    var document_path: ?[]const u8 = null;
+    var motion: ?paint.MotionPreference = null;
+    var color: ?paint.ColorPreference = null;
+    var certify_static = false;
+    var fixed_first_frame = false;
+    var standards_body_flow = false;
+    var font_regular: ?[]const u8 = null;
+    var font_bold: ?[]const u8 = null;
+    var fixture_block_flow = false;
+    var use_stable_view = false;
+    var local_journey = false;
+    const Activation = struct { generation: u32, id: []const u8 };
+    var activations: [8]Activation = undefined;
+    var count: usize = 0;
+    var i: usize = 2;
+    while (i < args.len) {
+        if (std.mem.eql(u8, args[i], "--viewport") and !saw_viewport and i + 2 < args.len) {
+            options.width = try number(u32, args[i + 1], error.InvalidViewportArgument);
+            options.height = try number(u32, args[i + 2], error.InvalidViewportArgument);
+            // Bound raster size and keep the projected content width positive.
+            if (options.width < 58 or options.width > 4096 or options.height == 0 or options.height > 4096)
+                return error.InvalidViewportArgument;
+            saw_viewport = true;
+            i += 3;
+        } else if (std.mem.eql(u8, args[i], "--scroll") and !saw_scroll and i + 1 < args.len) {
+            options.scroll_y = try number(u32, args[i + 1], error.InvalidViewportArgument);
+            if (options.scroll_y > 16_777_216) return error.InvalidViewportArgument;
+            saw_scroll = true;
+            i += 2;
+        } else if (std.mem.eql(u8, args[i], "--document-path") and document_path == null and i + 1 < args.len) {
+            document_path = args[i + 1];
+            i += 2;
+        } else if (std.mem.eql(u8, args[i], "--reduced-motion") and motion == null and i + 1 < args.len) {
+            const value = args[i + 1];
+            motion = if (std.mem.eql(u8, value, "reduce")) .reduce else if (std.mem.eql(u8, value, "no-preference"))
+                .no_preference
+            else
+                return error.InvalidViewportArgument;
+            i += 2;
+        } else if (std.mem.eql(u8, args[i], "--preferred-color-scheme") and color == null and i + 1 < args.len) {
+            color = std.meta.stringToEnum(paint.ColorPreference, args[i + 1]) orelse return error.InvalidViewportArgument;
+            i += 2;
+        } else if (std.mem.eql(u8, args[i], "--fixture-block-flow") and !fixture_block_flow) {
+            fixture_block_flow = true;
+            options.outer = 0;
+            options.padding = 0;
+            options.gap = 0;
+            i += 1;
+        } else if (std.mem.eql(u8, args[i], "--certify-static") and !certify_static) {
+            certify_static = true;
+            i += 1;
+        } else if (std.mem.eql(u8, args[i], "--fixed-first-frame") and !fixed_first_frame) {
+            fixed_first_frame = true;
+            i += 1;
+        } else if (std.mem.eql(u8, args[i], "--standards-body-flow") and !standards_body_flow) {
+            standards_body_flow = true;
+            options.outer = 0;
+            options.padding = 0;
+            options.gap = 0;
+            i += 1;
+        } else if (std.mem.eql(u8, args[i], "--font-regular") and font_regular == null and i + 1 < args.len) {
+            font_regular = args[i + 1];
+            i += 2;
+        } else if (std.mem.eql(u8, args[i], "--font-bold") and font_bold == null and i + 1 < args.len) {
+            font_bold = args[i + 1];
+            i += 2;
+        } else if (std.mem.eql(u8, args[i], "--scripted") and !use_scripted_view) {
+            use_scripted_view = true;
+            i += 1;
+        } else if (std.mem.eql(u8, args[i], "--local-journey") and !local_journey) {
+            local_journey = true;
+            i += 1;
+        } else if (std.mem.eql(u8, args[i], "--stable") and !use_stable_view) {
+            use_stable_view = true;
+            i += 1;
+        } else if (std.mem.eql(u8, args[i], "--activate") and i + 2 < args.len and count < activations.len) {
+            activations[count] = .{ .generation = try number(u32, args[i + 1], error.InvalidViewportArgument), .id = args[i + 2] };
+            count += 1;
+            i += 3;
+        } else return error.InvalidViewportArgument;
+    }
+    if (local_journey) {
+        if (std.mem.eql(u8, args[1], "snapshot") or saw_scroll or use_scripted_view or use_stable_view or count != 0 or
+            fixed_first_frame or fixture_block_flow or font_regular == null)
+            return error.InvalidViewportArgument;
+        certify_static = true;
+        standards_body_flow = true;
+        options.outer = 0;
+        options.padding = 0;
+        options.gap = 0;
+    }
+    if (use_scripted_view and use_stable_view) return error.InvalidViewportArgument;
+    if ((motion != null or color != null or certify_static or fixture_block_flow) and (use_scripted_view or use_stable_view or count != 0)) return error.InvalidViewportArgument;
+    if ((use_stable_view or use_scripted_view or count != 0) and (saw_viewport or saw_scroll)) return error.InvalidViewportArgument;
+    // This invocation does not navigate a session: the transport rejects
+    // fragments and redirects; it does not restore history or execute scripts.
+    // Explicit scroll (even zero) belongs to the existing, unaltered mode.
+    if ((fixed_first_frame or standards_body_flow) and (!certify_static or saw_scroll or fixture_block_flow))
+        return error.InvalidViewportArgument;
+    if ((font_regular != null and !standards_body_flow) or (font_bold != null and font_regular == null))
+        return error.InvalidViewportArgument;
+    // The profile binds host-provided, content-verified local faces before
+    // opening the document. No HTML, CSS or HTTP response can select a path.
+    const regular_bytes = if (font_regular) |file| try std.Io.Dir.cwd().readFileAlloc(init.io, file, init.gpa, .limited(4 * 1024 * 1024)) else null;
+    defer if (regular_bytes) |bytes| init.gpa.free(bytes);
+    const bold_bytes = if (font_bold) |file| try std.Io.Dir.cwd().readFileAlloc(init.io, file, init.gpa, .limited(4 * 1024 * 1024)) else null;
+    defer if (bold_bytes) |bytes| init.gpa.free(bytes);
+    const fonts = if (regular_bytes) |bytes| try paint.TrustedFonts.init(bytes, bold_bytes) else null;
+    var owned: []u8 = undefined;
+    const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
+    if (port == null and document_path != null) return error.InvalidViewportArgument;
+    const path = document_path orelse transport.fixture_path;
+    if (local_journey) {
+        var host: JourneyHost = .{
+            .allocator = init.gpa,
+            .io = init.io,
+            .options = options,
+            .prefs = .{
+                .motion = motion orelse .no_preference,
+                .color = color orelse .light,
+                .body_geometry = .standards_block_fixture,
+                .navigation_links = true,
+            },
+            .fonts = if (fonts) |*faces| faces else unreachable,
+        };
+        return runJourney(&host, port.?, path);
+    }
+    const html = if (port == null) blk: {
+        var read_buffer: [4096]u8 = undefined;
+        var stdin = std.Io.File.stdin().reader(init.io, &read_buffer);
+        owned = stdin.interface.allocRemaining(init.gpa, .limited(paint.document_byte_limit + 1)) catch |err| switch (err) {
+            error.StreamTooLong => return error.InputLimit,
+            else => return err,
+        };
+        errdefer init.gpa.free(owned);
+        if (owned.len > paint.document_byte_limit) return error.InputLimit;
+        break :blk owned;
+    } else blk: {
+        owned = try init.gpa.alloc(u8, paint.document_byte_limit);
+        errdefer init.gpa.free(owned);
+        break :blk try transport.fetchDocumentAt(init.io, port.?, path, owned);
+    };
+    defer init.gpa.free(owned);
+    var snapshot: std.Io.Writer.Allocating = .init(init.gpa);
+    defer snapshot.deinit();
+    var assets: LocalStylesheets = .{ .io = init.io, .allocator = init.gpa, .port = port orelse 0, .document_path = path };
+    defer assets.deinit();
+    const loader: ?paint.StylesheetLoader = if (port != null) .{ .ctx = &assets, .load = LocalStylesheets.load } else null;
+    if (use_stable_view) {
+        var page = try stable.Page.initWithStyles(init.gpa, html, loader);
+        defer page.deinit();
+        for (activations[0..count]) |action| try page.activate(action.generation, try number(u32, action.id, error.InvalidActionId));
+        try snapshot.writer.writeAll(page.snapshot());
+    } else if (use_scripted_view or count != 0) {
+        var page = try scripted.Page.init(init.gpa, html);
+        defer page.deinit();
+        for (activations[0..count]) |action| try page.activate(action.generation, action.id);
+        try paint.paintFrame(init.gpa, page.frame, scripted.view, page.generation, .{ .state = &page, .lookup = lookupHandler }, &snapshot.writer);
+    } else {
+        var receipt: paint.Certification = .{};
+        const prefs: paint.Preferences = .{
+            .motion = motion orelse .no_preference,
+            .color = color orelse .light,
+            .scroll_behavior = if (fixed_first_frame) .static_fixed_offset else .reject,
+            .initial_pointer_outside = fixed_first_frame,
+            .body_geometry = if (standards_body_flow) .standards_block_fixture else .legacy,
+        };
+        paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
+            if (certify_static) {
+                var buf: [256]u8 = undefined;
+                var diagnostics = std.Io.File.stderr().writer(init.io, &buf);
+                if (receipt.blocked) |block| {
+                    diagnostics.interface.print("CSS admission refused: normalized rule {d}, byte {d}: {s}\n", .{ block.rule.index, block.rule.offset, block.reason }) catch {};
+                } else {
+                    diagnostics.interface.print("CSS admission did not certify the frame: {s}\n", .{@errorName(err)}) catch {};
+                }
+                if (receipt.rules_examined != 0) {
+                    diagnostics.interface.print("CSS admission progress: {d} rules admitted ({d} exact compact), {d} proven absent; {d} of {d} projected custom declarations retained\n", .{ receipt.rules_admitted, receipt.exact_compact_rules, receipt.rules_proven_absent, receipt.custom_declarations_retained, receipt.custom_declarations_examined }) catch {};
+                }
+                if (receipt.selector_branches_pruned_for_initial_pointer != 0) {
+                    diagnostics.interface.print("CSS initial pointer proof: {d} selector branches pruned in admitted groups\n", .{receipt.selector_branches_pruned_for_initial_pointer}) catch {};
+                }
+                diagnostics.interface.flush() catch {};
+            }
+            return err;
+        };
+    }
+
+    // No partial document is published on CSS, layout, or paint failure.
+    var buffer: [8192]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &buffer);
+    try stdout.interface.writeAll(snapshot.written());
+    try stdout.interface.writeByte('\n');
+    try stdout.interface.flush();
+}
+
+const JourneyHost = struct {
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    options: @TypeOf(paint.default_options),
+    prefs: paint.Preferences,
+    fonts: *const paint.TrustedFonts,
+
+    fn prepare(self: *JourneyHost, path: []const u8, port: u16) !journey.Prepared {
+        const bytes = try self.allocator.alloc(u8, paint.document_byte_limit);
+        defer self.allocator.free(bytes);
+        const html = try transport.fetchDocumentAt(self.io, port, path, bytes);
+        var assets: LocalStylesheets = .{ .io = self.io, .allocator = self.allocator, .port = port, .document_path = path };
+        defer assets.deinit();
+        var snapshot: std.Io.Writer.Allocating = .init(self.allocator);
+        defer snapshot.deinit();
+        var receipt: paint.Certification = .{};
+        try paint.snapshotWithTrustedFonts(self.allocator, html, self.options, self.prefs, .{ .ctx = &assets, .load = LocalStylesheets.load }, &receipt, self.fonts, &snapshot.writer);
+        if (snapshot.written().len > journey.max_frame_bytes) return error.NavigationFrameLimit;
+
+        // The action list comes from the same rendered frame, not from a
+        // second HTML scan. Hidden/clipped links never gain an action ID.
+        const Row = struct {
+            id: u32,
+            href: ?[]const u8 = null,
+            rect: journey.HitRect,
+            vertical_64: ?journey.VerticalGeometry = null,
+        };
+        const Raw = struct { actions: []Row };
+        const parsed = try std.json.parseFromSlice(Raw, self.allocator, snapshot.written(), .{ .ignore_unknown_fields = true });
+        defer parsed.deinit();
+        var links: journey.LinkSet = .{};
+        for (parsed.value.actions) |action| {
+            if (action.href) |href| {
+                var hit = action.rect;
+                hit.vertical_64 = action.vertical_64;
+                try links.addHit(action.id, href, hit);
+            }
+        }
+        return .{ .frame_json = try snapshot.toOwnedSlice(), .links = links };
+    }
+};
+
+const JourneyCommand = struct {
+    command: enum { activate, click, back, forward, current },
+    revision: ?u64 = null,
+    id: ?u32 = null,
+    x: ?u32 = null,
+    y: ?u32 = null,
+};
+
+fn executeJourneyCommand(host: *JourneyHost, session: *journey.Session, line: []const u8) !journey.View {
+    const parsed = std.json.parseFromSlice(JourneyCommand, host.allocator, line, .{}) catch return error.InvalidJourneyCommand;
+    defer parsed.deinit();
+    const cmd = parsed.value;
+    const view = session.view() orelse return error.NotOpen;
+    if (cmd.command == .current) {
+        if (cmd.id != null or cmd.revision != null or cmd.x != null or cmd.y != null) return error.InvalidJourneyCommand;
+        return view;
+    }
+    const revision = cmd.revision orelse return error.InvalidJourneyCommand;
+    if (revision != view.revision) return error.StaleRevision;
+    return switch (cmd.command) {
+        .activate => if (cmd.x != null or cmd.y != null)
+            error.InvalidJourneyCommand
+        else
+            session.activate(revision, cmd.id orelse return error.InvalidJourneyCommand, host, JourneyHost.prepare),
+        .click => if (cmd.id != null)
+            error.InvalidJourneyCommand
+        else
+            session.click(revision, cmd.x orelse return error.InvalidJourneyCommand, cmd.y orelse return error.InvalidJourneyCommand, host, JourneyHost.prepare),
+        .back, .forward => if (cmd.id != null or cmd.x != null or cmd.y != null)
+            error.InvalidJourneyCommand
+        else
+            session.travel(if (cmd.command == .back) .back else .forward),
+        .current => unreachable,
+    };
+}
+
+fn writeJourneyView(w: *std.Io.Writer, view: journey.View) !void {
+    try w.print("{{\"revision\":{d},\"path\":", .{view.revision});
+    try std.json.Stringify.value(view.path, .{}, w);
+    try w.print(",\"back\":{s},\"forward\":{s},\"frame\":", .{ if (view.back) "true" else "false", if (view.forward) "true" else "false" });
+    try w.writeAll(view.frame_json);
+    try w.writeAll("}\n");
+    try w.flush();
+}
+
+fn runJourney(host: *JourneyHost, port: u16, path: []const u8) !void {
+    var session = journey.Session.init(host.allocator, port);
+    defer session.deinit();
+    var out_buffer: [8192]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(host.io, &out_buffer);
+    try writeJourneyView(&stdout.interface, try session.open(path, host, JourneyHost.prepare));
+    var line_buffer: [1024]u8 = undefined;
+    var stdin = std.Io.File.stdin().reader(host.io, &line_buffer);
+    while (try stdin.interface.takeDelimiter('\n')) |line| {
+        const state = executeJourneyCommand(host, &session, line) catch |err| {
+            const still = session.view().?;
+            try std.json.Stringify.value(.{ .@"error" = @errorName(err), .revision = still.revision, .path = still.path }, .{}, &stdout.interface);
+            try stdout.interface.writeByte('\n');
+            try stdout.interface.flush();
+            continue;
+        };
+        try writeJourneyView(&stdout.interface, state);
+    }
+}
+
+const LocalStylesheets = struct {
+    io: std.Io,
+    port: u16,
+    document_path: []const u8,
+    allocator: std.mem.Allocator,
+    scratch: ?[]u8 = null,
+
+    fn deinit(self: *LocalStylesheets) void {
+        if (self.scratch) |owned| self.allocator.free(owned);
+    }
+
+    fn load(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror![]const u8 {
+        const self: *LocalStylesheets = @ptrCast(@alignCast(ctx));
+        if (remaining > paint.stylesheet_byte_limit) return error.StylesheetLimit;
+        if (self.scratch == null) self.scratch = try self.allocator.alloc(u8, remaining);
+        const scratch = self.scratch.?;
+        if (remaining > scratch.len) return error.StylesheetLimit;
+        return transport.fetchStylesheetAt(self.io, self.port, self.document_path, href, scratch[0..remaining]);
+    }
+};
+
+fn number(comptime T: type, raw: []const u8, invalid: anyerror) !T {
+    if (raw.len == 0) return invalid;
+    for (raw) |ch| if (!std.ascii.isDigit(ch)) return invalid;
+    return std.fmt.parseInt(T, raw, 10) catch return invalid;
+}
+
+fn lookupHandler(ctx: *const anyopaque, index: u32) ?[]const u8 {
+    const page: *const scripted.Page = @ptrCast(@alignCast(ctx));
+    const key = page.idForNode(index) orelse return null;
+    return if (page.hasHandler(key)) key else null;
+}

@@ -1,0 +1,6131 @@
+{
+  "admitted_details": {
+    "test/built-ins/Array/S15.4.5.2_A3_T2.js": {
+      "blob": "889c3bda96159e239189555dc835ce9262cf6eab",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e6e8e696ffcc0d53685d447420479cd2b3f2057b2041ff36c2139bef6ac50127",
+      "tags": [
+        "boxed-Number",
+        "boxed-with-aggregate-literal"
+      ]
+    },
+    "test/built-ins/Array/S15.4_A1.1_T6.js": {
+      "blob": "84f1f38463cbc8a935d40b72186d495837e2aedd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c9e255fab8b104c4f0c734aa4b017409afaa5ca1e88c0487503f2460f0160815",
+      "tags": [
+        "boxed-index-coercion",
+        "boxed-with-aggregate-literal"
+      ]
+    },
+    "test/built-ins/Array/isArray/15.4.3.2-1-2.js": {
+      "blob": "f3f03deb3128ed0694c519e5cc57eadb64bd6a3e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "302441c6b23ae00fc7dee6ff3505cc8ffd141ce6c57f912da279a53b8d27ef5b",
+      "tags": [
+        "boxed-Boolean"
+      ]
+    },
+    "test/built-ins/Array/isArray/15.4.3.2-1-4.js": {
+      "blob": "bb4d2dadf52355e9af9ad8eb00b7d371014f808e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a97c91301ff6b3dd585ac073a5addf5d85a6f560b502bf4540400f40e841de0c",
+      "tags": [
+        "boxed-Number"
+      ]
+    },
+    "test/built-ins/Array/isArray/15.4.3.2-1-6.js": {
+      "blob": "e28df62efc103cc75dbf7c3fabd189379485edeb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fb19601b50a10bfcf8da8cd0fe4f333146e0d0a1ef35828af70a8136631313de",
+      "tags": [
+        "boxed-String"
+      ]
+    },
+    "test/built-ins/Array/length/S15.4.2.2_A2.3_T2.js": {
+      "blob": "8654b9820341e4ae19cb33e2e0cdb2398ee33096",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6edf5447cf56ecfdf93f09dadc5a2d93124ca2515615479c8e18bbfb54bceb46",
+      "tags": [
+        "boxed-Boolean"
+      ]
+    },
+    "test/built-ins/Array/length/S15.4.2.2_A2.3_T3.js": {
+      "blob": "52b15b20d609ac1bc97786fe2f6c0f5c972340ff",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "665319419b4712baaffd07dbecc1ade5ebe409040cd4397616841eee95b54035",
+      "tags": [
+        "boxed-String"
+      ]
+    },
+    "test/built-ins/Array/length/S15.4.2.2_A2.3_T4.js": {
+      "blob": "b9e15435f1df9aaa1a3d21a1a2adc6ccb2b0ab1d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6486918a0f9328efed2e2a9540c9e5be3049d9f83ffea8c26a35f9aeb3f51d4d",
+      "tags": [
+        "boxed-Number"
+      ]
+    },
+    "test/built-ins/Array/length/S15.4.2.2_A2.3_T5.js": {
+      "blob": "b8309614f4728b8c8928b34f80557f83d12a57ce",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "61fbab383357fa949ce7da13051a53f9da5f437ab09aa521893da3d6c9f1eb7d",
+      "tags": [
+        "boxed-Number"
+      ]
+    },
+    "test/built-ins/Array/length/S15.4.5.1_A1.3_T1.js": {
+      "blob": "b5d3d2b2accb3e41749b1d4d188fb7edc45a4319",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a2ab0b6fc9692b6f8cedb309d52dfa144e6e4e93a844b43e5828d63b3fa2ef61",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "boxed-with-aggregate-literal"
+      ]
+    },
+    "test/built-ins/Boolean/S15.6.2.1_A1.js": {
+      "blob": "1d6107727203c6a66d9cb466b2685b11921cd1e4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "856f5196329178918238b516f5bd7cb19c0516996a7f9d5104285f75db7ac1c6",
+      "tags": [
+        "boxed-Boolean",
+        "typeof"
+      ]
+    },
+    "test/built-ins/Boolean/S15.6.2.1_A3.js": {
+      "blob": "86b3138672bdd0d143cfe1c9a840b5dc85aeb482",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "388add9acce5139d2d652fa7476d18f3112b054fe6eb02cb237a330964d8646e",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Object",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/Number/S15.7.2.1_A1.js": {
+      "blob": "43ae4bbb2601e4195652b81dee9a4f3c0c0c4a7f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "35823c35126012dec9c348c3f281a9335c334fd3a9a05ff6d6ec5c28817ca9f0",
+      "tags": [
+        "boxed-Number",
+        "typeof"
+      ]
+    },
+    "test/built-ins/Number/S15.7.2.1_A3.js": {
+      "blob": "884ecc489f22654004d3ab0af0d04c26252d0e21",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "75fd945d40ccf067856547d844e118fbbe4c9b5f5445d28e7eda7177eb8ab2a5",
+      "tags": [
+        "boxed-Number",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/Number/bigint-conversion.js": {
+      "blob": "c4dd8513c2d820e16b6f338352cbc63f2574812e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "61cdbbe4912c48083578a2e8e6e81921786aacb6eac6019baa1a880604ad9a62",
+      "tags": [
+        "bigint-primitive",
+        "boxed-Number",
+        "primitive-builtins"
+      ]
+    },
+    "test/built-ins/Object/S15.2.1.1_A2_T4.js": {
+      "blob": "85a59fdb446e7e6750df126822858fad68726fe2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e6025c2509a9f9dbf1e7817fda090a37e828f6ef03bb57d3b4db50d5b76b2ac2",
+      "tags": [
+        "boxed-Object",
+        "boxed-with-aggregate-literal",
+        "typeof"
+      ]
+    },
+    "test/built-ins/Object/S15.2.2.1_A2_T1.js": {
+      "blob": "9482ac7aa1d3178cd2de6c4f45c0bce64e67675c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a3fd8dfc283fe09fb588f3655cd2095ec6977cc31ea1e58172073df32a6a8638",
+      "tags": [
+        "boxed-Object",
+        "boxed-with-aggregate-literal"
+      ]
+    },
+    "test/built-ins/String/15.5.5.5.2-1-1.js": {
+      "blob": "98c0f6eef103db41587992a4763e11fe511247cb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b0348d870502431c89059cd1247415712d7c8d657cbf522440352776823e205a",
+      "tags": [
+        "boxed-String"
+      ]
+    },
+    "test/built-ins/String/15.5.5.5.2-3-1.js": {
+      "blob": "a493c5990b85ddc7dffc04b14dd8c3d02050dcff",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "eec5e75ee67639155c0443503c3ece6b4cbe79c428046b000f188f47ea7e9268",
+      "tags": [
+        "boxed-String"
+      ]
+    },
+    "test/built-ins/String/15.5.5.5.2-7-3.js": {
+      "blob": "f23c8f9fee8f96c70f03ccd588c1bb4bb56764fa",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7191ac3d6ba5cacfdd76f1f6292388c11bb0c87802a5bc34b504227f30ba93a3",
+      "tags": [
+        "boxed-String"
+      ]
+    },
+    "test/built-ins/String/S15.5.5.1_A1.js": {
+      "blob": "f7142c6c309830cf8d285a81160b9e386be54fee",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5b9862de2274e01cf30458103f7d6cd8662ce5f7dcc51e1abf44049e65457da5",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/built-ins/String/prototype/slice/S15.5.4.13_A2_T1.js": {
+      "blob": "48603e11009888ad3de76f0a0c09654d3072397d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a67639c745e163b519ca8111f07f7ba7f7ebf325300b8ef6e864c1854d210005",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver",
+        "typeof"
+      ]
+    },
+    "test/built-ins/String/prototype/slice/S15.5.4.13_A2_T2.js": {
+      "blob": "6978fc5345da1b874e8cafa47c031c6a218c0589",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d194c8e5097ec8c48124352e33a583d7445eefb5c34a4c80e609dfae5f319732",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/slice/S15.5.4.13_A2_T3.js": {
+      "blob": "867c00b296a28f4dc00a4a2d00f2ab2c52f24553",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ac1a43599747c474e0667a72cb22bf3d3a82eb90ecb296e24f02bc2587e055da",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/slice/S15.5.4.13_A2_T4.js": {
+      "blob": "3ae96e7907ad644d51fe60f58ad6d89b163e985f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0047b2f6cac0838d5c3dc1d365571d36f85e0959bdb13cd7ee1ac127a782c021",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/slice/S15.5.4.13_A2_T5.js": {
+      "blob": "529af600b0d74e2ab59dfa88943e32f13140546d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4b48d7a5736c5b3cd56a9d4f7b27cfe068d39e41bf1e7f2b0589f0c556a4eb1a",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/slice/S15.5.4.13_A2_T6.js": {
+      "blob": "ecd2be0093c41769137aa9234b7540dc9adbb12f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2a16e34c2ba7641f624522e410742aa4a90b6afedf7efb3bee267bd1d5d86aa0",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/slice/S15.5.4.13_A2_T7.js": {
+      "blob": "d305da252752efbf025bfaba75185541b74f7416",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a73f6d370749e123fceefd3333f92e7506e848a293bd74d3425685c89a3a0a5a",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/slice/S15.5.4.13_A2_T8.js": {
+      "blob": "8e51a74565d5ecba94a5e2521abb208f85bd0cd4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "23a836fa78fd14172c505203cfe0c05612ac579721c6253dff3a2839122078f4",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/slice/S15.5.4.13_A2_T9.js": {
+      "blob": "a258923668d50fc85ed9260a749314a36b883fd2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "29179f9094db2774895e27bc69ed123b92fa7f67b9cc9690554e38ae68042337",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T1.js": {
+      "blob": "918bb64a47acf0d5e135028c0dca4ab0e3724e37",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "73ec790bf646ea8b64714d820283ea77482c607642e90fc6ab8d6e67623dec37",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver",
+        "typeof"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T10.js": {
+      "blob": "e672dd1291b6e799b2f0f0c8f768fddcac2e3492",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6222339d5c7d7d9da9d16c62d947da37996f8ae328a6c04dde6c9fc3863777ef",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T2.js": {
+      "blob": "3d541d8027520fbdc41e3450cf1485a7f193a73f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c2173dd03b3cb36aca80a84fdfe423113d005160758416b94782c53fdb9d9024",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T3.js": {
+      "blob": "e7ccc7b8960477dc7fabcaa2cc273e3e1603861a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "458bd1b9545c733227ca1d47f1bf76447e4a1a2ab92d721b84148839389890ce",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T4.js": {
+      "blob": "ac5f7923d561e1ff8916d630b9e9b7e638c5133e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "857fa3ca86f72013fe3d6d2cf189c562e1d8e91ccc53eee185695d9d646f2f9b",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T5.js": {
+      "blob": "9c0a13b30f625a0249244a878b7046d03ac8471a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "075699782b106541783896551af652fe2ede0f84572f851e9402669a28232b56",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T6.js": {
+      "blob": "4b46a059196df97f0c3286bb564338d55ddaf8b5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5a14cb7ff60ceea223eb2e630e33428fe8d1275ec70ed99865f7f3ce30c58f0d",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T7.js": {
+      "blob": "a20c86e027b538a196e4c8ab81cbe8c53e4b82a6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3ff3e00b1ac826f8028c24fda0935f161c3c54fbe2e6b2ed5ae12d15bc47fa03",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T8.js": {
+      "blob": "230f0428030dc7ff58336054bb56512cf7dbd171",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6e729759e301ba7943ba95660dc2396ed06e0b05765abbe3cb84fedb8ce4e341",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/substring/S15.5.4.15_A2_T9.js": {
+      "blob": "abd3cc0257a55f93680eda232b7b16353176d1d8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "853e8ac85659553b64324793e310c50097c2c5750c500588a3bd8ced004e050b",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-1-9.js": {
+      "blob": "69ada328170dcaab714381f2b384a0b5c5ecd32e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "66fccdd4f10b9406e2344304fa998f15e138185aedeff8cb44d4c95d604570af",
+      "tags": [
+        "boxed-String",
+        "intrinsic-receiver"
+      ]
+    },
+    "test/built-ins/parseFloat/S15.1.2.3_A1_T4.js": {
+      "blob": "801e063402a3b6b5b69fd09d1c5942b786bd98ba",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a48fc34ef5e24850ffdcfb39b1ac7dc9ffc0d3ff0477df4ffbc50bba5cb367f3",
+      "tags": [
+        "boxed-Boolean",
+        "primitive-builtins"
+      ]
+    },
+    "test/built-ins/parseFloat/S15.1.2.3_A1_T5.js": {
+      "blob": "11a716dd8dccff7adba6d3ba44d1233a87282629",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2a34392bd2fd069b5715b41dd322439018d67510181e4d18aa170d70addd5eb2",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/built-ins/parseFloat/S15.1.2.3_A1_T6.js": {
+      "blob": "634be07b331339ced1f67c2f73620a46aa20a3a1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5ae8dcf4e7e1f6b59d0e9cdc54dc71a949cc08ea393d69db26b120b7c3563733",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/built-ins/parseInt/S15.1.2.2_A1_T4.js": {
+      "blob": "77a6f3ccfb1248d6035a7bdbfa91fbcf8df8f6f1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "40c9868f58ceb9344dd5aa01f95ff1e824d515dba21305e544f784fa1b7f1dd2",
+      "tags": [
+        "boxed-Boolean",
+        "primitive-builtins"
+      ]
+    },
+    "test/built-ins/parseInt/S15.1.2.2_A1_T5.js": {
+      "blob": "dd786780dd702d6c54b53671d57720f75283a923",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "dcf257ae7ea5ad6e70cfd0988e0ae4b5fad53a60b45275b12654ec611eb1b0cf",
+      "tags": [
+        "boxed-Number",
+        "primitive-builtins"
+      ]
+    },
+    "test/built-ins/parseInt/S15.1.2.2_A1_T6.js": {
+      "blob": "caaba65b15363edaa231dca54de74d7608acd8da",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "eff5f3b5334899887a17f4091fd2c88969478d7cf04b5775e7fa1da7cc767b99",
+      "tags": [
+        "boxed-String",
+        "primitive-builtins"
+      ]
+    },
+    "test/built-ins/parseInt/S15.1.2.2_A3.1_T4.js": {
+      "blob": "796ebd1dfa64090bf6086663127ec0611c8caf06",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b4008d69a5e7a1b7a37da1ed2296fff465cf962c81fd62fc466fc4446fa50f66",
+      "tags": [
+        "boxed-Boolean",
+        "primitive-builtins"
+      ]
+    },
+    "test/built-ins/parseInt/S15.1.2.2_A3.1_T5.js": {
+      "blob": "4cf073bb7112f51d05a20e00968d152a616777db",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ab1454ec859ce26f5cc2178b2766b2023069991e2f7e906f5710096a693cc9df",
+      "tags": [
+        "boxed-Number",
+        "primitive-builtins"
+      ]
+    },
+    "test/built-ins/parseInt/S15.1.2.2_A3.1_T6.js": {
+      "blob": "1caed728185bc8924d6c2ad52047a17445155e6d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ff35a312ec3ec785ca0787dec28793efd22e078b37e9c0b2c6aa0e11611eff53",
+      "tags": [
+        "boxed-String",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A2.1_T1.js": {
+      "blob": "5617c0a2cb3b077d6a60adb4b8ca6bdc04176de4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c5e5c7f7ab9b89a6e546dc74480de8d67f866706979b5afcfdf33553091da08c",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.1_T1.1.js": {
+      "blob": "b4d1f731c6fe2d4f50ab44bea6467e1bde35e81f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "372c671432da039f55a8a41e1bfd49fca48fb46b909acf40ea44b867f05b2a0f",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.1_T1.2.js": {
+      "blob": "d1396ac56bd2de1b94ed8e514dafe18f6453c45a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "618cad38b7062b049b1e868645bad1bf28208c5e3b3d6428ab20fc55e1f33159",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.1_T2.1.js": {
+      "blob": "b88d34e277d355d8b4e619d9c7d5ce418095d93a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "37a1e790959c879496a841fc0cee02a29e0a9f9d3931f4e3e3fd5b7ef550ac5e",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.1_T2.2.js": {
+      "blob": "de6f15c6a3bba8862e79e4e4a1850a56407c794a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0043bf392b4ed3b8778d3b6f67e3706cef0cf7dcad6bd6e81573dea2f238962f",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.1_T2.3.js": {
+      "blob": "96fd9c13ff98b5a9df17de25aa49cb99d48ba5ff",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8c0df2d994e54bb52af1e48bca3eb0bad0382442bcdc6c2784ae52eb74335eef",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.1_T2.4.js": {
+      "blob": "a9c4520d088cd396af443882295c72798017d261",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a8240073b0012324817dfed4acc4ab4d412cb3c86aed8560d9e975bc12e7c7f2",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.1_T2.5.js": {
+      "blob": "e712fbcadc005bdd1b0033f1fac4ba73d07765ed",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "36ceb0a2d11abbb325087d8e03b4a6ad79264d818c42e499e9532cd4cb326016",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.2_T1.1.js": {
+      "blob": "9d2f826ae44e5727470bebb8cbe182d6f64dca6f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0ccbcb436b3ed7ce1679b553630840693f1781808ad9ae26497c5f6a19bbe650",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.2_T2.1.js": {
+      "blob": "c942f558d83fce8a226dc409a0c1e859295044bc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c902acdfc27a9d09d3c47f97fa6ff4db499e311dd0bf087c9a80c6322112eff8",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.2_T2.2.js": {
+      "blob": "5396c714414cab949f539b7df1f8c0ac7b20bb64",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "06ea3f2c78ebc193990913ed1b5b007115de27a6fe3899ad11767ebacd4f2284",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.2_T2.3.js": {
+      "blob": "a183c935d259476526f27b1a31ff430428c2438e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7f27a1ec1eaee49910944e58c95e83091aabcf3ce9cbe8874cb800289f1860e8",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/addition/S11.6.1_A3.2_T2.4.js": {
+      "blob": "11df918fc94438824c0e9782710ffaf99e70a4cc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "35c9453a3054438b0571d795a05129ecdc176bd52db38aa212fc0cae2ff81885",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A2.1_T1.js": {
+      "blob": "b219e863c24c47fe04c84869f92b61a6f3198eda",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "076dbbde1d956c4922552a4410626417571411a81e450ca58d4f8600276af102",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T1.1.js": {
+      "blob": "d46a16316556b683f60d3b7ffa79acc5cb165624",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d2519c5bf35a61e14ec00a96592e6d50a4371a4855657cea9efe5d9a4147ad7c",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T1.2.js": {
+      "blob": "b3f3a1a7beac9381962bd0607b3611cf9597274d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b1f6be1738b9c2a542c6387a155f119bd86d2c4c9e9f6bdf13bb9a88f719f5e8",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T1.3.js": {
+      "blob": "b6db310ad2aadfc517d251c2b99d0b96c4aec686",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ec57b9520c375e2674867d327fa2a716e4d83ee6663d27db261fff17c63aad52",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T2.1.js": {
+      "blob": "4fdc96c244ab46735f7d84defd94ae5b9031704d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d15ef89e9d5bcd24f6b7a6da6707e331d69bf8da1e5bd1d8bfd6469dbe509077",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T2.2.js": {
+      "blob": "aee9c07cf648ba5b8fe340708fa519bebb945344",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d240036475099de533e0bc426a45bfee6bc397079ad9a918cef569aaa488a736",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T2.3.js": {
+      "blob": "f64c9a2cf51e90482e75b8581914cfcc2f761e2f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "61b1f862abc06518abdbec4b531d89a00a8f0f6c59f5a6174c72ed870d6e0d8c",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T2.4.js": {
+      "blob": "fdc53eaf40b0b3ffc4ea8517a15599d03a3d9b59",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "397f12428ed079c70d11d1e03c35b8190ac0b78608fccbfadeaf09c4cdda7a65",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T2.5.js": {
+      "blob": "d5abc03f25ddf2754c4f9af2ee9a713828ebd188",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ca029b95f3fd94d3eb736b4870198cb8d040f62db6c1e8e94730104852e8236a",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T2.6.js": {
+      "blob": "664ddb28e6cc236dafcdf1a8c2d60d75237445ab",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e54fefc4b4177bea4b8c8370e4fa26c1cbc0d9df6e68c779f9cdd09e25ee34a2",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T2.7.js": {
+      "blob": "af64511279e149eb3fdb9fdf2dca8dc94f6a33c9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "616a9144743a9d223a5ce3cf6146ea0550e929286ceb8b9f27b78bae64f114b0",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T2.8.js": {
+      "blob": "a617012d5362b77149b6217c26dd562d0831b55e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c31e538afec2e671cdc00ac866220fc41baefbc73f577a51b3afa11f527b469d",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-and/S11.10.1_A3_T2.9.js": {
+      "blob": "085e326f9805ad4098f10596e8e7a8a5430df038",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e95c3fe3109b1bcfd832f2b83403c572b362a217d475454ba5028124a0a8cd29",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-not/S11.4.8_A2.1_T1.js": {
+      "blob": "05c08d17362da5f29bcb16d0679bff672a113a81",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ccbd514aa220e4b00021f53df77e3531676b2d7e2337748b1701ca85d259fced",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-not/S11.4.8_A3_T1.js": {
+      "blob": "7b5bd1492b289f281cd73f6111648bd4b75033ee",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "23178f8494043fc918ad24b60ce8ba4f0ad9e3ae1222b01c01858dd274ea7ad0",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-not/S11.4.8_A3_T2.js": {
+      "blob": "3416f856d6c318b4b642435d1f5f823666fffa06",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "10a2d17b86ae84582b0ab2dfe7dd2221c989a4f9c99091da1e2d4c1641ba3289",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-not/S11.4.8_A3_T3.js": {
+      "blob": "71176ac8a2a0e180026ca60ff28d5a4fac1a37e5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "73e24453d36f0b71a47ec8218cc6d0b8c047c02c81867e09ed42d0a942255805",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A2.1_T1.js": {
+      "blob": "bcab4a4a160577311a7b1791a192dd4df5ed46e8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6dd75a2a349f9f8d526263d311e4b60e0990da63c43b193048d8be04df396f40",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T1.1.js": {
+      "blob": "417fae2116a89896f37faf03c88cc4282bcb1a15",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d81e4f4f39787fe3c1873499c3b7a3d15740aa8a7cc87427ae26ea9822fb7094",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T1.2.js": {
+      "blob": "6296e2c2c9b12da2484479031ce0ce1efb1a3e23",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0ac94d827be7f83211447a8f4873ce12ec362acb1fb957126cf015b38d82b02c",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T1.3.js": {
+      "blob": "f7003cb8f1bdd48ed5a9e2d15dc750624ddabf44",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2f8e9bf06f7406f0a530c393c55abcab683368e491580c722cc59b70eb2199b1",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T2.1.js": {
+      "blob": "330feeca2e7a05c0df633ca45335625ecebbcc58",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "09535d725439832f2f8fbc26c0593ca6e83efc698db7a1cbb219891e94e2386b",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T2.2.js": {
+      "blob": "455970be0d1874568a79e4a5ce8491d17c0055f8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7bd4ee0cf4b90c33098f24f70de4b6106fe8e0b98ddc4e47586944bc01087f23",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T2.3.js": {
+      "blob": "88850b9b7a81e7d2e920e2114032c88e1cbf09ec",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5d254a3808cf3c4873e31a094b07a5f678d0af60b1b7d8962205524286499e57",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T2.4.js": {
+      "blob": "735bba6f1a91c7fb58f6ac1184ceb0e5f0f6ccab",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ba89c7b7b90094510b8a908deba3e9baa74105d6565734af22cdc884eb87a649",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T2.5.js": {
+      "blob": "5fc2a19db140ec224a38f1311bc590fbdac72a62",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "941a284e2d1036933141a807c333b09fc39843b0d48af50063c44d5671335f66",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T2.6.js": {
+      "blob": "994aa7de074f9af99cd3a3f3c03c132599dda480",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2556a9dfa54fec91d9a2c8188ed4d1e7d013a553a1c2970fe16f14de870571a7",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T2.7.js": {
+      "blob": "eac2d3ef4ae60e819e01a911634f86dfbe0c228e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5043364b19162100399fc5aa33fde2be67780f8fb1d24e1a7e3d76e8d129e252",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T2.8.js": {
+      "blob": "2d246f4a6da0a0a26bc917e7428a5d9b9c47dc96",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "279027fc1316fe055737d967db8e937fc8b554eec13c1c208c180f936331b058",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-or/S11.10.3_A3_T2.9.js": {
+      "blob": "eb03567e162289fa6a170f74adbba371098ae045",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "daa26888b1374baffd33209df5a1bca26957e51dcf1e1eba3a108a6683874271",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A2.1_T1.js": {
+      "blob": "c41b58deeb9a880ab5cea4c81f1570f6c906ffe3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1855410626cb7ad12aba5a45660d23c6cd09097b69ccabc3c4d70db9876b5989",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T1.1.js": {
+      "blob": "4d9c5fa8d3c06f818bd005844b57afedb750d7c2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "437ee8c06da754b2ffd427479af79b04baaa15b97fa4c926204c0466ac241428",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T1.2.js": {
+      "blob": "bccbc6d54f40fc6e02912328bc7f05a749903bc8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fdf3319dfc870fd7a2f06a014e86dd62237020de554dfb2e0b52d1ac5f047f2b",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T1.3.js": {
+      "blob": "7030c2d2f73fb3682c83cf94a146d8b55009d6b4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5ce6abc70a5165d60ade021396dde333024b8659663f095b3b2ad5183b027673",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T2.1.js": {
+      "blob": "5ac2a17928610bb28ec51539229edef4a7b065b2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "cc87688abe42c2eb5f3e00843acba267bf42e038588d9a1842b95f32f33ee122",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T2.2.js": {
+      "blob": "f72373eae75a75fe8329728ad46c338de9412181",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8ca86d93f4c867f2f2f5c6e9351df546f1b0c018480a227d11831001bd57ed2e",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T2.3.js": {
+      "blob": "08f87f7fb36168facc2be9287efc645e17384c37",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7b16b232b7bd7f4754dbf7c1a6755ff5b9335b88915b0f89d74539a199cfec28",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T2.4.js": {
+      "blob": "32c50ee43a16da2f9669fc050a4ae9c6174a32e8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c6c0a59af9c8bc85826e6070b00019604bce6c455f68e45c39d06c1e6a51583f",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T2.5.js": {
+      "blob": "c41ba0b3aead27169b8e227c83c6d969d17322d0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d44a338cc70d55255478bc0d89fc642335bf87ce5ada87541ac05ef27e9cb075",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T2.6.js": {
+      "blob": "03a450c1c6141055723cfa2da42e5a64c5f2dfdb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "76445216d7d21a10e14b6ee794f50dce6f4ef75165b795c97ff67d01906f0148",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T2.7.js": {
+      "blob": "7af187b72b6f9a24cf58898cadd634f140a5d5de",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0a8cb65ce5475be990901bf3c7273e5c0e2a280384ab7f0cee926d6561e56b10",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T2.8.js": {
+      "blob": "e55b88f6df2427a6d6708eaa7d8653891ad7310c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d94eaa0786538510e1461e883a96d73b0396da6283975c8136b3e8700615614b",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/bitwise-xor/S11.10.2_A3_T2.9.js": {
+      "blob": "b8124c220b3c1874c0d909bf1dbe87b3cf62de48",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "77ada13509d72ef5441a41c32b2184bdbb53ec579ae36cdce5972f39782c8b4b",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T1.1.js": {
+      "blob": "a30468ce0d058ae7f4df95d9cf9972242b939a88",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "dc468e99f1a3b7ea3bd0d1f095f26fd7492b418235ee0a158b50602c5c09c154",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T1.2.js": {
+      "blob": "2a7724c0de67353985a233c073e5da781c014c82",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "80d27fac321c0afe8844ed7084cf5372cbf4646358b96c397c7da44c50ba8851",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T1.3.js": {
+      "blob": "52d216b886b343fe7bf2c4c230d8d7f357b1a773",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fc105570d86aa1c1aa1855c352959ba0e8871cd317ef3bf0a53a37a4a718b94a",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T2.1.js": {
+      "blob": "1994c5d06d20ae04922b70ffaebf2d3d520d2b3b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e14d23c0dfb9c1df0d0dc546d656168288b52252c2d767cc9b5c171fce123d03",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T2.2.js": {
+      "blob": "477d33f3cd2233ad20a99f80e136082ab8657715",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1d8b9a8511b8ed3877860bbddf3b4a7bc2afb57bd9062b2786b274d16eeee400",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T2.3.js": {
+      "blob": "eb588bc386edab047b8b2e703ae3835b284e306a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9e054b4e406f7c91968b3b5cf475fc09ad8740c44a1528ed225db1ef261b486c",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T2.4.js": {
+      "blob": "0c1e4bfde82511a67586a69567d0a20ecf4a2128",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4d396fd814e487f68fd106aa3741461ec2db07bd3a36b8f3d89597f490859a8a",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T2.5.js": {
+      "blob": "fb7efdbf02440968f43ae286fe43ee2bf33e8e73",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f8c22c11cf207ed5c897396d3fec1117d90f817836819a29e17a03f42f2d346b",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T2.6.js": {
+      "blob": "6cda08fd2781b7a018e7e593fee0eff4154af868",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a037a9573d388a117bbdb2492a117b2bbfb37045f43758b185a84cc8da5dca26",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T2.7.js": {
+      "blob": "0f64529bfa527c16f0c8aadf58588a756d9bbd9b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6a13e650013cd8cd323651c8eddd4ddc509776784f8a8d0b3945c261a4308cfb",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T2.8.js": {
+      "blob": "35f482cb62118621d14b26afc3c6af582a094616",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "01663b6253d60ddc693071e2742337a37887f77d5cec69606f7c90b5c454944c",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.10_T2.9.js": {
+      "blob": "9f2db63a1995845cd1303dd1d12224d9dd3375f0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0cc40b6ea55b182fc35a86965dc9699996c0a22dde5f031bc822205226a5864e",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T1.1.js": {
+      "blob": "ff27839fd1d13a3954c16fb5a8830bca8d237052",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8ee5b030dc777284225cb41e80b59598522bc69d7d3bb67ae12f334a6477c907",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T1.2.js": {
+      "blob": "2f064f27e23131f504189ac4dde6e7c0dc99faba",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8654fbe0fa9206e0f56e6d0b551f2d09ac4cc4f79ec45b2bc48e68eba418869a",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T1.3.js": {
+      "blob": "da6182660261361d8460994f84c76b59d71abd85",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "35562bdcfb528bfb409fb37deb8d9f704a442cf00e376f76e841a4d1c2ef8620",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T2.1.js": {
+      "blob": "77ec32979396ac72eec85eb406931df159c0c22b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e4adc1c2c22a542b3928902325ccff438558d3cb22a674aef2adde906fcb42db",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T2.2.js": {
+      "blob": "e3844c4225223e2bc6573c14886f8a93dce187fe",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c1b0f5e36f874017d40d9d9001d13b9eb6e1e7470bff5c845cfabf50bd90078e",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T2.3.js": {
+      "blob": "f833040b741c998a4b64be1fee4a40018723e27d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8bad83d62d85e937f7e2021ba9ebea349bd112f67905fcb8e93a12fa35469c55",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T2.4.js": {
+      "blob": "81c7b91f5fc713d94c2689d96c5ab77bec57745e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "bf6583914471d5e3a36adef552d46cc130c44952bacc12fd7153fcf516a73538",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T2.5.js": {
+      "blob": "0ec6e59758fea836121daf93600dcad0fad45b8d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f9e4f968ec06e5530a94453cbf129406c2224283b374c1b54d5f69efb16e2223",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T2.6.js": {
+      "blob": "415dd2798e0674d221a6e2a22d600c2f4dc9a925",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b06c78ca14f99acfcfbeba2ceef5556d2dd414e20772a424093c47e168573e99",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T2.7.js": {
+      "blob": "fd27341554ee23d125533f051033f94411ce23b4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3cd5e4f72d957440b85bf6375795828326f45143428d120a94667a088f564cc7",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T2.8.js": {
+      "blob": "c49a38015d3f5a6810cdbd94081f9462066d803a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6d9d8af78404029e3a150e289b3c2a0f5ee23fdaa5b51f933919776010f1151c",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.11_T2.9.js": {
+      "blob": "e1e95e0801bd0d8dada86d03017275a2cb179c67",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7a541bf0f1d47009b4b028cc9e10028d4bace00eb9c016438eb9157f95699242",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T1.1.js": {
+      "blob": "ecfb00a6fddea0d2ece67228ba3c4ca3de015106",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a51809816ce99b5574f130836e212dce3a2f3df082a239387cd14fea96f42985",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T1.2.js": {
+      "blob": "e694bce71b3db7e8b4cd94814331aa9a369269d5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6f7405b52f44bd348014ad04fa23d2db81fe3e186325948b45a6e03bfb9a90f7",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T1.3.js": {
+      "blob": "44cc4e2e75dd1d50462a87ba093a4ed8102ad70b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4715d812262eefdabf0d9089ba35563d23d9ee6df8ca38dcc5d414b8a904b5ed",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T2.1.js": {
+      "blob": "72a7d7c7e406a7efe1a436fcb00e5d4372aad1b8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1554b1fbf25d35eb5ff3dba2c10ad01f20de2f6015d4278eea59d9e52e41bc26",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T2.2.js": {
+      "blob": "6806d79763013cd5bce51f4737e422eff694c6fa",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a386ed0a63af089271d92f85292aa8c0ab4575f5782dd6d074a25f0f3f6858de",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T2.3.js": {
+      "blob": "ed56d0312ecb847d590ee0a67f2e975e0e04fb66",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "38bab5d60a8aa3b04720d8c49cc3c478088d0161b32370479708216fb061c37f",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T2.4.js": {
+      "blob": "c61d610819e216ac6b2bae2178128d7f5501b37b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4b6307f135479bf10954ff9c1f9aebca7135f9812bd854b0ef4b52fd735ce9b9",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T2.5.js": {
+      "blob": "ea14e8bb467a8b341f58728bbb461b73bd140d67",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ec0abaac64f94b3832e4a9dcf986112e0b660567e6c6f019aa787ab47e82d2d4",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T2.6.js": {
+      "blob": "2106ec7a5090fb3ba6b84c48d01e9def4eb87911",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5279d290eeaec88cd8756565110c64a521fff33210b7eb5ad5fc9f07090f067e",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T2.7.js": {
+      "blob": "ae7a9f7176049c821f7053e970e23a19bf34176b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8cd58517dfe5e9e7abf10c8b7623abec904dfe89bd6761496276e24fde4b09e4",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T2.8.js": {
+      "blob": "b058a2b7e842bca49b2e9ec40fbc6ad2e425a36d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "bfcd7e5df899f7754d47bcd81cbf93429704c3e4ebc46dee8de104f5beede984",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.1_T2.9.js": {
+      "blob": "969830797da27df3fa110025976dc4e4896395a3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8f53c247390e91f2dabc84580ff029cd3a3582c1d9667e08b7a1055d4067a8e5",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T1.1.js": {
+      "blob": "58e87e2a5fcd32186adceea8f965d851f99e1f4f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1996ef6000d6a83197595008c3e467cda2c01cd49b4e9d5b5073903cabbd761c",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T1.2.js": {
+      "blob": "099f67abb8d42ed3d87af19f47f416676a15d4b8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2f8a5d90e965c4179f5f8d6bfe0aa81c576e13d36b9bca5049333e4d842d4ef5",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T1.3.js": {
+      "blob": "b5b103f8c519efeba76c5e29dad2697038d1b95c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5b70fb564fccfa7cbde02f830f74e752090bfd9377aaa15446e3535a1efbd4b4",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T2.1.js": {
+      "blob": "1ae731ce191cc71c494ba320bb0b0aa9ab392246",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "21f18cdc2451a71a15f79b19d15843c912958e6cceab9450a4846f6ce40f2ea6",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T2.2.js": {
+      "blob": "16ff2d7f725d1cf6726f5c036ebee92f5b3e8294",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "12897b5d98bf24b9ca3246ca0b99b95b03e646fad6e7307b311d33b6e5c734a0",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T2.3.js": {
+      "blob": "6cd6a3f07d2ceda9a61fbcd0fc1104665bdfa90a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2774f71bdcd1f90bffa40a78495db4e95aa9f50d7d6cc7e1773611cc581b639f",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T2.4.js": {
+      "blob": "b0e937744cb40108fddb4278b67e9c4e44a88bec",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ffbbbb801731907c776ce93ae34950b8e6f4b37825d3508de806956cce9de1eb",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T2.5.js": {
+      "blob": "85a3aa6db2d07ef9c0b139ddc42d6cb89b97db22",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "70a9f48fcc82254ed634eb0000ff0fe54b2c7c331646a509f26bddd3d7879775",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T2.6.js": {
+      "blob": "4084007d7b544b077f0050d6bef775f80b95ec91",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ffa2f5a53370455c8dff6c85f17c0fa1b7948ad466150d2cd10d7f6260bab490",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T2.7.js": {
+      "blob": "88c01346100eda8f133f3f15b4790c1caab8c2ce",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8ca7802e979b599359411300f5510e25f1b6a4ef926a02973ddcc3b08b0d46e9",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T2.8.js": {
+      "blob": "362548e7ceaceaaac25637f2b6dd33986c33a34b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ebb011994e70414f10db418f910274dd8d1e9ff1d59921e696830abf9bc66a01",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.2_T2.9.js": {
+      "blob": "2d5550062c7a329f8970e4f3df1bb4fa3556ddd5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8c2a557abbadb099e8677b3db75aada1ca42b43c130364d6335eacd272b977ae",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T1.1.js": {
+      "blob": "ee6391fb9f7e4fcfbd002b5a7dfd7bcfe7db0c1f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "aefc8aec46fcc2b4d2c31c821a68045f580927d514bad9caebf48774559ef9da",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T1.2.js": {
+      "blob": "7b0d35ca6feaf22d07acaf0cc4200f7fa0a1efd0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "961ab26b6cbe3e0f2947defb85d971f4c2bfcd3aa53152a002039ab279c5e193",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T1.3.js": {
+      "blob": "0df6d39dad745ba291f01d3d3df7f5cec84ab1ac",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "35f5f7d9cbfbf1e19432bce9d0b09abfd911e5722519db3d341035162a72c65f",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T2.1.js": {
+      "blob": "b59e02ef81ea16b4164b6b9bb7f1136e75f81dad",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "52dbd6d4747ecfb712834221e88de34f1a719b12e51466cd141275ba6c29d351",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T2.2.js": {
+      "blob": "e15c5468bae8cefe634ffa45c75ad2577e646a0a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3fb426f56c6901ca08bc1f3820d3596f4aa8aadfe46b2ba8c00e02f9a95f3b52",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T2.3.js": {
+      "blob": "3c4ba8df17ad9e8149f559708d55f8a9d58a4bfb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e436986715d27c9c71962cde53eeb36f448686a799b83510eb8790b7587633ce",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T2.4.js": {
+      "blob": "c6aaa8b017817160a92fd830007b176774f4c021",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5240c489f18e6fe87ceb5c48c01e75401ecf467ffb1196a11b42a7eea877805e",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T2.5.js": {
+      "blob": "efe4a2147236ec63237e468a90f385ebcacdfac0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5528e46f78bc0b4f56ffb093f874cbe140b83f79012031a399e3fbc1a9b6bee9",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T2.6.js": {
+      "blob": "6cf6f4487b22ce6671dd8357d07e80b8dbe69397",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "404a8a46abb1bf2e383f303dd7b9e3028ba97eeaffaede723ca4d0e9137035a9",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T2.7.js": {
+      "blob": "b166c5ed283f610c2628a9b05e2acfe89e26d51f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "de6af80225b1166515e09a912ceef97d3fe2e302569187eae60d27055deb4ba6",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T2.8.js": {
+      "blob": "9f4b0deccbd28957c3f01a55360957aa3290e5a0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5868c5145d3e7a0cc125d9e649c2f821bc64f210dffe560a98bf5d703897cbf6",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.3_T2.9.js": {
+      "blob": "6367a9df170e349204c0cb22ef71afc2dc6c1ee1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2d112064cb2bc9e816d44356dccd2a4cb397faa42890c2f2161999f3cd5e9833",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T1.1.js": {
+      "blob": "ccdb81fbaca010b412c26e524464d68aff8c2bb2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "47acecc9999ce0e18f95f343165da350a80ba286fe503ebfcfea0d67e8ee1a9e",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T1.2.js": {
+      "blob": "2288b9cc9fc109e12f4060357c44d7afa6786904",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0fe848b7a6ab83e6ac0b43e0f89aee6b013718874305b611c4a7f6693840378f",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T1.4.js": {
+      "blob": "8a7dea211326798c0b4b013188e09ba0f44be3db",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1ba5083356236c308484f4108cdab0989a7a70cb86dd4f93a994df3da299d3ea",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T2.1.js": {
+      "blob": "39696e529de9c28ff8bf8a6fff09b7e228281919",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "999b6496715309897ec9d023fdbfaf80c523c29800c5f809775992563c6dfd6c",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T2.2.js": {
+      "blob": "04c5c807e2351564ebe690d65bae35c9d4cac960",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5b81143cfcfe768711487e38420512c3358f5b87fcb972fc37ada0a3b06b54a7",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T2.3.js": {
+      "blob": "f483931f72c419074caf91682f09ddc1f3c2642a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "10a1567e00299b7aa7397d6f212d2a7343e8cd6aac48d4e9fe702427109dc446",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T2.4.js": {
+      "blob": "9a3b09f6ce8e83e8b31d6acfefa0f07b4b635aaf",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1a46da0c4ac2fc883e8a9b3d60a9c0dcb4f1d6ccef5946671d92c1c438189e68",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T2.5.js": {
+      "blob": "7b603b12de1f571d7a07e801152be93ce00d6973",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b01bc0d7694fd17afcb107501ecb891192b5f9cdf75f47518d7dfdf5419e3bae",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T2.6.js": {
+      "blob": "5f3a40b49840e07a099dcaa023d8956f0f899984",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ab9ba00c1c93830ef2d5de71e4107ff6d8135b0c7478bcea4d528e4574f1407d",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T2.7.js": {
+      "blob": "45e89ec4270c94d1f8767c2cfa8b8eeab2dd7935",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9b839b8210c8341cea6f8da925aaac849d99edfd0774fb9bf1b19f86b22cd02c",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T2.8.js": {
+      "blob": "39da0da9b9a212cc23913f858d6c81c34e0b7d86",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d37b29c61542470507fe2321f188fb33de5a153620bd724ce96c790a3d97d6bc",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.4_T2.9.js": {
+      "blob": "86f5964ce4b11a5e2fc1a35f30edbea3e4cefdf4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "aa6e8094adc5666ad13a4eea3b1331f5f6ee9f8420a50f84da9c5c0609c94088",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T1.1.js": {
+      "blob": "308e726e69b56908275014ee18e63b725fe0ad96",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a85597273731ec53f940ff3a1a15692c14d681ba74cfdcba91f825b852850222",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T1.2.js": {
+      "blob": "db0d4a3297697df59f392599ac23640a0c4d02b8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5f743352048651dd598bc3f9cfe578d6d609c4eb912292c11db6d522886115d2",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T1.3.js": {
+      "blob": "32c103289e2190f6d993bd7f48607dffd6bc2bbc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2b514bb8c803e3ff25253461df6ed995946d4436f37c884ea960b0fe6b5d4930",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T2.1.js": {
+      "blob": "6b3be7337c5dea533b5572eee3344c4b0c8e65ef",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8ff97d6818fda895c3f297a5298473c8b9e04ce08b1c2c7ab6e5292d5da9fb6a",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T2.2.js": {
+      "blob": "aaa0d98145d7b090887a88a99d8a1b06568faa5e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f429b703ef18c8df0e4b0698f36c4a8114c91ed682761ff74de00aa05db627eb",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T2.3.js": {
+      "blob": "12e1f2171e23c6a36a0c1b9c1214bb94bdb0e8c2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "99efc6ea561e28a259ef3810cd437aefa5407130690f5323bd5241b3938e0d98",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T2.4.js": {
+      "blob": "269ef8a838c541a579c64fcf92d2ab2c717e9de1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ad717ded9d48ad415db58cf12dfd3e990f4f2e3481637fd2eeab66f1b7e0b6ac",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T2.5.js": {
+      "blob": "b9063233f5b114912be4c2df7b13481bd87cea8b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f0c8688830e75485eece6af9e16a63f119cb5b5958797d8ec1cb3d85afce12e6",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T2.6.js": {
+      "blob": "427bd1295a9bb0bb349700057bd0f4959df5dfd0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "77ce1be80d9e5fb9d63e4409932555e60acc72e8e308550d477b7111a9b1706b",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T2.7.js": {
+      "blob": "dbb1426e56d8c6c449204307142a735b26a0a35a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0142310a37f28950cfd63f9b0e751494ed8b1bd7184e07e8d1a7d49f7fef16ec",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T2.8.js": {
+      "blob": "1df9d07d69eb1d34752c7dd6ea5924e316a6e66f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "781d883e9acc3d5427de254af95bcb0dbea02c1f5447ad329a2f1e9e610a6144",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.5_T2.9.js": {
+      "blob": "69663a62450d2b0a547bb39bb1ef42034cdf525a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "639b5b4e0605d4ac06373630b1556aed36dc061a3f9bb984866f2189c3439d13",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T1.1.js": {
+      "blob": "4cd0bf9d3e48f274913d87faa4cd75528d27243f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "89686cdc96eee328211be110c646d4fb2020445b1ba25ba646cf48bd1f65cfbe",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T1.2.js": {
+      "blob": "184610253623542a09ae2f30ce1f36949d6a8222",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "bf56eee2817637c0615ee1fb8ee2ddc513138a1af0c30a1feda52b106a050194",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T1.3.js": {
+      "blob": "054f491dddb17b6f7e23f0553e6b8f02c324084a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8090ad4e6a41a43aad7dc83c1f9306bec2119c7db27c5e1622ba4d1383a460ce",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T2.1.js": {
+      "blob": "e19483da87e57653dc7c7900864b57db45692dc2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "41ed585728eb9efe813a73f322b3408d489425e5ca54df7ac3f27e794e6f41ac",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T2.2.js": {
+      "blob": "f4e5f4e400f796823136cc0911f6f2f0a2674b13",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "cc37737bd8c9395c52d9162ac76bfbee6f6fe3ecd604c527afa81ff282980cd1",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T2.3.js": {
+      "blob": "4f820f1bf48d0cd3854c2b89ff20a3d82952b3c1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5a07bead45913c7b23bdc26cec6e0681e4117ba73221aef00707e5c2390d344a",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T2.4.js": {
+      "blob": "b56c97ea655db49fdf8943af3b679bf07523d3af",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b14b6478b3f623ddc6e2ab846d86202a423dcb0160200090774c8ba52cd50b90",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T2.5.js": {
+      "blob": "24892e6a64ded44b29e93c3ee14fdb8dac194a94",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "65029cd6c55567b7e6c21d7d0f66362c05c1d50195fb57541e5311ae1fb83c57",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T2.6.js": {
+      "blob": "e4c49954756320a707a2ee6dae34497b5ebad114",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a1691c0f80947198442a9ee2f6a7d5fcfbfdda8cf76d448143c3fc257932135e",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T2.7.js": {
+      "blob": "2857cd84891c1e27b13ee70cec8fd971f7f69533",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fdc9aab17cb408c9137b09daa6bf33a58754e22cb87fee15d534ecb2c5034514",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T2.8.js": {
+      "blob": "6cc7c4b2c67c2558f5289e676943c259e094d7c3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "afef6865b8d712ca3a3b1999d2b9f026edd82fdea13f450d0e45e774b1162fe7",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.6_T2.9.js": {
+      "blob": "b53328332bb6955b743e7114b128950b5dbe8101",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b52f7ca9f9553cb0afad133df2fe4ddfad8783a6318c5be99d70f5e9ed8004ff",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T1.1.js": {
+      "blob": "4cd4ad6d9e8f81fbf534a746d1c91e71cf279b08",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8ffd8ed43193e897f505caf3ac0ecc5e9852d0fc101df6a3a2d2b6f2f3bbd299",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T1.2.js": {
+      "blob": "a01deb405adc44ed734b41947bbcab237c5d1fb1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "601a583544634cdbbf98a03def904448414eb92f0cf25db98b65c64186c0760a",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T1.3.js": {
+      "blob": "cea0594ade28b8ba561094ed6aa32100ff5e9628",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3c5de386b446c4caf10d9312898ba8cca1ed6b2dee6230d40348d2cb81223374",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T2.1.js": {
+      "blob": "0329c5b7fec7a2cb28b2072dfd25ee6ed3e1343d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "99dbcbf55bf3ecf6e79ad7964007120a8d54c213010da91bad0daa6639ce4263",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T2.2.js": {
+      "blob": "d9456644abfec3635e6d0ae987de758921806e2c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4f872dd33878922d33f9383517109ec9e350ad54545728546dbba1d33d63a0eb",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T2.3.js": {
+      "blob": "b2bdc69ecfc8cfba5acbdb967a87e21cd1127d8e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2755a82cb30ff049759d389449d5babc49b8ba460c7f3a51975fcd069ab8c4ef",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T2.4.js": {
+      "blob": "86b21203f86eb24f74413e37f1608eed0f1a078f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "01f2f4678d7c4e70ba37eab19f8d7d867332f30cbbe2c6d0cad2f4619e90794b",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T2.5.js": {
+      "blob": "84cdd0a18a1264024bab299c4b8a6c8e80b8e557",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e267778413e44f6ba6b749e54ae3f9a919e5083fece59fe68021d887e6d7d4f3",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T2.6.js": {
+      "blob": "330ba5650bd732b729fd79d8b5c699f365493450",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b3f8a244f3373d18e4047390f776c0d854d5f91decac845cf86a87435952858d",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T2.7.js": {
+      "blob": "79e6ba38c12b7bcc448c8b4c029f46a8bae2003d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b1dcd9cb68fba73ba65e4504c8844c4cb177467736f8c2abf4f647c407d041a7",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T2.8.js": {
+      "blob": "82cb5c099922f04a8e48c2d1eef0ee5b0c0b6e4e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2c527c79bd11ebfa013e996778a78a7c219b3bf877b46d68b536b2c8984f21a0",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.7_T2.9.js": {
+      "blob": "cbb3f99df0a0e949332cbdb24121f0a4e679266c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9acdf5e15290f8e7b7d485500143886084d875aa23c7c2220b695f08f9f6b7a5",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T1.1.js": {
+      "blob": "6be2a7ec1537c4bfac56f56124ebf011afe108e7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c928d5d57c1c97331a3763f4f465e661246feb419be5eae922071cbd16f94b8d",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T1.2.js": {
+      "blob": "d2d972b4d247835a6f0a25541d428de080ad1488",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "794905d5763dae976aa4ec7ea298771ac0dc10b013ac2198a27c8670193d5251",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T1.3.js": {
+      "blob": "59c9208f58e6008d58bf7ceda5cee613db64a13b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6a1ea21214e7817c09a822117b79c03e2bccb76cf6fb30004e5cde2256518d0f",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T2.1.js": {
+      "blob": "bc7ad4c0e9dcfaaf302ecea2d557f69ea7c39f1d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "330aea086eae9224359aeab9de51d23df7d79c9f8f575be102b9f2601ada4277",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T2.2.js": {
+      "blob": "daa6a9384b842df3a3a7bea3d8654041b8c753e0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3f7c76d2a55eb5733896045bb0beba0ca8417b072785133284527babef240d9f",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T2.3.js": {
+      "blob": "5034e983c0f14cb0c6459d4d2de5a05798473f47",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7435655ec2e4c9b5105d0a49a73f9eb005f966c70483e2f868610d896b36e8d7",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T2.4.js": {
+      "blob": "82c9846e11af67dadb75cf36d886322662ddc19c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "78f163a17ab85ab3abbec3b96a5da3b95476058852e25837cda1fb74d6b716f2",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T2.5.js": {
+      "blob": "3acafa6fa50a3da2c553866cbe58eea36735ec4c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "26f2efeb536912469317610d87a3d06707b9b370d6f382552250ff08496304f3",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T2.6.js": {
+      "blob": "fae394ac43ecf2954e29be5c95e7330505a9c380",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1f6333acae1dad0d23552648fb4a21f3803e81d9035709496340a8620b3f3e2b",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T2.7.js": {
+      "blob": "70afd87766d4e5d980143595b740330496aee081",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3a46e820266ac44a3868f9e2621d28d459e5f065381b5b3174eda81b24847ada",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T2.8.js": {
+      "blob": "71058645dad3d3d0d38423df19fb47b86632619a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c4a511d816a9cf057686cb411733a1321876050e4aa53b5a2f383ffa66b98d04",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.8_T2.9.js": {
+      "blob": "b6b934bef4141ee3438349b1b84111f20c9c4aa9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "13e127d3a4d8242ad2f27ac1f53a01c1ba54228bf91107aae71b46ff05f5c592",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T1.1.js": {
+      "blob": "0899b7e3c74d26e56184873dc6e858eca5ae7191",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "bad5f4f7bef66fe35ca629a7867090a1800d64ccd0e19e379add781b3cc994fa",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T1.2.js": {
+      "blob": "5ce2b652ede79d66683a09eb56aeac96c30a24fe",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "dcb4899d31acbade19a25da1b871e947efd0fdee8487099e885e1589582a3b38",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T1.3.js": {
+      "blob": "ec09509990389537adf51fd22220a76890cdc7fb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1246baa23adfa4c3bfd4fdedc3c2a0b0415fa38c44c540341695f0630fcced21",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T2.1.js": {
+      "blob": "328bb36c60be7ac956ce51dae70cdd06693e5681",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "70aa6a8ef9b75eaed38ef13632606c298894806761d25c19a47ea531922cfb09",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T2.2.js": {
+      "blob": "5888cb5722a79bb0ed300d8297fefe6fc34cbe87",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8e0ad0a2bbe1bcc166c25d5956c079c836480968cd0f8a9fed48cde8055a3906",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T2.3.js": {
+      "blob": "cf227ebed9bb798299787163f853f58bc4a380ca",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a8f50231a4d6a2802f82d8ab7b961b5e00d297350ace2e82368f2ddb22d7cff8",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T2.4.js": {
+      "blob": "cfa29baaf5db6d5d57ca87597cff6db78bd953bf",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b871955a02d635302443265a3d2428b2b518ca6bc7c68754f43cf796ee465ed6",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T2.5.js": {
+      "blob": "cc51b5426d5bc5c74984dcb3315ffea22593793b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c9c4061430cb86742e057741c64bd9fa285a32d4fcb93236a08ee253070ba283",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T2.6.js": {
+      "blob": "af540a8d15788857d22fe14fc14d46eda8a6392e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b5b691469eefc06e4520d1b53153343058cd743fb594288aad402ffeea06857c",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T2.7.js": {
+      "blob": "80a813bf972092dbd91e7814e5fdadf3e790d477",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e8ae674879a09495b1b012717c42a03f5623c65e758c86778cd278ff3310e82a",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T2.8.js": {
+      "blob": "7273e342edfae5ed06427efe612ec841eb8356c2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "36dff8eda04bb33274e3372c420ec4f069db3f11ef9d0e4a648f2a6f22f53fc8",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/compound-assignment/S11.13.2_A4.9_T2.9.js": {
+      "blob": "e5d780fa0db07de7982a311e4616f14467025d74",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5f9a98f7b0c66ef2677f0ce9f06a38bfa64d8b6972a8a4ada91fdef9901a2d09",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/conditional/S11.12_A2.1_T1.js": {
+      "blob": "99c9915809ef013a1d16a872b96fdc3ce3575e4c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2a89818301759d79eb6742d36697478ced682e488d8271ee64a5e8887c13e590",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/conditional/S11.12_A3_T1.js": {
+      "blob": "cb6c144f24a7a19f77c0fcf2952f3359cf8f2729",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a1a16b7ae5e1d7b1220f4808c52b998d5a1b341474b15a30659d7cab4cd004fd",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/conditional/S11.12_A3_T2.js": {
+      "blob": "e90360301774129511815fce5716b04b0c6f478e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a7cd7c9c0ee392dc24644c4b0803671147b48dc818d8ba58ecfc4c8bc5e58780",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/conditional/S11.12_A3_T3.js": {
+      "blob": "4eae2deb7415cac220bf9b338ef9a2c6c827e052",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "995b28784a9519b9bf8a6e16239ee3d2c5679a64d2e76b6c2fc57128c1d2a53f",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/conditional/S11.12_A4_T1.js": {
+      "blob": "8d7fb7560fb1a127d104950eb81da7cc1b867e20",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9e090fe9b4a1fac700d688b0fe85732330bf6650ade1e98c8b4521a95c95fccf",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/conditional/S11.12_A4_T2.js": {
+      "blob": "470d815b5674a778296c253daf142884aaa648c6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4dd3a2e3f1edc9889350fb3b91c92f823a269b819eed17e5d1db41d8741d5276",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/conditional/S11.12_A4_T3.js": {
+      "blob": "d582c06b882376c0c51c8f2954edc56b6f152477",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5bc23597fdd0ec9d0d4a292183571c118d8fbc48fff7a9b54645fb96474e7aa2",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A2.1_T1.js": {
+      "blob": "a7d3b6a1ce36fb85f96b583062eaea4f379efbd3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "264fb8ca27d41e984867eb6a2dd905cc0e172a95887b67fea545e692cebde573",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T1.1.js": {
+      "blob": "0572d0d6d64091b783f891a8ea17288f9ee5175e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a7199d63e16fd652d3a5507c57a8a133046167c47993a9fd3e04fb66e6e06bb2",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T1.2.js": {
+      "blob": "e2fb43b9a74eab69711e78f8ff03da608d9dba8a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7b6415b1a74a49d0207c389b30a73db306535030bb41abe6e33faae32baf8f76",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T1.3.js": {
+      "blob": "25625419f3c6273a2f61eaec4e483903be3aafbf",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4b3a408dc008d548f2df74d4f9400b5378930cc78e75163bc44a8920c13843f3",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T2.1.js": {
+      "blob": "b3cfb7510014f015a2aa731991d5006d8adc5568",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9479b49a03548292a9b22a88adebb804160c6cd51e039a7ce808b55e6c9eb5b7",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T2.2.js": {
+      "blob": "26c45b8a94ee300f5bceda948a00b14e4ae026d3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "cae4d9a212890ded97e77b08af13abad63332bf933a56d6731d5622aac252a80",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T2.3.js": {
+      "blob": "0aa787f99a364a0ea3dd84b3239dff42dd355423",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b135d736e64e81e1e2fedb86803aaaf15ac95110b93b36ce9b160770e6ccabdf",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T2.4.js": {
+      "blob": "8a56edde1553def4ae1fb6ac7c86dac01a8f0847",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fc9e39cca04c7eaad2db1050f43a31b426c4c7fbf6ef041dd510d8f90e79301f",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T2.5.js": {
+      "blob": "de8ab055a21ff01ddcaa294db7d84a6a82e56be2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d5cfc55dacbaf33711666f5f9181ecff585ee28652fc9cc0c29f3135b0429b8a",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T2.6.js": {
+      "blob": "813cc26353cdecb031f5b3d364da81c0982901c1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2b394f0884c444e1d9cd5db0df7a0e50dcc333cd2049c37fa2b2efd94338b981",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T2.7.js": {
+      "blob": "4e936c801a32c25a5fc1a1114c74745c4da5a7e8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "85df1f02ad9b7bb2b18b1c94e4dc9caffda4027fb9aa525cdea019d63842b4b1",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T2.8.js": {
+      "blob": "034b83c56f280f23677d520148960773297907f0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8d1a299c3954b3778338bcee6535a643633199b9545f5b14c6a795b851c13d87",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/division/S11.5.2_A3_T2.9.js": {
+      "blob": "f7e68972e011130674fb7183c912983d8052279e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e56eaf6883e9f132c00d72ef8433f4c8728902ef77d7ed92257024a04001a07e",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A2.1_T1.js": {
+      "blob": "5570378ea7de3b9ff14ae8aedd1fb9f07765c553",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c7e6e2a8369a14f4d0a05746d8b3f1999fa61bebe1840102c38c0754f6355a82",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A4.1_T1.js": {
+      "blob": "4a0246d7cd84ba9de5a4cb5b99936fc75a2c8ef2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c4763c72efd2fe8509ce45402853e8adcc0bafee813fab3b47e6d411cdf7382f",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A4.1_T2.js": {
+      "blob": "a3d6b5b1d7a435e02798fffebb1c3746704e82cc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "98bd69537db8e799515be7bf21fbc1a919ad4ab4fbe104764a4d4cd167579bab",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A7.1.js": {
+      "blob": "f340f0d7797535561d26394954604728a599460f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6c9fa2d20d22cca1fa7980fa35391b7193cbd146a3a2e86e6357cfb814d0f834",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-Object",
+        "boxed-String",
+        "boxed-with-aggregate-literal",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A7.2.js": {
+      "blob": "7e3d012d56d33b98b2207ccdeab30fc8d3cf1397",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "572a2731cd3045df9d0f8fba90de0ca1430d463e16f3bccc468af2e94b05450c",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A7.3.js": {
+      "blob": "06c3612c48f8389c0fa8018c6ae1c54bb65798bd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "87c01a817280efae34fb33374834b6c978054031797c641c4a764cf14aa6e2a8",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A7.4.js": {
+      "blob": "ebf36c72d4d9c7af7815de4c0d54b552aa599691",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "216bf7b4e440eed3108e8d1c618936d70fcc12b1d431de42ae9bc4d398988996",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A7.5.js": {
+      "blob": "e7b3b90f4ddd3038c03c017cf84f3d147431e907",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b6f57da20ca77366ffda34969259a8a4dc91bcae9b422b45680089cd73793b0e",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A7.6.js": {
+      "blob": "9904c757bf6e070a3a0bd54c87a66c8c9810a4d0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fa4f491a468febf3bb6386dfd211a261f196febba3a79687d10123590acc23c2",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/does-not-equals/S11.9.2_A7.7.js": {
+      "blob": "5315b1937b1e9922ffa85794b2f467c786fe3540",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7bc6ebedc32b7c56025a6433eb51751daaa4ebff41c9852da707a319b99cf093",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A2.1_T1.js": {
+      "blob": "f160d7a56b3ed22fc540468958ad4c54bc8078a2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ac8aebed230c980081b4425b20164305ee9e7d6521016b6c6538f2fd2e0c64e8",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A4.1_T1.js": {
+      "blob": "466bb7047636414c0165faed50b29dcff5d481a1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "849ae7c5cb119ddab5a3db2b413e0ddc400e118bd4257082fabe0362bd3d7e77",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A4.1_T2.js": {
+      "blob": "6fd28944fccc0cadd3019b6d4cea8b275d18d2dd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "14a61e6b127dd6694e0b80caf3ae815cc0b858ad14febec2fd41d5398243bac0",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A7.1.js": {
+      "blob": "ac9fa92516b8ee790dcf3a00fa3a834acdb04f00",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "31c1a9b976e9f3614d68081591cd86afe0c405c785255c4c4cc671bbb4c90295",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-Object",
+        "boxed-String",
+        "boxed-with-aggregate-literal",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A7.2.js": {
+      "blob": "6447b6ea9cadbce557f1c4610b398565f7af34cf",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d00d1c4a48662f9bd1db2620abb895678ce8872db1353f1d489235cfc0679076",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A7.3.js": {
+      "blob": "4e5f600eba3dcfc9675d8aae9c2d1c94732a4696",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b8087f07b6aec6395020900b028898680fad99af7e4fe7df8e0d19be919e6bed",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A7.4.js": {
+      "blob": "d3834538ed92ef9ef0824031aaf7175601580ba2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "aeff23c24e14ca84fd8d4df7bf32f3f4ae1f38d1f560d000e70059f3af73c7c7",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A7.5.js": {
+      "blob": "3938153097625e0fdb6cbcf820e434b397256023",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "890b2902bdd3690d39bf02ae0d7e9a2b554bff7e61c0c2c069b34446a09b00d7",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A7.6.js": {
+      "blob": "d76529b53fc0f8470afb6d06b7886b9a2332acae",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0246590f8ed33b46a11835254dccbe6cfe94154d90103fcfc697e97fe7eed7af",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/equals/S11.9.1_A7.7.js": {
+      "blob": "6e96263b44759a55fed31847c856f7dbd854914f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9457177ca4a8d6b9479022df8768b4e0d5c3626e31fda890a1402ad8ba058d56",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A2.1_T1.js": {
+      "blob": "d94c2aa6471e961d2f4b4cb964c412bd21609ec5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "68bb1e475b6edfcbfb0f456c9c40e419085eaae2123d41ea9b9f03a1c7eceb59",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T1.1.js": {
+      "blob": "d6e19564e0afb679e64032979e1c0c619b405c2a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f94deb843e552c909c9963f1164904aec17db311f8b6bd9a3aec6e5b411c461c",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T1.2.js": {
+      "blob": "25a89f1901b91873e0161673dc051540e176d48d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c6b368908f8087a83f5bd3ba3a59e4249e2a712d4728b04b7508904476dadb89",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T2.1.js": {
+      "blob": "76e6f25a7262bc6defd6377607910116bc05a890",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e5bfd65671b9e23a4c4dd4190b6ec6b11b411a4066fcf088d1759535efb9b367",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T2.2.js": {
+      "blob": "166028b27d112eae104f267c250810f4d769d647",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8c6e857397f44f7118fce30e2ed3db61f5cc7a29adc6bf032404ab59dc7ead1d",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T2.3.js": {
+      "blob": "c440f733a52c89548224cf61899acee141a72170",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9963fc89b346d7a60e409c596b52eece6e8e7864c0525bf2904ff339f236eb3c",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T2.4.js": {
+      "blob": "6be62af5f515c0c08602333d7683fe96fb84c013",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7d0c66bf195f6b41eb979eaec2f861dd8b23d0c2d44d275b8bebe4af6b654200",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T2.5.js": {
+      "blob": "1cf5c009f013e9a31db6f8b2d0a80854dc9ad17d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1417162ce844e970e5db0cc6910f66aa36731686baa29b3d80115f9dfe64bd30",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T2.6.js": {
+      "blob": "7afa7fe758c9878a4a895b47f9898dd4edcb1238",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ff6eaec1d72a916cb78e66ace38b0e27f2b3913b11e4fe5192a09d4364c24ab5",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T2.7.js": {
+      "blob": "199b8480cb01351e19f72e32d4aade5cf37c74e0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7c0e407edcfb0d186050e0e77561852757d5115eec29244b77ab9317c6c82392",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T2.8.js": {
+      "blob": "1e952e81a08d003e7e48602fb6b4fd909aaa9d95",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3e7778616d51cccb5f293bcba7e1c7e97b9ba2fc1fce2ab316393d9aa337ed5c",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.1_T2.9.js": {
+      "blob": "d51b2c631446d681381c08002a848670cc536a55",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e3593157e3ec0a1f30918ea3dbdbd22f078dbc757b554d56cc68767d55cfc8f2",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than-or-equal/S11.8.4_A3.2_T1.1.js": {
+      "blob": "b1382502bcbed1739102f5a32f7e2b5aafe0279e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c46b199bfe7af90657cb4d1d8fd485d9dbf84adc5b4b18d40084c782f9f31d9f",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A2.1_T1.js": {
+      "blob": "bc86b63c001c19ebf96f290ff030ad5d516ae926",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ddba404c49ba302bd39ad1aea954da0570f890d1609df540773acb6bffe22ea5",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T1.1.js": {
+      "blob": "ffcae2c09ff320e9f3f41a813184d026e7f54d63",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "58238cca32845c731f3ce2f363804903332512cb393002a0b0362cc1d766d83e",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T1.2.js": {
+      "blob": "7b9d2ea6f1200a94623a25343aa874d6fea27262",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "afbd69161bc3a52f0b988b8bb134b287d765358f907ed563485be026b3499991",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T2.1.js": {
+      "blob": "9bb1c427dc971f9d79f1a2a0395502639d8a5a70",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "369ae7dd84163b85a7a45c2445eed3380a75b7fefd87c647bf3b0db05581c599",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T2.2.js": {
+      "blob": "f303f914b03b078f20ef338c23e20a29dbb447a9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ca1888c1be71d91f204afaca39b1892e3702d0446ba9bd2f92c267b5c030d674",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T2.3.js": {
+      "blob": "ef18728462b6e224add7c7e7a57b04b4f514a241",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2de0ab4e5dd008354e60b331cae0363a021a6ca99b3f08ad7037e9682e8015ca",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T2.4.js": {
+      "blob": "1a69233a29cfd2069e84b226bec92e11344382b7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "bdd8204dbdb1e6e9aab89a66a1c4e3a7a2f92a06c59ccca79a7e62ea73ff6a24",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T2.5.js": {
+      "blob": "999f9cbd9296be0eb7153f9aff02dba1eb2a857a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "097b8c75b10179b5f0a1880eed781c8f9eaf2d23da5b2d5aed6b05de4a890588",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T2.6.js": {
+      "blob": "3aa8dfa0e1513a38196631ad24d6d0024b70cf37",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "894a0f92f45a3c38138f45e8f9aef2c790f197daecb6c77219101192a2128f37",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T2.7.js": {
+      "blob": "c9b824d55d16177a9781ed1af9eb7a002304deb4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fc1348c9a5e4d74b59fffd86d8027f70f40f74bf1cc53005ec2cbae86c04cf95",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T2.8.js": {
+      "blob": "5bae9952e1f9a6e62b570ac48907bc629ffe1f84",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5aa7077f0bb3228ddf5485205e8e4174ffda2ff1cc58c15bb8ab5cd3841e203d",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.1_T2.9.js": {
+      "blob": "97e9c341e9096a180073fd59aec7a4781011eeef",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ea2738d302cf410e492c305ea2d3634567ba0ff911c1593e80c57357d7fbcbf7",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/greater-than/S11.8.2_A3.2_T1.1.js": {
+      "blob": "0ee27cc5c9d6ce045667a628f599459b67bf7dd7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1040e04ed971f2ef0dcfe5692c7f7efff372e33beb17e760fecab08e9ef5cbb7",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/grouping/S11.1.6_A3_T1.js": {
+      "blob": "c1fbb8d1abb4b54f0588b2f06cfe3dd7fed357a2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "66a49e1ea3a709d0a02a566d4db838735c75d0264081e825b8902d62abadb601",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/grouping/S11.1.6_A3_T2.js": {
+      "blob": "aa429f1c991213752fda3021ae7add0573802a04",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f654020c8d498983c9bf0a693c22465310e07e4b48b18c0c26a937e7d89c763a",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/grouping/S11.1.6_A3_T3.js": {
+      "blob": "5988df1815deab3e63819abd4320bd6e34cea900",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5a297091caaf0f6376aea92b50033d8df9cf6a1bc1ba585f80808fe5d1ff538c",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/instanceof/S11.8.6_A4_T1.js": {
+      "blob": "c3cdfe6abcad3c0b00aeeda1f555f8b192c90b6a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6e1eaaa6f43d3d46d486d1fe8895718f0c276252876d5dedf86901fd0d5e9486",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-instanceof",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/instanceof/S11.8.6_A4_T2.js": {
+      "blob": "b0f98513518f898839d1b7ca81f1f8da5499df98",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9ce83470f6b1262eea3ecc0971b537db92b53e0891f92ffad64378595b6ca209",
+      "tags": [
+        "boxed-Number",
+        "boxed-instanceof",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/instanceof/S11.8.6_A4_T3.js": {
+      "blob": "d6fa5beb37cc8ecdc3b61118d24a86c42254f2f1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "911bba9050198d367efcfc5a39fa13e782619c6cff56c2c2037ce38253762baa",
+      "tags": [
+        "boxed-String",
+        "boxed-instanceof",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A2.1_T1.js": {
+      "blob": "5eb31a75ab79f1229baff81f3e653a386b8fcc06",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ac3f951ade2c38fe0ec4b40672568224966b449ddda20ae36f9bfe6480a4c79f",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T1.1.js": {
+      "blob": "8812feae2898f7e0f43ccb1efda9d6a1a7e98e01",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ec3e7b6d9372d5229686082701f840fd4f4366f52d71ab29387bd33609c7262c",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T1.2.js": {
+      "blob": "e97b10733e063ef8aa538bb5c001fb914641d537",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "eeb0ba617cfcefd088c3c114c50e854e786a69c096037f57e70a5c181452bdd9",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T1.3.js": {
+      "blob": "37e1ab7359888789e383b5b9c33cd9ff200964c5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e9a6a64fc2fd722b7e1f4fe2373bae837f3de720edc3506174fd7c7805f5a81e",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T2.1.js": {
+      "blob": "57791702e993d036bc477cba6d783129ef29b1da",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "049e0bdc994680a13aaa23b2a96acf43cc053609bdcc0ba3157336d3a0cf9bec",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T2.2.js": {
+      "blob": "e716e0dd1fb5fb3519d9ed36c6947dc2278f1ba7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "08c3c578c802ca608af9a9b3fd699ca2e72344770da980993d34900213563c68",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T2.3.js": {
+      "blob": "e6ea3428868ffd37456066d6dca92df42512e246",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2254007893d6ae5576daa0e5090f054967c1cf212577d18b75588891494fd2ff",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T2.4.js": {
+      "blob": "fbd17399b6a1d59b6e1fe7e7a614bf63fd920ea7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fb2f0bf3fc3779cf291c6275e5235c6c7895fff8579e54addc86bf835ccd67b2",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T2.5.js": {
+      "blob": "729a4be1622a3c26623ff098aad12e881134c794",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0347a2cdba217d4bcd7dc2eab7080909d20c992cc21d523ca4b31b11f742a0bf",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T2.6.js": {
+      "blob": "3cd29d5adab8e22df99a25be46179ce5e8a4b53e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8bf3a700aabf569571fe7a6509f5608d5ea877a5cc991ec26906b702c7a225be",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T2.7.js": {
+      "blob": "3f417a302015b60bcce0542a2c7861c64ecbf8a9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "332052c9f277ac9e0890b24556ab5d02915ed96ee92071e0c36d7008932c4d4f",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T2.8.js": {
+      "blob": "55a2e9e321158c18c43b0dcbbdd3933ef118254e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b578e085c119e81adcc23952c843d8f8f004378af0609931686523c73b3daa3b",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S11.7.1_A3_T2.9.js": {
+      "blob": "693147748016ae3f76fff029b4d18f9b93ef590d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3049ce850b126240c1a58813d2c4914936e6c3da5752d5e4d8542d807fd7e366",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S9.5_A3.1_T1.js": {
+      "blob": "ef979bba199c5d1e6333942182fc4c4e981c5f37",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "31c8c282bde6c031d4df7c18db5daad79bb096f46b472106cd75c312092081a7",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S9.5_A3.1_T2.js": {
+      "blob": "ab1dbc2f6f305f52c3f40fe0f2f9d62d59ca5e14",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2689321003db1c098a6a0f049a8268ce8787a9b3db0edde32fb2871b93d200f9",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/left-shift/S9.5_A3.1_T3.js": {
+      "blob": "f9158519b63af54e7ebd6efd269a39bb19a6d7ea",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0c29e38c94c90a799be090b8058430cadc26049a44675d5e4629c7b429bac936",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A2.1_T1.js": {
+      "blob": "555a09c4f312280950bfcc2e0ed0da34489d4346",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "69d1ae04509b82cfb8f17f4d31ef3897499075f567ed2f7415379dc6f30587f2",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T1.1.js": {
+      "blob": "88ab32dfbd9dac2be18eb919bc6f724fcda4ded3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a0b5d66b2576551586fe8dba7b45910e92cd4674651c6e611b794159d60baf15",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T1.2.js": {
+      "blob": "5a46882b4a8a3bc4f69eac4b4fe93078239b189d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3a45c508551ebb16e3567f1b43990afbb9cc47d04db0603eb9c2856b8658650e",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T2.1.js": {
+      "blob": "c71760684c3945450dfe664873e98aeb6b215d4b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b45271d2998d5d6dd26cb1f5b3ac0ac4047f493ba23a97e627375d1bb76c81e6",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T2.2.js": {
+      "blob": "a81242a6da832f9e019b05a626d6dea15637b207",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "878ea3e6e847e29fc56549a0a26c211b616443dea380803d50088f79fafa1e6b",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T2.3.js": {
+      "blob": "62785fc1a0f957b72d4ccc9c8c94068192e132c0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3d364ff5e5d4a5cbd30cc93ac585794b6f0aac192276e6c548850ef42455ab4c",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T2.4.js": {
+      "blob": "ac582e67e10ae23997e8e722fa5f254ce1665a29",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c561744533c8866c8afc9f390f6c4042f54a123265913cbb80398b0d30fd994b",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T2.5.js": {
+      "blob": "f6b3cf4b62316f76bf5c923a0e1a536e9418b8ac",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "43b6dd58edafddb339859463f27b58c509ff52778ba30dfe6deceaf0d8fbdfea",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T2.6.js": {
+      "blob": "9ff7a8f5fd533ec55e829ec70e6775c9c3a61d5e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a2d21219d3d158ce7110bf4365e130f3eea14787b8faee23f835305f4b33ed05",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T2.7.js": {
+      "blob": "07e61b25043382173468134d2b9bcb318acf4a7b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0a820c301f47359d0ebc8954bb28314398925c0dcbb4aabf913e0bb2eb85285e",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T2.8.js": {
+      "blob": "71bad5b28c53e838e784e408bd9758035900ae0f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "868170811ada5d2eb59e14a1ec69565a431f6d645a09fc2a05d50eba58fbfc65",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.1_T2.9.js": {
+      "blob": "4330d8f28ea6c1f184aa8ee8fd7cb2c35688ad69",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "821d47e787aebd1c971d94f0305ae6b0d63754baf49ebe134050cca96f083c11",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than-or-equal/S11.8.3_A3.2_T1.1.js": {
+      "blob": "6d6142267f8e5df2442412508e1bdeec05386172",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ecfcf1075a8e2c4b989f6f054b1d951e881f8eda044e74b086144e99c2a15cb0",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A2.1_T1.js": {
+      "blob": "b54ee3d0ed5afb70ee3f91f7f82c2e98ef5a0116",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5bf30f8a695da7541a583a22a145a74249225578b0ee23d08f7d068b2928692f",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T1.1.js": {
+      "blob": "96bc7c9530c3e5f1cd824cf40d7b99b04a37c49b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "44d115bbd1fa922797e68a6169b07c1a950683f338bf6e3220d94e5c98daad48",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T1.2.js": {
+      "blob": "348ed10dadeb235fd1f2f2ccd7a71597f053b78b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6b4d89d7f705e9536f4449ad4511d072765b05cfb0e5617bb174610c4260f1aa",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T2.1.js": {
+      "blob": "a53840c9f50dfe202aaac5a299bf18a169f3c5f1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3525a2d6af384817527970cbe9ef590e5f01efa22a4608c34d559db8ed38fe0b",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T2.2.js": {
+      "blob": "ace86732366ad7dbae39270d6686a077c9443b94",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "882f0088d9369fd6bc86152247b50007cee2ec7f9c3ad28dc2f4f38222fcfae5",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T2.3.js": {
+      "blob": "37815d3cc597115b1cfccde829ee2a54f13b5bd1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2bb472f05d47d24fc41800bb383353fe7a1174c1b32aa033798ecbcb9cda6e51",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T2.4.js": {
+      "blob": "923189fd708522301f88be5ae182e69d163f3c76",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "76fd9558f632763770e7b8bfcaa5db82c8a7cd5d80642a8b4384c7978b9066d0",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T2.5.js": {
+      "blob": "92e6b68086d90589765ba9280bc360299e526c62",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ee539d236e61e2fcc4523e291d26ac21b066b282f8e627414166497579969018",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T2.6.js": {
+      "blob": "1b9c940dc19dd08fca32d20021222e58f0ba8114",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "bfac94aff06fbd3f4d263fda4d8bf4f775f2208a226ff5c6071098de259ef635",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T2.7.js": {
+      "blob": "15c3ed09e11ff6613b35218fb3a2b7e165e5f071",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f8f5c02f30e2de09b7fb1d3ec8b0a26117c73eb43869d17a5867c35837f7ff63",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T2.8.js": {
+      "blob": "d169d6e49b835b2d92a5693438c6c054f8f6e41b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1c2b35afb035d66fff4b17ab5c66641dcf58679db0402e3d3615451713add2a8",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.1_T2.9.js": {
+      "blob": "f76b4593d79941b0e45278ee87367a6c8585dfdd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6b99ea57a262eccf9eab4a2cd6a5b5fcfa849b28dcc491431fdb4bd8704100f9",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/less-than/S11.8.1_A3.2_T1.1.js": {
+      "blob": "99a9be2f8a9c2312a826064fe763f25659d5c5fe",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "88eb8f67613c8d014cd4489e286c3f1fec07623878c4114f8b8606c42ac1b769",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-and/S11.11.1_A2.1_T1.js": {
+      "blob": "8fc67478faa3c3a815ffacfe1855af3e45683b4c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6319b51794ca2cae14358ea649e6adfe8f3458ddf41f0ac1c8ff98a7bb10a8bf",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-and/S11.11.1_A3_T1.js": {
+      "blob": "7733227af84ab467fc756354d34c21780ab75f34",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "845300e8f5226c8f11dafb016368275c5b3eeaa1eb0270a7859d8f4f492d6491",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-and/S11.11.1_A3_T2.js": {
+      "blob": "154290756da06069662b6544205b572dc64761fa",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "380d21c4477c123860f4456fcd4c1b946b967dd29772d6a2d6731b055ecf3957",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/logical-and/S11.11.1_A3_T3.js": {
+      "blob": "a56951e773d29e50002e3fe9936e851497b19558",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9fea09951f00b3b9d2ed94d1cc3565547cd42a9771a38619f526dab97b5592b3",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-and/S11.11.1_A4_T1.js": {
+      "blob": "05a9af88c527f7bdbd40bc1a58da263edc1b5329",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "bb3cbd51a3ce98b613089d80e58be44b2c617e4d4844ec1096ac980b70d61cb7",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-and/S11.11.1_A4_T2.js": {
+      "blob": "74928b695d70c1949d70ecf2ac4d91f764e560c2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e13697414dd0447dee39a7d7d0bf81a8f85a2ac742b0d7d2083155568babba58",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/logical-and/S11.11.1_A4_T3.js": {
+      "blob": "5e26adabd5a10fd12ebea1eba8b44b5d4025de81",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0492b75ce6f60ae8b44aba49d56eadc52f0cde6c3483a1bff724b7ef1171ecbd",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-not/S11.4.9_A2.1_T1.js": {
+      "blob": "0237ea05879d0f24a2b6645acc2348d11913db3e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "cb2f6a9d97ee29a00b7b8a84b5d0724fe5f9ccafd61e8b0801109870618dd9b8",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-not/S11.4.9_A3_T1.js": {
+      "blob": "d209924f8691652bef71a07be5563431c3f6a319",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0e9a6d97198e5088d9f4cb7f29b24d1fd6d7f3123df89445ed14b83439fb3940",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-not/S11.4.9_A3_T2.js": {
+      "blob": "7fd0a5d556741ceb82d8f818fabe95cf7b68ebae",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1bacdea3cb9a3e2e87e1f08e58bc143bdbbd459973a2d30ecb00fc6cc9a07bd4",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-not/S11.4.9_A3_T3.js": {
+      "blob": "4d0cbc265631399ea8f04000fe4806b18c62c66a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "df209b38b91a5e4c4bc086ee98226c6a350b2aeb4380e6d0b78edd7da7568b05",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-or/S11.11.2_A2.1_T1.js": {
+      "blob": "edc36e234acb4ee7c2513ab2eff1cd95538d38fe",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0ac97a0393758ea657648b8d66a4c49d78ec6c574a05d0d9d7d37e01451424d6",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-or/S11.11.2_A3_T1.js": {
+      "blob": "ef48ff4b94d1812dd1328b76b448eddfd73a6322",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "bd174586c0caee5f2265e57b508c1fcdcdbfae6b5f2779f9c7f91ee043ea0f94",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-or/S11.11.2_A3_T2.js": {
+      "blob": "2bb87d9e8e4dbde761bf13820b2b12172dc7663f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3dec5a93b540d07d10be9d61b3b8fa9918f3d4aa27d5ead2ba70d5645fa51474",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-or/S11.11.2_A3_T3.js": {
+      "blob": "451aec515393ae4bac796079808f07fd94ff80be",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2034e4e989570a8bb881916cd51a820ec044663f1911169ca72f9e41a10a2d4c",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-or/S11.11.2_A4_T1.js": {
+      "blob": "f265f7047c63fe1772eb93a88e22efa96a3a632f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d7af37435ecc0fbce55e36a113f597e4e44fa6d181ca43812a9de25c837b22fd",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-or/S11.11.2_A4_T2.js": {
+      "blob": "1655db70b401bfaabaae158482489c32ffbf9b46",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8ffc6d8e9b8a9ae8df7edcf34fe2a8db58f9449a40792317ceb4d06dc438faa7",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/logical-or/S11.11.2_A4_T3.js": {
+      "blob": "c3ea816eef96d2ff07694ac58d21e2bb1b23ac79",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7966bab385f5af46cd292c0b957e52681afe44defa1670a998458536d60c4dda",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A2.1_T1.js": {
+      "blob": "8c4715ad57a7c14cb04deedd7f6840a27a35cd35",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "cfff2a33e606dba1719ec241163c2af8676b89480ad9998568bbd5a85f770d2d",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T1.1.js": {
+      "blob": "77ad32d4df22ffdbf3dab160b5316d3cde70d319",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c69bdacf2b1172e191a81b1974a19cfe7d4ac5bb44bbe83ba9634fff5e7405d9",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T1.2.js": {
+      "blob": "8089ffe8ac0133512a8694b39d15a8359db664bb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e286b44711fc26ef83348944aa92cc39fa1f49c041c0746878bf4cc17ccc3960",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T1.3.js": {
+      "blob": "3f0d3fe76766fe82da004a0c840e69205baa1eb0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "eaedc1f88b9ea78e98395361d7795a5a9aef7d872fab9660c2bcd9f1fcdfc4f3",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T2.1.js": {
+      "blob": "5940c3c3d20cfb5221dface191efb2b23971229a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "be2d795c35a464be5a918ec1636f573329555a71f4219c7e209a6e72fe901d87",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T2.2.js": {
+      "blob": "4f95d55e2abed1b5fef47f20dc1b31ae85a3fd0a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ca36abdb22130471bb7d9f2b0545d3b9b6aa2282fa62b31c3d93bba309226341",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T2.3.js": {
+      "blob": "408d89ce4efd6664be425dc285795208ab76b3cd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "775efd471ceced38a8cfcc2b5e3c39d72f97d5f21f80ba7bd13d59c501b72aeb",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T2.4.js": {
+      "blob": "ef52e4c34e04c693179874d90c24a455fd84f31d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1c8ea3193e1921440141b3ef1568d9f0d18fcc76f8815f3b09d664bea5fea04d",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T2.5.js": {
+      "blob": "caf756ed6df86a74e7494008909d7c9943f3218e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "13b75aa42e7b3be06a13f5cf581988ea2c8d156cc8e0a1d559e5fee6dee90691",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T2.6.js": {
+      "blob": "9a9d6db186130e08462e0337f309cba80a9b1ce9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "12ff493f1773fa13249f478095531b6fe8a9df93d07f2096bd7b14c690c501a3",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T2.7.js": {
+      "blob": "e6bbe4d93e821ea2ec3c76ad4df02f7094fe971c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "418c1095c21cc55da3d34c149d30313575506336108d9b32c48305abf5ec1707",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T2.8.js": {
+      "blob": "da560058f7d43eb69db4d4e651fe375cd8358cb2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "460087194284d1b97bafdbfd76b4a071b07d51167c99b1e3dcceb1db38cf2e16",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/modulus/S11.5.3_A3_T2.9.js": {
+      "blob": "2bce3ad7e78abe445c42ed794edcc5d37bc040a0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f1a5ed1642fbdabbebdfd4b1553f54e1dc369ed665d6100f9db8afa82aff5f9b",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A2.1_T1.js": {
+      "blob": "980e86ab12d6bab0c4b455bfa6cfb45d366957f9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f6536aa794725756b5544a610c0d1a04002d24a07bf0ae2bc6de7c4ec6fc9967",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T1.1.js": {
+      "blob": "e5d8bde68b5e673e1b7b2f115869779f16354cfe",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6e3318d1c2f734803d858a12888e690033ead6eff2e14a88c8fafb224ea5a708",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T1.2.js": {
+      "blob": "571b7a2686111553f8703497e6c002900d870c9a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "efe90a39c91a10224150b448b8ba15649492eec7956a4d3676f86a080e9c5a01",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T1.3.js": {
+      "blob": "1c344c83e8b64b398ee216a73b00a0aa6fd676cc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4eadb780c2caf95c28b1d8a0e3b09f10de708ce761c9322588072f5be7dfe8f6",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T2.1.js": {
+      "blob": "67e0375a36bee11239ef3edfc6c1dc0d843a032d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7c637ec8862ba0bc96a9b3b0b7d00286817717969a3fc528dd59a7d72fd692ab",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T2.2.js": {
+      "blob": "665835b2fddb9db10bbaafb8ae9a6d455eea8dc8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "aaabda8ca007c930c319a7907d7627eda04850e6d9b65edc7747d5132139d6a7",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T2.3.js": {
+      "blob": "50a555525a6aa48747d52b8dfd618cf05155c454",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "46e0923e20afc58bb3e496379e76806842d7319e4f38c37e42da9e3960a6c7fc",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T2.4.js": {
+      "blob": "8d44301258b9a116a9507590a7c32c1bead67ed5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e623c9ac66b15bab6bf05c3c612d49e841779e0daa767d63e6d1536d97328bd8",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T2.5.js": {
+      "blob": "8a59af6b5df6865f2bc209d9063156d02b7b739c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4dcf7d9837f75bbfcc5fedda97f6e76e63088831725b6e8711cdbbe8830c78c1",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T2.6.js": {
+      "blob": "5987614869edc081b57e7297398a13c3f4872f58",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5fe64c12d124ac1a91c3e34ce1beea555af419ce33bd2dcf0d721b8d74ba2f3a",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T2.7.js": {
+      "blob": "38319796fea5e88ce72368e4a389b5b7a060db47",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7a476b1aa49b5688e14d6d9437f8aae35ad3c3dff594558aa13028f6b9e54c1c",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T2.8.js": {
+      "blob": "aa32643db4ab03210d32df736250b882dce848b3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "986ddf852806630c66ef97a196acc114ad47a1247cec96d5cd049d393346a1a4",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/multiplication/S11.5.1_A3_T2.9.js": {
+      "blob": "5de27c5dec4e995c7d0e177672ab06402e159f38",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9764fb2258b03f9f89c0f4060867fed2fcfe66462b184b4418b528ba4e325d6d",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/postfix-decrement/S11.3.2_A3_T1.js": {
+      "blob": "785773ad0137ca30ff164bb01d8a45e96764b8e0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7d3d202a84f5d8df972c9301e7710d137efe3ab226c1eaf0953a5df4dde56848",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/postfix-decrement/S11.3.2_A3_T2.js": {
+      "blob": "8b88158a122d55f340f79afb4f1114c38b09b2ff",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "be67332535ccd1943913aa1951cc9f0ffc3bf6a51ac63591826d890f968d20f9",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/postfix-decrement/S11.3.2_A3_T3.js": {
+      "blob": "fd3892e3c7784fecdbbbdc4540ea51fd67cfd4d2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "49b47df9ad2c5c757579dbe4bd827c3e492aa9acb012a9f87ba9693b359d25de",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/postfix-decrement/S11.3.2_A4_T1.js": {
+      "blob": "8f840c418e1515fafef5f55cd6e827f1018b5be6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "181596f04e5e64fcf5fbd7fb97dfb558becfe80de1b53cc592564fd0a825e1a8",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/postfix-decrement/S11.3.2_A4_T2.js": {
+      "blob": "f78d17052db21ebe7e94e2d62decf5e0edff5686",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a2d527b75032ab8643fe899c0e39e2975cf586fd79b4f76305f3c680279bf209",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/postfix-decrement/S11.3.2_A4_T3.js": {
+      "blob": "bc9bdd5874519e8fc9fecfcdd44aa33c9e2de243",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "36861add36a5410523ff12ec15414d237b5642243c2dcd208655587f0db64f8a",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/postfix-increment/S11.3.1_A3_T1.js": {
+      "blob": "c450c2679ee501aea72811eba8f5b060d1d6bbe3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9705e65984081dcbb4689785b7e6a953153daf70c8dda11efd4cab5b688d1eab",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/postfix-increment/S11.3.1_A3_T2.js": {
+      "blob": "728f944bde8ac1f638536a9931345c22427f7b34",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b2c8798a79a91c9f71c9180a377e604b9b2b939e7f095650327632d8bdda2235",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/postfix-increment/S11.3.1_A3_T3.js": {
+      "blob": "4ea9e4e230f90d53bf6096252533b4b498a0cd79",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6eb15d055ffdce61775d7a3745abe70d1638f01b4fcd3f7149bfcfebae4746d4",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/postfix-increment/S11.3.1_A4_T1.js": {
+      "blob": "e1e2c71668cf533f926e83e8512ef5ed185541b6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c42f2dad8f5b6040f85f972cc6c8ee140e3b0f203f8be698e2aaf5815d6415ab",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/postfix-increment/S11.3.1_A4_T2.js": {
+      "blob": "dc7bd8a0544277f18628a4fea7e5e44e2ad8ccc9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "edbe6653ffc98a2360561fb79cb8b8fcdc5e298be617f3dcdccb4a8ca3cb290b",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/postfix-increment/S11.3.1_A4_T3.js": {
+      "blob": "ac0582b2db57d2716698c3b447c89a461feed264",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d6d72cd22b8cec0a5bc183efbca9ee8c65413505f6c777704176c6dfe415d16b",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/prefix-decrement/S11.4.5_A3_T1.js": {
+      "blob": "ba437fa3824512717f66b6490534d0a3801dd557",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6dc0720b3b65e305d8544b7eeec692519147f721f57a4c9b242a2b44379aa436",
+      "tags": [
+        "assignment-update",
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/prefix-decrement/S11.4.5_A3_T2.js": {
+      "blob": "45cb9043834509258579217309d0fb02b4d1d888",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fc5954b20583ff7a4e13b199427eb7983960fe0688d1a9d2c711c2d28a798b01",
+      "tags": [
+        "assignment-update",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/prefix-decrement/S11.4.5_A3_T3.js": {
+      "blob": "86b1d09ec67313adce49b55097fc9f5a1499841f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b8f1fe3bebbfa6c5fee3d113a178ce7acccdcdbecd62494931f33f6633e8d66b",
+      "tags": [
+        "assignment-update",
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/prefix-decrement/S11.4.5_A4_T1.js": {
+      "blob": "4251b130cb36c0065d050478b08cbad9bac2bfd4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "29a1b958e40124cca0b0ee3068a298c7e15f21438bc75c6bf45220590b73a9c5",
+      "tags": [
+        "assignment-update",
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/prefix-decrement/S11.4.5_A4_T2.js": {
+      "blob": "6ee79935050c7eb47da8c38249ca49d522df9539",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "88b431475254459ff0c0c36425c3624d565ad8e4b23268d0b6b257c62ada5603",
+      "tags": [
+        "assignment-update",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/prefix-decrement/S11.4.5_A4_T3.js": {
+      "blob": "80614a36704fb7ebc30e8fe11f765fcb1fb8531e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "32fa1558f49acc853343a6fe66028d9f50c00450e03a34e07637f84d59a17746",
+      "tags": [
+        "assignment-update",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/prefix-increment/S11.4.4_A3_T1.js": {
+      "blob": "fe7d82efb036d1f0dfcd88ab9be9da8e2835f8d1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ae36aba527651049f345337e60e45a509ca352fa5c458c1265ff4e6da4fd7de2",
+      "tags": [
+        "assignment-update",
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/prefix-increment/S11.4.4_A3_T2.js": {
+      "blob": "f147352215c4a916eee5fd20f88f8091fcf7dffd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1daeb559eb1659eca79df698a627456c008cc5012d0695fa9e5eee0dc421da0a",
+      "tags": [
+        "assignment-update",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/prefix-increment/S11.4.4_A3_T3.js": {
+      "blob": "90c47180cdf088809298b180b0a3f1b356367819",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3a2fb829fd7000a115347c04a4b6c78329c88f5ed5a236092f9299f9638f99d0",
+      "tags": [
+        "assignment-update",
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/prefix-increment/S11.4.4_A4_T1.js": {
+      "blob": "e98f8cdbcda1591a4d495e305a50b0dc5434e9cc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3411645689d638af355207be230e9c497b483f674777d0da113de824366289d1",
+      "tags": [
+        "assignment-update",
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/prefix-increment/S11.4.4_A4_T2.js": {
+      "blob": "8f4bdc4bea012968dcd82b7b590bb5144e510ea9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d9fcf7b846263eef41f458a35a894314d9d7f691050219c7a098673d4f61c346",
+      "tags": [
+        "assignment-update",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/prefix-increment/S11.4.4_A4_T3.js": {
+      "blob": "eb2d536d46fa0b71b92fd719cab6a9db98a5656b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c905a9119e0d8138a11bba79d2a4b1eb393b7037a5ff8e71c509b9350596491e",
+      "tags": [
+        "assignment-update",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A2.1_T1.js": {
+      "blob": "b5ba82b2f4c5a08cd60d5b3fe7bee7360109bc9a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7d00a70e96a3ed5335298084d619e7a1bb456c1762c9cca3293f5cd3df2aad8d",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T1.1.js": {
+      "blob": "1a60c8b59c56f7eaf1d8f75e3354d14286355b8d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9b2de95c29863314d3e94c9e4ff8fd2c6df5d2a3610d5c150927d417cab940bc",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T1.2.js": {
+      "blob": "8af8d28da4ad1ee0c4f191526c37ca80a8815d65",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fcafb2fbc5331e48ae0c9f05ad3865e7c9e0039a62d3d0ccfe7ff464445d851d",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T1.3.js": {
+      "blob": "0fba5d1d618384d76efdb7c4a75ab42d7f64010c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "93edff1ecf3bfaba33e0de579103424a484fe2062ffa1235f9d40e45e0362107",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T2.1.js": {
+      "blob": "9bf77c53309ce4912f21c88f40dccf282c3f826b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a7bf9ac869c348d414dfe8cd4a403ab8e40fac36b34ca3d9bc2b123fdacd2a59",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T2.2.js": {
+      "blob": "6c3e35304fefefea07f10e343af025494f69f5f3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "12173c1414acd234ccece278e62936c819b9c18dc6a5b254a60c9567ae7c1d6e",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T2.3.js": {
+      "blob": "79f205e7b23a146617a791e27fa9121fe5fa057b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "faea50fcf7f5f16ed70d75ee8f89403650f819ff085eb05cf3575af2ed868c9e",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T2.4.js": {
+      "blob": "27dd18b72a7fd428b1ec48955f25d0b4b46166b3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "692b3a2bd1be5d654811d1d64d62a5685f536c3858305423be22f240136eec21",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T2.5.js": {
+      "blob": "7919da71ae028a6f6fad6a11fe2e5b86938a96e4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "948cadc36dbd65af0b51297405064416fc6eb1c090b81eb876a25416349f909c",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T2.6.js": {
+      "blob": "f476e17bb884f757ae5dfd9e6bc275e90ed1ba5b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c3b5f4b79609497ec33ecb6ed737b5216e3416addee29a6f6a8fab33c19b7693",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T2.7.js": {
+      "blob": "adb9ba20fc615b83ed16d15a132fa4a64f9884e4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e5fa8b0ddd7d4be2464c1887a09d0a06619314343dc2894549aabb0c330a6f07",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T2.8.js": {
+      "blob": "85db6c611d7e8039c9059619afd8da1a3b6bcd0f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a42de394fa021a01fe13acffe3ab12cbd22b4966844e3238566c4c624e14a094",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/right-shift/S11.7.2_A3_T2.9.js": {
+      "blob": "fdd345bea300c720f633f6adcde2f679b40fa924",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7c3a43f6e87aa36c92b684bae9f151ee3bd777954d644f38f9c1fc141fee1283",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-does-not-equals/S11.9.5_A2.1_T1.js": {
+      "blob": "ce8e84621f2cbaa6af082c22c21b642167d19cdf",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "dd6797f00e6689e69173388c0de2f1bde9faf8391087348fb02c9903aa7b0892",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-does-not-equals/S11.9.5_A4.1_T1.js": {
+      "blob": "e87b38099b45f36cb69239866df5ad6ff11c8335",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a5d3682f2b1648c8d14318c62ed80f18244a3bacc769b421bb799218dd0da106",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-does-not-equals/S11.9.5_A4.1_T2.js": {
+      "blob": "19441fcd8d7159170fc55a9b22781638dfc1551f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "79952f69b5feaa670b2106ba7f3a2e164fc175db3097945187ffb49eb3477faf",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-does-not-equals/S11.9.5_A7.js": {
+      "blob": "dfd1612df320f6200742f6504367b661160b5484",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a9d8887944b1eb4af79e525372d32abb4e63b7d3939bd78c617a81d96ddee439",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-Object",
+        "boxed-String",
+        "boxed-with-aggregate-literal",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-does-not-equals/S11.9.5_A8_T4.js": {
+      "blob": "2de9e90e6ae5d0981dd83ad8abe244f60b236d52",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "684d2d4bcb96fd93606a7c078729bbcbbca6257d099eeb7b508a43fea39f22bd",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-equals/S11.9.4_A2.1_T1.js": {
+      "blob": "cb11f972c2f35f52b50b18a3ea2008aa94187ee0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e06dd961c6d39d5040a2b0bf25d0024c7658576ca521746a320a4ec61d15dd38",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-equals/S11.9.4_A4.1_T1.js": {
+      "blob": "c32256e84b1130aa81f3da5f2313e4633170e451",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "38ff7f466dc921f0ea125d67521ee55d0269b1569d13fdf4a82daa159bcb91a6",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-equals/S11.9.4_A4.1_T2.js": {
+      "blob": "db04ea68181743a30f9a4c49ef618a792b569d43",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "90cf113121badf7277cb87680f60fb138606424c0a2aad859ec785c2d8eb331a",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-equals/S11.9.4_A7.js": {
+      "blob": "62a84997c423d65410bb819192608010a816ef64",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3ec7a9fdf5b4d1b6e680671ad84f1b774acc87af7eb72d9c00c1e93767746b2a",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-Object",
+        "boxed-String",
+        "boxed-with-aggregate-literal",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/strict-equals/S11.9.4_A8_T4.js": {
+      "blob": "28aae95b2b0054955afd4485f55b34613f6bf044",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d54a8f381df1296ac441c73e822fb2fa3ecaf635ef6c0b14d779bb7ad0030d60",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A2.1_T1.js": {
+      "blob": "1cb9c5e3a1fe78c026071444b06ed6a113feb029",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "25ebc9727f88ef306a39b1417d4f656dd31600c13bccbb1754d1981fa377a635",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T1.1.js": {
+      "blob": "d16f2b3c554900cb460556d568b251c795be76f6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "35dbf732a179cac3683b5afe5a69c1c6decdd60d2d38e8d4f41569657038367a",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T1.2.js": {
+      "blob": "64f28deaf29af8d7d94344b8eabad5a91dc1980b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "26cc2ab8134775f2c20ea6a422081846528eae0cc8831765a8ab872ac606ff5b",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T1.3.js": {
+      "blob": "0dec0e1a8956c498ce9c7d0e53647e3b8a438c5a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f6fcd05b4108ef6fe5abd3058eff9a250ff62e2a94f62f51b6c7c6d689682f79",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T2.1.js": {
+      "blob": "ba9e0ecec7dff831afe75bd70615618407446eb6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c1d3d76c168f4a5b2b622a52371c7f656c58d169559a4a8542fcc5c5d2a66aa9",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T2.2.js": {
+      "blob": "feb6f5d4e35fa7bf2ebceb467d4139deb35eec4d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3953cf230637980632e00a5f378992c45d92002842712af02a362007bd115302",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T2.3.js": {
+      "blob": "a5fb0cb3b6997f5521bffe5855565d3af423db73",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4549563a397e7b80baeab7f1abdd02a63503fdddf5db0d2c262210fb324320e2",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T2.4.js": {
+      "blob": "8a4c775df396584bfc964b8fbe8443fd794fb6aa",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "05835bb2b4147628764c35854d0e8147f9289cfd611c762ccfe43171b13e068e",
+      "tags": [
+        "boxed-Number",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T2.5.js": {
+      "blob": "d3218fc90764f58b83d0270a646ef45c4fb66023",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fe3922577e19c65dc83a0c1f593843bb2f24bc8021e78c8bef507ad9448dd0b3",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T2.6.js": {
+      "blob": "d7fea92865daa9b12a3befafa1f5f5457cb3b9e1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f6baa7a282d7fcf6ce5b319c6d61685a197d27e3e5311a59da6a81899c399406",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T2.7.js": {
+      "blob": "cd7882f68b5d168de2af088be69677a11eed4362",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "50c38daa0fbf17fd55f828cf23e98793da7ec99d9218a82d7675f8085996165b",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T2.8.js": {
+      "blob": "7a6b19549cd73bc8133007fb07976d2c726d8d2a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a87a753d465fd8f010e6a9824252e59829d4a4609f8ddc3f7d52b257c1889cb9",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/subtraction/S11.6.2_A3_T2.9.js": {
+      "blob": "c7cdde20ec3699bfcda7747ded26966909e0176e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1744bec14c6dce3cc6c1383066ec5b7f12f4f972a56873c022871826c623cdd9",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unary-minus/S11.4.7_A2.1_T1.js": {
+      "blob": "57c4588a7acadc02c79f7587a6f52b30d532e064",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2a25130afe1486ccac872e9019885996a39a5f38303add761f6aea780ad2f40b",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unary-minus/S11.4.7_A3_T1.js": {
+      "blob": "c70ececd8ff7a8b9808ee5df96d4a846a3c33d22",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "91209fe1f3c96add0fbeb4cbfb0dd81d480bb2320ac02313d9c99f22c1829cd8",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unary-minus/S11.4.7_A3_T2.js": {
+      "blob": "cbd5b6de5c3627b94cbf7c081167d51054ecb23f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c07c4e298d41036ff61ab336673188be0ae6b6b1934c05bd296e9d1e4071105b",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unary-minus/S11.4.7_A3_T3.js": {
+      "blob": "bc965cba7427a1802e4754ffe7a877fcb438a39b",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "76df5379861af95c0503ebdbb2403446cbe378d6f11a62754813f3e204212277",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/unary-plus/S11.4.6_A2.1_T1.js": {
+      "blob": "2efce8da6ada33d06748210291939eaea343bf01",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b8b832085d55b6597563e5dbe74359372b61b769baf19dfe99089946892aa6ed",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unary-plus/S11.4.6_A3_T1.js": {
+      "blob": "7b11d8700ce29fb5229c654ee7a7e593a6df6760",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d32a91ca95a2636e88fbd3ae2e5c248347c35bea23e78e6c860983a452dfeed2",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unary-plus/S11.4.6_A3_T2.js": {
+      "blob": "8d432569a9609b207687346d1077699e8cf450c8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d3e5f9b31c82d8fa866035a1e6fb20f314c4166cb38d30bf36063cc35ecd4710",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unary-plus/S11.4.6_A3_T3.js": {
+      "blob": "9a3a2f6b49fb9c0d383842927eaa7045eb692cd6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "e137da4c7eba59a232aa4d63d59e33b7bdda08b8386fb32afe357b4c2235bdbc",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A2.1_T1.js": {
+      "blob": "a3affae6e7c43e5bb8ed4f9ac02c41ca78427b54",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "8abca2027b9f99f20e95500685aebd11312a49fba09e2ecabed203d926a26be3",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T1.1.js": {
+      "blob": "d8b3a14044dca4a28a5e672e76e1366610793221",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "aff0681058562d8ddadd5c8764b7c7e487f75279889b03796018d5a200278a50",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T1.2.js": {
+      "blob": "456142d5c06784974da330eb230b67d343047ea8",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "63a9d62e4f5eef2e94c0705a74250c3901ccb8a98527378a6ad08985e0ecfbfc",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T1.3.js": {
+      "blob": "cc24e4db022ceed17adaf8a3dc8cfe74096b9b9f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5fcadfd9269bccaae313b6842f4e9b881a2bd22ff030b968b0636a2c42db4ab8",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T2.1.js": {
+      "blob": "fe82eef379f686c6caee4f4809a472039ff37e3e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "042c97e4e4a26816847201b4374a7e8328443dc0c5873d4d0e55e2eea7138960",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T2.2.js": {
+      "blob": "f747d75ad96ea5fbce1d6561ac78ccc1c71f5034",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "48a7cf9a537ae612310ad13226aded2722b578e09da0a137db197a379086d5be",
+      "tags": [
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T2.3.js": {
+      "blob": "68c88ba6838b36a26af34992e9c54d66b6fbce82",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "535fd6626a2491c8acf9f8ccced5f25d24c94a42ec5b9747c44a122105b9371a",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T2.4.js": {
+      "blob": "ed29679bca06a2677c9bb6aca67be7ca46fec7d3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1c0b7fb9c3658424f4dc4b38fddffa71a09db6f957c0bd4da67cd7e3d489f7fb",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T2.5.js": {
+      "blob": "0e574b5fca620ea59628c25e69d456391daacfdf",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "dd6435058d9b7f2f95e39da6282007af75eb8506df9d8448d11734a0934c82c9",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T2.6.js": {
+      "blob": "6db1ff3aeab905498fe6957b5c03441df4b38ddb",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "94401e94629f24b6cb82818dc7124f7b846032531c11498f507879b948e22726",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T2.7.js": {
+      "blob": "b81441914e34a3b2ed0947d0425ece1281f9b062",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5f3c6334c2f7955e1f8f4bd996966a50cae3aee8d932a22852583a1506be1543",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T2.8.js": {
+      "blob": "b6f4cb8319b01a9ada8d8473d9fe71dd2fe42a10",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "68d82aa7834d9ce381dd0afff05f2633dc56a70026c304f699828491f79f88e3",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S11.7.3_A3_T2.9.js": {
+      "blob": "877f080042011d142adc6b14e845eda216b9093a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "366e7621a6a65b3168c7b8bf72d1d0111d83a7cf05a3161ca36cd3814aae28f1",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S9.6_A3.1_T1.js": {
+      "blob": "42f5833943794e110e21d03d16c35e0e2bc35370",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a65a12dd51671304f9d6dbfee6e5868c058097fbea6f6710472efa9b3b266a1b",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S9.6_A3.1_T2.js": {
+      "blob": "8d933a0ce264ddab3af2c7d0f6b4f69319aabeb7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d761712d343e301975726c78c6e820166c39474d11f90b3adad6ec1194cf21c8",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/unsigned-right-shift/S9.6_A3.1_T3.js": {
+      "blob": "91dcabba0b7a964e90bc08fdd10426bfd6c1a7a2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3e4d0ec87f35dcbb9ee21722f11ff0d42c9e604cff083d0048d61c02a9d87dd2",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/void/S11.4.2_A2_T1.js": {
+      "blob": "f2d9fb22cd849395ff5fb20129e39c0491a35fd0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5179440802acbd22065f32d8468983f77eb2ad7e3ab63f0bd99b407d9e328cee",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/void/S11.4.2_A4_T1.js": {
+      "blob": "a8cc9d4336e85e6d0ecc36a00fa14686e1417cc5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0b2f97c163e9a83b2237f09618cbd4ad4e05d99bb88b8f5f0fd1a39abcd576f6",
+      "tags": [
+        "boxed-Boolean",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/void/S11.4.2_A4_T2.js": {
+      "blob": "f3cf049c383482fd34a74501ac7aec27c5cafa4a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "30af3b7ca8aa1d06ee8b883eb8073c2bfe7dd6c90be7ee7324f0e9538516a48b",
+      "tags": [
+        "boxed-Number",
+        "control-flow"
+      ]
+    },
+    "test/language/expressions/void/S11.4.2_A4_T3.js": {
+      "blob": "2451c4b169c4f9da972f9fa24db98af102ec47e2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3ed01a5538a75e7c3eecab9e35923cdfa66a7bb2c536d49977c946825b7995a1",
+      "tags": [
+        "boxed-String",
+        "control-flow",
+        "primitive-builtins"
+      ]
+    },
+    "test/language/statements/if/S12.5_A1.2_T1.js": {
+      "blob": "43038528982e892885642dd05b85651d6897a032",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3b3f359477097463d9e385b2d42c8c4e83e59f9098a2a74ec178cc4f1ecfe19c",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/statements/if/S12.5_A1.2_T2.js": {
+      "blob": "c1443f41cb35afd74462c1a5922d1f2d2bd16a92",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5ce964246f9a7bdea648a0a35d98a6c8188c081e1cfa15215f2ba00862a616f0",
+      "tags": [
+        "boxed-Boolean",
+        "boxed-Number",
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/types/reference/S8.7_A1.js": {
+      "blob": "3acff31d9ebc1f7b5f68863e4b298a8330057076",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "449c201b3ee5951c0fb5c6c7026f2d4a4adaffccd681cb1758b83c65e1034bd4",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    },
+    "test/language/types/reference/S8.7_A4.js": {
+      "blob": "be5c5d512a61bd5739adb2760497848fd04c8868",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "56d643f8f98ecbe2de16cc7eed0d4fb42755fed70c7f8161d2ebb75d4e03e70d",
+      "tags": [
+        "boxed-String",
+        "control-flow"
+      ]
+    },
+    "test/language/types/undefined/S8.1_A4.js": {
+      "blob": "222a2844bd1dc1d1a653040cbda421c58c9ba5ff",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a94623719f2f1c232c5489189afd9a650bb64ca770f80b9fead11fe9a1197fc7",
+      "tags": [
+        "boxed-Object",
+        "control-flow"
+      ]
+    }
+  },
+  "admitted_files": 489,
+  "attempted_modes": 0,
+  "callable_guards": true,
+  "classified_profile": "Closed transaction-owned boxed primitives: exact complete upstream bodies, classic all required modes, pinned harness and reference; no prototype mutation, callbacks, includes or negatives",
+  "controls": [],
+  "direct_helpers": true,
+  "enrolled_modes": 978,
+  "pin": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "refused": {
+    "boxed_constructor_outside_scope": 35,
+    "boxed_dynamic_index": 32,
+    "boxed_dynamic_invocation": 92,
+    "boxed_function_receiver": 3,
+    "boxed_instanceof_constructor_outside_scope": 1,
+    "boxed_property_unapproved": 98,
+    "boxed_unbound_reference": 31,
+    "conditional_or_function_assertion": 2,
+    "directive_or_marker_unproved": 3,
+    "function_value_not_closed": 1,
+    "identifier_or_expression_outside_scope": 274,
+    "nested_function_unapproved": 2,
+    "no_boxed_primitive_candidate": 52120,
+    "requires_external_harness": 241,
+    "source_limit": 15,
+    "unapproved_assertion": 49,
+    "unapproved_builtin": 288,
+    "unexpected_statement_boundary": 6,
+    "unguarded_legacy_failure": 8,
+    "unknown_token": 9,
+    "unproved_for_context": 8,
+    "unproved_for_initializer": 1,
+    "unsupported_shape": 24
+  },
+  "standalone": 53832,
+  "tracked": 54126
+}

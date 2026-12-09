@@ -1,0 +1,366 @@
+{
+  "scope": "One authored flow; observed DOM recovery, per-target rectangles, hit checks, labels, colors, and identity transitions. Not cross-engine full-pixel parity.",
+  "browser": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "fixture_sha256": "96498a0b556bdad0955130f7b2101e9e46237dbd6a65035275c2f9447b2d601c",
+  "checked": {
+    "stable_surviving_keys": true,
+    "new_key_for_clone": true,
+    "stale_request_rejected": true,
+    "retired_key_rejected": true,
+    "replacement_action_works": true,
+    "paint_and_action_agree": true
+  },
+  "revisions": [
+    {
+      "generation": 1,
+      "native_actions": [
+        {
+          "id": 14,
+          "name": "Open",
+          "rect": {
+            "x": 8,
+            "y": 24,
+            "width": 160,
+            "height": 24
+          },
+          "key": "14"
+        },
+        {
+          "id": 17,
+          "name": "Finish",
+          "rect": {
+            "x": 8,
+            "y": 48,
+            "width": 160,
+            "height": 24
+          },
+          "key": "17"
+        },
+        {
+          "id": 20,
+          "name": "Replace",
+          "rect": {
+            "x": 8,
+            "y": 72,
+            "width": 160,
+            "height": 24
+          },
+          "key": "20"
+        }
+      ],
+      "chromium": {
+        "actions": [
+          {
+            "label": "Open",
+            "rect": {
+              "x": 8,
+              "y": 24,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 1,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          },
+          {
+            "label": "Finish",
+            "rect": {
+              "x": 8,
+              "y": 48,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 2,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          },
+          {
+            "label": "Replace",
+            "rect": {
+              "x": 8,
+              "y": 72,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 3,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          }
+        ],
+        "panel": null,
+        "implied_close": true
+      },
+      "burin_svg_sha256": "da80450e0f1a8f1db8301055e308e6f1acbd5d4b729b9c3387033deb9214654e"
+    },
+    {
+      "generation": 2,
+      "native_actions": [
+        {
+          "id": 14,
+          "name": "Open",
+          "rect": {
+            "x": 8,
+            "y": 56,
+            "width": 160,
+            "height": 24
+          },
+          "key": "14"
+        },
+        {
+          "id": 17,
+          "name": "Finish",
+          "rect": {
+            "x": 8,
+            "y": 80,
+            "width": 160,
+            "height": 24
+          },
+          "key": "17"
+        },
+        {
+          "id": 20,
+          "name": "Replace",
+          "rect": {
+            "x": 8,
+            "y": 104,
+            "width": 160,
+            "height": 24
+          },
+          "key": "20"
+        }
+      ],
+      "chromium": {
+        "actions": [
+          {
+            "label": "Open",
+            "rect": {
+              "x": 8,
+              "y": 56,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 1,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          },
+          {
+            "label": "Finish",
+            "rect": {
+              "x": 8,
+              "y": 80,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 2,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          },
+          {
+            "label": "Replace",
+            "rect": {
+              "x": 8,
+              "y": 104,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 3,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          }
+        ],
+        "panel": {
+          "rect": {
+            "x": 8,
+            "y": 24,
+            "width": 240,
+            "height": 32
+          },
+          "color": "rgb(34, 68, 102)"
+        },
+        "implied_close": true
+      },
+      "burin_svg_sha256": "bae65c9c50222160ad2c87ffb9738dfc21eff887d6029a8717a0ff0d43d23785"
+    },
+    {
+      "generation": 3,
+      "native_actions": [
+        {
+          "id": 14,
+          "name": "Open",
+          "rect": {
+            "x": 8,
+            "y": 56,
+            "width": 160,
+            "height": 24
+          },
+          "key": "14"
+        },
+        {
+          "id": 17,
+          "name": "Done & ready",
+          "rect": {
+            "x": 8,
+            "y": 80,
+            "width": 160,
+            "height": 24
+          },
+          "key": "17"
+        },
+        {
+          "id": 20,
+          "name": "Replace",
+          "rect": {
+            "x": 8,
+            "y": 104,
+            "width": 160,
+            "height": 24
+          },
+          "key": "20"
+        }
+      ],
+      "chromium": {
+        "actions": [
+          {
+            "label": "Open",
+            "rect": {
+              "x": 8,
+              "y": 56,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 1,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          },
+          {
+            "label": "Done & ready",
+            "rect": {
+              "x": 8,
+              "y": 80,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 2,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          },
+          {
+            "label": "Replace",
+            "rect": {
+              "x": 8,
+              "y": 104,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 3,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          }
+        ],
+        "panel": {
+          "rect": {
+            "x": 8,
+            "y": 24,
+            "width": 240,
+            "height": 32
+          },
+          "color": "rgb(34, 68, 102)"
+        },
+        "implied_close": true
+      },
+      "burin_svg_sha256": "d8cf01376446bfda9bbe8b9f8377d07839de1e76de757b681f033f0fa2fdeeea"
+    },
+    {
+      "generation": 4,
+      "native_actions": [
+        {
+          "id": 14,
+          "name": "Open",
+          "rect": {
+            "x": 8,
+            "y": 56,
+            "width": 160,
+            "height": 24
+          },
+          "key": "14"
+        },
+        {
+          "id": 17,
+          "name": "Done & ready",
+          "rect": {
+            "x": 8,
+            "y": 80,
+            "width": 160,
+            "height": 24
+          },
+          "key": "25"
+        },
+        {
+          "id": 20,
+          "name": "Replace",
+          "rect": {
+            "x": 8,
+            "y": 104,
+            "width": 160,
+            "height": 24
+          },
+          "key": "20"
+        }
+      ],
+      "chromium": {
+        "actions": [
+          {
+            "label": "Open",
+            "rect": {
+              "x": 8,
+              "y": 56,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 1,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          },
+          {
+            "label": "Done & ready",
+            "rect": {
+              "x": 8,
+              "y": 80,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 4,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          },
+          {
+            "label": "Replace",
+            "rect": {
+              "x": 8,
+              "y": 104,
+              "width": 160,
+              "height": 24
+            },
+            "witness": 3,
+            "hit": true,
+            "color": "rgb(0, 128, 0)"
+          }
+        ],
+        "panel": {
+          "rect": {
+            "x": 8,
+            "y": 24,
+            "width": 240,
+            "height": 32
+          },
+          "color": "rgb(34, 68, 102)"
+        },
+        "implied_close": true
+      },
+      "burin_svg_sha256": "d8cf01376446bfda9bbe8b9f8377d07839de1e76de757b681f033f0fa2fdeeea"
+    }
+  ]
+}

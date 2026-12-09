@@ -1,0 +1,26 @@
+{
+  "scope": "explicit static fixtures only, not Chromium",
+  "repeatable": true,
+  "results": [
+    {
+      "fixture": "article.html",
+      "matched_nodes": 17
+    },
+    {
+      "fixture": "details.html",
+      "matched_nodes": 16
+    },
+    {
+      "fixture": "minimal.html",
+      "matched_nodes": 10
+    },
+    {
+      "fixture": "nested.html",
+      "matched_nodes": 16
+    },
+    {
+      "fixture": "table.html",
+      "matched_nodes": 21
+    }
+  ]
+}

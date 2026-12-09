@@ -1,0 +1,18 @@
+<style>
+#status { color:#254a7f }
+#confirm { width:156px;height:34px }
+</style>
+<main>
+<h1>Volunteer desk</h1>
+<p id="status">Ready for check-in</p>
+<button id="confirm">Confirm shift</button>
+<button id="finish" hidden>Finish check-in</button>
+</main>
+<script data-on-click="confirm">
+if (dom.isHidden('finish')) {
+  dom.setText('status', 'Confirmed');
+  dom.setHidden('confirm', true);
+  dom.setHidden('finish', false);
+}
+</script>
+<script data-on-click="finish">dom.setText('status', 'Complete');</script>

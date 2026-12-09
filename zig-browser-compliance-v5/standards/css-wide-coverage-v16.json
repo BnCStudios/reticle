@@ -1,0 +1,284 @@
+{
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "chromium": {
+    "inconclusive_uniform_raster": 21,
+    "mismatch": 164,
+    "pass": 704
+  },
+  "eligible": 4716,
+  "executed": 889,
+  "executed_shards": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "groups": {
+    "CSS2": {
+      "executed": 30,
+      "native_mismatch": 2,
+      "unscored": 28
+    },
+    "compositing": {
+      "executed": 3,
+      "unscored": 3
+    },
+    "css-align": {
+      "executed": 2,
+      "unscored": 2
+    },
+    "css-anchor-position": {
+      "executed": 12,
+      "unscored": 12
+    },
+    "css-animations": {
+      "executed": 2,
+      "unscored": 2
+    },
+    "css-backgrounds": {
+      "executed": 12,
+      "unscored": 12
+    },
+    "css-borders": {
+      "executed": 6,
+      "unscored": 6
+    },
+    "css-box": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-break": {
+      "executed": 24,
+      "unscored": 24
+    },
+    "css-cascade": {
+      "both_match_upstream_relationship": 1,
+      "executed": 3,
+      "unscored": 2
+    },
+    "css-color": {
+      "executed": 23,
+      "unscored": 23
+    },
+    "css-conditional": {
+      "both_match_upstream_relationship": 6,
+      "executed": 15,
+      "unscored": 9
+    },
+    "css-contain": {
+      "executed": 35,
+      "unscored": 35
+    },
+    "css-content": {
+      "executed": 13,
+      "unscored": 13
+    },
+    "css-counter-styles": {
+      "executed": 3,
+      "unscored": 3
+    },
+    "css-display": {
+      "executed": 4,
+      "unscored": 4
+    },
+    "css-flexbox": {
+      "executed": 81,
+      "unscored": 81
+    },
+    "css-fonts": {
+      "executed": 3,
+      "unscored": 3
+    },
+    "css-gaps": {
+      "executed": 82,
+      "unscored": 82
+    },
+    "css-grid": {
+      "executed": 123,
+      "unscored": 123
+    },
+    "css-images": {
+      "executed": 12,
+      "unscored": 12
+    },
+    "css-lists": {
+      "executed": 19,
+      "unscored": 19
+    },
+    "css-logical": {
+      "executed": 2,
+      "unscored": 2
+    },
+    "css-masking": {
+      "executed": 11,
+      "unscored": 11
+    },
+    "css-multicol": {
+      "executed": 15,
+      "unscored": 15
+    },
+    "css-nesting": {
+      "executed": 2,
+      "unscored": 2
+    },
+    "css-overflow": {
+      "executed": 51,
+      "unscored": 51
+    },
+    "css-position": {
+      "executed": 7,
+      "unscored": 7
+    },
+    "css-pseudo": {
+      "executed": 10,
+      "unscored": 10
+    },
+    "css-rhythm": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-ruby": {
+      "executed": 17,
+      "unscored": 17
+    },
+    "css-shapes": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "css-sizing": {
+      "executed": 9,
+      "unscored": 9
+    },
+    "css-tables": {
+      "executed": 13,
+      "unscored": 13
+    },
+    "css-text": {
+      "executed": 59,
+      "unscored": 59
+    },
+    "css-text-decor": {
+      "executed": 30,
+      "unscored": 30
+    },
+    "css-transforms": {
+      "executed": 39,
+      "unscored": 39
+    },
+    "css-ui": {
+      "executed": 5,
+      "unscored": 5
+    },
+    "css-values": {
+      "executed": 19,
+      "unscored": 19
+    },
+    "css-variables": {
+      "both_match_upstream_relationship": 19,
+      "executed": 26,
+      "unscored": 7
+    },
+    "css-viewport": {
+      "executed": 16,
+      "unscored": 16
+    },
+    "css-will-change": {
+      "executed": 4,
+      "unscored": 4
+    },
+    "css-writing-modes": {
+      "executed": 5,
+      "unscored": 5
+    },
+    "filter-effects": {
+      "executed": 19,
+      "unscored": 19
+    },
+    "mediaqueries": {
+      "executed": 1,
+      "unscored": 1
+    },
+    "motion": {
+      "executed": 9,
+      "unscored": 9
+    },
+    "selectors": {
+      "executed": 10,
+      "unscored": 10
+    }
+  },
+  "input_report_sha256": {
+    "css-01-of-32.json": "1f7dec505129d73d59b027438f4cb2eeba3bfc4f4b8ee204850ffcc6128828ce",
+    "css-02-of-32.json": "2f8edf66683aadca9e955f9a0d97ecdebcee5abea3d60ba96c53fefdb3e5bf2a",
+    "css-03-of-32.json": "a1aa47e736a4986ccd3553dcb5d9ca980fe7b6ff4f9f50bb4cbc0b2795fdb41b",
+    "css-04-of-32.json": "3894ab16ace0add812fb90f0319ebacadd31f4cc762ce472ff4c6de846c931dc",
+    "css-05-of-32.json": "668936e8e139a7f1f32f95870e4e1425a0726e84fd74e17dfeb7a40481930bca",
+    "wide_css_report_v16.json": "93da0f7a679fe7b3977c91a5cb8b62af5bc73b73231561049b511bb38805fe8c"
+  },
+  "inventory_sha256": "46753f0c92ffbe58c0420f59cb117b947eb6016cf68b966364a7457b49616737",
+  "native_error_case_counts": {
+    "ElementLimit": 1,
+    "InvalidMetrics": 1,
+    "InvalidSyntax": 3,
+    "UnclosedElement": 92,
+    "UnsupportedAtRule": 8,
+    "UnsupportedAttributeSyntax": 8,
+    "UnsupportedDimensionTarget": 20,
+    "UnsupportedDisplay": 4,
+    "UnsupportedElement": 2,
+    "UnsupportedEndTag": 38,
+    "UnsupportedMedia": 1,
+    "UnsupportedProperty": 461,
+    "UnsupportedSelector": 16,
+    "UnsupportedSupports": 4,
+    "UnsupportedText": 2,
+    "UnsupportedTextEntity": 3,
+    "UnsupportedValue": 312
+  },
+  "not_run_eligible": 3827,
+  "not_run_shards": [
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+  ],
+  "paired": {
+    "both_match_upstream_relationship": 26,
+    "native_mismatch": 2,
+    "unscored": 861
+  },
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "scope": "Unique URLs from entire executed wide CSS shards; not a browser-wide parity percentage.",
+  "zig": {
+    "mismatch": 2,
+    "pass": 26,
+    "unsupported": 861
+  }
+}

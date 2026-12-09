@@ -1,0 +1,38 @@
+{
+  "scope": "Exact declarations from the next archived hr rule, isolated on owned test elements; this is not a site pass.",
+  "cases": [
+    {
+      "declaration": "margin:1rem 0",
+      "returncode": 1,
+      "result": [
+        "CSS admission did not certify the frame: UnsupportedBodyMarginCollapse"
+      ]
+    },
+    {
+      "declaration": "color:inherit",
+      "returncode": 0,
+      "result": []
+    },
+    {
+      "declaration": "border:0",
+      "returncode": 1,
+      "result": [
+        "CSS admission refused: normalized rule 2, byte 28: UnsupportedProperty"
+      ]
+    },
+    {
+      "declaration": "border-top:var(--bs-border-width) solid",
+      "returncode": 1,
+      "result": [
+        "CSS admission refused: normalized rule 2, byte 28: UnsupportedProperty"
+      ]
+    },
+    {
+      "declaration": "opacity:.25",
+      "returncode": 1,
+      "result": [
+        "CSS admission refused: normalized rule 2, byte 28: UnsupportedProperty"
+      ]
+    }
+  ]
+}

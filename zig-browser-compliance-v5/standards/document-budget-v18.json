@@ -1,0 +1,163 @@
+{
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "bytes_limit": 1048576,
+  "candidate_sha256": "55285e1d3b8fadab225623ed27bf089f5ecf9074808d60a5799ae99fbc276e37",
+  "cases": [
+    {
+      "chromium": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "current": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        },
+        "status": "rendered"
+      },
+      "fixture_sha256": "d1cc47f48893b0854d49d864bd2c97f917a7c953010d75e5100b1903bb2209b3",
+      "input_bytes": 4096,
+      "match": true,
+      "previous": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        },
+        "status": "rendered"
+      }
+    },
+    {
+      "chromium": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "current": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        },
+        "status": "rendered"
+      },
+      "fixture_sha256": "08e8eab66312906c89cf412a0bf1112b5d88d408bb52340b7f69bfa66e17ba39",
+      "input_bytes": 65537,
+      "match": true,
+      "previous": {
+        "error": "InputLimit",
+        "status": "rejected"
+      }
+    },
+    {
+      "chromium": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "current": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        },
+        "status": "rendered"
+      },
+      "fixture_sha256": "bcb34208be978a9322fd2bfe9b35593ead280ec1b7f1c4243b8b844051ff98e9",
+      "input_bytes": 610000,
+      "match": true,
+      "previous": {
+        "error": "StreamTooLong",
+        "status": "rejected"
+      }
+    },
+    {
+      "chromium": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "current": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        },
+        "status": "rendered"
+      },
+      "fixture_sha256": "0ca554b7c681b6db63013f0f18360d7ce4b87808e27c297cfbfa772c6aa0d985",
+      "input_bytes": 1048576,
+      "match": true,
+      "previous": {
+        "error": "StreamTooLong",
+        "status": "rejected"
+      }
+    },
+    {
+      "chromium": {
+        "background": "rgb(36, 88, 112)",
+        "name": "Confirm tail",
+        "rect": {
+          "height": 44,
+          "width": 180,
+          "x": 16,
+          "y": 16
+        }
+      },
+      "current": {
+        "error": "InputLimit",
+        "status": "rejected"
+      },
+      "fixture_sha256": "ec003428d8c3c597811de92af1f4f24736a4a7da811c7efe6af5a1407d523673",
+      "input_bytes": 1048577,
+      "match": true,
+      "previous": {
+        "error": "StreamTooLong",
+        "status": "rejected"
+      }
+    }
+  ],
+  "passed": 5,
+  "previous_sha256": "7174235ae7b45f4587a82e3dfc234add9036af77eff4b1f59b11673215ed38c9",
+  "scope": "Authored document input boundary, actual browser-rendered tail; not WPT, not live-site compliance."
+}

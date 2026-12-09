@@ -1,0 +1,26 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const root = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const dom = b.createModule(.{
+        .root_source_file = b.path("../zig-headless/src/dom.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    root.addImport("dom", dom);
+    const app = b.addExecutable(.{ .name = "zig-html-tree", .root_module = root });
+    b.installArtifact(app);
+    const audit = b.step("audit", "Verify strict parser and browser tree contracts and formatting");
+    const native = b.addRunArtifact(b.addTest(.{ .root_module = dom }));
+    audit.dependOn(&native.step);
+    const browser = b.createModule(.{ .root_source_file = b.path("src/browser_tree.zig"), .target = target, .optimize = optimize });
+    browser.addImport("dom", dom);
+    audit.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = browser })).step);
+    audit.dependOn(&b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("src") }, .check = true }).step);
+}

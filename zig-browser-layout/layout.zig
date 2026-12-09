@@ -1,0 +1,1157 @@
+const std = @import("std");
+const flex_rows = @import("flex_row.zig");
+pub const FlexRow = flex_rows.Row;
+
+pub const max_blocks = 256;
+pub const max_text_bytes = 65_536;
+pub const max_document_height = 16_777_216;
+pub const max_viewport_axis = 32_768;
+pub const max_metric = 128;
+
+pub const BlockKind = enum { text, control, link };
+pub const BoxSizing = enum { content_box, border_box };
+pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap };
+pub const Insets = struct {
+    top: u32 = 0,
+    right: u32 = 0,
+    bottom: u32 = 0,
+    left: u32 = 0,
+
+    fn horizontal(self: Insets) u32 {
+        return self.left + self.right;
+    }
+
+    fn vertical(self: Insets) u32 {
+        return self.top + self.bottom;
+    }
+
+    fn bounded(self: Insets) bool {
+        return self.top <= max_viewport_axis and self.right <= max_viewport_axis and
+            self.bottom <= max_viewport_axis and self.left <= max_viewport_axis;
+    }
+
+    fn uniform(value: u32) Insets {
+        return .{ .top = value, .right = value, .bottom = value, .left = value };
+    }
+};
+/// The flat compositor can offset horizontal margins while still requiring
+/// the resulting painted rectangle to fit its nonnegative viewport space.
+pub const Margins = struct {
+    top: u32 = 0,
+    right: i64 = 0,
+    bottom: u32 = 0,
+    left: i64 = 0,
+
+    fn bounded(m: Margins) bool {
+        return m.top <= max_viewport_axis and m.bottom <= max_viewport_axis and
+            @abs(m.left) <= max_viewport_axis and @abs(m.right) <= max_viewport_axis;
+    }
+    fn vertical(m: Margins) u32 {
+        return m.top + m.bottom;
+    }
+};
+
+pub const Width = union(enum) { px: u32, percent: u32 };
+
+pub const ascii_printable_count = 95;
+pub const subpixels_per_px = 64;
+pub const max_unicode_glyphs = 32;
+pub const UnicodeGlyph = struct {
+    byte_start: usize,
+    byte_len: u8,
+    glyph_id: u16,
+    advance_64: u32,
+};
+const Cluster = struct { byte_len: u8, advance_64: u32 };
+pub const FaceMetrics = struct {
+    face_id: u32,
+    ascent_64: u32,
+    descent_64: u32,
+    normal_line_height: u32,
+    /// Zero marks an unavailable glyph, not a usable zero advance.
+    advances_64: [ascii_printable_count]u32,
+    unicode: [max_unicode_glyphs]UnicodeGlyph = undefined,
+    unicode_count: u8 = 0,
+
+    pub fn advance(self: *const FaceMetrics, byte: u8) u32 {
+        if (byte < ' ' or byte > '~') return 0;
+        return self.advances_64[byte - ' '];
+    }
+
+    pub fn unicodeAt(self: *const FaceMetrics, start: usize) ?UnicodeGlyph {
+        if (self.unicode_count > self.unicode.len) return null;
+        var lo: usize = 0;
+        var hi: usize = self.unicode_count;
+        while (lo < hi) {
+            const mid = lo + (hi - lo) / 2;
+            const g = self.unicode[mid];
+            if (start < g.byte_start) hi = mid else if (start > g.byte_start) lo = mid + 1 else return g;
+        }
+        return null;
+    }
+
+    pub fn clusterAt(self: *const FaceMetrics, text: []const u8, start: usize) ?Cluster {
+        if (start >= text.len) return null;
+        if (text[start] < 0x80) {
+            const advance_64 = self.advance(text[start]);
+            return if (advance_64 == 0) null else .{ .byte_len = 1, .advance_64 = advance_64 };
+        }
+        const g = self.unicodeAt(start) orelse return null;
+        const n = std.unicode.utf8ByteSequenceLength(text[start]) catch return null;
+        if (n != g.byte_len or n > text.len - start or g.glyph_id == 0 or g.advance_64 == 0) return null;
+        _ = std.unicode.utf8Decode(text[start..][0..n]) catch return null;
+        return .{ .byte_len = g.byte_len, .advance_64 = g.advance_64 };
+    }
+};
+
+pub const Align = enum { left, center, right };
+
+pub const TextMetrics = struct {
+    face: FaceMetrics,
+    font_px: f64,
+    line_height: u32,
+    line_height_64: ?u32 = null,
+    alignment: Align = .left,
+
+    fn valid(self: *const TextMetrics) bool {
+        return self.face.face_id != 0 and std.math.isFinite(self.font_px) and self.font_px > 0 and
+            self.font_px <= max_metric and self.line_height > 0 and self.line_height <= max_metric and
+            (self.line_height_64 == null or (self.line_height_64.? > 0 and self.line_height_64.? <= max_metric * subpixels_per_px)) and
+            self.face.normal_line_height > 0 and self.face.normal_line_height <= max_metric and
+            self.face.ascent_64 <= max_metric * subpixels_per_px and
+            self.face.descent_64 <= max_metric * subpixels_per_px and
+            self.face.ascent_64 + self.face.descent_64 != 0;
+    }
+
+    fn advanceY(self: *const TextMetrics) u32 {
+        return self.line_height_64 orelse self.line_height * subpixels_per_px;
+    }
+
+    fn baseline(self: *const TextMetrics, top_64: u32) i64 {
+        const ink_height = self.face.ascent_64 + self.face.descent_64;
+        const leading = @as(i64, self.advanceY()) - ink_height;
+        return @as(i64, top_64) + self.face.ascent_64 + @divFloor(leading, 2);
+    }
+};
+
+pub const Block = struct {
+    id: u32,
+    text: []const u8,
+    kind: BlockKind = .text,
+    disabled: bool = false,
+    content_width: ?u32 = null,
+    relative_width: ?u32 = null,
+    min_width: ?Width = null,
+    max_width: ?Width = null,
+    content_height: ?u32 = null,
+    padding: ?Insets = null,
+    border_width: u32 = 0,
+    border_edges: ?Insets = null,
+    margin: Margins = .{},
+    box_sizing: BoxSizing = .content_box,
+    white_space: WhiteSpace = .normal,
+    font: ?*const TextMetrics = null,
+    flex_row: ?FlexRow = null,
+    flex_item: bool = false,
+};
+pub const MarginCollapse = struct {
+    before: bool = false,
+    after: bool = false,
+};
+
+pub const Options = struct {
+    width: u32,
+    height: u32,
+    scroll_y: u32 = 0,
+    outer: u32 = 8,
+    padding: u32 = 4,
+    gap: u32 = 6,
+    cell_width: u32 = 8,
+    line_height: u32 = 16,
+    margin_collapse: ?MarginCollapse = null,
+};
+pub const Rect = struct {
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+
+    pub fn contains(r: Rect, x: u32, y: u32) bool {
+        return x >= r.x and x - r.x < r.width and y >= r.y and y - r.y < r.height;
+    }
+};
+pub const VerticalGeometry = struct {
+    y_64: u32,
+    height_64: u32,
+
+    pub fn fromRect(rect: Rect) VerticalGeometry {
+        return .{ .y_64 = rect.y * subpixels_per_px, .height_64 = rect.height * subpixels_per_px };
+    }
+
+    pub fn optional(self: VerticalGeometry) ?VerticalGeometry {
+        return if (self.y_64 % subpixels_per_px != 0 or self.height_64 % subpixels_per_px != 0) self else null;
+    }
+
+    pub fn toRect(self: VerticalGeometry, x: u32, width: u32) Rect {
+        const y = self.y_64 / subpixels_per_px;
+        return .{
+            .x = x,
+            .y = y,
+            .width = width,
+            .height = if (self.height_64 == 0) 0 else ceilPx(self.y_64 + self.height_64) - y,
+        };
+    }
+};
+
+pub const Box = struct {
+    id: u32,
+    rect: Rect,
+    visible: ?Rect,
+    first_line: usize,
+    line_count: usize,
+    actionable: bool,
+    precise: ?VerticalGeometry = null,
+    visible_precise: ?VerticalGeometry = null,
+
+    pub fn containsVisible(self: Box, x: u32, y: u32) bool {
+        const rect = self.visible orelse return false;
+        if (!rect.contains(x, y)) return false;
+        if (self.visible_precise) |precise| {
+            const y_64 = @as(u64, y) * subpixels_per_px;
+            return y_64 >= precise.y_64 and y_64 - precise.y_64 < precise.height_64;
+        }
+        return true;
+    }
+};
+pub const LineFont = struct {
+    face_id: u32,
+    font_px: f64,
+    baseline_64: i64,
+    x_64: u32,
+    advance_64: u32,
+    top_64: u32 = 0,
+    line_height_64: u32 = 0,
+};
+
+pub const Line = struct {
+    node_id: u32,
+    byte_start: usize,
+    byte_end: usize,
+    rect: Rect,
+    font: ?LineFont = null,
+};
+pub const Result = struct {
+    boxes_written: usize,
+    lines_written: usize,
+    document_height: u32,
+    collapsed_before: u32 = 0,
+    collapsed_after: u32 = 0,
+    collapses_through: bool = false,
+    document_height_64: ?u32 = null,
+};
+pub const LayoutError = error{
+    InvalidViewport,
+    InvalidMetrics,
+    InvalidNode,
+    DuplicateNode,
+    UnsupportedText,
+    UnsupportedTextWrapping,
+    InputLimit,
+    BufferCapacity,
+} || flex_rows.Error;
+
+/// Boxes and lines use document coordinates; only Box.visible uses viewport coordinates.
+/// Both caller-owned output arrays remain unchanged on every rejected layout.
+pub fn layout(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) LayoutError!Result {
+    var prepared: [max_blocks]Prepared = undefined;
+    const preflight = try measureInto(blocks, opt, &prepared);
+    if (boxes.len < preflight.boxes_written or lines.len < preflight.lines_written) return error.BufferCapacity;
+    var next_line: usize = 0;
+    for (blocks, 0..) |block, index| {
+        const placed = prepared[index];
+        const model = placed.model;
+        const box_x = placed.x;
+        const line_height_64 = lineHeight64(block, opt);
+        const box_height_64 = placed.height_64;
+        const y_64 = placed.y_64;
+        const first = next_line;
+        var spans = spansFor(block, model, opt);
+        while (spans.next() catch unreachable) |span| {
+            const offset = @as(u32, @intCast(next_line - first));
+            const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + offset * line_height_64;
+            const origin_x = box_x + model.content_inset.left;
+            const free_64 = if (block.font != null) model.content_width * subpixels_per_px - span.advance_64 else 0;
+            const line_x_64 = origin_x * subpixels_per_px + if (block.font) |font| switch (font.alignment) {
+                .left => @as(u32, 0),
+                .center => free_64 / 2,
+                .right => free_64,
+            } else @as(u32, 0);
+            const vertical: VerticalGeometry = .{ .y_64 = line_y_64, .height_64 = line_height_64 };
+            lines[next_line] = .{
+                .node_id = block.id,
+                .byte_start = span.start,
+                .byte_end = span.end,
+                .rect = vertical.toRect(line_x_64 / subpixels_per_px, if (block.font != null)
+                    ceilPx(line_x_64 % subpixels_per_px + span.advance_64)
+                else
+                    @as(u32, @intCast(span.end - span.start)) * opt.cell_width),
+                .font = if (block.font) |font| .{
+                    .face_id = font.face.face_id,
+                    .font_px = font.font_px,
+                    .baseline_64 = font.baseline(line_y_64),
+                    .x_64 = line_x_64,
+                    .advance_64 = span.advance_64,
+                    .top_64 = line_y_64,
+                    .line_height_64 = line_height_64,
+                } else null,
+            };
+            next_line += 1;
+        }
+        const vertical: VerticalGeometry = .{ .y_64 = y_64, .height_64 = box_height_64 };
+        const rect = vertical.toRect(box_x, model.content_width + model.content_inset.horizontal());
+        const visible = clipVertical(rect, vertical.optional(), opt.height, opt.scroll_y);
+        boxes[index] = .{
+            .id = block.id,
+            .rect = rect,
+            .visible = if (visible) |clipped| clipped.rect else null,
+            .first_line = first,
+            .line_count = next_line - first,
+            .actionable = block.kind != .text and !block.disabled and visible != null,
+            .precise = vertical.optional(),
+            .visible_precise = if (visible) |clipped| clipped.precise else null,
+        };
+    }
+    std.debug.assert(next_line == preflight.lines_written);
+    return preflight;
+}
+
+pub fn hitAction(boxes: []const Box, x: u32, y: u32) ?u32 {
+    for (boxes) |box| {
+        if (box.actionable and box.containsVisible(x, y)) return box.id;
+    }
+    return null;
+}
+
+pub fn measure(blocks: []const Block, opt: Options) LayoutError!Result {
+    var prepared: [max_blocks]Prepared = undefined;
+    return measureInto(blocks, opt, &prepared);
+}
+
+const Prepared = struct {
+    model: BoxModel,
+    x: u32 = 0,
+    y_64: u32 = 0,
+    height_64: u32,
+    parent: ?usize = null,
+};
+
+fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared) LayoutError!void {
+    const start = container + 1;
+    var items: [max_blocks]flex_rows.Item = undefined;
+    var slots: [max_blocks]flex_rows.Slot = undefined;
+    for (blocks[start..end], prepared[start..end], items[0 .. end - start]) |block, item, *input| {
+        input.* = .{
+            .width = item.model.content_width + item.model.content_inset.horizontal(),
+            .height_64 = item.height_64,
+            .auto_height = block.content_height == null,
+            .margin_left = @intCast(block.margin.left),
+            .margin_right = @intCast(block.margin.right),
+            .margin_top = block.margin.top,
+            .margin_bottom = block.margin.bottom,
+        };
+    }
+    const row = blocks[container].flex_row.?;
+    const model = prepared[container].model;
+    const cross_size_64 = if (model.content_height) |height| height * subpixels_per_px else null;
+    const content_height_64 = try flex_rows.place(items[0 .. end - start], model.content_width, cross_size_64, row, slots[0 .. end - start]);
+    const height_64 = @as(u64, content_height_64) + model.content_inset.vertical() * subpixels_per_px;
+    if (height_64 > max_document_height * subpixels_per_px) return error.InputLimit;
+    prepared[container].height_64 = @intCast(height_64);
+    for (prepared[start..end], slots[0 .. end - start]) |*item, slot| {
+        item.x = model.content_inset.left + slot.x;
+        item.y_64 = model.content_inset.top * subpixels_per_px + slot.y_64;
+        item.height_64 = slot.height_64;
+        item.parent = container;
+    }
+}
+
+fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!Result {
+    if (opt.width == 0 or opt.width > max_viewport_axis or opt.height == 0 or opt.height > max_viewport_axis or
+        opt.scroll_y > max_document_height) return error.InvalidViewport;
+    if (opt.outer > max_metric or opt.padding > max_metric or opt.gap > max_metric or
+        opt.cell_width == 0 or opt.cell_width > max_metric or opt.line_height == 0 or opt.line_height > max_metric or
+        opt.width < 2 * (opt.outer + opt.padding) + opt.cell_width) return error.InvalidMetrics;
+    if (blocks.len > max_blocks) return error.InputLimit;
+    var bytes: usize = 0;
+    var line_count: usize = 0;
+    if (opt.margin_collapse != null and (opt.gap != 0 or opt.outer != 0)) return error.InvalidMetrics;
+    var container: ?usize = null;
+    for (blocks, 0..) |block, i| {
+        if (!block.flex_item) {
+            if (container) |parent| try finishFlex(parent, i, blocks, prepared);
+            container = null;
+        }
+        if (block.id == 0 or (block.kind != .control and block.disabled)) return error.InvalidNode;
+        var local = opt;
+        if (block.flex_item) {
+            const parent = container orelse return error.InvalidFlex;
+            if (block.flex_row != null or (block.content_width == null and block.relative_width == null) or
+                block.margin.left < 0 or block.margin.right < 0) return error.InvalidFlex;
+            local.width = prepared[parent].model.content_width;
+            local.outer = 0;
+            local.padding = 0;
+        } else if (block.flex_row != null) {
+            if (block.kind != .text or block.text.len != 0 or block.font != null)
+                return error.InvalidFlex;
+            container = i;
+        }
+        for (blocks[0..i]) |previous| {
+            if (previous.id == block.id) return error.DuplicateNode;
+        }
+        if (block.text.len > max_text_bytes - bytes) return error.InputLimit;
+        bytes += block.text.len;
+        if (block.font) |font| {
+            if (!font.valid()) return error.InvalidMetrics;
+            var cursor: usize = 0;
+            var glyphs: usize = 0;
+            while (cursor < block.text.len) {
+                const cluster = font.face.clusterAt(block.text, cursor) orelse return error.UnsupportedText;
+                if (cluster.advance_64 > max_metric * subpixels_per_px) return error.UnsupportedText;
+                glyphs += @intFromBool(cluster.byte_len > 1);
+                cursor += cluster.byte_len;
+            }
+            if (glyphs != font.face.unicode_count) return error.UnsupportedText;
+        } else {
+            for (block.text) |byte| {
+                if (byte != '\n' and (byte < ' ' or byte > '~')) return error.UnsupportedText;
+            }
+        }
+        const model = try modelFor(local, block);
+        var spans = spansFor(block, model, local);
+        const max_columns = model.content_width / opt.cell_width;
+        var count: usize = 0;
+        while (try spans.next()) |span| {
+            if (block.font == null and span.end - span.start > max_columns) return error.InvalidMetrics;
+            count += 1;
+        }
+        line_count += count;
+        const line_height_64 = lineHeight64(block, opt);
+        if (model.content_height) |n| if (@as(u64, n) * subpixels_per_px < @as(u64, count) * line_height_64) return error.InvalidMetrics;
+        const box_height_64 = model.boxHeight64(line_height_64, count);
+        prepared[i] = .{
+            .model = model,
+            .height_64 = box_height_64,
+        };
+    }
+    if (container) |parent| try finishFlex(parent, blocks.len, blocks, prepared);
+    var flow = try MarginFlow.init(blocks, opt, prepared);
+    var flow_count: usize = 0;
+    for (blocks, 0..) |block, i| {
+        const item = &prepared[i];
+        if (item.parent) |parent| {
+            item.x += prepared[parent].x;
+            item.y_64 += prepared[parent].y_64;
+        } else {
+            item.x = @intCast(@as(i64, opt.outer) + block.margin.left);
+            item.y_64 = try flow.place(i, block, item.height_64);
+            flow_count += 1;
+        }
+        if (@as(u64, item.y_64) + item.height_64 > max_document_height * subpixels_per_px) return error.InputLimit;
+    }
+    var result = try flow.finish(flow_count);
+    result.boxes_written = blocks.len;
+    result.lines_written = line_count;
+    return result;
+}
+
+/// Bounded CSS block flow, nonnegative margins only. The same state machine
+/// supplies preflight and publication. A self-collapsing empty box is still
+/// assigned its CSS border-box position, but does not advance the flow.
+const MarginFlow = struct {
+    opt: Options,
+    y: u64,
+    pending: u32 = 0,
+    leading_count: usize = 0,
+    leading_margin: u32 = 0,
+    all_empty: bool = true,
+
+    fn init(blocks: []const Block, opt: Options, prepared: *const [max_blocks]Prepared) LayoutError!MarginFlow {
+        var result: MarginFlow = .{ .opt = opt, .y = opt.outer * subpixels_per_px };
+        const policy = opt.margin_collapse orelse return result;
+        if (!policy.before) return result;
+        for (blocks, 0..) |block, index| {
+            result.leading_margin = @max(result.leading_margin, block.margin.top);
+            result.leading_count += 1;
+            if (block.kind != .text or block.text.len != 0 or block.flex_row != null or prepared[index].height_64 != 0) break;
+            result.leading_margin = @max(result.leading_margin, block.margin.bottom);
+        }
+        return result;
+    }
+
+    fn place(self: *MarginFlow, index: usize, block: Block, height_64: u32) LayoutError!u32 {
+        const collapsed = self.opt.margin_collapse != null;
+        const through = collapsed and block.kind == .text and block.text.len == 0 and block.flex_row == null and height_64 == 0;
+        const leading = collapsed and index < self.leading_count;
+        const y = if (!collapsed)
+            self.y + block.margin.top * subpixels_per_px
+        else if (leading)
+            self.y
+        else
+            self.y + @max(self.pending, block.margin.top) * subpixels_per_px;
+        if (through) {
+            if (!leading) self.pending = @max(self.pending, block.margin.top, block.margin.bottom);
+        } else {
+            self.all_empty = false;
+            self.pending = block.margin.bottom;
+            self.y = y + height_64;
+            if (!collapsed) self.y += (block.margin.bottom + self.opt.gap) * subpixels_per_px;
+        }
+        if (y > max_document_height * subpixels_per_px or self.y > (@as(u64, max_document_height) + self.opt.gap) * subpixels_per_px)
+            return error.InputLimit;
+        return @intCast(y);
+    }
+
+    fn finish(self: MarginFlow, count: usize) LayoutError!Result {
+        const policy = self.opt.margin_collapse;
+        const height = if (policy) |collapse|
+            self.y + if (collapse.after) @as(u64, 0) else self.pending * subpixels_per_px
+        else if (count != 0)
+            self.y + self.opt.outer * subpixels_per_px - self.opt.gap * subpixels_per_px
+        else
+            0;
+        if (height > max_document_height * subpixels_per_px) return error.InputLimit;
+        return .{
+            .boxes_written = count,
+            .lines_written = 0,
+            .document_height = ceilPx(@intCast(height)),
+            .document_height_64 = if (height % subpixels_per_px != 0) @intCast(height) else null,
+            .collapsed_before = self.leading_margin,
+            .collapsed_after = if (policy != null and policy.?.after) self.pending else 0,
+            .collapses_through = policy != null and policy.?.before and policy.?.after and self.all_empty,
+        };
+    }
+};
+
+const BoxModel = struct {
+    content_inset: Insets,
+    content_width: u32,
+    content_height: ?u32,
+
+    fn boxHeight64(model: BoxModel, line_height_64: u32, line_count: usize) u32 {
+        return (if (model.content_height) |height| height * subpixels_per_px else @as(u32, @intCast(line_count)) * line_height_64) +
+            model.content_inset.vertical() * subpixels_per_px;
+    }
+};
+
+fn innerSize(authored: ?u32, sizing: BoxSizing, padding: u32) LayoutError!?u32 {
+    const size = authored orelse return null;
+    if (size > max_viewport_axis) return error.InvalidMetrics;
+    return switch (sizing) {
+        .content_box => size,
+        .border_box => std.math.sub(u32, size, padding) catch error.InvalidMetrics,
+    };
+}
+
+fn percentageWidth(percent: u32, containing_width: u32) LayoutError!u32 {
+    if (percent > max_viewport_axis) return error.InvalidMetrics;
+    const scaled = @as(u64, percent) * containing_width;
+    // This compositor has integral coordinates; reject rather than silently round.
+    if (scaled % 100 != 0 or scaled / 100 > max_viewport_axis) return error.InvalidMetrics;
+    return @intCast(scaled / 100);
+}
+
+fn widthBound(bound: Width, sizing: BoxSizing, containing_width: u32, inset: u32) LayoutError!u32 {
+    const width = switch (bound) {
+        .px => |value| value,
+        .percent => |value| try percentageWidth(value, containing_width),
+    };
+    if (width > max_viewport_axis) return error.InvalidMetrics;
+    return if (sizing == .border_box) width -| inset else width;
+}
+
+fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
+    const pads = block.padding orelse Insets.uniform(opt.padding);
+    const edges = block.border_edges orelse Insets.uniform(block.border_width);
+    if (!pads.bounded() or !block.margin.bounded() or !edges.bounded()) return error.InvalidMetrics;
+    const inset: Insets = .{
+        .top = pads.top + edges.top,
+        .right = pads.right + edges.right,
+        .bottom = pads.bottom + edges.bottom,
+        .left = pads.left + edges.left,
+    };
+    const edge = @as(i64, 2 * opt.outer + inset.horizontal()) + block.margin.left + block.margin.right;
+    const available_signed = @as(i64, opt.width) - edge;
+    const x = @as(i64, opt.outer) + block.margin.left;
+    if (available_signed < 0 or x < 0) return error.InvalidMetrics;
+    const available: u32 = @intCast(available_signed);
+    const containing_width = opt.width - 2 * opt.outer;
+    const authored = if (block.relative_width) |percent| size: {
+        if (block.content_width != null) return error.InvalidMetrics;
+        break :size try percentageWidth(percent, containing_width);
+    } else block.content_width;
+    var width = (try innerSize(authored, block.box_sizing, inset.horizontal())) orelse available;
+    if (block.max_width) |max| width = @min(width, try widthBound(max, block.box_sizing, containing_width, inset.horizontal()));
+    // CSS applies the minimum last, including when it exceeds the maximum.
+    if (block.min_width) |min| width = @max(width, try widthBound(min, block.box_sizing, containing_width, inset.horizontal()));
+    if (width > available or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
+        x + width + inset.horizontal() > opt.width)
+        return error.InvalidMetrics;
+    return .{
+        .content_inset = inset,
+        .content_width = width,
+        .content_height = try innerSize(block.content_height, block.box_sizing, inset.vertical()),
+    };
+}
+
+fn lineHeight64(block: Block, opt: Options) u32 {
+    return if (block.font) |font| font.advanceY() else opt.line_height * subpixels_per_px;
+}
+
+fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
+    if (block.font) |font| return .{ .trusted = .{
+        .text = block.text,
+        .font = font,
+        .width_64 = model.content_width * subpixels_per_px,
+        .white_space = block.white_space,
+        .simple_wrap = simpleWrap(block.text),
+    } };
+    return .{ .legacy = .{
+        .text = block.text,
+        .done = block.text.len == 0 and block.kind != .control,
+        .columns = switch (block.white_space) {
+            .normal, .pre_wrap => model.content_width / opt.cell_width,
+            .nowrap, .pre => max_text_bytes,
+        },
+        .wrap_at_spaces = block.white_space == .pre_wrap,
+    } };
+}
+
+const SpanCursor = union(enum) {
+    legacy: Spans,
+    trusted: TrustedSpans,
+
+    fn next(self: *SpanCursor) LayoutError!?Span {
+        return switch (self.*) {
+            .legacy => |*cursor| cursor.next(),
+            .trusted => |*cursor| cursor.next(),
+        };
+    }
+};
+
+fn simpleWrap(text: []const u8) bool {
+    if (text.len == 0 or text[0] == ' ' or text[text.len - 1] == ' ') return false;
+    var previous_space = false;
+    for (text) |byte| {
+        if (byte == ' ') {
+            if (previous_space) return false;
+            previous_space = true;
+        } else {
+            if (!std.ascii.isAlphanumeric(byte)) return false;
+            previous_space = false;
+        }
+    }
+    return true;
+}
+
+const TrustedSpans = struct {
+    text: []const u8,
+    font: *const TextMetrics,
+    width_64: u32,
+    white_space: WhiteSpace,
+    simple_wrap: bool,
+    offset: usize = 0,
+
+    fn next(self: *TrustedSpans) LayoutError!?Span {
+        if (self.offset == self.text.len) return null;
+        if (self.white_space != .normal and self.white_space != .nowrap)
+            return error.UnsupportedTextWrapping;
+        const start = self.offset;
+        var end = start;
+        var width: u32 = 0;
+        var last_break: ?Span = null;
+        while (end < self.text.len) {
+            const ch = self.text[end];
+            const cluster = self.font.face.clusterAt(self.text, end) orelse return error.UnsupportedText;
+            if (ch == ' ' and end > start) {
+                last_break = .{ .start = start, .end = end, .advance_64 = width };
+            }
+            if (cluster.advance_64 > self.width_64 - width) {
+                if (self.white_space != .normal) return error.UnsupportedTextWrapping;
+                // The initial line-break profile proves plain ASCII words
+                // separated by collapsed single spaces. No emergency split,
+                // hyphenation, punctuation breaking or Unicode shaping.
+                if (!self.simple_wrap) return error.UnsupportedTextWrapping;
+                const span = last_break orelse return error.UnsupportedTextWrapping;
+                self.offset = span.end + 1;
+                return span;
+            }
+            width += cluster.advance_64;
+            end += cluster.byte_len;
+        }
+        self.offset = end;
+        return .{ .start = start, .end = end, .advance_64 = width };
+    }
+};
+
+pub fn ceilPx(value_64: u32) u32 {
+    return value_64 / subpixels_per_px + @intFromBool(value_64 % subpixels_per_px != 0);
+}
+
+pub const ClippedRect = struct { rect: Rect, precise: ?VerticalGeometry };
+
+pub fn clipVertical(rect: Rect, precise: ?VerticalGeometry, viewport_height: u32, scroll: u32) ?ClippedRect {
+    const vertical = precise orelse VerticalGeometry.fromRect(rect);
+    const scroll_64 = scroll * subpixels_per_px;
+    const viewport_64 = viewport_height * subpixels_per_px;
+    const top = @max(vertical.y_64, scroll_64);
+    const bottom = @min(vertical.y_64 + vertical.height_64, scroll_64 + viewport_64);
+    if (top >= bottom or rect.width == 0) return null;
+    const clipped: VerticalGeometry = .{ .y_64 = top - scroll_64, .height_64 = bottom - top };
+    return .{ .rect = clipped.toRect(rect.x, rect.width), .precise = clipped.optional() };
+}
+
+const Span = struct { start: usize, end: usize, advance_64: u32 = 0 };
+const Spans = struct {
+    text: []const u8,
+    columns: usize,
+    wrap_at_spaces: bool,
+    offset: usize = 0,
+    done: bool = false,
+
+    inline fn next(self: *Spans) ?Span {
+        if (self.done) return null;
+        const start = self.offset;
+        var end = start;
+        const stop = @min(self.text.len, start + self.columns);
+        while (end < stop and self.text[end] != '\n') : (end += 1) {}
+        if (self.wrap_at_spaces and end == stop and end < self.text.len and self.text[end] != '\n' and self.text[end] != ' ') {
+            // Break after the last fitting space when possible. Preserve every
+            // byte; oversized unbroken runs use the engine's fixed-cell fallback.
+            if (std.mem.lastIndexOfScalar(u8, self.text[start..end], ' ')) |space| end = start + space + 1;
+        }
+        if (end == self.text.len) {
+            self.done = true;
+        } else {
+            self.offset = end + @as(usize, @intFromBool(self.text[end] == '\n'));
+        }
+        return .{ .start = start, .end = end };
+    }
+};
+
+test "ordered vertical flow produces stable document and interaction geometry" {
+    const blocks = [_]Block{
+        .{ .id = 9, .text = "Title" },
+        .{ .id = 2, .text = "Confirm", .kind = .control },
+    };
+    var boxes: [2]Box = undefined;
+    var lines: [2]Line = undefined;
+    const opt: Options = .{ .width = 140, .height = 100 };
+    const result = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(Result{ .boxes_written = 2, .lines_written = 2, .document_height = 70 }, result);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 8, .width = 124, .height = 24 }, boxes[0].rect);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 38, .width = 124, .height = 24 }, boxes[1].rect);
+    try std.testing.expectEqual(@as(?u32, 2), hitAction(&boxes, 12, 38));
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 12, 37));
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 12, 62));
+    const expected_boxes = boxes;
+    const expected_lines = lines;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqualDeep(expected_boxes, boxes);
+    try std.testing.expectEqualDeep(expected_lines, lines);
+}
+
+test "exact-column wrap and empty lines reflow on resize without changing node identity" {
+    const blocks = [_]Block{.{ .id = 4, .text = "abcde\n\nf\n", .kind = .control }};
+    var boxes: [1]Box = undefined;
+    var lines: [5]Line = undefined;
+    const narrow = try layout(&blocks, .{ .width = 4, .height = 100, .outer = 0, .padding = 0, .cell_width = 1 }, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 5), narrow.lines_written);
+    try std.testing.expectEqual(@as(usize, 4), lines[0].byte_end);
+    try std.testing.expectEqual(@as(usize, 4), lines[1].byte_start);
+    try std.testing.expectEqual(@as(usize, 6), lines[2].byte_start);
+    try std.testing.expectEqual(@as(usize, 6), lines[2].byte_end);
+    const wide = try layout(&blocks, .{ .width = 5, .height = 100, .outer = 0, .padding = 0, .cell_width = 1 }, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 4), wide.lines_written);
+    try std.testing.expectEqual(@as(u32, 4), boxes[0].id);
+    try std.testing.expectEqual(@as(u32, 64), boxes[0].rect.height);
+    try std.testing.expectEqual(@as(u32, 5), lines[0].rect.width);
+}
+
+test "scroll clips boxes into viewport coordinates and disabled keeps geometry" {
+    const blocks = [_]Block{
+        .{ .id = 5, .text = "Disabled", .kind = .control, .disabled = true },
+        .{ .id = 6, .text = "Enabled", .kind = .control },
+    };
+    var boxes: [2]Box = undefined;
+    var lines: [2]Line = undefined;
+    _ = try layout(&blocks, .{ .width = 100, .height = 25, .scroll_y = 25 }, &boxes, &lines);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 0, .width = 84, .height = 7 }, boxes[0].visible.?);
+    try std.testing.expect(!boxes[0].actionable);
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 10, 3));
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 13, .width = 84, .height = 12 }, boxes[1].visible.?);
+    try std.testing.expectEqual(@as(?u32, 6), hitAction(&boxes, 10, 24));
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 10, 25));
+    _ = try layout(&blocks, .{ .width = 100, .height = 25, .scroll_y = 62 }, &boxes, &lines);
+    try std.testing.expectEqual(@as(?Rect, null), boxes[1].visible);
+    try std.testing.expect(!boxes[1].actionable);
+}
+
+test "capacity and invalid later input leave all caller buffers untouched" {
+    const r: Rect = .{ .x = 3, .y = 2, .width = 1, .height = 0 };
+    const initial_box: Box = .{
+        .id = 77,
+        .rect = r,
+        .visible = null,
+        .first_line = 19,
+        .line_count = 2,
+        .actionable = false,
+    };
+    const initial_line: Line = .{ .node_id = 70, .byte_start = 5, .byte_end = 10, .rect = r };
+    var boxes: [2]Box = @splat(initial_box);
+    var lines: [2]Line = @splat(initial_line);
+    const opt: Options = .{ .width = 100, .height = 100 };
+    const blocks = [_]Block{ .{ .id = 5, .text = "Valid" }, .{ .id = 6, .text = "Also valid" } };
+    try std.testing.expectError(error.BufferCapacity, layout(&blocks, opt, &boxes, lines[0..1]));
+    try std.testing.expectError(error.BufferCapacity, layout(&blocks, opt, boxes[0..1], &lines));
+    const bad = [_]Block{ blocks[0], .{ .id = 6, .text = "caf\xc3\xa9" } };
+    try std.testing.expectError(error.UnsupportedText, layout(&bad, opt, &boxes, &lines));
+    const duplicate = [_]Block{ blocks[0], blocks[0] };
+    try std.testing.expectError(error.DuplicateNode, layout(&duplicate, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(@as([2]Box, @splat(initial_box)), boxes);
+    try std.testing.expectEqualDeep(@as([2]Line, @splat(initial_line)), lines);
+}
+
+test "bounds and empty document are explicit" {
+    const opt: Options = .{ .width = 100, .height = 100 };
+    var boxes: [0]Box = undefined;
+    var lines: [0]Line = undefined;
+    try std.testing.expectEqual(Result{ .boxes_written = 0, .lines_written = 0, .document_height = 0 }, try layout(&.{}, opt, &boxes, &lines));
+    try std.testing.expectError(error.InvalidViewport, measure(&.{}, .{ .width = 0, .height = 100 }));
+    try std.testing.expectError(error.InvalidMetrics, measure(&.{}, .{ .width = 24, .height = 100 }));
+    const many: [max_blocks + 1]Block = @splat(.{ .id = 1, .text = "" });
+    try std.testing.expectError(error.InputLimit, measure(&many, opt));
+    const too_long: [max_text_bytes + 1]u8 = @splat(120);
+    try std.testing.expectError(error.InputLimit, measure(&.{.{ .id = 1, .text = &too_long }}, opt));
+}
+
+test "per-side padding moves text while the actionable border box includes the padding" {
+    const block: Block = .{
+        .id = 1,
+        .text = "Go",
+        .kind = .control,
+        .content_width = 20,
+        .content_height = 20,
+        .padding = .{ .left = 3, .top = 5, .right = 7, .bottom = 11 },
+    };
+    var boxes: [1]Box = undefined;
+    var lines: [1]Line = undefined;
+    const result = try layout(&.{block}, .{ .width = 100, .height = 100 }, &boxes, &lines);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 8, .width = 30, .height = 36 }, boxes[0].rect);
+    try std.testing.expectEqual(Rect{ .x = 11, .y = 13, .width = 16, .height = 16 }, lines[0].rect);
+    try std.testing.expectEqual(@as(u32, 52), result.document_height);
+    try std.testing.expectEqual(@as(?u32, 1), hitAction(&boxes, 8, 8));
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 38, 8));
+}
+
+test "margins shrink automatic width, advance flow, and never create hit targets" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "Go", .kind = .control, .margin = .{ .left = 10, .right = 20, .top = 2, .bottom = 4 } },
+        .{ .id = 2, .text = "Next", .kind = .control, .margin = .{ .top = 3, .bottom = 7 } },
+    };
+    var boxes: [2]Box = undefined;
+    var lines: [2]Line = undefined;
+    const result = try layout(&blocks, .{ .width = 100, .height = 30, .scroll_y = 8 }, &boxes, &lines);
+    try std.testing.expectEqual(Rect{ .x = 18, .y = 10, .width = 54, .height = 24 }, boxes[0].rect);
+    try std.testing.expectEqual(Rect{ .x = 18, .y = 2, .width = 54, .height = 24 }, boxes[0].visible.?);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 47, .width = 84, .height = 24 }, boxes[1].rect);
+    try std.testing.expectEqual(@as(u32, 86), result.document_height);
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 17, 2));
+    try std.testing.expectEqual(@as(?u32, 1), hitAction(&boxes, 18, 2));
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 72, 2));
+    try std.testing.expectEqual(@as(?u32, null), hitAction(&boxes, 18, 26));
+}
+
+test "the same authored dimensions produce different content and border boxes" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "abc", .content_width = 24, .content_height = 40 },
+        .{ .id = 2, .text = "abc", .content_width = 24, .content_height = 40, .box_sizing = .border_box },
+    };
+    var boxes: [2]Box = undefined;
+    var lines: [3]Line = undefined;
+    _ = try layout(&blocks, .{ .width = 100, .height = 100 }, &boxes, &lines);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 8, .width = 32, .height = 48 }, boxes[0].rect);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 62, .width = 24, .height = 40 }, boxes[1].rect);
+    try std.testing.expectEqual(@as(usize, 1), boxes[0].line_count);
+    try std.testing.expectEqual(@as(usize, 2), boxes[1].line_count);
+    try std.testing.expectEqual(@as(usize, 2), lines[1].byte_end);
+    try std.testing.expectEqual(@as(usize, 2), lines[2].byte_start);
+}
+
+test "pre-wrap word breaks preserve source offsets, indentation, and blank lines" {
+    const block: Block = .{ .id = 1, .text = " a bc\n\n    xx", .white_space = .pre_wrap };
+    var boxes: [1]Box = undefined;
+    var lines: [5]Line = undefined;
+    const result = try layout(&.{block}, .{ .width = 4, .height = 100, .outer = 0, .padding = 0, .cell_width = 1 }, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 5), result.lines_written);
+    for (&lines, [_][]const u8{ " a ", "bc", "", "    ", "xx" }) |line, bytes| {
+        try std.testing.expectEqualStrings(bytes, block.text[line.byte_start..line.byte_end]);
+        try std.testing.expectEqual(bytes.len, line.rect.width);
+    }
+}
+
+test "pre and nowrap keep lines unwrapped or reject actual overrun atomically" {
+    const opt: Options = .{ .width = 4, .height = 100, .outer = 0, .padding = 0, .cell_width = 1 };
+    var boxes: [1]Box = undefined;
+    var lines: [2]Line = undefined;
+    const pre_result = try layout(&.{.{ .id = 1, .text = "ab\n cd", .white_space = .pre }}, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 2), pre_result.lines_written);
+    try std.testing.expectEqual(@as(u32, 3), lines[1].rect.width);
+    const before_boxes = boxes;
+    const before_lines = lines;
+    for ([_]WhiteSpace{ .pre, .nowrap }) |ws| {
+        try std.testing.expectError(error.InvalidMetrics, layout(&.{.{ .id = 1, .text = "abcde", .white_space = ws }}, opt, &boxes, &lines));
+    }
+    try std.testing.expectEqualDeep(before_boxes, boxes);
+    try std.testing.expectEqualDeep(before_lines, lines);
+    const nowrap_result = try layout(&.{.{ .id = 1, .text = "a bc", .white_space = .nowrap }}, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 1), nowrap_result.lines_written);
+}
+
+test "invalid custom metrics do not leave a partial frame" {
+    const opt: Options = .{ .width = 100, .height = 100 };
+    const good: Block = .{ .id = 1, .text = "ok" };
+    const other: Block = .{ .id = 2, .text = "xy" };
+    var boxes: [2]Box = undefined;
+    var lines: [2]Line = undefined;
+    _ = try layout(&.{ good, other }, opt, &boxes, &lines);
+    const good_boxes = boxes;
+    const good_lines = lines;
+    const bad = [_]Block{
+        .{ .id = 2, .text = "xy", .margin = .{ .left = std.math.maxInt(u32) } },
+        .{ .id = 2, .text = "xy", .padding = .{ .left = 50, .right = 50 } },
+        .{ .id = 2, .text = "xy", .content_width = 6, .box_sizing = .border_box },
+        .{ .id = 2, .text = "xy", .content_height = 20, .box_sizing = .border_box },
+    };
+    for (bad) |later| try std.testing.expectError(error.InvalidMetrics, layout(&.{ good, later }, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(good_boxes, boxes);
+    try std.testing.expectEqualDeep(good_lines, lines);
+}
+
+test "uniform border participates in the box model and text positioning" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "ab", .content_width = 32, .content_height = 28, .border_width = 2 },
+        .{ .id = 2, .text = "ab", .content_width = 32, .content_height = 28, .border_width = 2, .box_sizing = .border_box },
+    };
+    const opt: Options = .{ .width = 100, .height = 100 };
+    var boxes: [2]Box = undefined;
+    var lines: [2]Line = undefined;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 8, .width = 44, .height = 40 }, boxes[0].rect);
+    try std.testing.expectEqual(Rect{ .x = 14, .y = 14, .width = 16, .height = 16 }, lines[0].rect);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 54, .width = 32, .height = 28 }, boxes[1].rect);
+    try std.testing.expectEqual(Rect{ .x = 14, .y = 60, .width = 16, .height = 16 }, lines[1].rect);
+    try std.testing.expectError(error.InvalidMetrics, measure(&.{.{ .id = 1, .text = "ab", .border_width = std.math.maxInt(u32) }}, opt));
+}
+
+test "flat width clamps preserve the containing width and reject unsupported fractions" {
+    const opt: Options = .{ .width = 416, .height = 90 };
+    const block: Block = .{
+        .id = 1,
+        .text = "x",
+        .relative_width = 75,
+        .min_width = .{ .percent = 50 },
+        .max_width = .{ .px = 100 },
+        .box_sizing = .border_box,
+        .margin = .{ .left = 7, .right = 11 },
+        .border_width = 3,
+    };
+    var boxes: [1]Box = undefined;
+    var lines: [1]Line = undefined;
+    _ = try layout(&.{block}, opt, &boxes, &lines);
+    try std.testing.expectEqual(Rect{ .x = 15, .y = 8, .width = 200, .height = 30 }, boxes[0].rect);
+    try std.testing.expectEqual(@as(u32, 22), lines[0].rect.x);
+    var fractional = opt;
+    fractional.width = 417;
+    const previous = boxes[0];
+    try std.testing.expectError(error.InvalidMetrics, layout(&.{block}, fractional, &boxes, &lines));
+    try std.testing.expectEqual(previous, boxes[0]);
+}
+
+test "empty boxes do not create a line, and sub-cell widths still paint" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 5, .content_height = 3 },
+        .{ .id = 2, .text = "", .content_width = 0, .content_height = 0 },
+        .{ .id = 3, .text = "", .content_width = 12 },
+        .{ .id = 4, .text = "\n", .content_width = 12, .white_space = .pre },
+    };
+    var boxes: [4]Box = undefined;
+    var lines: [2]Line = undefined;
+    const result = try layout(&blocks, .{ .width = 100, .height = 100, .padding = 0, .gap = 0 }, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 2), result.lines_written);
+    try std.testing.expectEqual(Rect{ .x = 8, .y = 8, .width = 5, .height = 3 }, boxes[0].rect);
+    try std.testing.expect(boxes[0].visible != null);
+    try std.testing.expect(boxes[1].visible == null and boxes[2].visible == null);
+    try std.testing.expectEqual(@as(u32, 32), boxes[3].rect.height);
+}
+
+fn fixtureProportionalFont() TextMetrics {
+    var advances: [ascii_printable_count]u32 = @splat(5 * subpixels_per_px);
+    advances['W' - ' '] = 9 * subpixels_per_px;
+    advances['i' - ' '] = 3 * subpixels_per_px + 32;
+    advances[' ' - ' '] = 2 * subpixels_per_px;
+    return .{
+        .face = .{
+            .face_id = 71,
+            .ascent_64 = 10 * subpixels_per_px,
+            .descent_64 = 3 * subpixels_per_px,
+            .normal_line_height = 14,
+            .advances_64 = advances,
+        },
+        .font_px = 12,
+        .line_height = 16,
+        .alignment = .center,
+    };
+}
+
+test "trusted proportional line wrapping owns exact subpixel origins and baselines" {
+    const font = fixtureProportionalFont();
+    const blocks = [_]Block{.{ .id = 4, .text = "Wi Wi", .content_width = 22, .font = &font }};
+    const opt: Options = .{ .width = 40, .height = 40, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [1]Box = undefined;
+    var lines: [2]Line = undefined;
+    const result = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 2), result.lines_written);
+    try std.testing.expectEqual(@as(u32, 32), result.document_height);
+    try std.testing.expectEqual(@as(u32, 4), lines[0].rect.x);
+    try std.testing.expectEqual(@as(u32, 304), lines[0].font.?.x_64);
+    try std.testing.expectEqual(@as(u32, 800), lines[0].font.?.advance_64);
+    try std.testing.expectEqual(@as(i64, 736), lines[0].font.?.baseline_64);
+    try std.testing.expectEqual(@as(i64, 1760), lines[1].font.?.baseline_64);
+    try std.testing.expectEqual(@as(usize, 2), lines[0].byte_end);
+    try std.testing.expectEqual(@as(usize, 3), lines[1].byte_start);
+    try std.testing.expectEqual(@as(usize, 5), lines[1].byte_end);
+}
+
+test "trusted metrics preflight atomically rejects unavailable glyphs overflow and non-word wraps" {
+    var font = fixtureProportionalFont();
+    const opt: Options = .{ .width = 40, .height = 40, .outer = 0, .padding = 0, .gap = 0 };
+    var boxes: [1]Box = undefined;
+    var lines: [2]Line = undefined;
+    const blocks = [_]Block{.{ .id = 4, .text = "Wi Wi", .content_width = 22, .font = &font }};
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    const prev_boxes = boxes;
+    const prev_lines = lines;
+    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{.{ .id = 5, .text = "Wi-Wi", .content_width = 22, .font = &font }}, opt, &boxes, &lines));
+    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{.{ .id = 5, .text = "Wi Wi", .content_width = 22, .white_space = .nowrap, .font = &font }}, opt, &boxes, &lines));
+    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{.{ .id = 5, .text = "WiWi", .content_width = 22, .font = &font }}, opt, &boxes, &lines));
+    font.face.advances_64['W' - ' '] = 0;
+    try std.testing.expectError(error.UnsupportedText, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(prev_boxes, boxes);
+    try std.testing.expectEqualDeep(prev_lines, lines);
+}
+
+test "nonnegative margins collapse adjoining siblings and eligible empty self margins" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_height = 10, .margin = .{ .top = 20, .bottom = 10 } },
+        .{ .id = 2, .text = "", .margin = .{ .top = 30, .bottom = 35 } },
+        .{ .id = 3, .text = "", .content_height = 10, .margin = .{ .top = 25, .bottom = 40 } },
+    };
+    const opt: Options = .{ .width = 128, .height = 128, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{ .before = true, .after = true } };
+    var boxes: [3]Box = undefined;
+    const result = try layout(&blocks, opt, &boxes, &.{});
+    try std.testing.expectEqual(@as(u32, 20), result.collapsed_before);
+    try std.testing.expectEqual(@as(u32, 40), result.collapsed_after);
+    try std.testing.expectEqual(@as(u32, 55), result.document_height);
+    try std.testing.expect(!result.collapses_through);
+    try std.testing.expectEqual(@as(u32, 0), boxes[0].rect.y);
+    try std.testing.expectEqual(@as(u32, 40), boxes[1].rect.y);
+    try std.testing.expectEqual(@as(u32, 45), boxes[2].rect.y);
+    try std.testing.expect(boxes[1].visible == null);
+}
+
+test "edge widths participate independently and prevent self collapse" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "x", .content_width = 20, .content_height = 20, .box_sizing = .border_box, .border_edges = .{ .top = 2, .right = 4, .bottom = 1, .left = 3 } },
+        .{ .id = 2, .text = "", .margin = .{ .top = 3, .bottom = 9 }, .border_edges = .{ .top = 1 } },
+        .{ .id = 3, .text = "", .content_height = 5, .margin = .{ .top = 4, .bottom = 2 } },
+    };
+    const opt: Options = .{ .width = 128, .height = 128, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [3]Box = undefined;
+    var lines: [1]Line = undefined;
+    const result = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 20, .height = 20 }, boxes[0].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 3, .y = 2, .width = 8, .height = 16 }, lines[0].rect);
+    try std.testing.expectEqual(@as(u32, 23), boxes[1].rect.y);
+    try std.testing.expectEqual(@as(u32, 1), boxes[1].rect.height);
+    try std.testing.expectEqual(@as(u32, 33), boxes[2].rect.y);
+    try std.testing.expectEqual(@as(u32, 40), result.document_height);
+}
+
+test "fractional line height changes following block, baseline and hit without rounding accumulation" {
+    var font = fixtureProportionalFont();
+    font.line_height_64 = 16 * subpixels_per_px + 17;
+    const opt: Options = .{ .width = 40, .height = 40, .outer = 0, .padding = 0, .gap = 0 };
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "Wi Wi", .content_width = 22, .font = &font },
+        .{ .id = 2, .text = "x", .kind = .control, .content_height = 20 },
+    };
+    var boxes: [2]Box = undefined;
+    var lines: [3]Line = undefined;
+    const result = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 1041), lines[1].font.?.top_64);
+    try std.testing.expectEqual(@as(i64, 1785), lines[1].font.?.baseline_64);
+    try std.testing.expectEqualDeep(VerticalGeometry{ .y_64 = 2082, .height_64 = 1280 }, boxes[1].precise.?);
+    try std.testing.expectEqualDeep(VerticalGeometry{ .y_64 = 2082, .height_64 = 478 }, boxes[1].visible_precise.?);
+    try std.testing.expect(hitAction(&boxes, 0, 32) == null);
+    try std.testing.expectEqual(@as(?u32, 2), hitAction(&boxes, 0, 33));
+    try std.testing.expectEqual(@as(?u32, 3362), result.document_height_64);
+}
+
+test "mixed flow places flex container and children before following leaf and keeps actions exact" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_height = 3 },
+        .{ .id = 2, .text = "", .padding = .{ .top = 2, .right = 2, .bottom = 2, .left = 2 }, .flex_row = .{ .wrap = true, .column_gap = 4, .row_gap = 5 } },
+        .{ .id = 3, .text = "Go", .kind = .link, .content_width = 36, .content_height = 20, .flex_item = true },
+        .{ .id = 4, .text = "", .content_width = 38, .content_height = 11, .flex_item = true },
+        .{ .id = 5, .text = "", .content_width = 30, .content_height = 10, .flex_item = true },
+        .{ .id = 6, .text = "", .content_height = 2 },
+    };
+    const opt: Options = .{ .width = 82, .height = 80, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [6]Box = undefined;
+    var lines: [2]Line = undefined;
+    const result = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 1), result.lines_written);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 3, .width = 82, .height = 39 }, boxes[1].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 2, .y = 5, .width = 36, .height = 20 }, boxes[2].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 42, .y = 5, .width = 38, .height = 11 }, boxes[3].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 2, .y = 30, .width = 30, .height = 10 }, boxes[4].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 42, .width = 82, .height = 2 }, boxes[5].rect);
+    try std.testing.expectEqual(@as(?u32, 3), hitAction(&boxes, 3, 6));
+    try std.testing.expect(hitAction(&boxes, 40, 6) == null);
+    try std.testing.expectEqual(@as(u32, 3), lines[0].node_id);
+    const preserve = boxes;
+    var bad = blocks;
+    bad[1].flex_row.?.wrap = false;
+    try std.testing.expectError(error.UnsupportedFlexOverflow, layout(&bad, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(preserve, boxes);
+}
+
+test "trusted Unicode bank measures verified scalars once and never admits continuation bytes" {
+    var face: FaceMetrics = .{ .face_id = 1, .ascent_64 = 640, .descent_64 = 192, .normal_line_height = 14, .advances_64 = @splat(320) };
+    face.unicode[0] = .{ .byte_start = 1, .byte_len = 2, .glyph_id = 171, .advance_64 = 400 };
+    face.unicode[1] = .{ .byte_start = 4, .byte_len = 3, .glyph_id = 1973, .advance_64 = 650 };
+    face.unicode_count = 2;
+    const font: TextMetrics = .{ .face = face, .font_px = 14, .line_height = 14 };
+    const options: Options = .{ .width = 120, .height = 100 };
+    const blocks = [_]Block{.{ .id = 1, .text = "Aé ẞ", .font = &font }};
+    var geom: [1]Box = undefined;
+    var lines: [2]Line = undefined;
+    const result = try layout(&blocks, options, &geom, &lines);
+    try std.testing.expectEqual(@as(usize, 1), result.lines_written);
+    try std.testing.expectEqual(@as(usize, 7), lines[0].byte_end);
+    try std.testing.expectEqual(@as(u32, 1690), lines[0].font.?.advance_64);
+    try std.testing.expectEqual(null, font.face.clusterAt(blocks[0].text, 2));
+    try std.testing.expectEqual(null, font.face.clusterAt(blocks[0].text, 6));
+    try std.testing.expectError(error.UnsupportedText, layout(&.{.{ .id = 3, .text = "A\xc3\x20 ẞ", .font = &font }}, options, &geom, &lines));
+    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{.{ .id = 4, .text = "Aé ẞ", .font = &font, .content_width = 11 }}, options, &geom, &lines));
+}

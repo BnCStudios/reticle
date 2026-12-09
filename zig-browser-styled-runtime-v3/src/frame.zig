@@ -1,0 +1,601 @@
+const std = @import("std");
+const intake = @import("intake");
+const layout = @import("layout");
+const burin = @import("burin");
+const native_text = @import("trusted_text");
+const Instance = burin.instance.Instance;
+const Kind = burin.instance.Kind;
+
+pub const document_byte_limit = intake.max_input;
+pub const stylesheet_byte_limit = intake.stylesheet_byte_limit;
+pub const Certification = intake.Certification;
+pub const MotionPreference = intake.MotionPreference;
+pub const ColorPreference = intake.ColorPreference;
+pub const Preferences = intake.Preferences;
+pub const StylesheetLoader = intake.StylesheetLoader;
+pub const TrustedFonts = native_text.FontSet;
+pub const default_options: layout.Options = .{ .width = 450, .height = 240, .outer = 16, .padding = 8, .cell_width = 10, .line_height = 18 };
+const paper = [4]f32{ 0.96, 0.97, 0.98, 1 };
+const ink = [4]f32{ 0.11, 0.17, 0.24, 1 };
+const primary = [4]f32{ 0.16, 0.37, 0.74, 1 };
+const muted = [4]f32{ 0.41, 0.47, 0.55, 1 };
+const white = [4]f32{ 1, 1, 1, 1 };
+const max_instances = 4096;
+
+const Action = struct { id: u32, name: []const u8, rect: layout.Rect, key: ?[]const u8 = null, vertical_64: ?layout.VerticalGeometry = null, href: ?[]const u8 = null };
+pub const ActionIdentity = struct {
+    state: *const anyopaque,
+    lookup: *const fn (*const anyopaque, u32) ?[]const u8,
+};
+
+pub fn snapshot(allocator: std.mem.Allocator, source: []const u8, output: *std.Io.Writer) !void {
+    return snapshotAt(allocator, source, default_options, output);
+}
+
+pub fn snapshotAt(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, output: *std.Io.Writer) !void {
+    return snapshotWithStyles(allocator, source, options, null, output);
+}
+
+pub fn snapshotWithStyles(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, loader: ?StylesheetLoader, output: *std.Io.Writer) !void {
+    return snapshotWithMotion(allocator, source, options, .no_preference, loader, output);
+}
+
+pub fn snapshotWithMotion(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, motion: MotionPreference, loader: ?StylesheetLoader, output: *std.Io.Writer) !void {
+    return snapshotWithCertificate(allocator, source, options, motion, loader, null, output);
+}
+
+pub fn snapshotWithCertificate(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, motion: MotionPreference, loader: ?StylesheetLoader, receipt: ?*Certification, output: *std.Io.Writer) !void {
+    return snapshotWithPreferences(allocator, source, options, .{ .motion = motion }, loader, receipt, output);
+}
+
+pub fn snapshotWithPreferences(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, output: *std.Io.Writer) !void {
+    return snapshotWithTrustedFonts(allocator, source, options, prefs, loader, receipt, null, output);
+}
+
+pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
+    var prefs = preferences;
+    if (fonts) |registered| {
+        if (prefs.body_geometry != .standards_block_fixture or receipt == null)
+            return error.UncertifiedTrustedFontProfile;
+        prefs.text_metrics = registered.provider();
+    }
+    const page = try allocator.create(intake.Frame);
+    defer allocator.destroy(page);
+    page.* = .{};
+    try intake.buildWithPreferences(allocator, source, options, prefs, loader, receipt, page);
+    // The named standards fixture models a browser's opaque default canvas,
+    // not the legacy prototype's tinted paper. Explicit and propagated ink
+    // from intake wins; author paint on a hidden root has already been removed.
+    if (prefs.body_geometry == .standards_block_fixture and page.canvas_color == null) {
+        page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
+    }
+    return paintPreparedFrame(allocator, page, options, if (prefs.navigation_links) null else 1, null, fonts, output);
+}
+
+pub fn paintFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: u32, identities: ?ActionIdentity, output: *std.Io.Writer) !void {
+    return paintPreparedFrame(allocator, page, options, generation, identities, null, output);
+}
+
+fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
+    const clip = [4]f32{ 0, 0, float(options.width), float(options.height) };
+
+    var actions: [layout.max_blocks]Action = undefined;
+    var action_count: usize = 0;
+    const storage = try allocator.alloc(Instance, max_instances);
+    defer allocator.free(storage);
+    var instances: PaintQueue = .{ .storage = storage };
+    var events: std.ArrayList(PaintEvent) = .empty;
+    defer events.deinit(allocator);
+    var decorated = false;
+    var drew_latin = false;
+    // The viewport canvas is exported separately. Paint the clipped body
+    // backdrop before descendants, without inventing a DOM/action identity.
+    if (page.body_paint) |body| {
+        try instances.pushVerticalRect(body.rect, body.precise, colorOf(body.color), 0);
+        decorated = body.precise != null;
+    }
+    for (page.boxes[0..page.result.boxes_written], 0..) |item, box_index| {
+        const box = item.geometry;
+        const rect = box.visible orelse continue;
+        const label = page.label(box.id) orelse return error.InconsistentLayout;
+        const hit_y = if (box.visible_precise) |v| (v.y_64 + 63) / 64 else rect.y;
+        const has_hit_y = if (box.visible_precise) |v| @as(u64, hit_y) * 64 < @as(u64, v.y_64) + v.height_64 else true;
+        if (box.actionable and has_hit_y) {
+            if (page.hit(rect.x, hit_y) != box.id) return error.InconsistentHit;
+            const identity = if (identities) |resolver| resolver.lookup(resolver.state, item.source_node) else null;
+            if (identities == null or identity != null) {
+                actions[action_count] = .{ .id = box.id, .name = label, .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .href = page.navigationHref(box_index) };
+                action_count += 1;
+            }
+        }
+        if (item.opacity != 1) {
+            decorated = true;
+            try addEvent(&events, allocator, instances.count, .{ .open_group = item.opacity });
+        }
+        const control = item.control;
+        decorated = decorated or box.visible_precise != null;
+        if (item.background_color) |rgb| {
+            try instances.pushVerticalRect(rect, box.visible_precise, colorOf(rgb), box.id);
+        } else if (control) {
+            try instances.pushVerticalRect(rect, box.visible_precise, if (item.disabled) muted else primary, box.id);
+        }
+        if (item.border_edges) |edges| {
+            const before = events.items.len;
+            try paintIndependentEdges(&events, allocator, instances.count, box.rect, box.precise, options.scroll_y, .{
+                paintEdge(edges.top), paintEdge(edges.right), paintEdge(edges.bottom), paintEdge(edges.left),
+            });
+            decorated = decorated or events.items.len != before;
+        } else if (item.border_width != 0) {
+            const border = if (item.border_color) |rgb| colorOf(rgb) else if (item.color) |rgb| colorOf(rgb) else ink;
+            if (box.precise != null) {
+                decorated = true;
+                const edge = PaintEdge{ .width = item.border_width, .color = border };
+                try paintIndependentEdges(&events, allocator, instances.count, box.rect, box.precise, options.scroll_y, @splat(edge));
+            } else try paintBorder(&instances, box.rect, item.border_width, options, border, box.id);
+        }
+        for (page.lines[box.first_line..][0..box.line_count]) |line| {
+            const top = @as(i64, line.rect.y) - @as(i64, options.scroll_y);
+            if (top >= options.height or top + line.rect.height <= 0) continue;
+            const line_text = label[line.byte_start..line.byte_end];
+            if (item.underline) {
+                const font = line.font orelse return error.UnboundTextDecoration;
+                const registered = fonts orelse return error.UnboundTextDecoration;
+                const underline_color = item.color orelse return error.UnsupportedTextDecorationColor;
+                try addUnderline(&events, allocator, instances.count, registered, font, line_text, options.scroll_y, colorOf(underline_color));
+                decorated = true;
+            }
+            var cursor: usize = 0;
+            while (cursor < line_text.len) {
+                const offset = cursor;
+                const byte = line_text[cursor];
+                const direct: ?intake.UnicodeGlyph = if (byte >= 0x80)
+                    page.unicodeGlyphAt(box_index, line.byte_start + offset) orelse return error.UnboundTrustedUnicodeGlyph
+                else
+                    null;
+                const size = if (direct) |d| d.byte_len else 1;
+                if (size == 0 or size > line_text.len - cursor) return error.InvalidTrustedUnicodeSpan;
+                cursor += size;
+                if (byte == ' ') continue;
+                const color = if (page.textColorAt(box_index, line.byte_start + offset)) |rgb| colorOf(rgb) else if (control) white else ink;
+                if (line.font) |font| {
+                    if (fonts == null) return error.TrustedFontBindingMissing;
+                    drew_latin = drew_latin or direct != null;
+                    try addEvent(&events, allocator, instances.count, .{ .glyph = .{
+                        .face_id = font.face_id,
+                        .font_px = font.font_px,
+                        .x_64 = page.glyphX64(box_index, line.byte_start + offset),
+                        .y_64 = font.baseline_64 - @as(i64, options.scroll_y) * 64,
+                        .byte = byte,
+                        .glyph_id = if (direct) |d| d.glyph_id else null,
+                        .color = color,
+                    } });
+                    continue;
+                }
+                if (fonts != null or direct != null) return error.LegacyGlyphInTrustedFontProfile;
+                try instances.push(.{
+                    .kind = @backingInt(Kind.glyph),
+                    .flags = Instance.packGlyphCodepoint(byte) | Instance.FLAG_CLIP_ENABLED,
+                    .rect = .{
+                        float(line.rect.x + @as(u32, @intCast(offset)) * options.cell_width),
+                        @as(f32, @floatFromInt(top)),
+                        float(options.cell_width),
+                        float(line.rect.height),
+                    },
+                    .clip_rect = clip,
+                    .fill_rgba = color,
+                    .node_id = box.id,
+                });
+            }
+        }
+        if (item.opacity != 1)
+            try addEvent(&events, allocator, instances.count, .close_group);
+    }
+    var svg: std.Io.Writer.Allocating = .init(allocator);
+    defer svg.deinit();
+    const canvas_color = if (page.canvas_color) |rgb| colorOf(rgb) else paper;
+    if (fonts != null or decorated) {
+        try writeNativePaintSvg(&svg.writer, allocator, options, canvas_color, instances.storage[0..instances.count], events.items, fonts);
+    } else {
+        try burin.svg_export.writeSvg(&svg.writer, options.width, options.height, canvas_color, instances.storage[0..instances.count]);
+    }
+    const CertificationJson = struct {
+        scope: []const u8,
+        source_sha256: []const u8,
+        document_sha256: []const u8,
+        rules_examined: usize,
+        rules_proven_absent: usize,
+        rules_requiring_type_absence: ?usize,
+        rules_requiring_initial_pointer_absence: ?usize,
+        selector_branches_pruned_for_initial_pointer: ?usize,
+        initial_pointer_outside: ?bool,
+        rules_admitted: usize,
+        exact_compact_rules: usize,
+        custom_declarations_examined: usize,
+        custom_declarations_retained: usize,
+        absent_rule_numbers: []const usize,
+        absent_rule_offsets: []const usize,
+        absent_trace_truncated: bool,
+        fixed_scroll_declarations: ?usize,
+    };
+    var rule_numbers: [32]usize = undefined;
+    var rule_offsets: [32]usize = undefined;
+    const certificate: ?CertificationJson = if (page.certification) |*proof| value: {
+        const trace = proof.absentTrace();
+        for (trace, 0..) |row, i| {
+            rule_numbers[i] = row.index;
+            rule_offsets[i] = row.offset;
+        }
+        break :value .{ .scope = proof.scope, .source_sha256 = &proof.source_sha256, .document_sha256 = &proof.document_sha256, .rules_examined = proof.rules_examined, .rules_proven_absent = proof.rules_proven_absent, .rules_requiring_type_absence = if (proof.rules_requiring_type_absence == 0) null else proof.rules_requiring_type_absence, .rules_requiring_initial_pointer_absence = if (proof.rules_requiring_initial_pointer_absence == 0) null else proof.rules_requiring_initial_pointer_absence, .selector_branches_pruned_for_initial_pointer = if (proof.selector_branches_pruned_for_initial_pointer == 0) null else proof.selector_branches_pruned_for_initial_pointer, .initial_pointer_outside = if (proof.initial_pointer_outside) true else null, .rules_admitted = proof.rules_admitted, .exact_compact_rules = proof.exact_compact_rules, .custom_declarations_examined = proof.custom_declarations_examined, .custom_declarations_retained = proof.custom_declarations_retained, .absent_rule_numbers = rule_numbers[0..trace.len], .absent_rule_offsets = rule_offsets[0..trace.len], .absent_trace_truncated = trace.len != proof.rules_proven_absent, .fixed_scroll_declarations = if (proof.fixed_scroll_declarations == 0) null else proof.fixed_scroll_declarations };
+    } else null;
+    try std.json.Stringify.value(.{
+        .schema = "zig-styled-browser/1",
+        .generation = generation,
+        .viewport = .{ .width = options.width, .height = options.height },
+        .body_geometry = page.body_geometry,
+        .typography = @as(?[]const u8, if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
+        .compositing = @as(?[]const u8, if (decorated) "ordered-border-and-leaf-opacity/1" else null),
+        .actions = actions[0..action_count],
+        .certificate = certificate,
+        .svg = svg.written(),
+    }, .{ .emit_null_optional_fields = false }, output);
+}
+
+const OutlinePlacement = struct {
+    face_id: u32,
+    font_px: f64,
+    x_64: u32,
+    y_64: i64,
+    byte: u8,
+    glyph_id: ?u16 = null,
+    color: [4]f32,
+};
+const PaintPoint = struct { x: i64, y: i64 };
+const PaintEdge = struct { width: u32, color: [4]f32 };
+const BorderPolygon = struct { points: [4]PaintPoint, color: [4]f32 };
+const Underline = struct { x_64: u32, y: i64, width_64: u32, thickness: u32, color: [4]f32 };
+const PaintMaterial = union(enum) {
+    glyph: OutlinePlacement,
+    border: BorderPolygon,
+    underline: Underline,
+    open_group: f64,
+    close_group,
+};
+const PaintEvent = struct { before_rect: usize, material: PaintMaterial };
+
+fn addEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before_rect: usize, material: PaintMaterial) !void {
+    if (events.items.len >= max_instances + 6 * layout.max_blocks) return error.PaintLimit;
+    try events.append(allocator, .{ .before_rect = before_rect, .material = material });
+}
+
+/// Bound automatic horizontal underline in the pinned font profile. Glyph
+/// ink at the stroke is an unsupported skip-ink case, not a solid fallback.
+fn addUnderline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, fonts: *const TrustedFonts, font: layout.LineFont, text: []const u8, scroll: u32, color: [4]f32) !void {
+    const face = fonts.faceAt(font.face_id) orelse return error.UnboundTextDecoration;
+    const unrounded = @max(1, font.font_px / 10);
+    const thickness: u32 = @intFromFloat(@floor(unrounded));
+    const gap: i64 = @intFromFloat(@ceil(unrounded / 2));
+    var scratch: [4096]native_text.Segment = undefined;
+    var glyphs_seen: [95]bool = @splat(false);
+    const scale = font.font_px / (@as(f64, @floatFromInt(face.metrics.units_per_em)) * 2);
+    for (text) |ch| {
+        if (ch < 0x20 or ch > 0x7e) return error.UnsupportedTextDecorationScope;
+        if (glyphs_seen[ch - 0x20]) continue;
+        glyphs_seen[ch - 0x20] = true;
+        const segments = try face.outlines.glyphSegments(try face.glyph(ch), &scratch);
+        for (segments) |segment| {
+            // Quadratic curves lie in the convex hull of their endpoints and
+            // control points; checking them all can only over-refuse.
+            const lowest = switch (segment) {
+                .move, .line => |p| p.y,
+                .quad => |q| @min(q.control.y, q.end.y),
+                .close => continue,
+            };
+            if (-@as(f64, @floatFromInt(lowest)) * scale >= @as(f64, @floatFromInt(gap)) - 0.75)
+                return error.UnsupportedTextDecorationInkSkip;
+        }
+    }
+    if (font.advance_64 == 0) return;
+    const baseline = @divFloor(font.baseline_64 + 32, 64);
+    const start = baseline + gap;
+    if (start * 64 < font.top_64 or (start + thickness) * 64 > @as(i64, font.top_64) + font.line_height_64)
+        return error.UnsupportedTextDecorationOverflow;
+    try addEvent(events, allocator, index, .{ .underline = .{
+        .x_64 = font.x_64,
+        .y = baseline + gap - scroll,
+        .width_64 = font.advance_64,
+        .thickness = thickness,
+        .color = color,
+    } });
+}
+
+fn paintEdge(edge: anytype) PaintEdge {
+    return .{ .width = edge.width, .color = if (edge.color) |rgb| colorOf(rgb) else .{ 0, 0, 0, 0 } };
+}
+
+fn polygon(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, edge: PaintEdge, points: [4]PaintPoint) !void {
+    if (edge.width > 0 and edge.color[3] != 0)
+        try addEvent(events, allocator, index, .{ .border = .{ .points = points, .color = edge.color } });
+}
+
+fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: layout.Rect, precise: ?layout.VerticalGeometry, scroll: u32, edges: [4]PaintEdge) !void {
+    const y_64: i64 = if (precise) |v| v.y_64 else @as(i64, box.y) * 64;
+    const height_64: i64 = if (precise) |v| v.height_64 else @as(i64, box.height) * 64;
+    if (@as(u64, edges[3].width) + edges[1].width > box.width or
+        (@as(i64, edges[0].width) + edges[2].width) * 64 > height_64)
+        return error.InconsistentBorder;
+    const x0: i64 = @as(i64, box.x) * 64;
+    const y0: i64 = y_64 - @as(i64, scroll) * 64;
+    const x1: i64 = x0 + @as(i64, box.width) * 64;
+    const y1: i64 = y0 + height_64;
+    const l = x0 + @as(i64, edges[3].width) * 64;
+    const r = x1 - @as(i64, edges[1].width) * 64;
+    const t = y0 + @as(i64, edges[0].width) * 64;
+    const b = y1 - @as(i64, edges[2].width) * 64;
+    // Draw each side as one closed color patch. Adjacent sides meet along
+    // the line between their outer corner and inner padding-box corner.
+    try polygon(events, allocator, index, edges[0], .{
+        .{ .x = x0, .y = y0 }, .{ .x = x1, .y = y0 }, .{ .x = r, .y = t }, .{ .x = l, .y = t },
+    });
+    try polygon(events, allocator, index, edges[1], .{
+        .{ .x = x1, .y = y0 }, .{ .x = x1, .y = y1 }, .{ .x = r, .y = b }, .{ .x = r, .y = t },
+    });
+    try polygon(events, allocator, index, edges[2], .{
+        .{ .x = x1, .y = y1 }, .{ .x = x0, .y = y1 }, .{ .x = l, .y = b }, .{ .x = r, .y = b },
+    });
+    try polygon(events, allocator, index, edges[3], .{
+        .{ .x = x0, .y = y1 }, .{ .x = x0, .y = y0 }, .{ .x = l, .y = t }, .{ .x = l, .y = b },
+    });
+}
+
+fn writePoint64(w: *std.Io.Writer, value: i64) !void {
+    if (@mod(value, 64) == 0) return w.print("{d}", .{@divExact(value, 64)});
+    return w.print("{d:.6}", .{@as(f64, @floatFromInt(value)) / 64});
+}
+
+fn colorHex(rgba: [4]f32) [6]u8 {
+    var bytes: [3]u8 = undefined;
+    for (&bytes, rgba[0..3]) |*dst, channel| dst.* = @intFromFloat(@round(channel * 255));
+    return std.fmt.bytesToHex(bytes, .lower);
+}
+
+fn writePoint(w: *std.Io.Writer, p: native_text.Point) !void {
+    try w.print("{d} {d} ", .{ p.x, p.y });
+}
+
+fn legacyIndex(r: Instance) !usize {
+    const table = burin.font_data;
+    const cp = r.glyphCodepoint();
+    if (cp < table.FIRST_CODEPOINT or cp > table.LAST_CODEPOINT) return error.UnsupportedTrustedPaint;
+    return cp - table.FIRST_CODEPOINT;
+}
+
+/// Same normalized outlines as Burin's bundled legacy SVG face, used only
+/// when older fixed-grid labels coexist with newly decorated blocks.
+fn emitLegacyGlyphDef(w: *std.Io.Writer, index: usize) !void {
+    const table = burin.font_data;
+    const rec = table.GLYPHS[index];
+    if (rec.curve_len == 0) return;
+    const span = float(table.ASCENDER - table.DESCENDER);
+    const origin_x = @min(0, float(rec.x_min));
+    const asc = float(table.ASCENDER);
+    try w.print("<path id=\"grid{d}\" d=\"", .{index});
+    var previous: ?[2]i16 = null;
+    for (table.CURVES[rec.curve_start..][0..rec.curve_len]) |c| {
+        if (previous == null or previous.?[0] != c.x0 or previous.?[1] != c.y0) {
+            if (previous != null) try w.writeByte('Z');
+            try w.print("M{d:.3} {d:.3}", .{ (float(c.x0) - origin_x) / span, (asc - float(c.y0)) / span });
+        }
+        try w.print("Q{d:.3} {d:.3} {d:.3} {d:.3}", .{
+            (float(c.cx) - origin_x) / span, (asc - float(c.cy)) / span,
+            (float(c.x1) - origin_x) / span, (asc - float(c.y1)) / span,
+        });
+        previous = .{ c.x1, c.y1 };
+    }
+    try w.writeAll("Z\"/>\n");
+}
+
+/// The trusted text profile consumes the same ordered rectangle queue as
+/// legacy paint, interleaving real glyph paths at their original draw
+/// boundaries. This backend accepts only the flat box primitives the scope
+/// currently builds, so unavailable gradients/filters cannot be dropped.
+fn writeGlyphOutline(w: *std.Io.Writer, segments: []const native_text.Segment) !void {
+    for (segments) |segment| switch (segment) {
+        .move => |p| {
+            try w.writeAll("M");
+            try writePoint(w, p);
+        },
+        .line => |p| {
+            try w.writeAll("L");
+            try writePoint(w, p);
+        },
+        .quad => |p| {
+            try w.writeAll("Q");
+            try writePoint(w, p.control);
+            try writePoint(w, p.end);
+        },
+        .close => try w.writeAll("Z"),
+    };
+    try w.writeAll("\"/>\n");
+}
+
+fn outlinedKey(glyph: OutlinePlacement) u32 {
+    return glyph.face_id * 65_536 + glyph.glyph_id.?;
+}
+
+fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, rects: []const Instance, placed: []const PaintEvent, fonts: ?*const TrustedFonts) !void {
+    try w.print(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {d} {d}\" width=\"{d}\" height=\"{d}\">\n" ++
+            "<defs><clipPath id=\"viewport\"><rect width=\"{d}\" height=\"{d}\"/></clipPath>\n",
+        .{ options.width, options.height, options.width, options.height, options.width, options.height },
+    );
+    var defined: [2][95]bool = @splat(@splat(false));
+    var drawable: [2][95]bool = @splat(@splat(false));
+    var grid_defined: [burin.font_data.GLYPH_COUNT]bool = @splat(false);
+    for (rects) |r| if (r.kind == @backingInt(Kind.glyph)) {
+        const j = try legacyIndex(r);
+        if (grid_defined[j]) continue;
+        try emitLegacyGlyphDef(w, j);
+        grid_defined[j] = true;
+    };
+    var unicode_defined: std.AutoHashMapUnmanaged(u32, bool) = .empty;
+    defer unicode_defined.deinit(allocator);
+    var scratch: [4096]native_text.Segment = undefined;
+    for (placed) |event| {
+        const glyph = switch (event.material) {
+            .glyph => |g| g,
+            else => continue,
+        };
+        if (glyph.face_id < 1 or glyph.face_id > 2) return error.InvalidTrustedGlyph;
+        const face = (fonts orelse return error.TrustedFontBindingMissing).faceAt(glyph.face_id) orelse return error.TrustedFontBindingMissing;
+        if (glyph.glyph_id) |glyph_id| {
+            const key = outlinedKey(glyph);
+            if (unicode_defined.contains(key)) continue;
+            if (glyph_id == 0 or unicode_defined.count() == 512) return error.InvalidTrustedGlyph;
+            const segments = try face.outlines.glyphSegments(glyph_id, &scratch);
+            try unicode_defined.put(allocator, key, segments.len != 0);
+            if (segments.len == 0) continue;
+            try w.print("<path id=\"nu{d}-{d}\" d=\"", .{ glyph.face_id, glyph_id });
+            try writeGlyphOutline(w, segments);
+        } else {
+            if (glyph.byte < 0x20 or glyph.byte > 0x7e) return error.InvalidTrustedGlyph;
+            const i = glyph.face_id - 1;
+            const j = glyph.byte - 0x20;
+            if (defined[i][j]) continue;
+            defined[i][j] = true;
+            const segments = try face.outlines.glyphSegments(try face.glyph(glyph.byte), &scratch);
+            if (segments.len == 0) continue;
+            drawable[i][j] = true;
+            try w.print("<path id=\"nt{d}-{d}\" d=\"", .{ glyph.face_id, glyph.byte });
+            try writeGlyphOutline(w, segments);
+        }
+    }
+    try w.print("</defs>\n<rect width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n<g clip-path=\"url(#viewport)\">\n", .{ options.width, options.height, colorHex(canvas) });
+    var p: usize = 0;
+    var in_group = false;
+    for (0..rects.len + 1) |i| {
+        while (p < placed.len and placed[p].before_rect == i) : (p += 1) {
+            switch (placed[p].material) {
+                .glyph => |g| {
+                    if (g.glyph_id != null) {
+                        if (!(unicode_defined.get(outlinedKey(g)) orelse return error.InvalidTrustedGlyph)) continue;
+                    } else if (!drawable[g.face_id - 1][g.byte - 0x20]) continue;
+                    const face = (fonts orelse return error.TrustedFontBindingMissing).faceAt(g.face_id) orelse return error.TrustedFontBindingMissing;
+                    const scale = g.font_px / (@as(f64, @floatFromInt(face.metrics.units_per_em)) * 2);
+                    try w.print("<use data-kind=\"trusted-glyph\" href=\"#{s}{d}-{d}\" transform=\"translate({d:.5} {d:.5}) scale({d:.8} {d:.8})\" fill=\"#{s}\"/>\n", .{
+                        if (g.glyph_id != null) "nu" else "nt", g.face_id, g.glyph_id orelse @as(u16, g.byte), @as(f64, @floatFromInt(g.x_64)) / 64,
+                        @as(f64, @floatFromInt(g.y_64)) / 64,   scale,     -scale,                             colorHex(g.color),
+                    });
+                },
+                .underline => |u| {
+                    try w.writeAll("<rect data-kind=\"trusted-underline\" x=\"");
+                    try writePoint64(w, u.x_64);
+                    try w.print("\" y=\"{d}\" width=\"", .{u.y});
+                    try writePoint64(w, u.width_64);
+                    try w.print("\" height=\"{d}\" fill=\"#{s}\"/>\n", .{ u.thickness, colorHex(u.color) });
+                },
+                .border => |b| {
+                    try w.print("<polygon data-kind=\"border-side\" fill=\"#{s}\" points=\"", .{colorHex(b.color)});
+                    for (b.points) |xy| {
+                        try writePoint64(w, xy.x);
+                        try w.writeByte(',');
+                        try writePoint64(w, xy.y);
+                        try w.writeByte(' ');
+                    }
+                    try w.writeAll("\"/>\n");
+                },
+                .open_group => |opacity| {
+                    if (in_group or !std.math.isFinite(opacity) or opacity < 0 or opacity >= 1)
+                        return error.InconsistentOpacityGroup;
+                    in_group = true;
+                    try w.print("<g data-kind=\"isolated-opacity\" opacity=\"{d:.8}\">\n", .{opacity});
+                },
+                .close_group => {
+                    if (!in_group) return error.InconsistentOpacityGroup;
+                    in_group = false;
+                    try w.writeAll("</g>\n");
+                },
+            }
+        }
+        if (i == rects.len) break;
+        const r = rects[i];
+        if (r.kind == @backingInt(Kind.glyph)) {
+            if (in_group or !r.clipEnabled() or r.fill_rgba[3] != 1) return error.UnsupportedTrustedPaint;
+            const j = try legacyIndex(r);
+            if (burin.font_data.GLYPHS[j].curve_len != 0) try w.print(
+                "<use data-kind=\"glyph\" href=\"#grid{d}\" transform=\"translate({d:.1},{d:.1}) scale({d:.2},{d:.2})\" fill=\"#{s}\"/>\n",
+                .{ j, r.rect[0], r.rect[1], r.rect[3], r.rect[3], colorHex(r.fill_rgba) },
+            );
+            continue;
+        }
+        if (r.kind != @backingInt(Kind.rect) or r.flags != 0 or r.border_width != 0 or r.fill_rgba[3] != 1)
+            return error.UnsupportedTrustedPaint;
+        if (r.rect[1] == @trunc(r.rect[1]) and r.rect[3] == @trunc(r.rect[3]))
+            try w.print("<rect x=\"{d:.3}\" y=\"{d:.3}\" width=\"{d:.3}\" height=\"{d:.3}\" fill=\"#{s}\"/>\n", .{ r.rect[0], r.rect[1], r.rect[2], r.rect[3], colorHex(r.fill_rgba) })
+        else
+            try w.print("<rect x=\"{d:.3}\" y=\"{d:.6}\" width=\"{d:.3}\" height=\"{d:.6}\" fill=\"#{s}\"/>\n", .{ r.rect[0], r.rect[1], r.rect[2], r.rect[3], colorHex(r.fill_rgba) });
+    }
+    if (p != placed.len or in_group) return error.InconsistentTrustedPaintOrder;
+    try w.writeAll("</g></svg>\n");
+}
+
+const PaintQueue = struct {
+    storage: []Instance,
+    count: usize = 0,
+    fn pushRect(self: *PaintQueue, rect: layout.Rect, fill: [4]f32, id: u32) !void {
+        try self.push(.{
+            .kind = @backingInt(Kind.rect),
+            .rect = .{ float(rect.x), float(rect.y), float(rect.width), float(rect.height) },
+            .fill_rgba = fill,
+            .node_id = id,
+        });
+    }
+
+    fn pushVerticalRect(self: *PaintQueue, rect: layout.Rect, precise: ?layout.VerticalGeometry, fill: [4]f32, id: u32) !void {
+        const v = precise orelse return self.pushRect(rect, fill, id);
+        try self.push(.{
+            .kind = @backingInt(Kind.rect),
+            .rect = .{ float(rect.x), float(v.y_64) / 64, float(rect.width), float(v.height_64) / 64 },
+            .fill_rgba = fill,
+            .node_id = id,
+        });
+    }
+
+    fn push(self: *PaintQueue, value: Instance) !void {
+        if (self.count == self.storage.len) return error.PaintLimit;
+        var next = value;
+        next.z_order = @intCast(self.count);
+        next.assertValid();
+        self.storage[self.count] = next;
+        self.count += 1;
+    }
+};
+
+fn float(value: anytype) f32 {
+    return @floatFromInt(value);
+}
+
+fn colorOf(value: anytype) [4]f32 {
+    return .{ float(value.r) / 255.0, float(value.g) / 255.0, float(value.b) / 255.0, 1 };
+}
+
+fn paintBorder(queue: *PaintQueue, box: layout.Rect, width: u32, options: layout.Options, fill: [4]f32, id: u32) !void {
+    if (width > box.width / 2 or width > box.height / 2) return error.InconsistentBorder;
+    const middle = box.height - 2 * width;
+    const edges = [_]layout.Rect{
+        .{ .x = box.x, .y = box.y, .width = box.width, .height = width },
+        .{ .x = box.x, .y = box.y + box.height - width, .width = box.width, .height = width },
+        .{ .x = box.x, .y = box.y + width, .width = width, .height = middle },
+        .{ .x = box.x + box.width - width, .y = box.y + width, .width = width, .height = middle },
+    };
+    // Clip each true document edge independently; scrolling must not invent a new border.
+    for (edges) |edge| {
+        const top = @max(edge.y, options.scroll_y);
+        const bottom = @min(edge.y + edge.height, options.scroll_y + options.height);
+        if (top < bottom) try queue.pushRect(.{
+            .x = edge.x,
+            .y = top - options.scroll_y,
+            .width = edge.width,
+            .height = bottom - top,
+        }, fill, id);
+    }
+}

@@ -1,0 +1,24 @@
+{
+  "scope": "Owned CSS refuses unsupported visible effects and scopes; not full parity",
+  "native_sha256": "87a5a4a64a2791ad16afe9473e481be23865707a45bd1072c3646a969119238e",
+  "cases": [
+    {
+      "id": "deferred-value-unknown",
+      "chrome_applied": "color(srgb 0.5 0 0.5)",
+      "native_error": "CSS admission did not certify the frame: UncertifiedComputedValue\nzig-styled-browser: UncertifiedComputedValue\n",
+      "native_frame": false
+    },
+    {
+      "id": "feature-query-might-hold",
+      "chrome_applied": "rgb(0, 128, 0)",
+      "native_error": "CSS admission refused: normalized rule 0, byte 0: FeatureQueryUnproven\nzig-styled-browser: UncertifiedStylesheet\n",
+      "native_frame": false
+    },
+    {
+      "id": "scripts-off-noscript-scope",
+      "chrome_applied": "rgb(0, 128, 0)",
+      "native_error": "CSS admission refused: normalized rule 0, byte 0: DocumentScopeUnproven\nzig-styled-browser: UncertifiedStylesheet\n",
+      "native_frame": false
+    }
+  ]
+}

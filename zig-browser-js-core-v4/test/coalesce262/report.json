@@ -1,0 +1,219 @@
+{
+  "test262_revision": "b0f0d0972a66d8d35665c16edba725889faef15b",
+  "chromium_version": "158.0.8127.107",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "passed": 14,
+  "total": 14,
+  "cases": [
+    {
+      "case": "test/language/expressions/coalesce/cannot-chain-head-with-logical-and.js",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/cannot-chain-head-with-logical-and.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/cannot-chain-head-with-logical-or.js",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/cannot-chain-head-with-logical-or.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/cannot-chain-tail-with-logical-and.js",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/cannot-chain-tail-with-logical-and.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/cannot-chain-tail-with-logical-or.js",
+      "status": "pass",
+      "zig": {
+        "error_name": "InvalidSyntax",
+        "assertions": 0,
+        "assertion_failed": false,
+        "phase": "parse"
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/cannot-chain-tail-with-logical-or.js",
+        "assertions": 0,
+        "error": "SyntaxError"
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/chainable.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/chainable.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/chainable-if-parenthesis-covered-logical-and.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/chainable-if-parenthesis-covered-logical-and.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/chainable-if-parenthesis-covered-logical-or.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 6,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/chainable-if-parenthesis-covered-logical-or.js",
+        "assertions": 6,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/chainable-with-bitwise-and.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/chainable-with-bitwise-and.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/chainable-with-bitwise-or.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/chainable-with-bitwise-or.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/chainable-with-bitwise-xor.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/chainable-with-bitwise-xor.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/follows-null.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/follows-null.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/follows-undefined.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 4,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/follows-undefined.js",
+        "assertions": 4,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/short-circuit-number-0.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/short-circuit-number-0.js",
+        "assertions": 11,
+        "error": null
+      }
+    },
+    {
+      "case": "test/language/expressions/coalesce/short-circuit-number-empty-string.js",
+      "status": "pass",
+      "zig": {
+        "error_name": null,
+        "assertions": 11,
+        "assertion_failed": false,
+        "phase": null
+      },
+      "chromium": {
+        "id": "test/language/expressions/coalesce/short-circuit-number-empty-string.js",
+        "assertions": 11,
+        "error": null
+      }
+    }
+  ]
+}

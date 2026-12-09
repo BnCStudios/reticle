@@ -1,0 +1,4581 @@
+{
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "counts": {
+    "chromium": {
+      "match": 126
+    },
+    "eligible_files_not_in_frozen_399": 37,
+    "files": {
+      "eligible": 63,
+      "outside_adapter": 73
+    },
+    "mode_cases": 126,
+    "pairs": 126,
+    "zig": {
+      "match": 126
+    }
+  },
+  "directories": [
+    "test/built-ins/BigInt/",
+    "test/language/literals/bigint/"
+  ],
+  "inventory": [
+    {
+      "blob": "21b7dddaa698bc0f5f4630067e0d8655fa63435c",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/arithmetic.js",
+      "sha256": "a48538dd76c48fad8128d71626192e6baa4a2672159de2b4824744f026fe08a5",
+      "status": "eligible"
+    },
+    {
+      "blob": "5dbc8cb1fbfe7a9656af3a8f6a7bc657ffcab908",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/asIntN.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "fac882f2c87d3053c857598b9142a1a98a0a7bbc",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/bigint-tobigint-errors.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "daaf58e849d42d07793a7bfc2f6f68a374719781",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/bigint-tobigint-toprimitive.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "485495f80ef751f2e6bc562007d44a53656be61e",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/bigint-tobigint-wrapped-values.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "a747739d4f20a4b103b696bd9ac3d4ff777982f5",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/bigint-tobigint.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "71e0c975a1189ecdc8f624d964ec24cd38de211e",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/bits-toindex-errors.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "56e46037bb61a3b385b6c2d4913c6c394142f310",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/bits-toindex-toprimitive.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "ba6aaa1d95b0c58f18f7331bae02bb4226d6eb3d",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/bits-toindex-wrapped-values.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "b880380c04438541d1129b5758b4435c6289dbdf",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/bits-toindex.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "e16083c70c25ffa07c26489fc66f539d8ca3f666",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/length.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "19fee7d49ccf341cdf8699d4f665ba2ccaf6e9bb",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/name.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "32a3db0abdf92c313b5f47fe541cf8f1e3908533",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/not-a-constructor.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "7444099dd83e7a56abf3c68b041290edfe367dbc",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asIntN/order-of-steps.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "87eaa419637bde5e9f525ea32c2cbb53b4c7a0fa",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/arithmetic.js",
+      "sha256": "b7234c7dcc28002bfa1618096f9a1f1fc1388056ef3446af1193148b1d685bcc",
+      "status": "eligible"
+    },
+    {
+      "blob": "17c7b4dcb59191a6603acf4f0202a95e5a6eaa6c",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/asUintN.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "cf84262203a345b75535f95454b716a1b389b65f",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/bigint-tobigint-errors.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "5807247de321515846d3ea3bf90cc2627b961535",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/bigint-tobigint-toprimitive.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "aedf6c0e99215ab7c9ca6fcc91fa50eae8eef45b",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/bigint-tobigint-wrapped-values.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "78014f961b935e50d096c35bb4f4b370f7068f2a",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/bigint-tobigint.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "f54e4e1145f56c93ef4913eb80630fa4786d356a",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/bits-toindex-errors.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "de2ca4ff095fde7f5ce8b135cd32be15cdc3375d",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/bits-toindex-toprimitive.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "6a7f5b1bbbb906bf2453757101ccd27612281fba",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/bits-toindex-wrapped-values.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "071f846b47905bd321801baa463192e86ee8b092",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/bits-toindex.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "1e738591ce194d1d1cda1042c2ea2f1abd2bb971",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/length.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "a9e14f702e4424268c690df2b906c65f1da2f10e",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/name.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "c48e1071cd06e2973738b72839beaf50e0cd498d",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/not-a-constructor.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "5f7b73c5632907a028bfe2c6ca3efb8a3a6d01d5",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/asUintN/order-of-steps.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "b3a02ab0b8bac824fe55ac228ba7439d873bfa84",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/call-value-of-when-to-string-present.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "50068afae5000a2c43d6705998c66dae3acb8ff0",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/constructor-coercion.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "5eb5def02c8abd1b6c9b4ca158a9db3b516d0a28",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/constructor-empty-string.js",
+      "sha256": "c5e0a0643e987a04eeff42f778b2de1efeaf15766010d29cfcd86431134f8dac",
+      "status": "eligible"
+    },
+    {
+      "blob": "1b675b4727bf226f204664170d38f848a91f4b59",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/constructor-from-binary-string.js",
+      "reason": "unsupported_expression",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "ecb128feed129f7aef0733ed201c271fcbe9f1cf",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/constructor-from-decimal-string.js",
+      "sha256": "b42f2dce0f8f0c880a12a5c2ecd46ca5cf244692af70d411d0fee0668903f1d6",
+      "status": "eligible"
+    },
+    {
+      "blob": "1841559d2a7064c8cc41c28df6cea60ca10c2594",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/constructor-from-hex-string.js",
+      "sha256": "179f23f2036c98510255b69a410fbac33b1194e14e36ab47b70aa75a717b9b84",
+      "status": "eligible"
+    },
+    {
+      "blob": "f4093fa96aebd4dfadf38f59ff6a145398f676a7",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/constructor-from-octal-string.js",
+      "sha256": "e10bcb47c1914d6c41c4c9d0f09c7ac4845b59c4047656d441863fee95ba05b9",
+      "status": "eligible"
+    },
+    {
+      "blob": "0e5defa0d91b5d9371e5510ec2d451653ff647e3",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/constructor-from-string-syntax-errors.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "a54d84b7a435b92215d0fadb44ceb2f6e1813ec7",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/constructor-integer.js",
+      "sha256": "31f7ade9c23f91c702b63001cde727643f6a854d06e330db136723d9bdbb6f23",
+      "status": "eligible"
+    },
+    {
+      "blob": "9ffdc45f461f2e407af9c92fba12381624018e7b",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/constructor-trailing-leading-spaces.js",
+      "sha256": "03fb3c392451ccc0e4968e1ecaad60e38b65d6c09a91dfd1dcd9ab5edd13a07b",
+      "status": "eligible"
+    },
+    {
+      "blob": "4636997ec5e750441bdd9d1d899488223480b22a",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/infinity-throws-rangeerror.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "8f5182e289a58771043c0bab9960ffeeb688ed87",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/is-a-constructor.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "aebe0f728bc8f49d945c93eea8f67f6f46b2ee86",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/length.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "1d962f866548bae9d09fc47dc9128ce3a2d6d9b0",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/name.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "3ca48bafcf2275e8c9336bf17dab0fd471b4a97c",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/nan-throws-rangeerror.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "4c53cfce8c56cb0ff9877977a317293c4bdee8e7",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/negative-infinity-throws.rangeerror.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "7f8f00ffcbef9c168e6a14aaa58b3819fcb4ec3d",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/non-integer-rangeerror.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "739dcfbf86e0626ed9b10e1d766adcf572957a54",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/parseInt/nonexistent.js",
+      "reason": "unsupported_structure",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "204b5ade8c9ae035c6e432f452e9908a2d2cb189",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prop-desc.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "30fb45d3c09e6594cb3750ed0bc7394d77773b52",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/proto.js",
+      "reason": "nonprimitive_member",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "a64ff70bf2d4e6f166509172c5ed21ba08b7eda5",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/Symbol.toStringTag.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "1cda45c44b3e9b31e9ad3c008ed6608b68481746",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/constructor.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "c17fd717d1c7acdb7d2bb817b78319027ba2b9c9",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/prop-desc.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "8d6890eec2fdb7bff1a3e05fdfb5876b246e7106",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/proto.js",
+      "reason": "nonprimitive_member",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "7ca45e23bc4966b52927d3f727df3d18918e7ba2",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toLocaleString/not-a-constructor.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "ddff8d36734812a5f4cf341b9c3ae4efec7eca6e",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/a-z.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "edcab3c8cad8115ea17e2587f9244a62b2a229ab",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/default-radix.js",
+      "reason": "unsupported_structure",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "80d29e25bd8a2b57f850729adb8757476b5836de",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/length.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "9587aaf4a64a4529eea165a0194950ab440b43f0",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/name.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "dd3b0db96908961306ca950a40024808fd29be33",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/not-a-constructor.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "ff0d9dd6e2b268f0ca4c8a5f415ab03d7c86b9fe",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/prop-desc.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "b9a4d0ad70f97fd304af7d7b613820bd0de85f86",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/prototype-call.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "ae93eae84eee1cb9a8a3be79a6fd316ed03602dd",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/radix-2-to-36.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "91e7dc68912e5ac8bec7e919df72610c14364153",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/radix-err.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "1b030fd7531f6310e951126c69e0c146d8793a4a",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/radix-tointegerorinfinity-throws-symbol.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "229e31b414d9d927acf9388d0902729de40dbb21",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/radix-tointegerorinfinity-throws-toprimitive-or-bigint.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "15d4cbbab8b90e8cf67799a1469950a3cb3c1264",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/string-is-code-units-of-decimal-digits-only.js",
+      "reason": "unsupported_structure",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "2ac6dde7dc031a33e6e22c553ce5ae37a6f22d96",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/toString/thisbigintvalue-not-valid-throws.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "97e10417129fa0066cd6a37762d8f15fc2f533ee",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/valueOf/cross-realm.js",
+      "reason": "unsupported_expression",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "5f4814aaa2dc0b5e5793b3157e4e2f2ed5fcb6b4",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/valueOf/length.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "a7b19be3ceaea03ebdf958132cefa3ca772beff9",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/valueOf/name.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "a9fceb7d029e0343e71fa4643dc4daad3f896230",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/valueOf/not-a-constructor.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "627388ced1ef7e38f6a2990f2f93d115fa81afbe",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/valueOf/prop-desc.js",
+      "reason": "external_harness",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "887b5f921e2ca2c94bb7ea36d1235c4d4bab4d10",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/valueOf/return.js",
+      "reason": "nonprimitive_member",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "88f9f40b62f6f82e2ed51ff4d2d30a8a9a2f11f2",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/valueOf/this-value-invalid-object-throws.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "9d2a1e13ed04336c1a361ac4281f0bbdb2338078",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/prototype/valueOf/this-value-invalid-primitive-throws.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "031a85e1ea31f5738691374168e087fefd18b4f1",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/tostring-throws.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "7e3cef1f394ab37debf77185e123973073e75309",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/valueof-throws.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "840b6be3224348c270e65a48450be6f18c7c497c",
+      "in_frozen_399": false,
+      "path": "test/built-ins/BigInt/wrapper-object-ordinary-toprimitive.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "46396daba29f240b49a67b2059ac097fb319bb96",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/binary-invalid-digit.js",
+      "sha256": "e7e79e572d5ad384bccacd1791828292eee524854c7614fda3007bebb4a73491",
+      "status": "eligible"
+    },
+    {
+      "blob": "aa2c095d1d1d48d973acd4a9c901c6a5fa942aab",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/exponent-part.js",
+      "reason": "unsupported_structure",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "e0e19f6cd3b79ceeb347d19045a100ec498bdc1c",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/hexadecimal-invalid-digit.js",
+      "sha256": "b1cbede6feac553e3bf1a3ede63ebcfcd9f4d17bee81a610bbbb8614212315c7",
+      "status": "eligible"
+    },
+    {
+      "blob": "5c4c9bbd3de6cd0e307d95c4fc2f4f1dff5a2ae5",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/legacy-octal-like-invalid-00n.js",
+      "sha256": "a4a6b6818d416192dd271a72a8ecea7f20118b3682996405f0838d282202e12c",
+      "status": "eligible"
+    },
+    {
+      "blob": "1f406259e5dac1508c8369e8e5f9b3578f518f80",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/legacy-octal-like-invalid-01n.js",
+      "sha256": "73ce6aee682f7f1a7e1c21b00e857359accff8f920e77b3f8eab4eb67eefc258",
+      "status": "eligible"
+    },
+    {
+      "blob": "b9b962cc2ce5696cc271de4ed32ba490bf8c812b",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/legacy-octal-like-invalid-07n.js",
+      "sha256": "df4a69fd8d9d50dc4f856c0b13d7ddf690cd70b33aaef15621860335e849b814",
+      "status": "eligible"
+    },
+    {
+      "blob": "683e8c1b60a9395636b5e18e71675e90e0b273d9",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/mv-is-not-integer-dil-dot-dds.js",
+      "reason": "unsupported_structure",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "756c5d719eb6685adeb7c2ba99ad697b0b4c6216",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/mv-is-not-integer-dot-dds.js",
+      "reason": "unsupported_structure",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "239a45dfc5c2dd2a17d75579b7f8d58b8859af74",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/non-octal-like-invalid-0008n.js",
+      "sha256": "5cedfb551348cf3ca64e1ff44e8e328380686ff7a973656e40be212375e9f9f0",
+      "status": "eligible"
+    },
+    {
+      "blob": "fbbc05312fd76239ca139fa551becb6d78d7b83d",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/non-octal-like-invalid-012348n.js",
+      "sha256": "f3a51359fe3a2aac2df8cadb3131d3f957b1202fddd357d740051a0f66ff4265",
+      "status": "eligible"
+    },
+    {
+      "blob": "9c7b06921e6719381f7d3b9243f41c0569c9d6b5",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/non-octal-like-invalid-08n.js",
+      "sha256": "4c4881b90775b2465561eff22a01d69a249f4beeeba3327f14fffeff9364eff9",
+      "status": "eligible"
+    },
+    {
+      "blob": "f8ef4935f428e6a0865230e08429542af1da33b9",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/non-octal-like-invalid-09n.js",
+      "sha256": "3b73c7fdc1c0b2e92278b5b221c901627d0acf7bc95ab126f55bd06d8cc9a9ea",
+      "status": "eligible"
+    },
+    {
+      "blob": "0a076f5d32a56cf2467d7f4d6b9d60e1da64edba",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd-err.js",
+      "sha256": "ea46a0267c19ac6e6c52f2d0b7144f9d4a94bc5ac60a07e74645bd86e85cea33",
+      "status": "eligible"
+    },
+    {
+      "blob": "f284d276adadbde46616624eede5b6d5468a218f",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd.js",
+      "sha256": "aba851664ecdd617c391ad2f6ab30c92a2969ef238cad3133cb46d5652f7c572",
+      "status": "eligible"
+    },
+    {
+      "blob": "cad1feec0fc3c02922322c0d5d9b87a074ecb581",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bds.js",
+      "sha256": "71bc7b82c5b675b9ebbbd5bc9702c3108bcd43c24ac141dd1544d88da9ab38f2",
+      "status": "eligible"
+    },
+    {
+      "blob": "4949452f6516a89752325ed10c170c882ae14021",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bd.js",
+      "sha256": "379c4397060b563b321703cd486d640ae6e61ccc37c566113aeb75ebef7238f5",
+      "status": "eligible"
+    },
+    {
+      "blob": "8f8bc77f23cfeaf40fbf20b5422f6e08ef6dc1a8",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bds.js",
+      "sha256": "7d8d155b3cbd80b7e09c8c70222f99f6f3159377efaa32a7ab95f2b64fa4fb26",
+      "status": "eligible"
+    },
+    {
+      "blob": "352019f6e5c18e669de2d1e8a882cfaeac6e428a",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-dunder-err.js",
+      "sha256": "5b8e6cff65239bb704c179511fcf75bea809ba0d2ca1c502c734195d48df05c0",
+      "status": "eligible"
+    },
+    {
+      "blob": "8e6113be0307fdfd2cf4600a42056166d2253b79",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-err.js",
+      "sha256": "c9e07901f7ebc35d867c04b9d8d67b89a9160a64f018ce0f9f5f4f18d3b418b1",
+      "status": "eligible"
+    },
+    {
+      "blob": "46fda9a052a3cf48f0375b16d8ed4e105142eef7",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dd-one-of.js",
+      "sha256": "83e6133015833dfccc1ff898d97c7f1f92b49dc8a11af5dcd36c5b9ea3d94d99",
+      "status": "eligible"
+    },
+    {
+      "blob": "4faf06f03a26cc50cac06917ab1f1fc7a8a8c8a1",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dds-dunder-err.js",
+      "sha256": "56db22f92885a21b9ffdf8cc403badb46401edc78380693be0b7ba05206605f4",
+      "status": "eligible"
+    },
+    {
+      "blob": "f3a0b2af42fd3c7f8c78097b1c816672cfb1513e",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-err.js",
+      "sha256": "03ed105cdbdcee4d24a0bf89eb62af2f2d7d0f90945ec73f7f32ab1820a9d6c7",
+      "status": "eligible"
+    },
+    {
+      "blob": "2ecb7a4a4fc79d187fde53c5c0272fed1d869422",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dd.js",
+      "sha256": "dc40664c1db9fbd19775d1e3e79a409ec5c84f5e3092d7142be746751eb7323a",
+      "status": "eligible"
+    },
+    {
+      "blob": "7436225b64a28aa35da51c0030c6135799339677",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dds-dunder-err.js",
+      "sha256": "544df61385781d8d9c05f77321519931805d42f86f0e832d3ede6a732c25675d",
+      "status": "eligible"
+    },
+    {
+      "blob": "be6b56e9c3f87d9308cfd7d7f1411b3f0afa58cd",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-err.js",
+      "sha256": "ea4b66128825d142b54e65fdd66ca7c1cc79049a91791307ccc46196782301ed",
+      "status": "eligible"
+    },
+    {
+      "blob": "4caf506d7a70d4dcee3da662b9bcb4b19bb7df79",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd-err.js",
+      "sha256": "ecb0f673be015f49c57351b5238e2977c239dd9c3736b9790e40d3fd2a419521",
+      "status": "eligible"
+    },
+    {
+      "blob": "d12a37d2fe4f88c289a5751f3ef0dd5626ee7b51",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd.js",
+      "sha256": "4e9d510b76e144f2415a33152cd72a6423e7c7bfb3cba8af211a3a1263e13f9f",
+      "status": "eligible"
+    },
+    {
+      "blob": "bfd203a8a1186633f6921b933cc3f80810757b42",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hds.js",
+      "sha256": "6cd3e4ec5afd57c6292fbf0db82c642d163de4095f88b627c7bad43b7c2b3849",
+      "status": "eligible"
+    },
+    {
+      "blob": "a4fcc57a4de2ea701bbc4f96035231408ee59246",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hd.js",
+      "sha256": "8e3fd54090995c443d55d55199091453507f681580ba87b87b694efd1a044565",
+      "status": "eligible"
+    },
+    {
+      "blob": "43846d8801d4ff422757f61be407e77619590ae6",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hds.js",
+      "sha256": "0fb75bdbac49db5d63b285782d7497838271387ba75152b027f4ae191f66cbbb",
+      "status": "eligible"
+    },
+    {
+      "blob": "72b1c7ee9dbe2974aefca4051648905600c5650c",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-dunder-err.js",
+      "sha256": "dbd4fc268a1b67f7971cb6cb0d43b277b96c79c1ddccfcc2bd081edce3437cb9",
+      "status": "eligible"
+    },
+    {
+      "blob": "f2c87cb83751ec2d3c465deb6ac97864fe2643de",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-err.js",
+      "sha256": "38f7ef45e5b0c9823d9012651cf640e1c0759e6959474f7564d583254a0d0570",
+      "status": "eligible"
+    },
+    {
+      "blob": "2e4b27ca33247efd6c383dde30efd4c58ed5d2b4",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-od-nsl-od-one-of.js",
+      "sha256": "40ac81696886e4579a66b36141c898dc518d0db6e6c3870c1cc3c6009a94a72e",
+      "status": "eligible"
+    },
+    {
+      "blob": "33c7116ca08e17a4f58cbfaa26a5df6d1502bce1",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-00-err.js",
+      "sha256": "1330df4497a1782071c3dda20621989b2f55d0543c0ee2e55dbc713aa72860a8",
+      "status": "eligible"
+    },
+    {
+      "blob": "58d16fe1d6d5d4e77f638d79254ba01d85a1cf29",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-01-err.js",
+      "sha256": "50692ae25756b7bea857a8c5bdacd716692f0a3784b102aa8c4b54d44bc3fe12",
+      "status": "eligible"
+    },
+    {
+      "blob": "85e65fd90cd7f455a59adaba338ff52b5065b043",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-07-err.js",
+      "sha256": "dde129e2a55c0a17ca61df5553927b01e31451513ebb81c01d5f5924a84e2826",
+      "status": "eligible"
+    },
+    {
+      "blob": "899d939afbdebb2204737e61d8103dbc3d15f828",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_0-err.js",
+      "sha256": "f3a4a522d71ca88ba6f37dde2601ccc4ded9e6a1e99fa054430dd311885e3f1e",
+      "status": "eligible"
+    },
+    {
+      "blob": "4e03c7cea0f69f1e846c3a3c8829dcbd0f22b592",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_1-err.js",
+      "sha256": "e4b5569e2ad4c5e886d369a3ea46c44103cd910c606d79314c6b522e3909208c",
+      "status": "eligible"
+    },
+    {
+      "blob": "8abc8c282ccfa721160f9c56e256ac5b7ba5bfc1",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_7-err.js",
+      "sha256": "ca1552ca502505976df4cf1cae9d5659573c6c502a629be3c3c09f9afa37e8fb",
+      "status": "eligible"
+    },
+    {
+      "blob": "73dc7407995a0702392239def8e859c2349a615b",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-08-err.js",
+      "sha256": "90c118cec9949a35ccb022f27ab1fbe72e9de506ead2e6bcb346e4089c803c0f",
+      "status": "eligible"
+    },
+    {
+      "blob": "3b15ee9f070abc7ba51564b5531f918f3cc0d896",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-09-err.js",
+      "sha256": "54cc9c3ebde3348fa8eb1e81b760afe5aa32ce845cad31f4f4fc5c0ef964cbc2",
+      "status": "eligible"
+    },
+    {
+      "blob": "d338c2406129f431fc37647db4eb0d7466ef79dd",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_8-err.js",
+      "sha256": "c9944c222dbfc5d1ae97cfa54478383b08da961e23c30993fa5ad7138a0d38d9",
+      "status": "eligible"
+    },
+    {
+      "blob": "6f35f3a3f8fc9ade4ac24d579358ac98e5643d2a",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_9-err.js",
+      "sha256": "5218d9e9f313445eb849ef537ba1bdde61311ea9a6b46e8291de0dac2c1643dc",
+      "status": "eligible"
+    },
+    {
+      "blob": "a60c20281e8054dcdefc1b7e2b95624d3c754669",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd-one-of.js",
+      "sha256": "0ec629e76d7141c234eebbb6a8a9b2948e1aa4fcdf39ddbc831d7b5289943d4b",
+      "status": "eligible"
+    },
+    {
+      "blob": "15161947775c218c9a61ede8b74f21cb01d1d409",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd.js",
+      "sha256": "25ab69a31964589947ff2ed0a10a0d2660c3464f4aaf862572c183b5eb4b4279",
+      "status": "eligible"
+    },
+    {
+      "blob": "be881a01127f83242e1a8a23ae16492e8047ce8e",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-dunder-err.js",
+      "sha256": "b19d6112293f96813a92def461aa7f98f5967dacf3cf066ea269f8c013a3f5c4",
+      "status": "eligible"
+    },
+    {
+      "blob": "c04c929a46f67a578810ae806cd17243038583b4",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-leading-zero-err.js",
+      "sha256": "32ef780356e2808c96ccf0eb2707b99c91c2fe15d867dad749f9e73eed82f1ff",
+      "status": "eligible"
+    },
+    {
+      "blob": "a732cefc38e7ce97d5717c6f35bd13495cc6282d",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds.js",
+      "sha256": "7312b3c5d81acdaa4a998f5ad62293ebe7897c04e116268a626de3ad6ff68304",
+      "status": "eligible"
+    },
+    {
+      "blob": "3718509af7fbda1ab76b7ea535b31ab764437074",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-dunder-err.js",
+      "sha256": "6357479a87b2624057fca63f8b9e5d4163d80bbd8e8d229799ecb662ea3b19df",
+      "status": "eligible"
+    },
+    {
+      "blob": "58c7cefa84c8c4a40cf51ccb4b7cb1b8e5ba0b80",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-err.js",
+      "sha256": "8d4479084c323a149f78d3c22043053c4389381bf8ba64e2bd9e5fac303455a5",
+      "status": "eligible"
+    },
+    {
+      "blob": "0a9e2bcc6bd873560478e1a63b8da8a9e26e2dbc",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-err.js",
+      "sha256": "c8ef002dcbaa83220f7103a9ba506fa439041093e62d68c6511fc96edf893477",
+      "status": "eligible"
+    },
+    {
+      "blob": "f7972983a00ce90c69b9cc2ab8cc4a920742884d",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-one-of.js",
+      "sha256": "13b914896aab7c0af395d5365cc82a08202cf7cbcfd01823b8facf25bbc71500",
+      "status": "eligible"
+    },
+    {
+      "blob": "5e123933555661352423f4228da8c1ed91ce2b59",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od.js",
+      "sha256": "27685d382136b8307aaa67c33c90ff126bdcdc8b6630285936871958ad4c2373",
+      "status": "eligible"
+    },
+    {
+      "blob": "9478005ab9dc8a24a40356920c06ca34eff1749d",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-ods.js",
+      "sha256": "3059cfe62442427ab57ff4a46b42e7ea8835ce1ec38d227bab79224fd0aaabb0",
+      "status": "eligible"
+    },
+    {
+      "blob": "70b433e66b0e12146afb9d19fe3c5f0d88068eb3",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-od.js",
+      "sha256": "3cff379121d2cf6480765a1a86bd18f9c594856e7b47ba27c46d85fc797fceeb",
+      "status": "eligible"
+    },
+    {
+      "blob": "2b2ce48486a1069993ee1bb6c510c32727d10b40",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-ods.js",
+      "sha256": "db2b86e98b82421197a4f479f03b52967d15f004ac550e13b0713c2b8f4e28e0",
+      "status": "eligible"
+    },
+    {
+      "blob": "3453f115ae3bf5391ae17af6463dc2e1ec10fd55",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-sign-minus-dds-nsl-dd.js",
+      "sha256": "13fba2495cbda572c708d7203458b6681d62ef21d88eb292fd227acf23a30c3e",
+      "status": "eligible"
+    },
+    {
+      "blob": "3ae1602e8aa2440e53848e7ad0279b5c3f58d13a",
+      "in_frozen_399": false,
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-unicode-err.js",
+      "reason": "unsupported_token",
+      "status": "outside_adapter"
+    },
+    {
+      "blob": "13a345c159bd7e866d3b88dd1b551fc4d9454d09",
+      "in_frozen_399": true,
+      "path": "test/language/literals/bigint/octal-invalid-digit.js",
+      "sha256": "e5a5e3dd821b995f2f541c96998c3763faeaefc419e26a139afc20d3b140f884",
+      "status": "eligible"
+    }
+  ],
+  "results": [
+    {
+      "blob": "21b7dddaa698bc0f5f4630067e0d8655fa63435c",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/asIntN/arithmetic.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 38
+      },
+      "id": "test/built-ins/BigInt/asIntN/arithmetic.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/built-ins/BigInt/asIntN/arithmetic.js",
+      "sha256": "a48538dd76c48fad8128d71626192e6baa4a2672159de2b4824744f026fe08a5",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "21b7dddaa698bc0f5f4630067e0d8655fa63435c",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/asIntN/arithmetic.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 38
+      },
+      "id": "test/built-ins/BigInt/asIntN/arithmetic.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/built-ins/BigInt/asIntN/arithmetic.js",
+      "sha256": "a48538dd76c48fad8128d71626192e6baa4a2672159de2b4824744f026fe08a5",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "87eaa419637bde5e9f525ea32c2cbb53b4c7a0fa",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/asUintN/arithmetic.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 38
+      },
+      "id": "test/built-ins/BigInt/asUintN/arithmetic.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/built-ins/BigInt/asUintN/arithmetic.js",
+      "sha256": "b7234c7dcc28002bfa1618096f9a1f1fc1388056ef3446af1193148b1d685bcc",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "87eaa419637bde5e9f525ea32c2cbb53b4c7a0fa",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/asUintN/arithmetic.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 38
+      },
+      "id": "test/built-ins/BigInt/asUintN/arithmetic.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/built-ins/BigInt/asUintN/arithmetic.js",
+      "sha256": "b7234c7dcc28002bfa1618096f9a1f1fc1388056ef3446af1193148b1d685bcc",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 38,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "5eb5def02c8abd1b6c9b4ca158a9db3b516d0a28",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-empty-string.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/built-ins/BigInt/constructor-empty-string.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/built-ins/BigInt/constructor-empty-string.js",
+      "sha256": "c5e0a0643e987a04eeff42f778b2de1efeaf15766010d29cfcd86431134f8dac",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "5eb5def02c8abd1b6c9b4ca158a9db3b516d0a28",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-empty-string.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/built-ins/BigInt/constructor-empty-string.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/built-ins/BigInt/constructor-empty-string.js",
+      "sha256": "c5e0a0643e987a04eeff42f778b2de1efeaf15766010d29cfcd86431134f8dac",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "ecb128feed129f7aef0733ed201c271fcbe9f1cf",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-from-decimal-string.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/built-ins/BigInt/constructor-from-decimal-string.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/built-ins/BigInt/constructor-from-decimal-string.js",
+      "sha256": "b42f2dce0f8f0c880a12a5c2ecd46ca5cf244692af70d411d0fee0668903f1d6",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "ecb128feed129f7aef0733ed201c271fcbe9f1cf",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-from-decimal-string.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/built-ins/BigInt/constructor-from-decimal-string.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/built-ins/BigInt/constructor-from-decimal-string.js",
+      "sha256": "b42f2dce0f8f0c880a12a5c2ecd46ca5cf244692af70d411d0fee0668903f1d6",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "1841559d2a7064c8cc41c28df6cea60ca10c2594",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-from-hex-string.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 8
+      },
+      "id": "test/built-ins/BigInt/constructor-from-hex-string.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/built-ins/BigInt/constructor-from-hex-string.js",
+      "sha256": "179f23f2036c98510255b69a410fbac33b1194e14e36ab47b70aa75a717b9b84",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "1841559d2a7064c8cc41c28df6cea60ca10c2594",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-from-hex-string.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 8
+      },
+      "id": "test/built-ins/BigInt/constructor-from-hex-string.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/built-ins/BigInt/constructor-from-hex-string.js",
+      "sha256": "179f23f2036c98510255b69a410fbac33b1194e14e36ab47b70aa75a717b9b84",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "f4093fa96aebd4dfadf38f59ff6a145398f676a7",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-from-octal-string.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/built-ins/BigInt/constructor-from-octal-string.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/built-ins/BigInt/constructor-from-octal-string.js",
+      "sha256": "e10bcb47c1914d6c41c4c9d0f09c7ac4845b59c4047656d441863fee95ba05b9",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "f4093fa96aebd4dfadf38f59ff6a145398f676a7",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-from-octal-string.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/built-ins/BigInt/constructor-from-octal-string.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/built-ins/BigInt/constructor-from-octal-string.js",
+      "sha256": "e10bcb47c1914d6c41c4c9d0f09c7ac4845b59c4047656d441863fee95ba05b9",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "a54d84b7a435b92215d0fadb44ceb2f6e1813ec7",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-integer.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 8
+      },
+      "id": "test/built-ins/BigInt/constructor-integer.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/built-ins/BigInt/constructor-integer.js",
+      "sha256": "31f7ade9c23f91c702b63001cde727643f6a854d06e330db136723d9bdbb6f23",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "a54d84b7a435b92215d0fadb44ceb2f6e1813ec7",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-integer.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 8
+      },
+      "id": "test/built-ins/BigInt/constructor-integer.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/built-ins/BigInt/constructor-integer.js",
+      "sha256": "31f7ade9c23f91c702b63001cde727643f6a854d06e330db136723d9bdbb6f23",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "9ffdc45f461f2e407af9c92fba12381624018e7b",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-trailing-leading-spaces.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 5
+      },
+      "id": "test/built-ins/BigInt/constructor-trailing-leading-spaces.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/built-ins/BigInt/constructor-trailing-leading-spaces.js",
+      "sha256": "03fb3c392451ccc0e4968e1ecaad60e38b65d6c09a91dfd1dcd9ab5edd13a07b",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "9ffdc45f461f2e407af9c92fba12381624018e7b",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/BigInt/constructor-trailing-leading-spaces.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 5
+      },
+      "id": "test/built-ins/BigInt/constructor-trailing-leading-spaces.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/built-ins/BigInt/constructor-trailing-leading-spaces.js",
+      "sha256": "03fb3c392451ccc0e4968e1ecaad60e38b65d6c09a91dfd1dcd9ab5edd13a07b",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "46396daba29f240b49a67b2059ac097fb319bb96",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/binary-invalid-digit.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/binary-invalid-digit.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/binary-invalid-digit.js",
+      "sha256": "e7e79e572d5ad384bccacd1791828292eee524854c7614fda3007bebb4a73491",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "46396daba29f240b49a67b2059ac097fb319bb96",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/binary-invalid-digit.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/binary-invalid-digit.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/binary-invalid-digit.js",
+      "sha256": "e7e79e572d5ad384bccacd1791828292eee524854c7614fda3007bebb4a73491",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "e0e19f6cd3b79ceeb347d19045a100ec498bdc1c",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/hexadecimal-invalid-digit.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/hexadecimal-invalid-digit.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/hexadecimal-invalid-digit.js",
+      "sha256": "b1cbede6feac553e3bf1a3ede63ebcfcd9f4d17bee81a610bbbb8614212315c7",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "e0e19f6cd3b79ceeb347d19045a100ec498bdc1c",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/hexadecimal-invalid-digit.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/hexadecimal-invalid-digit.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/hexadecimal-invalid-digit.js",
+      "sha256": "b1cbede6feac553e3bf1a3ede63ebcfcd9f4d17bee81a610bbbb8614212315c7",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "5c4c9bbd3de6cd0e307d95c4fc2f4f1dff5a2ae5",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/legacy-octal-like-invalid-00n.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/legacy-octal-like-invalid-00n.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/legacy-octal-like-invalid-00n.js",
+      "sha256": "a4a6b6818d416192dd271a72a8ecea7f20118b3682996405f0838d282202e12c",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "5c4c9bbd3de6cd0e307d95c4fc2f4f1dff5a2ae5",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/legacy-octal-like-invalid-00n.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/legacy-octal-like-invalid-00n.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/legacy-octal-like-invalid-00n.js",
+      "sha256": "a4a6b6818d416192dd271a72a8ecea7f20118b3682996405f0838d282202e12c",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "1f406259e5dac1508c8369e8e5f9b3578f518f80",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/legacy-octal-like-invalid-01n.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/legacy-octal-like-invalid-01n.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/legacy-octal-like-invalid-01n.js",
+      "sha256": "73ce6aee682f7f1a7e1c21b00e857359accff8f920e77b3f8eab4eb67eefc258",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "1f406259e5dac1508c8369e8e5f9b3578f518f80",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/legacy-octal-like-invalid-01n.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/legacy-octal-like-invalid-01n.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/legacy-octal-like-invalid-01n.js",
+      "sha256": "73ce6aee682f7f1a7e1c21b00e857359accff8f920e77b3f8eab4eb67eefc258",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "b9b962cc2ce5696cc271de4ed32ba490bf8c812b",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/legacy-octal-like-invalid-07n.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/legacy-octal-like-invalid-07n.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/legacy-octal-like-invalid-07n.js",
+      "sha256": "df4a69fd8d9d50dc4f856c0b13d7ddf690cd70b33aaef15621860335e849b814",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "b9b962cc2ce5696cc271de4ed32ba490bf8c812b",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/legacy-octal-like-invalid-07n.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/legacy-octal-like-invalid-07n.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/legacy-octal-like-invalid-07n.js",
+      "sha256": "df4a69fd8d9d50dc4f856c0b13d7ddf690cd70b33aaef15621860335e849b814",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "239a45dfc5c2dd2a17d75579b7f8d58b8859af74",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/non-octal-like-invalid-0008n.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/non-octal-like-invalid-0008n.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/non-octal-like-invalid-0008n.js",
+      "sha256": "5cedfb551348cf3ca64e1ff44e8e328380686ff7a973656e40be212375e9f9f0",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "239a45dfc5c2dd2a17d75579b7f8d58b8859af74",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/non-octal-like-invalid-0008n.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/non-octal-like-invalid-0008n.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/non-octal-like-invalid-0008n.js",
+      "sha256": "5cedfb551348cf3ca64e1ff44e8e328380686ff7a973656e40be212375e9f9f0",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "fbbc05312fd76239ca139fa551becb6d78d7b83d",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/non-octal-like-invalid-012348n.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/non-octal-like-invalid-012348n.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/non-octal-like-invalid-012348n.js",
+      "sha256": "f3a51359fe3a2aac2df8cadb3131d3f957b1202fddd357d740051a0f66ff4265",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "fbbc05312fd76239ca139fa551becb6d78d7b83d",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/non-octal-like-invalid-012348n.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/non-octal-like-invalid-012348n.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/non-octal-like-invalid-012348n.js",
+      "sha256": "f3a51359fe3a2aac2df8cadb3131d3f957b1202fddd357d740051a0f66ff4265",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "9c7b06921e6719381f7d3b9243f41c0569c9d6b5",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/non-octal-like-invalid-08n.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/non-octal-like-invalid-08n.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/non-octal-like-invalid-08n.js",
+      "sha256": "4c4881b90775b2465561eff22a01d69a249f4beeeba3327f14fffeff9364eff9",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "9c7b06921e6719381f7d3b9243f41c0569c9d6b5",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/non-octal-like-invalid-08n.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/non-octal-like-invalid-08n.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/non-octal-like-invalid-08n.js",
+      "sha256": "4c4881b90775b2465561eff22a01d69a249f4beeeba3327f14fffeff9364eff9",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "f8ef4935f428e6a0865230e08429542af1da33b9",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/non-octal-like-invalid-09n.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/non-octal-like-invalid-09n.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/non-octal-like-invalid-09n.js",
+      "sha256": "3b73c7fdc1c0b2e92278b5b221c901627d0acf7bc95ab126f55bd06d8cc9a9ea",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "f8ef4935f428e6a0865230e08429542af1da33b9",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/non-octal-like-invalid-09n.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/non-octal-like-invalid-09n.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/non-octal-like-invalid-09n.js",
+      "sha256": "3b73c7fdc1c0b2e92278b5b221c901627d0acf7bc95ab126f55bd06d8cc9a9ea",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "0a076f5d32a56cf2467d7f4d6b9d60e1da64edba",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd-err.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd-err.js",
+      "sha256": "ea46a0267c19ac6e6c52f2d0b7144f9d4a94bc5ac60a07e74645bd86e85cea33",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "0a076f5d32a56cf2467d7f4d6b9d60e1da64edba",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd-err.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd-err.js",
+      "sha256": "ea46a0267c19ac6e6c52f2d0b7144f9d4a94bc5ac60a07e74645bd86e85cea33",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "f284d276adadbde46616624eede5b6d5468a218f",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd.js",
+      "sha256": "aba851664ecdd617c391ad2f6ab30c92a2969ef238cad3133cb46d5652f7c572",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "f284d276adadbde46616624eede5b6d5468a218f",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bd.js",
+      "sha256": "aba851664ecdd617c391ad2f6ab30c92a2969ef238cad3133cb46d5652f7c572",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "cad1feec0fc3c02922322c0d5d9b87a074ecb581",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bds.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bds.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bds.js",
+      "sha256": "71bc7b82c5b675b9ebbbd5bc9702c3108bcd43c24ac141dd1544d88da9ab38f2",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "cad1feec0fc3c02922322c0d5d9b87a074ecb581",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bds.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bds.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bd-nsl-bds.js",
+      "sha256": "71bc7b82c5b675b9ebbbd5bc9702c3108bcd43c24ac141dd1544d88da9ab38f2",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "4949452f6516a89752325ed10c170c882ae14021",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bd.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bd.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bd.js",
+      "sha256": "379c4397060b563b321703cd486d640ae6e61ccc37c566113aeb75ebef7238f5",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "4949452f6516a89752325ed10c170c882ae14021",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bd.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bd.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bd.js",
+      "sha256": "379c4397060b563b321703cd486d640ae6e61ccc37c566113aeb75ebef7238f5",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "8f8bc77f23cfeaf40fbf20b5422f6e08ef6dc1a8",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bds.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bds.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bds.js",
+      "sha256": "7d8d155b3cbd80b7e09c8c70222f99f6f3159377efaa32a7ab95f2b64fa4fb26",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "8f8bc77f23cfeaf40fbf20b5422f6e08ef6dc1a8",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bds.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bds.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-bds-nsl-bds.js",
+      "sha256": "7d8d155b3cbd80b7e09c8c70222f99f6f3159377efaa32a7ab95f2b64fa4fb26",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "352019f6e5c18e669de2d1e8a882cfaeac6e428a",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-dunder-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-dunder-err.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-dunder-err.js",
+      "sha256": "5b8e6cff65239bb704c179511fcf75bea809ba0d2ca1c502c734195d48df05c0",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "352019f6e5c18e669de2d1e8a882cfaeac6e428a",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-dunder-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-dunder-err.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-dunder-err.js",
+      "sha256": "5b8e6cff65239bb704c179511fcf75bea809ba0d2ca1c502c734195d48df05c0",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "8e6113be0307fdfd2cf4600a42056166d2253b79",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-err.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-err.js",
+      "sha256": "c9e07901f7ebc35d867c04b9d8d67b89a9160a64f018ce0f9f5f4f18d3b418b1",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "8e6113be0307fdfd2cf4600a42056166d2253b79",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-err.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-bil-nsl-bd-err.js",
+      "sha256": "c9e07901f7ebc35d867c04b9d8d67b89a9160a64f018ce0f9f5f4f18d3b418b1",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "46fda9a052a3cf48f0375b16d8ed4e105142eef7",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dd-one-of.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dd-one-of.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dd-one-of.js",
+      "sha256": "83e6133015833dfccc1ff898d97c7f1f92b49dc8a11af5dcd36c5b9ea3d94d99",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "46fda9a052a3cf48f0375b16d8ed4e105142eef7",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dd-one-of.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dd-one-of.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dd-one-of.js",
+      "sha256": "83e6133015833dfccc1ff898d97c7f1f92b49dc8a11af5dcd36c5b9ea3d94d99",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "4faf06f03a26cc50cac06917ab1f1fc7a8a8c8a1",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dds-dunder-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dds-dunder-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dds-dunder-err.js",
+      "sha256": "56db22f92885a21b9ffdf8cc403badb46401edc78380693be0b7ba05206605f4",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "4faf06f03a26cc50cac06917ab1f1fc7a8a8c8a1",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dds-dunder-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dds-dunder-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-dds-dunder-err.js",
+      "sha256": "56db22f92885a21b9ffdf8cc403badb46401edc78380693be0b7ba05206605f4",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "f3a0b2af42fd3c7f8c78097b1c816672cfb1513e",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-err.js",
+      "sha256": "03ed105cdbdcee4d24a0bf89eb62af2f2d7d0f90945ec73f7f32ab1820a9d6c7",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "f3a0b2af42fd3c7f8c78097b1c816672cfb1513e",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dd-nsl-err.js",
+      "sha256": "03ed105cdbdcee4d24a0bf89eb62af2f2d7d0f90945ec73f7f32ab1820a9d6c7",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "2ecb7a4a4fc79d187fde53c5c0272fed1d869422",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dd.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dd.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dd.js",
+      "sha256": "dc40664c1db9fbd19775d1e3e79a409ec5c84f5e3092d7142be746751eb7323a",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "2ecb7a4a4fc79d187fde53c5c0272fed1d869422",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dd.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dd.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dd.js",
+      "sha256": "dc40664c1db9fbd19775d1e3e79a409ec5c84f5e3092d7142be746751eb7323a",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "7436225b64a28aa35da51c0030c6135799339677",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dds-dunder-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dds-dunder-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dds-dunder-err.js",
+      "sha256": "544df61385781d8d9c05f77321519931805d42f86f0e832d3ede6a732c25675d",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "7436225b64a28aa35da51c0030c6135799339677",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dds-dunder-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dds-dunder-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-dds-dunder-err.js",
+      "sha256": "544df61385781d8d9c05f77321519931805d42f86f0e832d3ede6a732c25675d",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "be6b56e9c3f87d9308cfd7d7f1411b3f0afa58cd",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-err.js",
+      "sha256": "ea4b66128825d142b54e65fdd66ca7c1cc79049a91791307ccc46196782301ed",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "be6b56e9c3f87d9308cfd7d7f1411b3f0afa58cd",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-dds-nsl-err.js",
+      "sha256": "ea4b66128825d142b54e65fdd66ca7c1cc79049a91791307ccc46196782301ed",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "4caf506d7a70d4dcee3da662b9bcb4b19bb7df79",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd-err.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd-err.js",
+      "sha256": "ecb0f673be015f49c57351b5238e2977c239dd9c3736b9790e40d3fd2a419521",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "4caf506d7a70d4dcee3da662b9bcb4b19bb7df79",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd-err.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd-err.js",
+      "sha256": "ecb0f673be015f49c57351b5238e2977c239dd9c3736b9790e40d3fd2a419521",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "d12a37d2fe4f88c289a5751f3ef0dd5626ee7b51",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd.js",
+      "sha256": "4e9d510b76e144f2415a33152cd72a6423e7c7bfb3cba8af211a3a1263e13f9f",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "d12a37d2fe4f88c289a5751f3ef0dd5626ee7b51",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hd.js",
+      "sha256": "4e9d510b76e144f2415a33152cd72a6423e7c7bfb3cba8af211a3a1263e13f9f",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "bfd203a8a1186633f6921b933cc3f80810757b42",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hds.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hds.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hds.js",
+      "sha256": "6cd3e4ec5afd57c6292fbf0db82c642d163de4095f88b627c7bad43b7c2b3849",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "bfd203a8a1186633f6921b933cc3f80810757b42",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hds.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hds.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hd-nsl-hds.js",
+      "sha256": "6cd3e4ec5afd57c6292fbf0db82c642d163de4095f88b627c7bad43b7c2b3849",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "a4fcc57a4de2ea701bbc4f96035231408ee59246",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hd.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hd.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hd.js",
+      "sha256": "8e3fd54090995c443d55d55199091453507f681580ba87b87b694efd1a044565",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "a4fcc57a4de2ea701bbc4f96035231408ee59246",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hd.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hd.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hd.js",
+      "sha256": "8e3fd54090995c443d55d55199091453507f681580ba87b87b694efd1a044565",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "43846d8801d4ff422757f61be407e77619590ae6",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hds.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hds.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hds.js",
+      "sha256": "0fb75bdbac49db5d63b285782d7497838271387ba75152b027f4ae191f66cbbb",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "43846d8801d4ff422757f61be407e77619590ae6",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hds.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hds.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-hds-nsl-hds.js",
+      "sha256": "0fb75bdbac49db5d63b285782d7497838271387ba75152b027f4ae191f66cbbb",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "72b1c7ee9dbe2974aefca4051648905600c5650c",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-dunder-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-dunder-err.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-dunder-err.js",
+      "sha256": "dbd4fc268a1b67f7971cb6cb0d43b277b96c79c1ddccfcc2bd081edce3437cb9",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "72b1c7ee9dbe2974aefca4051648905600c5650c",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-dunder-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-dunder-err.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-dunder-err.js",
+      "sha256": "dbd4fc268a1b67f7971cb6cb0d43b277b96c79c1ddccfcc2bd081edce3437cb9",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "f2c87cb83751ec2d3c465deb6ac97864fe2643de",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-err.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-err.js",
+      "sha256": "38f7ef45e5b0c9823d9012651cf640e1c0759e6959474f7564d583254a0d0570",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "f2c87cb83751ec2d3c465deb6ac97864fe2643de",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-err.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-nsl-hd-err.js",
+      "sha256": "38f7ef45e5b0c9823d9012651cf640e1c0759e6959474f7564d583254a0d0570",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "2e4b27ca33247efd6c383dde30efd4c58ed5d2b4",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 22,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-od-nsl-od-one-of.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 22
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-od-nsl-od-one-of.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-od-nsl-od-one-of.js",
+      "sha256": "40ac81696886e4579a66b36141c898dc518d0db6e6c3870c1cc3c6009a94a72e",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 22,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "2e4b27ca33247efd6c383dde30efd4c58ed5d2b4",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 22,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-od-nsl-od-one-of.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 22
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-od-nsl-od-one-of.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-hil-od-nsl-od-one-of.js",
+      "sha256": "40ac81696886e4579a66b36141c898dc518d0db6e6c3870c1cc3c6009a94a72e",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 22,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "33c7116ca08e17a4f58cbfaa26a5df6d1502bce1",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-00-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-00-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-00-err.js",
+      "sha256": "1330df4497a1782071c3dda20621989b2f55d0543c0ee2e55dbc713aa72860a8",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "33c7116ca08e17a4f58cbfaa26a5df6d1502bce1",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-00-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-00-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-00-err.js",
+      "sha256": "1330df4497a1782071c3dda20621989b2f55d0543c0ee2e55dbc713aa72860a8",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "58d16fe1d6d5d4e77f638d79254ba01d85a1cf29",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-01-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-01-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-01-err.js",
+      "sha256": "50692ae25756b7bea857a8c5bdacd716692f0a3784b102aa8c4b54d44bc3fe12",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "58d16fe1d6d5d4e77f638d79254ba01d85a1cf29",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-01-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-01-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-01-err.js",
+      "sha256": "50692ae25756b7bea857a8c5bdacd716692f0a3784b102aa8c4b54d44bc3fe12",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "85e65fd90cd7f455a59adaba338ff52b5065b043",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-07-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-07-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-07-err.js",
+      "sha256": "dde129e2a55c0a17ca61df5553927b01e31451513ebb81c01d5f5924a84e2826",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "85e65fd90cd7f455a59adaba338ff52b5065b043",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-07-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-07-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-07-err.js",
+      "sha256": "dde129e2a55c0a17ca61df5553927b01e31451513ebb81c01d5f5924a84e2826",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "899d939afbdebb2204737e61d8103dbc3d15f828",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_0-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_0-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_0-err.js",
+      "sha256": "f3a4a522d71ca88ba6f37dde2601ccc4ded9e6a1e99fa054430dd311885e3f1e",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "899d939afbdebb2204737e61d8103dbc3d15f828",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_0-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_0-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_0-err.js",
+      "sha256": "f3a4a522d71ca88ba6f37dde2601ccc4ded9e6a1e99fa054430dd311885e3f1e",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "4e03c7cea0f69f1e846c3a3c8829dcbd0f22b592",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_1-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_1-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_1-err.js",
+      "sha256": "e4b5569e2ad4c5e886d369a3ea46c44103cd910c606d79314c6b522e3909208c",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "4e03c7cea0f69f1e846c3a3c8829dcbd0f22b592",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_1-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_1-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_1-err.js",
+      "sha256": "e4b5569e2ad4c5e886d369a3ea46c44103cd910c606d79314c6b522e3909208c",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "8abc8c282ccfa721160f9c56e256ac5b7ba5bfc1",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_7-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_7-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_7-err.js",
+      "sha256": "ca1552ca502505976df4cf1cae9d5659573c6c502a629be3c3c09f9afa37e8fb",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "8abc8c282ccfa721160f9c56e256ac5b7ba5bfc1",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_7-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_7-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-lol-0_7-err.js",
+      "sha256": "ca1552ca502505976df4cf1cae9d5659573c6c502a629be3c3c09f9afa37e8fb",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "73dc7407995a0702392239def8e859c2349a615b",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-08-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-08-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-08-err.js",
+      "sha256": "90c118cec9949a35ccb022f27ab1fbe72e9de506ead2e6bcb346e4089c803c0f",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "73dc7407995a0702392239def8e859c2349a615b",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-08-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-08-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-08-err.js",
+      "sha256": "90c118cec9949a35ccb022f27ab1fbe72e9de506ead2e6bcb346e4089c803c0f",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "3b15ee9f070abc7ba51564b5531f918f3cc0d896",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-09-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-09-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-09-err.js",
+      "sha256": "54cc9c3ebde3348fa8eb1e81b760afe5aa32ce845cad31f4f4fc5c0ef964cbc2",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "3b15ee9f070abc7ba51564b5531f918f3cc0d896",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-09-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-09-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-09-err.js",
+      "sha256": "54cc9c3ebde3348fa8eb1e81b760afe5aa32ce845cad31f4f4fc5c0ef964cbc2",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "d338c2406129f431fc37647db4eb0d7466ef79dd",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_8-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_8-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_8-err.js",
+      "sha256": "c9944c222dbfc5d1ae97cfa54478383b08da961e23c30993fa5ad7138a0d38d9",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "d338c2406129f431fc37647db4eb0d7466ef79dd",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_8-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_8-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_8-err.js",
+      "sha256": "c9944c222dbfc5d1ae97cfa54478383b08da961e23c30993fa5ad7138a0d38d9",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "6f35f3a3f8fc9ade4ac24d579358ac98e5643d2a",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_9-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_9-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_9-err.js",
+      "sha256": "5218d9e9f313445eb849ef537ba1bdde61311ea9a6b46e8291de0dac2c1643dc",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "6f35f3a3f8fc9ade4ac24d579358ac98e5643d2a",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_9-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_9-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nonoctal-0_9-err.js",
+      "sha256": "5218d9e9f313445eb849ef537ba1bdde61311ea9a6b46e8291de0dac2c1643dc",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "a60c20281e8054dcdefc1b7e2b95624d3c754669",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd-one-of.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd-one-of.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd-one-of.js",
+      "sha256": "0ec629e76d7141c234eebbb6a8a9b2948e1aa4fcdf39ddbc831d7b5289943d4b",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "a60c20281e8054dcdefc1b7e2b95624d3c754669",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd-one-of.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd-one-of.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd-one-of.js",
+      "sha256": "0ec629e76d7141c234eebbb6a8a9b2948e1aa4fcdf39ddbc831d7b5289943d4b",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "15161947775c218c9a61ede8b74f21cb01d1d409",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd.js",
+      "sha256": "25ab69a31964589947ff2ed0a10a0d2660c3464f4aaf862572c183b5eb4b4279",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "15161947775c218c9a61ede8b74f21cb01d1d409",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dd.js",
+      "sha256": "25ab69a31964589947ff2ed0a10a0d2660c3464f4aaf862572c183b5eb4b4279",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "be881a01127f83242e1a8a23ae16492e8047ce8e",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-dunder-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-dunder-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-dunder-err.js",
+      "sha256": "b19d6112293f96813a92def461aa7f98f5967dacf3cf066ea269f8c013a3f5c4",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "be881a01127f83242e1a8a23ae16492e8047ce8e",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-dunder-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-dunder-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-dunder-err.js",
+      "sha256": "b19d6112293f96813a92def461aa7f98f5967dacf3cf066ea269f8c013a3f5c4",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "c04c929a46f67a578810ae806cd17243038583b4",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-leading-zero-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-leading-zero-err.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-leading-zero-err.js",
+      "sha256": "32ef780356e2808c96ccf0eb2707b99c91c2fe15d867dad749f9e73eed82f1ff",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "c04c929a46f67a578810ae806cd17243038583b4",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-leading-zero-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-leading-zero-err.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds-leading-zero-err.js",
+      "sha256": "32ef780356e2808c96ccf0eb2707b99c91c2fe15d867dad749f9e73eed82f1ff",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "a732cefc38e7ce97d5717c6f35bd13495cc6282d",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds.js",
+      "sha256": "7312b3c5d81acdaa4a998f5ad62293ebe7897c04e116268a626de3ad6ff68304",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "a732cefc38e7ce97d5717c6f35bd13495cc6282d",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-nzd-nsl-dds.js",
+      "sha256": "7312b3c5d81acdaa4a998f5ad62293ebe7897c04e116268a626de3ad6ff68304",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "3718509af7fbda1ab76b7ea535b31ab764437074",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-dunder-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-dunder-err.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-dunder-err.js",
+      "sha256": "6357479a87b2624057fca63f8b9e5d4163d80bbd8e8d229799ecb662ea3b19df",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "3718509af7fbda1ab76b7ea535b31ab764437074",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-dunder-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-dunder-err.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-dunder-err.js",
+      "sha256": "6357479a87b2624057fca63f8b9e5d4163d80bbd8e8d229799ecb662ea3b19df",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "58c7cefa84c8c4a40cf51ccb4b7cb1b8e5ba0b80",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-err.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-err.js",
+      "sha256": "8d4479084c323a149f78d3c22043053c4389381bf8ba64e2bd9e5fac303455a5",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "58c7cefa84c8c4a40cf51ccb4b7cb1b8e5ba0b80",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-err.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-err.js",
+      "sha256": "8d4479084c323a149f78d3c22043053c4389381bf8ba64e2bd9e5fac303455a5",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "0a9e2bcc6bd873560478e1a63b8da8a9e26e2dbc",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-err.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-err.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-err.js",
+      "sha256": "c8ef002dcbaa83220f7103a9ba506fa439041093e62d68c6511fc96edf893477",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "0a9e2bcc6bd873560478e1a63b8da8a9e26e2dbc",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-err.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-err.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-err.js",
+      "sha256": "c8ef002dcbaa83220f7103a9ba506fa439041093e62d68c6511fc96edf893477",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "f7972983a00ce90c69b9cc2ab8cc4a920742884d",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-one-of.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 8
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-one-of.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-one-of.js",
+      "sha256": "13b914896aab7c0af395d5365cc82a08202cf7cbcfd01823b8facf25bbc71500",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "f7972983a00ce90c69b9cc2ab8cc4a920742884d",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-one-of.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 8
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-one-of.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od-one-of.js",
+      "sha256": "13b914896aab7c0af395d5365cc82a08202cf7cbcfd01823b8facf25bbc71500",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "5e123933555661352423f4228da8c1ed91ce2b59",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od.js",
+      "sha256": "27685d382136b8307aaa67c33c90ff126bdcdc8b6630285936871958ad4c2373",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "5e123933555661352423f4228da8c1ed91ce2b59",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-od.js",
+      "sha256": "27685d382136b8307aaa67c33c90ff126bdcdc8b6630285936871958ad4c2373",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "9478005ab9dc8a24a40356920c06ca34eff1749d",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-ods.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-ods.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-ods.js",
+      "sha256": "3059cfe62442427ab57ff4a46b42e7ea8835ce1ec38d227bab79224fd0aaabb0",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "9478005ab9dc8a24a40356920c06ca34eff1749d",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-ods.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-ods.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-od-nsl-ods.js",
+      "sha256": "3059cfe62442427ab57ff4a46b42e7ea8835ce1ec38d227bab79224fd0aaabb0",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "70b433e66b0e12146afb9d19fe3c5f0d88068eb3",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-od.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-od.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-od.js",
+      "sha256": "3cff379121d2cf6480765a1a86bd18f9c594856e7b47ba27c46d85fc797fceeb",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "70b433e66b0e12146afb9d19fe3c5f0d88068eb3",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-od.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-od.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-od.js",
+      "sha256": "3cff379121d2cf6480765a1a86bd18f9c594856e7b47ba27c46d85fc797fceeb",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "2b2ce48486a1069993ee1bb6c510c32727d10b40",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-ods.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-ods.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-ods.js",
+      "sha256": "db2b86e98b82421197a4f479f03b52967d15f004ac550e13b0713c2b8f4e28e0",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "2b2ce48486a1069993ee1bb6c510c32727d10b40",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-ods.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-ods.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-ods-nsl-ods.js",
+      "sha256": "db2b86e98b82421197a4f479f03b52967d15f004ac550e13b0713c2b8f4e28e0",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "3453f115ae3bf5391ae17af6463dc2e1ec10fd55",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-sign-minus-dds-nsl-dd.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-sign-minus-dds-nsl-dd.js#non_strict",
+      "in_frozen_399": false,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-sign-minus-dds-nsl-dd.js",
+      "sha256": "13fba2495cbda572c708d7203458b6681d62ef21d88eb292fd227acf23a30c3e",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "3453f115ae3bf5391ae17af6463dc2e1ec10fd55",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-sign-minus-dds-nsl-dd.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-sign-minus-dds-nsl-dd.js#strict",
+      "in_frozen_399": false,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/numeric-separators/numeric-separator-literal-sign-minus-dds-nsl-dd.js",
+      "sha256": "13fba2495cbda572c708d7203458b6681d62ef21d88eb292fd227acf23a30c3e",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "blob": "13a345c159bd7e866d3b88dd1b551fc4d9454d09",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/octal-invalid-digit.js#non_strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/octal-invalid-digit.js#non_strict",
+      "in_frozen_399": true,
+      "mode": "non_strict",
+      "path": "test/language/literals/bigint/octal-invalid-digit.js",
+      "sha256": "e5a5e3dd821b995f2f541c96998c3763faeaefc419e26a139afc20d3b140f884",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    },
+    {
+      "blob": "13a345c159bd7e866d3b88dd1b551fc4d9454d09",
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": false,
+        "error": "SyntaxError",
+        "id": "test/language/literals/bigint/octal-invalid-digit.js#strict",
+        "phase": "parse"
+      },
+      "expectation": [
+        "parse",
+        "SyntaxError"
+      ],
+      "id": "test/language/literals/bigint/octal-invalid-digit.js#strict",
+      "in_frozen_399": true,
+      "mode": "strict",
+      "path": "test/language/literals/bigint/octal-invalid-digit.js",
+      "sha256": "e5a5e3dd821b995f2f541c96998c3763faeaefc419e26a139afc20d3b140f884",
+      "status": "eligible",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidSyntax",
+        "phase": "parse"
+      }
+    }
+  ],
+  "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "scope": "Two pinned Test262 BigInt directories; closed primitive adapter only, counted separately from legacy."
+}

@@ -1,0 +1,802 @@
+{
+  "schema": 1,
+  "status": "no_regressions",
+  "scope": "Exact enrolled evidence only; no overall parity percentage.",
+  "lanes": {
+    "html": {
+      "scope": "All *.dat paths at the pinned WPT HTML parsing tree; each available record classified. Compared records score inert document-mode element/text, parent, namespace and attributes only.",
+      "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+      "before_passes": 1050,
+      "after_passes": 1107,
+      "baseline_cases": 1973,
+      "current_cases": 1973,
+      "changes": [
+        {
+          "case": "menuitem-element.dat:0008",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "namespace-sensitivity.dat:0001",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "quirks01.dat:0003",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0021",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0023",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0025",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0026",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0030",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0031",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0032",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0060",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0091",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0094",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0096",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0100",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0102",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0104",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0108",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests1.dat:0109",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests10.dat:0031",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests10.dat:0032",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests10.dat:0037",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests16.dat:0197",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests17.dat:0006",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests17.dat:0007",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests17.dat:0008",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests17.dat:0009",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests17.dat:0010",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests17.dat:0011",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests17.dat:0012",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests19.dat:0022",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests19.dat:0024",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests19.dat:0087",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests19.dat:0102",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests19.dat:0106",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests2.dat:0026",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests2.dat:0027",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests2.dat:0028",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests2.dat:0038",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests20.dat:0039",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests20.dat:0042",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests20.dat:0047",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests20.dat:0048",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests25.dat:0007",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests26.dat:0004",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests3.dat:0024",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests5.dat:0011",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tests7.dat:0018",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "tricky01.dat:0005",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "webkit01.dat:0031",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "webkit01.dat:0032",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "webkit01.dat:0037",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "webkit01.dat:0038",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "webkit01.dat:0041",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "webkit02.dat:0041",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "webkit02.dat:0042",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "webkit02.dat:0049",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        }
+      ],
+      "counts": {
+        "recovered": 57,
+        "unchanged": 1916
+      },
+      "gate": "pass",
+      "baseline_sha256": "f9c22febfa36b6298fa4e7bd7416c488a506f0e6a78a30a89b3474c308d6ac5d",
+      "current_sha256": "6b6012c7cf07af55d1095ef7fed75cdf4c883494537d584bcd42317bcddc006a"
+    },
+    "css": {
+      "scope": "Full pinned Git css/ source inventory + upstream SourceFile manifest variants. Deterministic subset of exact script-free leaf reftests over CSP-sandboxed loopback; not official wptrunner or cross-engine pixel equality.",
+      "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+      "before_passes": 1,
+      "after_passes": 3,
+      "baseline_cases": 157,
+      "current_cases": 157,
+      "changes": [
+        {
+          "case": "/css/css-variables/variable-supports-09.html",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        },
+        {
+          "case": "/css/css-variables/variable-supports-60.html",
+          "change": "recovered",
+          "before": "mismatch",
+          "after": "pass"
+        }
+      ],
+      "counts": {
+        "recovered": 2,
+        "unchanged": 155
+      },
+      "gate": "pass",
+      "baseline_sha256": "8653b9e948e46861fd6a909e249f247826fc1fd13b29a67506a53c284dac7185",
+      "current_sha256": "4ca9a748f80b819f59bd5a718548721150c69abd911f4b91e5161ebc8c7ce1f6"
+    },
+    "js": {
+      "scope": "Every pinned test/*.js path recursively; executable subset is automatically restricted to primitive assertions and strict structural grammar. One non-strict script execution per eligible file, no official full harness or full compliance.",
+      "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+      "before_passes": 265,
+      "after_passes": 330,
+      "baseline_cases": 399,
+      "current_cases": 399,
+      "changes": [
+        {
+          "case": "test/built-ins/Math/abs/S15.8.2.1_A3.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Math/ceil/S15.8.2.6_A4.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Math/ceil/S15.8.2.6_A5.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Math/floor/S15.8.2.9_A4.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Math/floor/S15.8.2.9_A5.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Math/fround/ties.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Math/round/S15.8.2.15_A4.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Math/round/S15.8.2.15_A5.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A10.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A11.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A13.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A15.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A16.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A17.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A18.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A19.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A20.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A21.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A22.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A23.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A24.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A25.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A26.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A27.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A28.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A29.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A2_U180E.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A30.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A31.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/Number/S9.3.1_A3_T1.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/parseFloat/S15.1.2.3_A2_T10_U180E.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/built-ins/parseInt/S15.1.2.2_A2_T10_U180E.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/division/line-terminator.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/division/no-magic-asi.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/exponentiation/exp-operator-syntax-error-bitnot-unary-expression-base.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/exponentiation/exp-operator-syntax-error-logical-not-unary-expression-base.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/exponentiation/exp-operator-syntax-error-negate-unary-expression-base.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/exponentiation/exp-operator-syntax-error-plus-unary-expression-base.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/exponentiation/exp-operator-syntax-error-typeof-unary-expression-base.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/exponentiation/exp-operator-syntax-error-void-unary-expression-base.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/exponentiation/exp-operator.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/exponentiation/int32_min-exponent.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/modulus/line-terminator.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/multiplication/line-terminator.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/unary-minus/11.4.7-4-1.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/expressions/unary-plus/11.4.6-2-1.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/_implements.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/implement.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/implements-titlecase.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/implements-uppercase.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/implements0.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/future-reserved-words/implementss.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/start-underscore.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/start-unicode-ltr.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-else.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/val-underscore.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/identifiers/vals-eng-alpha-upper.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/line-terminators/between-tokens-lf.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/literals/regexp/7.8.5-1gs.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/types/reference/8.7.2-2-s.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/white-space/between-form-feed.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/white-space/between-horizontal-tab.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/white-space/between-space.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/language/white-space/between-vertical-tab.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        },
+        {
+          "case": "test/staging/sm/Number/tonumber-string-hex.js",
+          "change": "recovered",
+          "before": "engine_gap",
+          "after": "pass"
+        }
+      ],
+      "counts": {
+        "recovered": 65,
+        "unchanged": 334
+      },
+      "gate": "pass",
+      "baseline_sha256": "03b56b3fcd36058ee76ceda6cd456281395afa65b5a4e567247579a32c1b368e",
+      "current_sha256": "d35da142dc2d7cfd99bfd14ccbb0cdaf7b03e213263aabf0c54cd1ce275e7a2e"
+    }
+  }
+}

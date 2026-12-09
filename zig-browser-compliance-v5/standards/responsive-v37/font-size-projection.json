@@ -1,0 +1,46 @@
+{
+  "scope": "Literal declarative size rows only; not an execution of the WPT HTML file",
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "fixture": "css/css-fonts/parsing/font-size-computed.html",
+  "fixture_sha256": "2ce7af30fe951e9aa266e76b50f6c00fcaece26911ddbab646eac3f7ba67ddd3",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_parser_sha256": "8d3fadc2e7a933af95d7657d2867785bbb0afad57306eace719257592571370b",
+  "rows": [
+    {
+      "value": "10px",
+      "expected": "10px",
+      "chromium": "10px",
+      "native": "10px"
+    },
+    {
+      "value": "20%",
+      "expected": "8px",
+      "chromium": "8px",
+      "native": "8px"
+    },
+    {
+      "value": "calc(30% - 40px)",
+      "expected": "0px",
+      "chromium": "0px",
+      "native": "0px"
+    },
+    {
+      "value": "calc(30% + 40px)",
+      "expected": "52px",
+      "chromium": "52px",
+      "native": "52px"
+    },
+    {
+      "value": "calc(10px - 0.5em)",
+      "expected": "0px",
+      "chromium": "0px",
+      "native": "0px"
+    },
+    {
+      "value": "calc(10px + 0.5em)",
+      "expected": "30px",
+      "chromium": "30px",
+      "native": "30px"
+    }
+  ]
+}

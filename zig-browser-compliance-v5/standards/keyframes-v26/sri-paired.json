@@ -1,0 +1,269 @@
+{
+  "native_sha256": "06b85e82c81c3ab47b587699152830b4c1250720785692695cf916e79bb7d4ee",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "scope": "Owned same-origin CSS. Chromium style application is compared to native paint; strict rejection emits no frame.",
+  "asserted": 12,
+  "rows": [
+    {
+      "id": "sha384-valid",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "sha256-valid",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "sha512-valid",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "altered-response",
+      "chromium_applied": false,
+      "native_applied": false,
+      "native_error": "StylesheetIntegrityMismatch",
+      "emitted_frame": false,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "good-weaker-first",
+      "chromium_applied": false,
+      "native_applied": false,
+      "native_error": "StylesheetIntegrityMismatch",
+      "emitted_frame": false,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "good-weaker-last",
+      "chromium_applied": false,
+      "native_applied": false,
+      "native_error": "StylesheetIntegrityMismatch",
+      "emitted_frame": false,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "good-peer-first",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "good-peer-last",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "good-384-bad-512",
+      "chromium_applied": false,
+      "native_applied": false,
+      "native_error": "StylesheetIntegrityMismatch",
+      "emitted_frame": false,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "bad-384-good-512",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "all-supported-digests-wrong",
+      "chromium_applied": false,
+      "native_applied": false,
+      "native_error": "StylesheetIntegrityMismatch",
+      "emitted_frame": false,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "mixed-whitespace",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": true
+    },
+    {
+      "id": "unrecognized-algorithm",
+      "chromium_applied": true,
+      "native_applied": false,
+      "native_error": "UnsupportedStylesheetPolicy",
+      "emitted_frame": false,
+      "requests": [
+        "/demo/fixture"
+      ],
+      "asserted": false
+    },
+    {
+      "id": "empty-metadata",
+      "chromium_applied": true,
+      "native_applied": false,
+      "native_error": "UnsupportedStylesheetPolicy",
+      "emitted_frame": false,
+      "requests": [
+        "/demo/fixture"
+      ],
+      "asserted": false
+    },
+    {
+      "id": "strong-digest-missing",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": false
+    },
+    {
+      "id": "strong-digest-short",
+      "chromium_applied": false,
+      "native_applied": false,
+      "native_error": "UnsupportedStylesheetPolicy",
+      "emitted_frame": false,
+      "requests": [
+        "/demo/fixture"
+      ],
+      "asserted": false
+    },
+    {
+      "id": "unpadded-sha256",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": false
+    },
+    {
+      "id": "unpadded-sha512",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": false
+    },
+    {
+      "id": "base64url-sha512",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": false
+    },
+    {
+      "id": "digest-case-changed",
+      "chromium_applied": false,
+      "native_applied": false,
+      "native_error": "StylesheetIntegrityMismatch",
+      "emitted_frame": false,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": false
+    },
+    {
+      "id": "unknown-option",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": false
+    },
+    {
+      "id": "duplicated-strong-digest",
+      "chromium_applied": true,
+      "native_applied": true,
+      "native_error": null,
+      "emitted_frame": true,
+      "requests": [
+        "/demo/fixture",
+        "/demo/style.css"
+      ],
+      "asserted": false
+    }
+  ]
+}

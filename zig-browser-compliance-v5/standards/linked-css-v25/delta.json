@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "status": "regression_or_incomparable",
+  "scope": "Exact enrolled evidence only; no overall parity percentage.",
+  "lanes": {
+    "html": {
+      "scope": "All *.dat paths at the pinned WPT HTML parsing tree; each available record classified. Compared records score inert document-mode element/text, parent, namespace and attributes only.",
+      "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+      "before_passes": 1107,
+      "after_passes": 1107,
+      "baseline_cases": 1973,
+      "current_cases": 1973,
+      "changes": [],
+      "counts": {
+        "unchanged": 1973
+      },
+      "gate": "pass",
+      "baseline_sha256": "6b6012c7cf07af55d1095ef7fed75cdf4c883494537d584bcd42317bcddc006a",
+      "current_sha256": "6b6012c7cf07af55d1095ef7fed75cdf4c883494537d584bcd42317bcddc006a"
+    },
+    "css": {
+      "scope": "Full pinned Git css/ source inventory + upstream SourceFile manifest variants. Deterministic subset of exact script-free leaf reftests over CSP-sandboxed loopback; not official wptrunner or cross-engine pixel equality.",
+      "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+      "before_passes": 5,
+      "after_passes": 5,
+      "baseline_cases": 157,
+      "current_cases": 157,
+      "changes": [
+        {
+          "case": "/css/css-ruby/ruby-overhang-spaces-017.html",
+          "change": "reference_changed",
+          "before": "unsupported",
+          "after": "unsupported"
+        },
+        {
+          "case": "/css/css-text-decor/text-emphasis-punctuation-3.html",
+          "change": "reference_changed",
+          "before": "unsupported",
+          "after": "unsupported"
+        }
+      ],
+      "counts": {
+        "reference_changed": 2,
+        "unchanged": 155
+      },
+      "gate": "fail",
+      "baseline_sha256": "9d99a904c848b6fcccc0ee21215f44471e8d2d11bb46dbd83242c12011d1f29c",
+      "current_sha256": "f4dea3dc0404d554b31a04ae3aebad487b9b5e81992a0a22fd9de43aa14ff50c"
+    },
+    "js": {
+      "scope": "Every pinned test/*.js path recursively; executable subset is automatically restricted to primitive assertions and strict structural grammar. One non-strict script execution per eligible file, no official full harness or full compliance.",
+      "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+      "before_passes": 399,
+      "after_passes": 399,
+      "baseline_cases": 399,
+      "current_cases": 399,
+      "changes": [],
+      "counts": {
+        "unchanged": 399
+      },
+      "gate": "pass",
+      "baseline_sha256": "1d6a3047bdcc7dcb7e348c5106cbbebdf6ef86e75d1ab4e6833bef5b42a5eabc",
+      "current_sha256": "1d6a3047bdcc7dcb7e348c5106cbbebdf6ef86e75d1ab4e6833bef5b42a5eabc"
+    }
+  }
+}

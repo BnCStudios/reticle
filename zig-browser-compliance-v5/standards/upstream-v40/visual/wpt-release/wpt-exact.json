@@ -1,0 +1,643 @@
+{
+  "scope": "Exact WPT reftest bytes, positive target and explicit nearby controls; not a suite score",
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "selection": [
+    "css/css-flexbox/flexbox_margin.html",
+    "css/css-flexbox/flex-container-margin.html",
+    "css/css-flexbox/empty-flex-box-and-margin-collapsing.html",
+    "css/css-flexbox/auto-height-with-flex.html",
+    "css/css-flexbox/flexbox_inline.html",
+    "css/css-flexbox/flexbox_justifycontent-stretch.html"
+  ],
+  "parent_roster_sha256": "bbab1f8e62bdcbbb4e45bd5c3b483624eff3693232dc9f086276f4a01df6f9ae",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "709773afd836e16fd5bf45b0281903566bb5c04498a49042e22ca9b3810530de",
+  "prior_sha256": "8609ca81272617fed94ed593dc6dc702f11d811d3364abea9ba146825d44de2c",
+  "cases": {
+    "css/css-flexbox/flexbox_margin.html": {
+      "operator": "==",
+      "prior_sealed": {
+        "status": "unsupported",
+        "details": {
+          "test": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UnsupportedFlexContainer",
+            "exit": 1
+          }
+        }
+      },
+      "archived_chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8",
+        "status": "pass",
+        "test_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+      },
+      "test": {
+        "upstream_path": "css/css-flexbox/flexbox_margin.html",
+        "git_blob": "af406340032741024b79bb5e69b41e0daa78f487",
+        "sha256": "fb360ea58c6f4a80e9cf829997b4efac23deacecff31fc11c71365e6411c54b0",
+        "chromium_first_div": {
+          "x": 24,
+          "y": 16,
+          "width": 752,
+          "height": 64
+        },
+        "chromium_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8",
+        "native": {
+          "exit": 0,
+          "stdout_bytes": 1170,
+          "stderr": [],
+          "receipt": {
+            "scope": "static-css-admission-v1/standards-body",
+            "source_sha256": "3325a086c708189e5106b5a387266e86885f969cc64d6d65acb19a97fbbb0eaf",
+            "document_sha256": "fb360ea58c6f4a80e9cf829997b4efac23deacecff31fc11c71365e6411c54b0",
+            "rules_examined": 1,
+            "rules_proven_absent": 0,
+            "rules_admitted": 1,
+            "exact_compact_rules": 0,
+            "custom_declarations_examined": 0,
+            "custom_declarations_retained": 0,
+            "absent_rule_numbers": [],
+            "absent_rule_offsets": [],
+            "absent_trace_truncated": false
+          },
+          "rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+        },
+        "cross_engine": {
+          "status": "pass",
+          "different_pixels": 0,
+          "test_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8",
+          "reference_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission did not certify the frame: UnsupportedFlexContainer",
+            "CSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+            "zig-styled-browser: UnsupportedFlexContainer"
+          ]
+        }
+      },
+      "reference": {
+        "upstream_path": "css/css-flexbox/flexbox_margin-ref.html",
+        "git_blob": "6f2e6d6dd6b5d24d7b2870b7a44ef784d29165fc",
+        "sha256": "665358b42abfaae4a1cb248b03be3879f5df9ad8e584ddcb57743e39d4cca171",
+        "chromium_first_div": {
+          "x": 24,
+          "y": 16,
+          "width": 752,
+          "height": 64
+        },
+        "chromium_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8",
+        "native": {
+          "exit": 0,
+          "stdout_bytes": 1170,
+          "stderr": [],
+          "receipt": {
+            "scope": "static-css-admission-v1/standards-body",
+            "source_sha256": "8e7441f0bafe9eb68f680187c0e4f76f297b057346583e125d703b13c3a848d1",
+            "document_sha256": "665358b42abfaae4a1cb248b03be3879f5df9ad8e584ddcb57743e39d4cca171",
+            "rules_examined": 1,
+            "rules_proven_absent": 0,
+            "rules_admitted": 1,
+            "exact_compact_rules": 0,
+            "custom_declarations_examined": 0,
+            "custom_declarations_retained": 0,
+            "absent_rule_numbers": [],
+            "absent_rule_offsets": [],
+            "absent_trace_truncated": false
+          },
+          "rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+        },
+        "cross_engine": {
+          "status": "pass",
+          "different_pixels": 0,
+          "test_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8",
+          "reference_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+        },
+        "prior_actual": {
+          "exit": 0,
+          "stdout_bytes": 1170,
+          "stderr": [],
+          "receipt": {
+            "scope": "static-css-admission-v1/standards-body",
+            "source_sha256": "8e7441f0bafe9eb68f680187c0e4f76f297b057346583e125d703b13c3a848d1",
+            "document_sha256": "665358b42abfaae4a1cb248b03be3879f5df9ad8e584ddcb57743e39d4cca171",
+            "rules_examined": 1,
+            "rules_proven_absent": 0,
+            "rules_admitted": 1,
+            "exact_compact_rules": 0,
+            "custom_declarations_examined": 0,
+            "custom_declarations_retained": 0,
+            "absent_rule_numbers": [],
+            "absent_rule_offsets": [],
+            "absent_trace_truncated": false
+          },
+          "rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+        }
+      },
+      "chromium_pair": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8",
+        "reference_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+      },
+      "native_pair": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8",
+        "reference_rgb_sha256": "694074e651a47d01ed6e399985b0022d23cf50e2b0d1f7216160c412ee66ebc8"
+      }
+    },
+    "css/css-flexbox/flex-container-margin.html": {
+      "operator": "==",
+      "prior_sealed": {
+        "status": "unsupported",
+        "details": {
+          "test": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UnsupportedFlexItem",
+            "exit": 1
+          },
+          "reference": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UnsupportedDisplay",
+            "exit": 1
+          }
+        }
+      },
+      "archived_chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "49f97f6ae59023f6a0a9b5525545b8c7d175a3564b43c17d7f4f60ab235106a3",
+        "status": "pass",
+        "test_rgb_sha256": "49f97f6ae59023f6a0a9b5525545b8c7d175a3564b43c17d7f4f60ab235106a3"
+      },
+      "test": {
+        "upstream_path": "css/css-flexbox/flex-container-margin.html",
+        "git_blob": "4ea7441cb07dbc419d562092e00d08f9d4e13e2e",
+        "sha256": "5237f74b54b5a53a0ec07c04083ad6c422cc6cadfd2eed9405b3c498452ac98a",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "49f97f6ae59023f6a0a9b5525545b8c7d175a3564b43c17d7f4f60ab235106a3",
+        "native": {
+          "exit": 0,
+          "stdout_bytes": 1508,
+          "stderr": [],
+          "receipt": {
+            "scope": "static-css-admission-v1/standards-body",
+            "source_sha256": "bdc1c6099b9689cfbdbc34a55cb1ec7cc03bf842393175c54685d1db466d513d",
+            "document_sha256": "5237f74b54b5a53a0ec07c04083ad6c422cc6cadfd2eed9405b3c498452ac98a",
+            "rules_examined": 2,
+            "rules_proven_absent": 0,
+            "rules_admitted": 2,
+            "exact_compact_rules": 0,
+            "custom_declarations_examined": 0,
+            "custom_declarations_retained": 0,
+            "absent_rule_numbers": [],
+            "absent_rule_offsets": [],
+            "absent_trace_truncated": false
+          },
+          "rgb_sha256": "49f97f6ae59023f6a0a9b5525545b8c7d175a3564b43c17d7f4f60ab235106a3"
+        },
+        "cross_engine": {
+          "status": "pass",
+          "different_pixels": 0,
+          "test_rgb_sha256": "49f97f6ae59023f6a0a9b5525545b8c7d175a3564b43c17d7f4f60ab235106a3",
+          "reference_rgb_sha256": "49f97f6ae59023f6a0a9b5525545b8c7d175a3564b43c17d7f4f60ab235106a3"
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission did not certify the frame: UnsupportedFlexItem",
+            "CSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+            "zig-styled-browser: UnsupportedFlexItem"
+          ]
+        }
+      },
+      "reference": {
+        "upstream_path": "css/css-flexbox/reference/flex-container-margin-ref.html",
+        "git_blob": "8241c14b7c26177ffb99a32030d4ce9de32b9d35",
+        "sha256": "cb22ce3ae05b9805868cd6aff01f63ad510d3618f1a1f27c83b760cefd920d10",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "49f97f6ae59023f6a0a9b5525545b8c7d175a3564b43c17d7f4f60ab235106a3",
+        "native": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission did not certify the frame: UnsupportedDisplay",
+            "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+            "zig-styled-browser: UnsupportedDisplay"
+          ]
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission did not certify the frame: UnsupportedDisplay",
+            "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+            "zig-styled-browser: UnsupportedDisplay"
+          ]
+        }
+      },
+      "chromium_pair": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "49f97f6ae59023f6a0a9b5525545b8c7d175a3564b43c17d7f4f60ab235106a3",
+        "reference_rgb_sha256": "49f97f6ae59023f6a0a9b5525545b8c7d175a3564b43c17d7f4f60ab235106a3"
+      },
+      "native_pair": {
+        "status": "unsupported"
+      }
+    },
+    "css/css-flexbox/empty-flex-box-and-margin-collapsing.html": {
+      "operator": "==",
+      "prior_sealed": {
+        "status": "unsupported",
+        "details": {
+          "test": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UncertifiedStylesheet",
+            "exit": 1
+          },
+          "reference": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UnsupportedBodyMarginCollapse",
+            "exit": 1
+          }
+        }
+      },
+      "archived_chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "test": {
+        "upstream_path": "css/css-flexbox/empty-flex-box-and-margin-collapsing.html",
+        "git_blob": "e2c6ecc5a69327fc45657378bc193219d1595eee",
+        "sha256": "4f3c1689bbff799e556ee70050f0f6e82ccdb8fd401ddfb01f5935b5b43b7aef",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "native": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission refused: normalized rule 0, byte 0: UnsupportedValue",
+            "zig-styled-browser: UncertifiedStylesheet"
+          ]
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission refused: normalized rule 0, byte 0: UnsupportedValue",
+            "zig-styled-browser: UncertifiedStylesheet"
+          ]
+        }
+      },
+      "reference": {
+        "upstream_path": "css/css-flexbox/empty-flex-box-and-margin-collapsing-ref.html",
+        "git_blob": "a80999d9bd9b450e37917391246910d5b5a1a71a",
+        "sha256": "dfe0cd752b319081d2b000d13dda61a9e854156553395c8eb67555b0f3ca4480",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "native": {
+          "exit": 0,
+          "stdout_bytes": 19499,
+          "stderr": [],
+          "receipt": {
+            "scope": "static-css-admission-v1/standards-body",
+            "source_sha256": "c8d0a342f44a54edda324444c3f0173305055a14fa51e7843e7c20c5fc494de2",
+            "document_sha256": "dfe0cd752b319081d2b000d13dda61a9e854156553395c8eb67555b0f3ca4480",
+            "rules_examined": 1,
+            "rules_proven_absent": 0,
+            "rules_admitted": 1,
+            "exact_compact_rules": 0,
+            "custom_declarations_examined": 0,
+            "custom_declarations_retained": 0,
+            "absent_rule_numbers": [],
+            "absent_rule_offsets": [],
+            "absent_trace_truncated": false
+          },
+          "rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc"
+        },
+        "cross_engine": {
+          "status": "mismatch",
+          "different_pixels": 3308,
+          "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+          "reference_rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc"
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission did not certify the frame: UnsupportedBodyMarginCollapse",
+            "CSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+            "zig-styled-browser: UnsupportedBodyMarginCollapse"
+          ]
+        }
+      },
+      "chromium_pair": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "native_pair": {
+        "status": "unsupported"
+      }
+    },
+    "css/css-flexbox/auto-height-with-flex.html": {
+      "operator": "==",
+      "prior_sealed": {
+        "status": "unsupported",
+        "details": {
+          "test": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UncertifiedStylesheet",
+            "exit": 1
+          },
+          "reference": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UncertifiedStylesheet",
+            "exit": 1
+          }
+        }
+      },
+      "archived_chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "ad987d8047625f99e3743a23aff90d9088450d30a1bdeddfe54eed6c4a8dc7a9",
+        "status": "pass",
+        "test_rgb_sha256": "ad987d8047625f99e3743a23aff90d9088450d30a1bdeddfe54eed6c4a8dc7a9"
+      },
+      "test": {
+        "upstream_path": "css/css-flexbox/auto-height-with-flex.html",
+        "git_blob": "9151f8cd0979d287dec542e4034bbf3bacc0a8d3",
+        "sha256": "cd8a6e05036a87e5429e089eb66fd5e26d513ae483c894c4b27ea09379c7310e",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "ad987d8047625f99e3743a23aff90d9088450d30a1bdeddfe54eed6c4a8dc7a9",
+        "native": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission refused: normalized rule 0, byte 0: UnsupportedProperty",
+            "zig-styled-browser: UncertifiedStylesheet"
+          ]
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission refused: normalized rule 0, byte 0: UnsupportedProperty",
+            "zig-styled-browser: UncertifiedStylesheet"
+          ]
+        }
+      },
+      "reference": {
+        "upstream_path": "css/css-flexbox/reference/auto-height-with-flex-ref.html",
+        "git_blob": "d56fe356dcbb6ce87414a2075b5f47c515628016",
+        "sha256": "099c5aca10c7fccedca949f8f6c87c079cdcdb3a10d949f3e0b9587552bc3f1e",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "ad987d8047625f99e3743a23aff90d9088450d30a1bdeddfe54eed6c4a8dc7a9",
+        "native": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission refused: normalized rule 0, byte 0: StandardsDoctypeRequired",
+            "zig-styled-browser: UncertifiedStylesheet"
+          ]
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission refused: normalized rule 0, byte 0: StandardsDoctypeRequired",
+            "zig-styled-browser: UncertifiedStylesheet"
+          ]
+        }
+      },
+      "chromium_pair": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "ad987d8047625f99e3743a23aff90d9088450d30a1bdeddfe54eed6c4a8dc7a9",
+        "reference_rgb_sha256": "ad987d8047625f99e3743a23aff90d9088450d30a1bdeddfe54eed6c4a8dc7a9"
+      },
+      "native_pair": {
+        "status": "unsupported"
+      }
+    },
+    "css/css-flexbox/flexbox_inline.html": {
+      "operator": "==",
+      "prior_sealed": {
+        "status": "unsupported",
+        "details": {
+          "test": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UncertifiedStylesheet",
+            "exit": 1
+          },
+          "reference": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UnsupportedDisplay",
+            "exit": 1
+          }
+        }
+      },
+      "archived_chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "9a3158795efbec20d4759bb0bcf56c564e2ad85c0bdb77278c9aea8c5b5b436d",
+        "status": "pass",
+        "test_rgb_sha256": "9a3158795efbec20d4759bb0bcf56c564e2ad85c0bdb77278c9aea8c5b5b436d"
+      },
+      "test": {
+        "upstream_path": "css/css-flexbox/flexbox_inline.html",
+        "git_blob": "28d8f81c905039a063c1d62f9ee51382ecc49b97",
+        "sha256": "c1636c40223741c0c58f9e9c7a055628d97b178453a96cf67884bc684a63ba0c",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "9a3158795efbec20d4759bb0bcf56c564e2ad85c0bdb77278c9aea8c5b5b436d",
+        "native": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission refused: normalized rule 2, byte 17: UnsupportedValue",
+            "CSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+            "zig-styled-browser: UncertifiedStylesheet"
+          ]
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission refused: normalized rule 2, byte 17: UnsupportedValue",
+            "CSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+            "zig-styled-browser: UncertifiedStylesheet"
+          ]
+        }
+      },
+      "reference": {
+        "upstream_path": "css/css-flexbox/flexbox_inline-ref.html",
+        "git_blob": "ceec7830c3db97b913cc459323b1e4cd428818fb",
+        "sha256": "19e7bcf5ad9b9e3fa7ea39e4add60a01185ffced43801c37dd2cef23cb5bf6f7",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "9a3158795efbec20d4759bb0bcf56c564e2ad85c0bdb77278c9aea8c5b5b436d",
+        "native": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission did not certify the frame: UnsupportedDisplay",
+            "CSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+            "zig-styled-browser: UnsupportedDisplay"
+          ]
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission did not certify the frame: UnsupportedDisplay",
+            "CSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+            "zig-styled-browser: UnsupportedDisplay"
+          ]
+        }
+      },
+      "chromium_pair": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "9a3158795efbec20d4759bb0bcf56c564e2ad85c0bdb77278c9aea8c5b5b436d",
+        "reference_rgb_sha256": "9a3158795efbec20d4759bb0bcf56c564e2ad85c0bdb77278c9aea8c5b5b436d"
+      },
+      "native_pair": {
+        "status": "unsupported"
+      }
+    },
+    "css/css-flexbox/flexbox_justifycontent-stretch.html": {
+      "operator": "==",
+      "prior_sealed": {
+        "status": "unsupported",
+        "details": {
+          "test": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UnsupportedBodyMarginCollapse",
+            "exit": 1
+          },
+          "reference": {
+            "status": "unsupported",
+            "stage": "zig_snapshot",
+            "error": "UnsupportedBodyMarginCollapse",
+            "exit": 1
+          }
+        }
+      },
+      "archived_chromium": {
+        "different_pixels": 0,
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "status": "pass",
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "test": {
+        "upstream_path": "css/css-flexbox/flexbox_justifycontent-stretch.html",
+        "git_blob": "d49689d1dc03b2fc7a4b7f1121bec1031ebaeb53",
+        "sha256": "e189ad194a678607b58b286986b2cb1449d3677124b224065b0ca8f375b3f94a",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "native": {
+          "exit": 0,
+          "stdout_bytes": 19611,
+          "stderr": [],
+          "receipt": {
+            "scope": "static-css-admission-v1/standards-body",
+            "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "document_sha256": "e189ad194a678607b58b286986b2cb1449d3677124b224065b0ca8f375b3f94a",
+            "rules_examined": 0,
+            "rules_proven_absent": 0,
+            "rules_admitted": 0,
+            "exact_compact_rules": 0,
+            "custom_declarations_examined": 0,
+            "custom_declarations_retained": 0,
+            "absent_rule_numbers": [],
+            "absent_rule_offsets": [],
+            "absent_trace_truncated": false
+          },
+          "rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc"
+        },
+        "cross_engine": {
+          "status": "mismatch",
+          "different_pixels": 3308,
+          "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+          "reference_rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc"
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission did not certify the frame: UnsupportedBodyMarginCollapse",
+            "zig-styled-browser: UnsupportedBodyMarginCollapse"
+          ]
+        }
+      },
+      "reference": {
+        "upstream_path": "css/reference/ref-filled-green-100px-square-only.html",
+        "git_blob": "82fcaa3b2aa4a271db14feb00256d0aedbce2d85",
+        "sha256": "16374b3cb3d9ecd468a0a6bd73977b8613a71623c556a556cb15b555dedfe95b",
+        "chromium_first_div": null,
+        "chromium_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "native": {
+          "exit": 0,
+          "stdout_bytes": 19499,
+          "stderr": [],
+          "receipt": {
+            "scope": "static-css-admission-v1/standards-body",
+            "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "document_sha256": "16374b3cb3d9ecd468a0a6bd73977b8613a71623c556a556cb15b555dedfe95b",
+            "rules_examined": 0,
+            "rules_proven_absent": 0,
+            "rules_admitted": 0,
+            "exact_compact_rules": 0,
+            "custom_declarations_examined": 0,
+            "custom_declarations_retained": 0,
+            "absent_rule_numbers": [],
+            "absent_rule_offsets": [],
+            "absent_trace_truncated": false
+          },
+          "rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc"
+        },
+        "cross_engine": {
+          "status": "mismatch",
+          "different_pixels": 3308,
+          "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+          "reference_rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc"
+        },
+        "prior_actual": {
+          "exit": 1,
+          "stdout_bytes": 0,
+          "stderr": [
+            "CSS admission did not certify the frame: UnsupportedBodyMarginCollapse",
+            "zig-styled-browser: UnsupportedBodyMarginCollapse"
+          ]
+        }
+      },
+      "chromium_pair": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d",
+        "reference_rgb_sha256": "17837dbf641a963d0826d7fa5685cf4c6fd3f8c96b6ced39ff2cc5402331da4d"
+      },
+      "native_pair": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc",
+        "reference_rgb_sha256": "4d3971cda502135127426570a46cebf97a56569228aa4dd3873245f68a2a7ebc"
+      }
+    }
+  }
+}

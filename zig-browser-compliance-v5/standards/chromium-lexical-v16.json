@@ -1,0 +1,364 @@
+{
+  "scope": "Authored regression inputs; independent of broad upstream Test262 counts.",
+  "chromium": {
+    "version": "158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "total": 20,
+  "matched": 20,
+  "cases": [
+    {
+      "id": "newline-starts-prefix-not-postfix",
+      "source": "var x=1\nx\n++x; x",
+      "source_sha256": "61136afdb2095102fec81fdfdeb5fbf587adce07e246b27045564068bd88567b",
+      "chromium": {
+        "id": "newline-starts-prefix-not-postfix",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 2
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 2.0
+      },
+      "match": true
+    },
+    {
+      "id": "newline-does-not-end-continuing-expression",
+      "source": "var x=1\nx\n+2",
+      "source_sha256": "51819440edc72ad3a808398924e21ef4c3f6f4275fcc3753885e568114fd6477",
+      "chromium": {
+        "id": "newline-does-not-end-continuing-expression",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 3
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 3.0
+      },
+      "match": true
+    },
+    {
+      "id": "line-terminators-terminate-line-comments",
+      "source": "var x=0; // ignored\u2028x=7; // ignore\u2029x",
+      "source_sha256": "3f35a70df346462f582f8e5e421178a2302939238b9fb9e186240621f2c3336d",
+      "chromium": {
+        "id": "line-terminators-terminate-line-comments",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 7
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 7.0
+      },
+      "match": true
+    },
+    {
+      "id": "line-terminator-in-comment-restricts-postfix",
+      "source": "var x=1; x /*\u2029*/ ++x; x",
+      "source_sha256": "cefb147065578a5e1b03e9e888cbf519255ec50603956ec136acca168195e268",
+      "chromium": {
+        "id": "line-terminator-in-comment-restricts-postfix",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 2
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 2.0
+      },
+      "match": true
+    },
+    {
+      "id": "chained-prefix-target-invalid",
+      "source": "var x=0; x\n++\n++\nx",
+      "source_sha256": "857e5423e32a1e85a02affa4122655937db92333b151106eb76e93290d3ac4b0",
+      "chromium": {
+        "id": "chained-prefix-target-invalid",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "unicode-trivia-in-prefix",
+      "source": "var x=2; ++\u00a0((x)); x",
+      "source_sha256": "9c31375f324e95c9c007c73cb276703e2c15bf87aa8a1c2b830ad9848065094b",
+      "chromium": {
+        "id": "unicode-trivia-in-prefix",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 3
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 3.0
+      },
+      "match": true
+    },
+    {
+      "id": "invalid-grouped-update",
+      "source": "var x=1; ++(x + 1);",
+      "source_sha256": "f8157550d6b2b4f6bb31938c99ed32ad528a094308c9439606103b5048fd8aca",
+      "chromium": {
+        "id": "invalid-grouped-update",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "octal-and-nonoctal-decimal",
+      "source": "00077 === 63 && 09.5 === 9.5 && 08e1 === 80",
+      "source_sha256": "2878f20f53f25c754ecbecbb3ab48b3787f3903d85a48cbf2132707214617955",
+      "chromium": {
+        "id": "octal-and-nonoctal-decimal",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "sloppy-escape-width-and-value",
+      "source": "'\\377' === '\\u00ff' && '\\400' === ' 0' && '\\08' === '\\x008' && '\\9' === '9'",
+      "source_sha256": "ce22b1a93b25d71412b72223456ba32977ff9d4eb8ee4160082789d516eb4f84",
+      "chromium": {
+        "id": "sloppy-escape-width-and-value",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "strict-null-escape-is-legal",
+      "source": "'use strict'; '\\0' === '\\x00'",
+      "source_sha256": "31845cc55a06ee1a4deac4448ca41cc7dc8167fc99a1b5adb5ed34dab05f9ed9",
+      "chromium": {
+        "id": "strict-null-escape-is-legal",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "strict-directive-in-prologue",
+      "source": "'other'\n'use strict'\n077",
+      "source_sha256": "cad58d97c4eae6455db90c6c6e6488358429b0a7692633dec9597c66eb4a7785",
+      "chromium": {
+        "id": "strict-directive-in-prologue",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "escaped-directive-never-enables-strict",
+      "source": "'use\\x20strict'; 077",
+      "source_sha256": "de488f7f5ab5b60993dc9bcebb6f234a6a0bdee7066ff7e155d6838db2b0a3de",
+      "chromium": {
+        "id": "escaped-directive-never-enables-strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 63
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 63.0
+      },
+      "match": true
+    },
+    {
+      "id": "strict-legacy-string-escape-is-illegal",
+      "source": "'use strict'; '\\9'",
+      "source_sha256": "0e0265c6ae8faf227d7549b8abfed0e208befbd06207c9feca3395bf28ac0903",
+      "chromium": {
+        "id": "strict-legacy-string-escape-is-illegal",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "leading-zero-separator-is-illegal",
+      "source": "00_7",
+      "source_sha256": "e2336d602c32f89b48baec65cbb9dff50ff13341692c830e3519c7899902887a",
+      "chromium": {
+        "id": "leading-zero-separator-is-illegal",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "malformed-hex-escape-is-illegal",
+      "source": "'\\x0G'",
+      "source_sha256": "3616c94a8f8e38b4fd62808e9fee32860537aa3a0d3554c17107301c691e6791",
+      "chromium": {
+        "id": "malformed-hex-escape-is-illegal",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "code-point-and-identity-escapes",
+      "source": "'use strict'; '\\u{1f600}' === '\\ud83d\\ude00' && '\\q' === 'q'",
+      "source_sha256": "fb89961f9b9ed5a11940f7dd7c48a35de88bba489ef3aa58b0db9f579c2f9d2f",
+      "chromium": {
+        "id": "code-point-and-identity-escapes",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "out-of-range-escape-is-illegal",
+      "source": "'\\u{110000}'",
+      "source_sha256": "19812fc27229d3a65860b52b8f31db0de44807a6446ddfa549b4894d0fb37597",
+      "chromium": {
+        "id": "out-of-range-escape-is-illegal",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "debugger-is-a-valid-statement",
+      "source": "debugger; 42",
+      "source_sha256": "7f1abe97cb97fa67fa12146fa5653d8ea05379969d10edb39bd77df4cb20fd08",
+      "chromium": {
+        "id": "debugger-is-a-valid-statement",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 42
+        }
+      },
+      "zig": {
+        "kind": "number",
+        "value": 42.0
+      },
+      "match": true
+    },
+    {
+      "id": "reserved-word-is-not-a-binding",
+      "source": "var debugger = 1",
+      "source_sha256": "a956a1f519ffd686e385dfe03beaf2225d496bac683e4808365172ae8a363e22",
+      "chromium": {
+        "id": "reserved-word-is-not-a-binding",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    },
+    {
+      "id": "reserved-control-keyword-is-not-a-binding",
+      "source": "var finally = 1",
+      "source_sha256": "8be115a65cdb7a3405b33ebb965ded0dc544193698837ea111a2f7a126a34ebc",
+      "chromium": {
+        "id": "reserved-control-keyword-is-not-a-binding",
+        "assertions": 0,
+        "error": "SyntaxError"
+      },
+      "zig": {
+        "error": "zig-js-core: InvalidSyntax",
+        "exit": 1,
+        "partial_stdout": ""
+      },
+      "match": true
+    }
+  ]
+}

@@ -1,0 +1,516 @@
+{
+  "scope": "Owned paint checks and WPT clause projections. The upstream JS harness is not executed.",
+  "candidate_sha256": "b3a0ebf8f52fbdf24729f6a57b33b5540728c7a354ddc5e0e1351e9c7323480f",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "rows": [
+    {
+      "id": "wpt-1",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-2",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion: no-preference)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-3",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion: reduce)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-4",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion: 0)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-5",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion: none)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-6",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion: 10px)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-7",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion: no-preference reduce)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-8",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion: reduced)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-9",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion: no-preference/reduce)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "bootstrap-first",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion:no-preference)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "link-reduce",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion: reduce)",
+      "mode": "link",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "link-default",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion:no-preference)",
+      "mode": "link",
+      "wpt_blob": null,
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture",
+        "/sheet.css"
+      ]
+    },
+    {
+      "id": "linked-sheet-rule",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion:reduce)",
+      "mode": "linked-rule",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture",
+        "/sheet.css"
+      ]
+    },
+    {
+      "id": "viewport-yes",
+      "preference": "no-preference",
+      "clause": "screen and (min-width:640px) and (prefers-reduced-motion:reduce)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "viewport-no",
+      "preference": "no-preference",
+      "clause": "screen and (max-width:639px) and (prefers-reduced-motion:reduce)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "comma",
+      "preference": "no-preference",
+      "clause": "print, (prefers-reduced-motion:no-preference)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "case",
+      "preference": "no-preference",
+      "clause": "(PREFERS-REDUCED-MOTION:ReDuCe)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "range-invalid",
+      "preference": "no-preference",
+      "clause": "(prefers-reduced-motion > reduce)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-1",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-2",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion: no-preference)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-3",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion: reduce)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-4",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion: 0)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-5",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion: none)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-6",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion: 10px)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-7",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion: no-preference reduce)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-8",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion: reduced)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "wpt-9",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion: no-preference/reduce)",
+      "mode": "inline",
+      "wpt_blob": "f9a71f5c9f500b8db6075719bbb1864886e3b76f",
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "bootstrap-first",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion:no-preference)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "link-reduce",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion: reduce)",
+      "mode": "link",
+      "wpt_blob": null,
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture",
+        "/sheet.css"
+      ]
+    },
+    {
+      "id": "link-default",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion:no-preference)",
+      "mode": "link",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "linked-sheet-rule",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion:reduce)",
+      "mode": "linked-rule",
+      "wpt_blob": null,
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture",
+        "/sheet.css"
+      ]
+    },
+    {
+      "id": "viewport-yes",
+      "preference": "reduce",
+      "clause": "screen and (min-width:640px) and (prefers-reduced-motion:reduce)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "viewport-no",
+      "preference": "reduce",
+      "clause": "screen and (max-width:639px) and (prefers-reduced-motion:reduce)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "comma",
+      "preference": "reduce",
+      "clause": "print, (prefers-reduced-motion:no-preference)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "case",
+      "preference": "reduce",
+      "clause": "(PREFERS-REDUCED-MOTION:ReDuCe)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": true,
+      "native_applied": true,
+      "invalid": false,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    },
+    {
+      "id": "range-invalid",
+      "preference": "reduce",
+      "clause": "(prefers-reduced-motion > reduce)",
+      "mode": "inline",
+      "wpt_blob": null,
+      "chrome_applied": false,
+      "native_applied": false,
+      "invalid": true,
+      "prior_error": "zig-styled-browser: UnsupportedMedia",
+      "native_requests": [
+        "/fixture"
+      ]
+    }
+  ]
+}

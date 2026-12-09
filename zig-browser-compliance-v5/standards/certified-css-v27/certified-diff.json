@@ -1,0 +1,462 @@
+{
+  "scope": "Exact first Bootstrap qualified rule plus owned controls. Chromium pixel witnesses and native SVG paint, not an original Dashboard render.",
+  "bootstrap_sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+  "root_offset": 194,
+  "root_rule_sha256": "f4737dbd6f9cdc9cc12defa2a2d37338c3cb23441cdb5c5f305c804b061842fd",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "87a5a4a64a2791ad16afe9473e481be23865707a45bd1072c3646a969119238e",
+  "baseline": false,
+  "rows": [
+    {
+      "id": "exact-bootstrap-root",
+      "opt_in": true,
+      "expected_native_frame": true,
+      "html_sha256": "447336f565ab63fb060f48c28b9a6fc782b63e17cc525ad177a85b5c3bbea57f",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          13,
+          110,
+          253
+        ]
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#0d6efd",
+        "dimensions": [
+          120.0,
+          40.0
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1",
+          "source_sha256": "64d0cc2808e956d605677c2eed4dca725e9d7e66fbbcb55ffd011e2e375c0e93",
+          "document_sha256": "447336f565ab63fb060f48c28b9a6fc782b63e17cc525ad177a85b5c3bbea57f",
+          "rules_examined": 2,
+          "rules_proven_absent": 0,
+          "rules_admitted": 2,
+          "custom_declarations_examined": 117,
+          "custom_declarations_retained": 3,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        }
+      }
+    },
+    {
+      "id": "exact-bootstrap-root-requires-opt-in",
+      "opt_in": false,
+      "expected_native_frame": false,
+      "html_sha256": "447336f565ab63fb060f48c28b9a6fc782b63e17cc525ad177a85b5c3bbea57f",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          13,
+          110,
+          253
+        ]
+      },
+      "native": {
+        "exit": 1,
+        "error": "zig-styled-browser: DeclarationLimit",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "absent-carousel",
+      "opt_in": true,
+      "expected_native_frame": true,
+      "html_sha256": "13367f65f3109e3763b58527c09a8595290aa17c19c50c121dc53622006b9c90",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          13,
+          110,
+          253
+        ]
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#0d6efd",
+        "dimensions": [
+          120.0,
+          40.0
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1",
+          "source_sha256": "e6b0d296afdac79a645598de4934debc863e51a0a4ec9847c6f61cf0c92d49ad",
+          "document_sha256": "13367f65f3109e3763b58527c09a8595290aa17c19c50c121dc53622006b9c90",
+          "rules_examined": 3,
+          "rules_proven_absent": 1,
+          "rules_admitted": 2,
+          "custom_declarations_examined": 117,
+          "custom_declarations_retained": 3,
+          "absent_rule_numbers": [
+            2
+          ],
+          "absent_rule_offsets": [
+            3705
+          ],
+          "absent_trace_truncated": false
+        }
+      }
+    },
+    {
+      "id": "present-sidebar",
+      "opt_in": true,
+      "expected_native_frame": false,
+      "html_sha256": "73003404cb6d447512e5544d4dce68d1950084bf61a7b7983a56e8424ed51f81",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [
+          "invert(1)"
+        ],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          242,
+          145,
+          2
+        ]
+      },
+      "native": {
+        "exit": 1,
+        "error": "CSS admission refused: normalized rule 2, byte 3705: UnsupportedProperty\nzig-styled-browser: UncertifiedStylesheet",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "present-carousel-multiple-class-tokens",
+      "opt_in": true,
+      "expected_native_frame": false,
+      "html_sha256": "9ee64afa50a4495921499933242f97847a3f4d8cec0c84a5c70abc9e943392c9",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [
+          "invert(1)"
+        ],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          242,
+          145,
+          2
+        ]
+      },
+      "native": {
+        "exit": 1,
+        "error": "CSS admission refused: normalized rule 2, byte 3705: UnsupportedProperty\nzig-styled-browser: UncertifiedStylesheet",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "present-carousel-entity-encoded",
+      "opt_in": true,
+      "expected_native_frame": false,
+      "html_sha256": "48e9806f3f51a0fa369aa8cff48b9cc700907620d6a64107b186429d07f0f5e9",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [
+          "invert(1)"
+        ],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          242,
+          145,
+          2
+        ]
+      },
+      "native": {
+        "exit": 1,
+        "error": "CSS admission refused: normalized rule 2, byte 3705: UnsupportedProperty\nzig-styled-browser: UncertifiedStylesheet",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "ambiguous-selector",
+      "opt_in": true,
+      "expected_native_frame": false,
+      "html_sha256": "3d68ff2681c828b1b2d84fd5f5c2dc6f8704fbb079aad692c7fd7d622ed98829",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [
+          "invert(1)"
+        ],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          242,
+          145,
+          2
+        ]
+      },
+      "native": {
+        "exit": 1,
+        "error": "CSS admission refused: normalized rule 2, byte 3705: UnsupportedSelector\nzig-styled-browser: UncertifiedStylesheet",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "conservative-ambiguous-selector-unmatched",
+      "opt_in": true,
+      "expected_native_frame": false,
+      "html_sha256": "a029cd81a6807429331046993a1c29b21c8089aee746d752c893ebaef0c4f563",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          13,
+          110,
+          253
+        ]
+      },
+      "native": {
+        "exit": 1,
+        "error": "CSS admission refused: normalized rule 2, byte 3705: UnsupportedSelector\nzig-styled-browser: UncertifiedStylesheet",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "class-case-no-quirks",
+      "opt_in": true,
+      "expected_native_frame": true,
+      "html_sha256": "eebf161b5a781cb513382fd035f7052cb541545b2f42ef6cd195d5b12d4da052",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          13,
+          110,
+          253
+        ]
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#0d6efd",
+        "dimensions": [
+          120.0,
+          40.0
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1",
+          "source_sha256": "e6b0d296afdac79a645598de4934debc863e51a0a4ec9847c6f61cf0c92d49ad",
+          "document_sha256": "eebf161b5a781cb513382fd035f7052cb541545b2f42ef6cd195d5b12d4da052",
+          "rules_examined": 3,
+          "rules_proven_absent": 1,
+          "rules_admitted": 2,
+          "custom_declarations_examined": 117,
+          "custom_declarations_retained": 3,
+          "absent_rule_numbers": [
+            2
+          ],
+          "absent_rule_offsets": [
+            3705
+          ],
+          "absent_trace_truncated": false
+        }
+      }
+    },
+    {
+      "id": "class-case-quirks",
+      "opt_in": true,
+      "expected_native_frame": false,
+      "html_sha256": "d73c1beb62eec3d634977e3ec8e5bcedfdf23fa812122a256a6ef73d2784311e",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [
+          "invert(1)"
+        ],
+        "compat": "BackCompat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          242,
+          145,
+          2
+        ]
+      },
+      "native": {
+        "exit": 1,
+        "error": "CSS admission refused: normalized rule 0, byte 0: StandardsDoctypeRequired\nzig-styled-browser: UncertifiedStylesheet",
+        "emitted_frame": false
+      }
+    },
+    {
+      "id": "transitive-inherited-and-inline-refs",
+      "opt_in": true,
+      "expected_native_frame": true,
+      "html_sha256": "0c37d0c9d86f07d5003770d2cbbb0ecba2e054d22087a80bc26a7db89023c891",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          13,
+          110,
+          253
+        ]
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#0d6efd",
+        "dimensions": [
+          120.0,
+          40.0
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1",
+          "source_sha256": "a299cfd33f2aa3836734a5df85e158e6de7442a372c3eb7761b8af7d718cb19d",
+          "document_sha256": "0c37d0c9d86f07d5003770d2cbbb0ecba2e054d22087a80bc26a7db89023c891",
+          "rules_examined": 3,
+          "rules_proven_absent": 0,
+          "rules_admitted": 3,
+          "custom_declarations_examined": 117,
+          "custom_declarations_retained": 3,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        }
+      }
+    },
+    {
+      "id": "transitive-fallback",
+      "opt_in": true,
+      "expected_native_frame": true,
+      "html_sha256": "cc9231ef69f16171ab06b4d5399000ba77b1dbd80d89fd848820fbed74fe20a2",
+      "chromium": {
+        "rect": [
+          8,
+          8,
+          120,
+          40
+        ],
+        "color": "rgb(13, 110, 253)",
+        "filters": [],
+        "compat": "CSS1Compat",
+        "root_declarations": 117,
+        "inherited_blue": "#0d6efd",
+        "interior_pixel": [
+          13,
+          110,
+          253
+        ]
+      },
+      "native": {
+        "exit": 0,
+        "emitted_frame": true,
+        "color": "#0d6efd",
+        "dimensions": [
+          120.0,
+          40.0
+        ],
+        "certificate": {
+          "scope": "static-css-admission-v1",
+          "source_sha256": "02710bbe0c12a89851401846f768259e5f38d55e25b6fe909053462b52373802",
+          "document_sha256": "cc9231ef69f16171ab06b4d5399000ba77b1dbd80d89fd848820fbed74fe20a2",
+          "rules_examined": 3,
+          "rules_proven_absent": 0,
+          "rules_admitted": 3,
+          "custom_declarations_examined": 117,
+          "custom_declarations_retained": 3,
+          "absent_rule_numbers": [],
+          "absent_rule_offsets": [],
+          "absent_trace_truncated": false
+        }
+      }
+    }
+  ]
+}

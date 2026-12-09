@@ -1,0 +1,1095 @@
+{
+  "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "inventory_sha256": "80c94d28990182128148a20b0a93016af40880d95432bbd0967062ba694b2955",
+  "scope": "Every pinned test/*.js path recursively; executable subset is automatically restricted to primitive assertions and strict structural grammar. One non-strict script execution per eligible file, no official full harness or full compliance.",
+  "before_report_sha256": "c4301be5b4110ad8c0216223b6edd4422533f5977e0c0862fee1053f2d78947e",
+  "after_report_sha256": "03b56b3fcd36058ee76ceda6cd456281395afa65b5a4e567247579a32c1b368e",
+  "transitions": {
+    "engine_gap -> engine_gap": 134,
+    "engine_gap -> match": 161,
+    "match -> match": 85,
+    "mismatch -> match": 19
+  },
+  "changed_cases": [
+    {
+      "path": "test/built-ins/Boolean/S15.6.1.1_A1_T2.js",
+      "input_sha256": "77121e13c98c5e1aeb6151f6abc6f40a688f7fde01c6ad03eaa7d0e553400c61",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Boolean/S15.6.1.1_A1_T3.js",
+      "input_sha256": "9b60bdb967f7377d661e1b36694b6002096e68e09d219632f68e024abdde1066",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Boolean/S15.6.1.1_A2.js",
+      "input_sha256": "d415e0f2cf83fd7237b1147da3e1ba530dd485fe95e05672324ba9b4c2493600",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Boolean/S9.2_A2_T1.js",
+      "input_sha256": "4dc19d77c7808092507d6e001477ebab54221a37c3ea3894da5178f663ca6382",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Boolean/S9.2_A3_T1.js",
+      "input_sha256": "667e940fb83abf5665354bfed34991f463bc3a3421cdc53efde1c09a58d9b3a4",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Boolean/S9.2_A4_T1.js",
+      "input_sha256": "0dc9b11b9f59004e4534570dd4c99612d989d9841f9531622fc8dbb718429fbf",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Boolean/S9.2_A4_T3.js",
+      "input_sha256": "cf23d4eb24b25dd15d96b5e4211b2881f369124523548b05d5c5ca3b9890adab",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Boolean/S9.2_A5_T1.js",
+      "input_sha256": "09a9592d72cdf30684cf32756b71533f6bed7b19cb108a730dc278b9b15ad178",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Boolean/S9.2_A5_T3.js",
+      "input_sha256": "1011252f0f083f15e24a5a2b13b8ebfaee157c7711a52b6a37e5f73dd77b810d",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Infinity/S15.1.1.2_A1.js",
+      "input_sha256": "bfa15a9ea73ca59e829934f0edac7b78fab7fbf74c6d15165a077e85b7ab03a7",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/abs/S15.8.2.1_A1.js",
+      "input_sha256": "c5b508cdc6130c8670e8ac6d822ca93e5dbead7566543cb65b793602b7203d7c",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/abs/S15.8.2.1_A2.js",
+      "input_sha256": "a625e117f7858319c2ff25b959539266a6f29473925bb47ad5d8bbfe88e7b31e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/abs/absolute-value.js",
+      "input_sha256": "3db02f9a237e589409d426e7ae4f36f7146c81374927d1bba2ccab7f953ac0f8",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/ceil/S15.8.2.6_A1.js",
+      "input_sha256": "dd993060f889d96b229926435d7ad37e4a196bd5b527394a841da40846a2c927",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/ceil/S15.8.2.6_A2.js",
+      "input_sha256": "15e89ff66a1ee8b82462de9a3682c9ba9f2562a305f2ade4b30ba53b6a20546a",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/ceil/S15.8.2.6_A3.js",
+      "input_sha256": "94c8b3622e85d3a5b695897ed38196355e7a5378bce38cc867da77d7d177b825",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/ceil/S15.8.2.6_A6.js",
+      "input_sha256": "081d41a03af78530601b708f351b80ad022803fe4cc92bf0b88f9875ffe042ea",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/floor/S15.8.2.9_A1.js",
+      "input_sha256": "b7f8668c0b8b8533043a6e54e469c3dc6a6ac93593dcad8a2cbc813cbeb366a8",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/floor/S15.8.2.9_A2.js",
+      "input_sha256": "637d4d81eefcdeea1c6ed64962b465e5494bfb992b9d3d18f699ff60d79c417d",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/floor/S15.8.2.9_A3.js",
+      "input_sha256": "895ceeb2d4ae505d08e9246888c2e4a4526779d9edac16320ebf629330f56929",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/floor/S15.8.2.9_A6.js",
+      "input_sha256": "36478b45b5a6609425dce4ae18dc8926cbdc14036dd168127e283c8d97c82cc5",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/fround/Math.fround_Infinity.js",
+      "input_sha256": "098dc416be300934fd7a3220da99c196662bb288f27eaa32385e5be2225ad742",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/fround/Math.fround_NaN.js",
+      "input_sha256": "751eb73904d9aa951268c5b22c92c85200226941a24a1ad876727a7be9035ef6",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/fround/Math.fround_Zero.js",
+      "input_sha256": "27b9fcc62305f8d38152ba41e75475c428d69b40ca07bbef0ea70189bb9da187",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/fround/value-convertion.js",
+      "input_sha256": "3e4eccac8595bc5284c13e5225d24b701d9a5786e83843ff89e3ccc7ca43a927",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/max/S15.8.2.11_A1.js",
+      "input_sha256": "ce5e0ceba53d9a8134d536f61f34856d0aa8592ad2a2eb727a8895081cad9f6e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/max/zeros.js",
+      "input_sha256": "4e99082d50e925ad15da68abe3c4b4bafb7e8947ce3ac568d0e58df0af81cc01",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/min/S15.8.2.12_A1.js",
+      "input_sha256": "1dbc2ac0e22844647616f85332b9ba94b701f3d1920abf57f9032af2e4c89cbf",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/min/zeros.js",
+      "input_sha256": "cf5d43747ebdb41d32ed1b0ba5e8ba080733c9a691534b627b32aa58c6e834a4",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/pow/int32_min-exponent.js",
+      "input_sha256": "3542c4acac35038f0540faef3ccbd8582254b20b09b32947658c996d9f0b1b45",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/round/S15.8.2.15_A1.js",
+      "input_sha256": "cbf8ebacc1cb2611c485458b278c579cbb33cb1e7716c1ca07c59d57ac3f7ae2",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/round/S15.8.2.15_A2.js",
+      "input_sha256": "9f027f8b0bcd3adcab3fcd141cd63b53544aa6a7a95f87815334c4029ee78fc7",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/round/S15.8.2.15_A3.js",
+      "input_sha256": "e0b38d692899c3158b880afa96695d251658b35317d93bac4c39e27168b44e15",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/sign/sign-specialVals.js",
+      "input_sha256": "90edae73ab92d9b82ca895ad894813352b5f34b88e16f55e729734eb7039f0d1",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/trunc/Math.trunc_Infinity.js",
+      "input_sha256": "b6dc3544d2e51150d0af8ca353e5dafb10ec2c92bfb5b55ebd6f82f43d1d334a",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/trunc/Math.trunc_NaN.js",
+      "input_sha256": "c37c3a8346820335f4b0370418254beb55c355a1a33562a7c761eebe236c52b0",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/trunc/Math.trunc_NegDecimal.js",
+      "input_sha256": "67270d44d042fee9f87daae7ba8aa54a8ec1b07c35b4efef2eb2d3b10c38b56a",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/trunc/Math.trunc_PosDecimal.js",
+      "input_sha256": "071601a084d4e87ca984e5d5da230707c449a93f7463b6045bb2ff217bc3d033",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/trunc/Math.trunc_Success.js",
+      "input_sha256": "8ce610d754caa799e8dcd0bb83ccfa056da8afb8f9885456b51884bfebb76cbf",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/trunc/Math.trunc_Zero.js",
+      "input_sha256": "1b726c0d7d55645b7a88e52774b35fe8562695213d02687a2e9301da12033514",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/trunc/trunc-sampleTests.js",
+      "input_sha256": "7a78839a51694dd088dafc93735bb08a8e1e41b642793159d4509410e3aa2ca2",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Math/trunc/trunc-specialVals.js",
+      "input_sha256": "7ff0b2450efc863341ec365fe6ff6a4f0c8f57c590464c65020ad63ec5bce6a5",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/NEGATIVE_INFINITY/S15.7.3.5_A1.js",
+      "input_sha256": "0c11ac553bd140d189831c41cb4405da4a8727c8359c80918ab355d5b0698f73",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/NEGATIVE_INFINITY/value.js",
+      "input_sha256": "2d1fd7b9141213ae4c72060d98d3c2941db688f8e45dee948d01a95b1d82e2bb",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/POSITIVE_INFINITY/S15.7.3.6_A1.js",
+      "input_sha256": "88c59fc46bbc336a521ca0f820130766f24e166429a8bfceb639d14f47d7eb40",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/POSITIVE_INFINITY/value.js",
+      "input_sha256": "3e3ea562554cce91088fa08c194d3543f6262ac7824ab6bf8e8b6db978d6d04c",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S15.7.1.1_A2.js",
+      "input_sha256": "d3e3bde2bc3e0344f44a326557f03c5ab489b77407a8b069025809836445f612",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A1.js",
+      "input_sha256": "34b85e3e2bf5f31e30c2f5e5a237e77bc9d2ac41fee3497a34c88bbe33a9b580",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A12.js",
+      "input_sha256": "e649aa9264cf7ccb481bc20a3d91234b5ae6a3f07af9b069aba29746ef7849e8",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A14.js",
+      "input_sha256": "0c3b87139f32470195f04860bb6536d0050192cd6c2fd9ecf4a3515d209ab2ce",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A2.js",
+      "input_sha256": "5335d0334896ae7ac81eb9cdaa916d914a9dce570525bd5d9a7689a23fca8b10",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A3_T1_U180E.js",
+      "input_sha256": "68b9827a13610405d866e36f5d66181fa886effa8578999ba715e983b57ef7f7",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A4_T1.js",
+      "input_sha256": "b9d95662b13bed4234f5aa909ca158d013254b10b8c477fabd5e11642cab27b1",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A5_T1.js",
+      "input_sha256": "8b56440d046326c4db3f6478de3976fc7f056b5af116ec2c44315fd8baa96cb8",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A5_T2.js",
+      "input_sha256": "32b7255dd4a7662a71bf7555b234b14caf791f897ecb8223d4ce22462d8056e3",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A6_T1.js",
+      "input_sha256": "1ae9df8e54f2550b853383b5a1afbc0279c0cd984468fd0c0db5c30db8b9b427",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A7.js",
+      "input_sha256": "92771b6369a3bf3cd4553f294d20e37ef8053776618fd0fd8a63c88f1124da1e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A8.js",
+      "input_sha256": "36f6b37c32a9c38ba36b22116bebfaa7bc95e9f76e0d9dd2dfd90ef4506f8750",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3.1_A9.js",
+      "input_sha256": "ee83a4c4bcd9d622d1ffef0c00cd658ef88b67e7edf46ed02306ac3444a2f288",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3_A1_T1.js",
+      "input_sha256": "fcbdfbe9aa72ee937fb45993fce18a022bc238f0abfd0bbe033530a6dcd5c0db",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3_A2_T1.js",
+      "input_sha256": "fdcc56650335e1a4c2096afa6299ff8e4fc13453bb5bf1222b6530a565ad3fcb",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3_A3_T1.js",
+      "input_sha256": "00778de5a3600592ddff6213354aefd2e20e019823b631b8f9d5e713df0d9b0a",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3_A4.1_T1.js",
+      "input_sha256": "4f08a7fd71e72dc06e01adf249e7880a13ab1eedea4d0be3c8280aa758a45b66",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/S9.3_A4.2_T1.js",
+      "input_sha256": "fdf435ae47263f0372cce90bf25eb8ddae8d0abdc9dce30d4a3b098727a9ce6b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isFinite/finite-numbers.js",
+      "input_sha256": "65a3f57e374f1b5ff326191662ba5d6d2c5befb1f17c6282c88e9178c6f1824e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isFinite/infinity.js",
+      "input_sha256": "84c6c62a2dab7912f8c7cbb35e8f6e871ae3bfd967ebdb657320d66ed959b339",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isFinite/nan.js",
+      "input_sha256": "2933049ebe4e856914f7de9f472c3d6e8106cf689490da132b5d7129479d0c7c",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isInteger/infinity.js",
+      "input_sha256": "816b4686aebcd0f4ceb7fe01fb4670358e3092f6f60c69493ae6f15a3fa42c17",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isInteger/integers.js",
+      "input_sha256": "c0e1e232f1a012d379ccb4460a1704002c43bf2b42ff7b356baf563990db77fd",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isInteger/nan.js",
+      "input_sha256": "0ba7ffe8adc9f6ed43e8889aa8b30edfb4793e464804333fe1d812643988fadf",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isInteger/non-integers.js",
+      "input_sha256": "e56bd2108a0812bd79c0311b3de01cb370658347eca3c1a8e2ae043cf250a2d1",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isNaN/nan.js",
+      "input_sha256": "d513a909b333f40762bc08a9e2d1435d4ca097ed8b6da76497d0201a7264589e",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isNaN/not-nan.js",
+      "input_sha256": "741c85bd58225d78d046ee41edc322dd6bd5e1076e509abb82f12bbe50d2127c",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isSafeInteger/infinity.js",
+      "input_sha256": "44c4ad7d3c96aed8b5eddbad2f9253a4fd52fc1b8c6700bfdff477fc1ff72982",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isSafeInteger/nan.js",
+      "input_sha256": "05d7b0034439daabe4a8c69b446c9b4ce9ec11aba9467b39b5cd56ab5cddafb4",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isSafeInteger/not-integer.js",
+      "input_sha256": "e8c148642afaf052f1316660b465bce7a5b154932df296aa163bcccd213e7d69",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isSafeInteger/not-safe-integer.js",
+      "input_sha256": "7c72743b2928edaf07b49d945c7dea24beedc795a8c65da927e62ba3fada42c2",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/isSafeInteger/safe-integers.js",
+      "input_sha256": "c0ffc8fb43abb762f4454e7c78217ca79c09aff837e816b018f16069860009ad",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-binary-literal-invalid.js",
+      "input_sha256": "af1a24911e3e42abd1ce29b43d31f1595295f4d431934ea654c275cb71b786f5",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-binary-literal.js",
+      "input_sha256": "cf6ab44f0f8d282cb61fb26bc3c67f3c4fe3b4a2589529bd5b5bb1061481a6a8",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-hex-literal-invalid.js",
+      "input_sha256": "c22371bfb0d7a30eaf25d7197a76b38653f196e0738f06dfc507b1f3a26a0ea9",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-bil-bd-nsl-bd.js",
+      "input_sha256": "0e6577ac78c726d854996d22e066221016e6dd210e3e03e4b6875093ae6f7d63",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-bil-bd-nsl-bds.js",
+      "input_sha256": "284551b3edfc0d65e87f79fd7b0b4f00db4128406f8f7ff0b5371e8651491106",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-bil-bds-nsl-bd.js",
+      "input_sha256": "ac1fab58e4a08856141294d36d6960502f6f45d3ce68013e4b8bc8df6c6001fe",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-bil-bds-nsl-bds.js",
+      "input_sha256": "11e7c184a24ee94802d990d4269fe950211d4436e8a96eb740e88a4d284c3a53",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dd-dot-dd-ep-sign-minus-dd-nsl-dd.js",
+      "input_sha256": "079b30024c8d0a10dedfdcbbd8a82bdce386c9ca306673480eea4c699a22fc76",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dd-dot-dd-ep-sign-minus-dds-nsl-dd.js",
+      "input_sha256": "96e51644a600c76b58f74abbc754a5bd590ac87e795fddbd7c7ebc0fe623dbed",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dd-dot-dd-ep-sign-plus-dd-nsl-dd.js",
+      "input_sha256": "1a9b50a10a43d0ff76459899d543bd048fcf5f625a554cf37c839482349aa40f",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dd-dot-dd-ep-sign-plus-dds-nsl-dd.js",
+      "input_sha256": "73263a4d209cdbc11bb4e8b330c18ae174cba5d25c85391af0f70a5bde4df9bf",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dd-nsl-dd-one-of.js",
+      "input_sha256": "c08f3623d3e9fdcd5a72cb9d74046e033115fd1c84ffa35d2e56c4d22c9969cd",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dds-dot-dd-nsl-dd-ep-dd.js",
+      "input_sha256": "5ed2cf3a4e0e0355370528d1d9793fd409846a62314868963d411eb163be5347",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dds-nsl-dd.js",
+      "input_sha256": "9744e116bedbdc61f2843643013487f5be8f549e1212f28236a02a4cb8936bba",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dot-dd-nsl-dd-ep.js",
+      "input_sha256": "2aa9da2930233b78fa2c00fb6eed6e3270798da917382c47380d1d922097cdfe",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dot-dd-nsl-dds-ep.js",
+      "input_sha256": "31f6de5d1efe98b385e906d0a6c6b75e55f9a730bb6802e377d8f097865610de",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dot-dds-nsl-dd-ep.js",
+      "input_sha256": "137c877cb9966c45d30ce80e2f56e3ef100fd08b9cdc9901c8b5215e8f0465f0",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-dot-dds-nsl-dds-ep.js",
+      "input_sha256": "1861c1cd1eb1481777e60b641b66fced7367b4249a457861b173f3a52f7b9592",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-hil-hd-nsl-hd.js",
+      "input_sha256": "d2ebc476e5c690ebd160e1afd5a6369e373d7c96c27ca1c963c2d10a6a980051",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-hil-hd-nsl-hds.js",
+      "input_sha256": "c08d62409e034a926846ea06b58ef06c1a8e5c8ef024350ad7f3b9bb31ddefcb",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-hil-hds-nsl-hd.js",
+      "input_sha256": "5a792fef10ca3f1561afdd1195aacb04612d6e044e02d7413b7caed1009020e2",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-hil-hds-nsl-hds.js",
+      "input_sha256": "bc621f747acdeec2c8045e54d14b53b1592e0506bda9f437bf997d286e58777b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-hil-od-nsl-od-one-of.js",
+      "input_sha256": "6011e1ebb46bbb26824f82b61a7be369853da66c1e1029fb48aac1f434e6ad3c",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-nzd-nsl-dd-one-of.js",
+      "input_sha256": "935270b80acfb8126fad62ae75fa359da9c50c04700966bb27e00f5d0339e86c",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-nzd-nsl-dd.js",
+      "input_sha256": "3a1d064a0bbcba4dc479900e1de8f8f9b28ba5d2f2669f51083079bfb0ba77a0",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-nzd-nsl-dds.js",
+      "input_sha256": "11b35f9e907ab5c8a56f5561264eda22e07ec8d8f16a47cff8f7e8af3be3b967",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-oil-od-nsl-od-one-of.js",
+      "input_sha256": "1fde2a1ee0660e296772e250a7a21912cc40d31fd34d2580ee10f6461b4f2628",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-oil-od-nsl-od.js",
+      "input_sha256": "fbe5c170b15030583c2e754fa5110d664799d270c1c8fc9f6f994f7c0a23e969",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-oil-od-nsl-ods.js",
+      "input_sha256": "67bfab116d19d3e336f7e11db1319492b0dbb0b9b1e44635408db734d78d8932",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-oil-ods-nsl-od.js",
+      "input_sha256": "ab30e8ab0325909a65a771887587222c01db1bd95f27b81579737fd60af1a876",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-oil-ods-nsl-ods.js",
+      "input_sha256": "5ac2ee4ddde5d335c0eb44a04d60299ed53679c3816a9c282204bceeaa626a8b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-sign-minus-dds-nsl-dd.js",
+      "input_sha256": "763471561922d44c27a7e34e68c11e3a1c4df88064734414af558e0e88d36f6f",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-numeric-separator-literal-sign-plus-dds-nsl-dd.js",
+      "input_sha256": "67194dd382101d11bc0f067abe8755e4978fb83f71e368e69137d516168030d6",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-octal-literal-invald.js",
+      "input_sha256": "6c00f538348faa9f5e1d1f34a831b611d55dc57670063fb04af38e1a6d184b97",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Number/string-octal-literal.js",
+      "input_sha256": "940d0461d02141f9027b52d916d5da157bfacecbb13d20357b123f1294fa787e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Object/is/not-same-value-x-y-null.js",
+      "input_sha256": "fb26906ab614a792d1e6df97dafdced0479b2f3b9e14fec4e68e20d255d8ff2b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Object/is/not-same-value-x-y-number.js",
+      "input_sha256": "5a82cbae041cd66a7567bf90714b7300d5eb6311dc10c187b21656abc9623012",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Object/is/not-same-value-x-y-undefined.js",
+      "input_sha256": "9d9186def02d058a0f7b72079be9f381c1b81102f83abf572364875226d1ed6c",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Object/is/same-value-x-y-boolean.js",
+      "input_sha256": "977c78fed59e1045a421951e80019a384d9985e3393cc56565fcaeb3a4f8c5a5",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Object/is/same-value-x-y-empty.js",
+      "input_sha256": "f5268070bb143747a3a4f684500937a846e33de2e472281df6e0b2bd9ab5a874",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Object/is/same-value-x-y-null.js",
+      "input_sha256": "80e1939420c1779e78cf57c0cf1e55962a3381c62730e0708373b3b5c9001813",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Object/is/same-value-x-y-number.js",
+      "input_sha256": "c940cae08c7b92722e9528daeded8688bc221e6636061d21171efccb0f61cac1",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Object/is/same-value-x-y-string.js",
+      "input_sha256": "a47bbe26679f7b09146c4b5f5a42e62b210652cb5007b77352f9332ed2cd2bc2",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/Object/is/same-value-x-y-undefined.js",
+      "input_sha256": "be8c13dc002f56c638b82d6e3ef766dcf24153882b220f99c4750fb8d81f89cd",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/isFinite/return-false-on-nan-or-infinities.js",
+      "input_sha256": "694ac0e4a9787aab12308d730167691419bfd832a3c690b01a0affcdda6503ce",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/isFinite/return-true-for-valid-finite-numbers.js",
+      "input_sha256": "7760298d0e97e190fe96fb48e8739f030b9dd512d3763326c1c1bbdc784059c7",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/isNaN/return-false-not-nan-numbers.js",
+      "input_sha256": "337eb404476fb5b2068e451416007d899850823f23e63de417df384f839cef1e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/15.1.2.3-2-1.js",
+      "input_sha256": "26ec6b4daf221e52a16fb923be6d3f28316c5d5db1704872bf88b1d5a4de9731",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/S15.1.2.3_A1_T1.js",
+      "input_sha256": "12580248b7ca7c486957ec04aa100f3d47c3c4c2654a3a3f16771d2ddb40d1af",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/S15.1.2.3_A1_T3.js",
+      "input_sha256": "f58d4fc9f681de9c3cb0797c43d46f63198d4aa724ddeb6042a38c35477eefd9",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/S15.1.2.3_A3_T1.js",
+      "input_sha256": "4691c4a19c364d0ed8de3090effddc5ba1e431bfc4be79d9bf9c9bf456f1eaa8",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/S15.1.2.3_A3_T2.js",
+      "input_sha256": "5cdf4dd125972c332fe466bb6f6e377aa9f6e6a1842fed43748b669e88264bdb",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/S15.1.2.3_A3_T3.js",
+      "input_sha256": "31e781e94aad850c4b609f2c5ad79ce4cb575cc62a989c3b30f8b2087104c9e0",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dd-dot-dd-ep-sign-minus-dd-nsl-dd.js",
+      "input_sha256": "5c1fb92d0bcbb3141accfa38578f5417a5d85f393f3afe32a6cce6f53c8bf0e0",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dd-dot-dd-ep-sign-minus-dds-nsl-dd.js",
+      "input_sha256": "f15a33f5673e849bb9f9e0c39d1aa08dd7cbcc2f25dff03c8bd25cd682d27d38",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dd-dot-dd-ep-sign-plus-dd-nsl-dd.js",
+      "input_sha256": "3696de8359d6ce5589d398841ce9012792e4635f814f282ab5d1f86be024fb47",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dd-dot-dd-ep-sign-plus-dds-nsl-dd.js",
+      "input_sha256": "ceac570a1e16ee42c5f77743cee23ace1e87779bf379db5b824794a11681ce09",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dd-nsl-dd-one-of.js",
+      "input_sha256": "13d7d2faaf3bc0b11e5c4c1faf60011024ce024ff392f44b99728e15147d1fa1",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dds-dot-dd-nsl-dd-ep-dd.js",
+      "input_sha256": "da87ff9dc93ba85a1a596e328be466f5b5d93277654a4762267d906931b6d22b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dds-nsl-dd.js",
+      "input_sha256": "649671341b46aa2bf217dafcd2eedc0846cc76a1bfa86ad430ff48a1784356d0",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dot-dd-nsl-dd-ep.js",
+      "input_sha256": "95829f823f981f887f3e4fea18545229f985cd53f36933ea49eb4f3234491950",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dot-dd-nsl-dds-ep.js",
+      "input_sha256": "eeea0d1d8ca679047e48c4e96ba6b0a70d7306cd8c7609d5e85ccf019f604324",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dot-dds-nsl-dd-ep.js",
+      "input_sha256": "4d2638defcf3d5340d6261762922553465492b6f421bc6c96cab5761cb10bb40",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-dot-dds-nsl-dds-ep.js",
+      "input_sha256": "ebce9e8512175759a3eb8b583b56409ac548610ddb0dd586cf9f915a450365bc",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-nzd-nsl-dd-one-of.js",
+      "input_sha256": "5a0320d77f82016c6fcf5f8bf77213d19f3a323691108e02c01413018a2c70cb",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-nzd-nsl-dd.js",
+      "input_sha256": "5e6ea722710677b3e0a03ace7e91bfc171283c1055854716f292ce244b3c6074",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-nzd-nsl-dds.js",
+      "input_sha256": "49f7e0cdf65edded85e193c5bd9c0f04e09b2689477e47a1fe2bbe7917a50459",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseFloat/tonumber-numeric-separator-literal-sign-plus-dds-nsl-dd.js",
+      "input_sha256": "ab7d09e61cf5e3e43256125b02a20065e437e4f3b05068cb41264e2626a697b0",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/15.1.2.2-2-1.js",
+      "input_sha256": "1892c10c84972aed25bcf7ef40b9b0992a11c32073c0683b577c34dcd5e086d3",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A1_T1.js",
+      "input_sha256": "ad0b033ccace714207b0c04397d0335a0c1f00399f090a31b8b659b265c32b59",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A1_T2.js",
+      "input_sha256": "d75bc32cb08e073fa2e90a7322093e65a3fa918e0edc0c5f871919c4ae6c15d6",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A1_T3.js",
+      "input_sha256": "34ebd86a594e9098489a84201f35aa41466e4baf1928234762c8da9f6de50fa4",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T1.js",
+      "input_sha256": "fb0150d16a1618feee0328168294d364ecb4b26526684e042e72384eb65d72ff",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T2.js",
+      "input_sha256": "3131682c8a11b729f6b8c0662f03611d11e621829c7c4d5276dc21fefa0dce0c",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T3.js",
+      "input_sha256": "b41c35a56633c925cf0bd0d36d9faa84f5d41d7b12bdb2e34b8ca9075e490852",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T4.js",
+      "input_sha256": "094294d7dcd4cfc4e4f7fa6aec6b686630c29f06fe415612b67fcbe5ff63d6ef",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T5.js",
+      "input_sha256": "56611d1ce2bda93418824e0f7d07c7f92c9b8fb798321c820323c87bda2c2d2f",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T6.js",
+      "input_sha256": "879d21ba7c07b5b6945bb05451051b7f2209467cebbdd254b55253e95baced4e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T7.js",
+      "input_sha256": "aac50462eb54dbfc2cc0712f909f00f0d35c148da0a4e3c083b251c52b6973ad",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T8.js",
+      "input_sha256": "839980d2d819f5e17f378535259f68d8e4e9be75ac07b0c297346131cddc8213",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A2_T9.js",
+      "input_sha256": "18b3620ecbf4a896a3534b184e62d2b7478a629e552602dac2f679f20fc59447",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A3.1_T1.js",
+      "input_sha256": "6dd0b126324d4e4ad26c68f8f8cb5d8680d5b5d52e63f1ecea1b477189527736",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A3.1_T2.js",
+      "input_sha256": "7b597fd20c251e9e0fd3f68f4ca6c8c03fd3b0f79d4b2efa314a894d8ff70397",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A3.1_T3.js",
+      "input_sha256": "471f797aace0b41b9cb3408cd257ef9df0e99fd506f2277919b9bd01412f986e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A3.2_T1.js",
+      "input_sha256": "892e02b19920c6e15d6371a8f71c267e82f740ee76de498aa81962f6c24a743b",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A3.2_T2.js",
+      "input_sha256": "139fb351103d70a2ecc86806cd073d4845f6a947e8f2e33305931ee273d7631f",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A3.2_T3.js",
+      "input_sha256": "03a2bf4cb0be992cd7c58598f376a6de2d47312c3935fd210cded67d0ac0d4f6",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A4.1_T1.js",
+      "input_sha256": "24de3d91890f50c15f5ad882d060534727ff706c738ade38e1be4a404694f1d4",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A4.1_T2.js",
+      "input_sha256": "2f569b93b5570dbd3cd7064ff84ac8fe04d23b2baf2a46fc1e7d42528e25a40e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A4.2_T1.js",
+      "input_sha256": "f137231cd334afdb67c598f2aebb6e40cb09dd7f783b4dc1057d8ab6e314cf07",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A4.2_T2.js",
+      "input_sha256": "950273d6a033534de8167c3b098c643a0278a7e04e8271fe387ca57607dd72b5",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A5.1_T1.js",
+      "input_sha256": "745937f849d52ed034e55a39c794f614d0b4b4f8c6a30f4fe99e7962331b8686",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A5.2_T1.js",
+      "input_sha256": "c6439581d33e0c455a9d3e02bc94afb66aba41625d6f60eaa71e494a5799a40e",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A5.2_T2.js",
+      "input_sha256": "b29bc22e8e23204ece30ff0d026e3abc4129656d9eb819bca8294f497676f79a",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A6.1_T6.js",
+      "input_sha256": "0d7313e7821de25edf5ec4d6b24f20c138cdb818e12f7c3a2a8ab8327e63a51a",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A7.1_T2.js",
+      "input_sha256": "7bbbabde13262914f9d84b95120cd5dfe7aa77e22f8f298be605b201f18d8a7f",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A7.2_T2.js",
+      "input_sha256": "375a3f22fa55a9366e7d64fc3120a9d3e73d1b62cc4449f38bf7fa4abe0f5b5a",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A7.2_T3.js",
+      "input_sha256": "86b2bb5fdf25712b1d337cb330aa725bf11670a2003a1ed148cc08b75e434e6d",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A7.3_T2.js",
+      "input_sha256": "a8e6b3fda7950f9280b5439d03d24be3dff10f058f987919b8b73f2e7a3a47fc",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/built-ins/parseInt/S15.1.2.2_A7.3_T3.js",
+      "input_sha256": "7363ec4f62a649a34a0ee05bdaf0a9bfdcf665e4df49a572bbf7acd6061deb4f",
+      "before": "engine_gap",
+      "after": "match"
+    },
+    {
+      "path": "test/harness/assert-samevalue-nan.js",
+      "input_sha256": "8d93c1152939072b6f9444b9e0424f6271018fd37c37bbe1665ad3d56c4ddd30",
+      "before": "mismatch",
+      "after": "match"
+    },
+    {
+      "path": "test/staging/sm/global/parseFloat-01.js",
+      "input_sha256": "5e5bdcc30b41803472f6e08d04bd68c819518997d4de90c000686d3876eab2ce",
+      "before": "engine_gap",
+      "after": "match"
+    }
+  ]
+}

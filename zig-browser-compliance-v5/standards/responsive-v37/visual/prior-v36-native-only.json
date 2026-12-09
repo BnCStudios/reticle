@@ -1,0 +1,293 @@
+{
+  "exe_sha256": "6fa9acf983310c00a6a025bc364b03be10e789b4df69cc1ab07daee4c66ff7a3",
+  "results": [
+    {
+      "variant": "responsive-size",
+      "width": 639,
+      "html_sha256": "53d1dfe9430b692d1c2413d4e80c3b34d5346a6b3f9d15c9aba6942d7d5c52e4",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 365: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "responsive-size",
+      "width": 640,
+      "html_sha256": "53d1dfe9430b692d1c2413d4e80c3b34d5346a6b3f9d15c9aba6942d7d5c52e4",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 365: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "responsive-size",
+      "width": 641,
+      "html_sha256": "53d1dfe9430b692d1c2413d4e80c3b34d5346a6b3f9d15c9aba6942d7d5c52e4",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 365: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "responsive-size",
+      "width": 642,
+      "html_sha256": "53d1dfe9430b692d1c2413d4e80c3b34d5346a6b3f9d15c9aba6942d7d5c52e4",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 365: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "responsive-size",
+      "width": 768,
+      "html_sha256": "53d1dfe9430b692d1c2413d4e80c3b34d5346a6b3f9d15c9aba6942d7d5c52e4",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 365: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "responsive-size",
+      "width": 1199,
+      "html_sha256": "53d1dfe9430b692d1c2413d4e80c3b34d5346a6b3f9d15c9aba6942d7d5c52e4",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 365: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "responsive-size",
+      "width": 1200,
+      "html_sha256": "53d1dfe9430b692d1c2413d4e80c3b34d5346a6b3f9d15c9aba6942d7d5c52e4",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 365: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "responsive-size",
+      "width": 1440,
+      "html_sha256": "53d1dfe9430b692d1c2413d4e80c3b34d5346a6b3f9d15c9aba6942d7d5c52e4",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 365: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "exact-heading",
+      "width": 639,
+      "html_sha256": "931fc277726f20507b78ef65e9c49721f30ad2ef87964f1c11cc5d131d8558fa",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "exact-heading",
+      "width": 640,
+      "html_sha256": "931fc277726f20507b78ef65e9c49721f30ad2ef87964f1c11cc5d131d8558fa",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "exact-heading",
+      "width": 641,
+      "html_sha256": "931fc277726f20507b78ef65e9c49721f30ad2ef87964f1c11cc5d131d8558fa",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "exact-heading",
+      "width": 642,
+      "html_sha256": "931fc277726f20507b78ef65e9c49721f30ad2ef87964f1c11cc5d131d8558fa",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "exact-heading",
+      "width": 768,
+      "html_sha256": "931fc277726f20507b78ef65e9c49721f30ad2ef87964f1c11cc5d131d8558fa",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "exact-heading",
+      "width": 1199,
+      "html_sha256": "931fc277726f20507b78ef65e9c49721f30ad2ef87964f1c11cc5d131d8558fa",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "exact-heading",
+      "width": 1200,
+      "html_sha256": "931fc277726f20507b78ef65e9c49721f30ad2ef87964f1c11cc5d131d8558fa",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "exact-heading",
+      "width": 1440,
+      "html_sha256": "931fc277726f20507b78ef65e9c49721f30ad2ef87964f1c11cc5d131d8558fa",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "weight-501",
+      "width": 639,
+      "html_sha256": "6ae34502f1946b6e8cab7e45329d3c478f6d454d5ce996c422087bca4fea486a",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "weight-501",
+      "width": 640,
+      "html_sha256": "6ae34502f1946b6e8cab7e45329d3c478f6d454d5ce996c422087bca4fea486a",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "weight-501",
+      "width": 641,
+      "html_sha256": "6ae34502f1946b6e8cab7e45329d3c478f6d454d5ce996c422087bca4fea486a",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "weight-501",
+      "width": 642,
+      "html_sha256": "6ae34502f1946b6e8cab7e45329d3c478f6d454d5ce996c422087bca4fea486a",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "weight-501",
+      "width": 768,
+      "html_sha256": "6ae34502f1946b6e8cab7e45329d3c478f6d454d5ce996c422087bca4fea486a",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "weight-501",
+      "width": 1199,
+      "html_sha256": "6ae34502f1946b6e8cab7e45329d3c478f6d454d5ce996c422087bca4fea486a",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "weight-501",
+      "width": 1200,
+      "html_sha256": "6ae34502f1946b6e8cab7e45329d3c478f6d454d5ce996c422087bca4fea486a",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    },
+    {
+      "variant": "weight-501",
+      "width": 1440,
+      "html_sha256": "6ae34502f1946b6e8cab7e45329d3c478f6d454d5ce996c422087bca4fea486a",
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": [
+        "CSS admission refused: normalized rule 5, byte 364: UnsupportedValue",
+        "CSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained",
+        "zig-styled-browser: UncertifiedStylesheet"
+      ]
+    }
+  ]
+}
