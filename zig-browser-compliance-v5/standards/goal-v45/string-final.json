@@ -1,0 +1,4686 @@
+{
+  "admitted_details": {
+    "test/annexB/built-ins/String/prototype/substr/length-falsey.js": {
+      "blob": "dfced7b74a6d9a8516e7f3c12a74ac4780941aed",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "616f50f4adee2e18c87ef02e2ed97773a7a1632b48db54b574f02d97e7ee3289",
+      "tags": [
+        "string-substr"
+      ]
+    },
+    "test/annexB/built-ins/String/prototype/substr/length-negative.js": {
+      "blob": "de45d4a37116bd2d95285f25efe27289c8d9aa94",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "894ef2e7c0f67fd575a65007acc94d98aa973051cb74882c74703166189321e8",
+      "tags": [
+        "string-substr"
+      ]
+    },
+    "test/annexB/built-ins/String/prototype/substr/length-positive.js": {
+      "blob": "82a9104703544c2eb0f1a6a7eb803341bbd4dff9",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c0f684a6c3f90b218b59c862c5e931b9b05c58c93389d4709b05e9cad48f8ebb",
+      "tags": [
+        "string-substr"
+      ]
+    },
+    "test/annexB/built-ins/String/prototype/substr/length-undef.js": {
+      "blob": "e677cd9752ba530540a744ae6d413d586466c01e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5152b4df880b110e7dd282448b9bdc5629059f87402c2cdb0336b1774574d2c6",
+      "tags": [
+        "string-substr"
+      ]
+    },
+    "test/annexB/built-ins/String/prototype/substr/start-negative.js": {
+      "blob": "d0f51b8fd21cd79ae75c93116bf886c8eb9890fc",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b06d781937c7868caa0679c49a34cd78e55f647d4e10bc9e25b3da4420bd8d7f",
+      "tags": [
+        "string-substr"
+      ]
+    },
+    "test/annexB/built-ins/String/prototype/substr/surrogate-pairs.js": {
+      "blob": "87cd1bfc6928d7a392853630bf2a4a03a0f50735",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5bc92ff027509c91a359f9d04fc51c6fd0d806c6feb7439e2c2e129f715a531c",
+      "tags": [
+        "string-substr"
+      ]
+    },
+    "test/built-ins/String/S15.5.3_A1.js": {
+      "blob": "bf8748b88f00aa8d67cd5f6b2e72f8bba72a47c0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "23a1740c97f4426d165d91f132001b18e2fc08a01761da7275143bf7a381ce3e",
+      "tags": [
+        "exact top-level failure guard",
+        "string-metadata"
+      ]
+    },
+    "test/built-ins/String/prototype/codePointAt/return-code-unit-coerced-position.js": {
+      "blob": "220b42e3b133d9cb21dd167f43773353a6c19ada",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7240a5a919f9561de06b1a9f0d82585726435e5ed203e9c5201cd83f4ec968b6",
+      "tags": [
+        "array-literal",
+        "string-codePointAt"
+      ]
+    },
+    "test/built-ins/String/prototype/indexOf/S15.5.4.7_A1_T12.js": {
+      "blob": "45f0182bbfda73a0c196777f8fccd5fe6f014b90",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "78e6e36fc4e266a2920f2610a408f3d54980980e49b5d168a49f725a172c82d0",
+      "tags": [
+        "array-native-constructor",
+        "exact top-level failure guard",
+        "string-indexOf"
+      ]
+    },
+    "test/built-ins/String/prototype/indexOf/position-tointeger.js": {
+      "blob": "e6118544bfeb12bc28fe9e4a3ea2ee1814691dc0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f1dc7b492812c4911ca66ca4aeb10df0dc1d433b4623fc4e23b114d51eeeb10e",
+      "tags": [
+        "array-literal",
+        "record-literal",
+        "string-indexOf"
+      ]
+    },
+    "test/built-ins/String/prototype/indexOf/searchstring-tostring.js": {
+      "blob": "f2dea4af3342d1b2e325c4a544a180047f29a657",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "eb293377a349e88577bad272ac86574b29c45cbe59c5727ee8bbdfd978486218",
+      "tags": [
+        "array-literal",
+        "record-literal",
+        "string-indexOf"
+      ]
+    },
+    "test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A1_T12.js": {
+      "blob": "1bd86ffd645725120e079c108b06a96797ad3aff",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "92b3466b5e7f9bb5f0d64c57a17cd9c5786bf76eb589eedefac4ff27fda225e1",
+      "tags": [
+        "array-native-constructor",
+        "exact top-level failure guard",
+        "string-lastIndexOf"
+      ]
+    },
+    "test/built-ins/String/prototype/replace/S15.5.4.11_A1_T7.js": {
+      "blob": "44a5e1775959f6fd8aa64b9915f72fecb3d3d75a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "6c66d7d8468184f4373f3e1eedf8f3e4cb668ae4c14e7e7b5c9e1579d9132bb4",
+      "tags": [
+        "exact top-level failure guard",
+        "primitive-builtins",
+        "string-replace"
+      ]
+    },
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0024.js": {
+      "blob": "f9c6cc4a86c239b2f7939f3f190568e2147a124a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1ad98fe5a39c28cbc0abcf1fceece51249752ef975941c9c62a753c60061471c",
+      "tags": [
+        "assignment-update",
+        "string-replaceAll"
+      ]
+    },
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0026.js": {
+      "blob": "28e80b19bb0dc733405e390348373f871b22c8f4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9c0918fe75e25537f8513bbaeb7323bd917205e2a5b547179833969491e8c011",
+      "tags": [
+        "assignment-update",
+        "string-replaceAll"
+      ]
+    },
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0027.js": {
+      "blob": "7d97ef7b6b361d068501aef674e9dcbb84dce8ff",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "7f5f13976188f34ae99fb8d5681e1fdbde493662392b5849483076a871da81c2",
+      "tags": [
+        "assignment-update",
+        "string-replaceAll"
+      ]
+    },
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0060.js": {
+      "blob": "9d95c42cdaa00561441cf63a7e182ff5d31ff6d4",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "75d5501f83b46ed6a802223636c7236bb7623c61f5cf80ffcbcc5a2613e31e1d",
+      "tags": [
+        "assignment-update",
+        "string-replaceAll"
+      ]
+    },
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024.js": {
+      "blob": "ac7e05353ef0a5dcbeed691db5fff5cff740abe7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "0ce1b4655ca17821b55869df56fe4eae11049668d54718f2db727d4727303b54",
+      "tags": [
+        "assignment-update",
+        "string-replaceAll"
+      ]
+    },
+    "test/built-ins/String/prototype/replaceAll/replaceValue-value-replaces-string.js": {
+      "blob": "58dbe877ae5947d3a3786de05354044252b5cb27",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "751dfdb5ecc4a31fbcd087bdd6ec59808d5d7737068953bbdcaaec6c250eb880",
+      "tags": [
+        "assignment-update",
+        "string-replaceAll"
+      ]
+    },
+    "test/built-ins/String/prototype/replaceAll/searchValue-empty-string-this-empty-string.js": {
+      "blob": "91b2e3f0f8775a198094918fa845b4dad8a4ee7e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f734eb3a8a825674bc5cbde96def691ef887ab79888b80d9a774ebb49270a776",
+      "tags": [
+        "string-replaceAll"
+      ]
+    },
+    "test/built-ins/String/prototype/replaceAll/searchValue-empty-string.js": {
+      "blob": "7e8252f3ca6635b9c9792f090267219718e6ae9a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4dadae22f8ab6dadf4b96dc284d94c4a2a1d52cfe4ed99bd3be4da596388d7fb",
+      "tags": [
+        "assignment-update",
+        "string-replaceAll"
+      ]
+    },
+    "test/built-ins/String/prototype/split/separator-undef.js": {
+      "blob": "2e491b409a8f330ec6f4db8d6f43c328e6490dd0",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "abe28f25592c92d673770c0ddc70752c50cf6b4964ba51187788adb9814faddc",
+      "tags": [
+        "array-isArray",
+        "assignment-update",
+        "ordinary-property",
+        "string-split"
+      ]
+    },
+    "test/built-ins/String/prototype/toLowerCase/Final_Sigma_U180E.js": {
+      "blob": "77042ece6e1e402bc0f8609d1daaa17bae3a2339",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9d491099104fc8178173e00ceca48b452b8793acac68763c571ebfecec65af9a",
+      "tags": [
+        "string-toLowerCase"
+      ]
+    },
+    "test/built-ins/String/prototype/toLowerCase/S15.5.4.16_A1_T4.js": {
+      "blob": "e403973056388b64520d4218ade8ee5f7a7cce19",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "c35543a406dd09d596c79e6d52da89106c42543a8f75aa8cb6a5625528650adb",
+      "tags": [
+        "exact top-level failure guard",
+        "ordinary-property",
+        "string-toLowerCase"
+      ]
+    },
+    "test/built-ins/String/prototype/toLowerCase/special_casing_conditional.js": {
+      "blob": "d2b26b44eefc36f789d60af35d3cd1cf391f76c1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d1950d48abd380e96db84e7414179f2ffebbd2dfc6f3794472184977d5a57353",
+      "tags": [
+        "string-toLowerCase"
+      ]
+    },
+    "test/built-ins/String/prototype/toLowerCase/supplementary_plane.js": {
+      "blob": "584e0832252026f4e86fd5588922045849553c39",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "77c007c761f1c7746f5a41a023cb98ad761a6a7d38f94b137f55c86b38c4e26c",
+      "tags": [
+        "string-toLowerCase"
+      ]
+    },
+    "test/built-ins/String/prototype/toUpperCase/S15.5.4.18_A1_T4.js": {
+      "blob": "d0b16643d6439deeab0e55c38038abd55d880002",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5be679c9a0ca23df1fc90b6023c71c3926962d0464c098e09e96d0230ee90516",
+      "tags": [
+        "exact top-level failure guard",
+        "ordinary-property",
+        "string-toUpperCase"
+      ]
+    },
+    "test/built-ins/String/prototype/toUpperCase/supplementary_plane.js": {
+      "blob": "ac4447dac5ba8c81ef67ea26c7facb1fbcf40053",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "90f4837347d838d2a04a4582424e2301fc30fab1d217d2ab073f17c77dd86142",
+      "tags": [
+        "string-toUpperCase"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-0-2.js": {
+      "blob": "61b702e3464bf31d51c8e1b3797e4c4896a902e1",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "1da8f0843226b4a20ac2fcb8bedb44e2304b371e576e8035871cbc26837fe0e3",
+      "tags": [
+        "string-metadata"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-1-3.js": {
+      "blob": "f6eb8351b65d7841926c223b7318a39e9fda1056",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "a4b02a4343ceaa0252801ddc4f14e4bea6d0865fa091e35d0208760cbfe75b3b",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-1-4.js": {
+      "blob": "ae609a55cb9d538d81634027a78a5f4cf0e80de5",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "74abb7d23585d6a8be9e8e4d76a7671208896d39fd6834782daa6fd77d1ac85f",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-1-5.js": {
+      "blob": "fcfc270ebae28b84ace85f8d1322dd98cef2c0a6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "635953ee4b01a953143839adf17defb653a7eddab6d58b6aa125e2206dfeae52",
+      "tags": [
+        "record-literal",
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-1-7.js": {
+      "blob": "28ffc9805c02ff6158b06e0aba6e55a0043a9118",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2733b093914828ae18279e52c76cf8dacd44a45f668b048b9bcdfa0c862f10a0",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-1.js": {
+      "blob": "0e3d17d8c7c923dbf1b28bc47de567dffebb645d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f2434055c69276e47fa9dcd3ad011a9d94d184037dfda4eed672e69078a6bc80",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-10.js": {
+      "blob": "ef1b2de42575f0f3002b82790d2eccbf79581932",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "690f384f84a3be7feb199e634c8f7d16c95e0b5eb040fd5b2a5fb2b9c67076a8",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-11.js": {
+      "blob": "fbfdcbffcaba49becd614f32dd1f5e7da92b2f99",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "224797fdda3f883fd2da8a156fb5269251308ee1df93cb2488dd1cf31f6a5ffc",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-12.js": {
+      "blob": "edd592e911b1c931144a21be9c7153b8a95f32b2",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "bcbb91e67d559bba0d5a464605b88949f83993d3b9a8ee2c99801f53b5795a32",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-13.js": {
+      "blob": "5b0f4d2aa7a7c6ca69de37a5ada61d59b630ed62",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f808844625af611b941b41fdd19e9d911dbb62c88f060c430cc11b3a46c1afb6",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-14.js": {
+      "blob": "0f85c5b159357b05ce047b4d263c7aede7610048",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "5c11f1e110dc02dfd9a861fa73d2187475574a9e6bd7f69106ba16afe34cad6f",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-15.js": {
+      "blob": "441d29f32d4a94ff9b9723ff945b71edc8e3af46",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3d6c790488a9ce532695663818146f32cc311e49f972244f644ca4e9ee01e258",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-16.js": {
+      "blob": "c029bf26eff527f156e40a1421595e9b2d818ab3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fccc1fb180d4800816370483e85e1be542f095ce5acfa482ca2cf4e81322d6ac",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-17.js": {
+      "blob": "c6cbcd387ec1a74a9c51691978116cb31a329227",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2168bae3fb84b047581dd0a39ae4ed117a03ae88c3746dba2cd687abac0fa2b9",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-18.js": {
+      "blob": "c643cd184162b462da3089adde7cbfe783de5938",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9119005f9642477fdcb512da167b0af7f7c0111eddae69d2e50660f65490d93d",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-19.js": {
+      "blob": "1fab05cc229ba993fa55e8e63eb46b4749f9753e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "dca675e1f8269bc9f3b4e03b9522d1d6c7c93dd5bff1187d98b5a51ae3fdb214",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-2.js": {
+      "blob": "7c00e4690fa8f35664763ec43c8210cadecb19ec",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "421c23e8ddd5dd3077ff5b85b578de4a3146b9217bb06ea6c9137c7253885689",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-20.js": {
+      "blob": "0f8ee61f7d3ac4f9c82d31f980f5ae8ef2658ac7",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "978aa0b13db515dfb00dd65968680df851e88497f132a8e6256985c282f08443",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-21.js": {
+      "blob": "97657b359964eeee5c8e7a48d7d486961c2c8cfe",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "aeec48208dfafbb743e220561aad6421c00ac82869a312967e2df34b64f9b6fb",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-22.js": {
+      "blob": "b033fd7a60a670f5db8ba3abe26d24f37100e8a3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "9a992c0a300e75a3016fa5a80a913f8f058d6e9ea6072437b864197c66fc2ee1",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-23.js": {
+      "blob": "48a31e9b0c85de79f7d17ead41701549e1242311",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "dd3477505fe5ad72e32a181b2f2d782fec4b2a000cddc3362b7a3344c1397949",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-24.js": {
+      "blob": "495503cb404ba66e1eef72419963191d5e00ef9c",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "fbdf352e50a93517170c675a441877fe4aa2d47c7c976d02b25fd3b081e3a0e9",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-25.js": {
+      "blob": "dbfae2204e4e4ae70387640e06818342f24a14c6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f39e49152c1ba836ecec7badca2c9f740b4b57b9a6eb825f57f23c6133439e08",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-26.js": {
+      "blob": "4c9b9733187d10e92b688503e336499900273799",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "ffa251ce30e3ac7cfa8c2dda222a4996474fd0ab982bc12989b04bac3af89893",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-27.js": {
+      "blob": "3140ab3fec19870f56c00788b390546d93094047",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "810993546eab06216c6d03a9590bf747281e5ffaaf739bfe238fee581340967c",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-28.js": {
+      "blob": "825b29355fdaa6d9882cc6b2b0b052012c03a27d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "cfbbc33bd549d9243da00ca6d5d06684291e85e89223748a59a211e55c713b2d",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-29.js": {
+      "blob": "4562e8f0be689738f281f21629b4d277675dcd8a",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "f6e83fa4159a062928ca725a2f7cc2459a400bf311dce62ab979a5d314a2d5a9",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-3.js": {
+      "blob": "b2188b82f887c109b362ea49d19881be1a084844",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "81ddaadf220f6fb0b4b025a3d370046a4dd540794ef043f0a9e90585691808b2",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-30.js": {
+      "blob": "258a70c60133742d03ca962516f7a99201bc709d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "72edea2b8ecf45495952e3db0f6e85d93a9fc1969360135e20b822cae565dd67",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-31.js": {
+      "blob": "89c0ab51dfa7bef872800e9dc7858c039762e800",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "84e8dde19657f700ff9dcdf0b5168d8549accfefbbabcbdae92ff1b61cbb6025",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-32.js": {
+      "blob": "7d2c6de1849918efc26e10000a268cab7183b4f3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "b8c55535cc4120e43749119550cedeb23c51828fe06fb383db6b2960d75e616e",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-33.js": {
+      "blob": "64fc61f7eca594626c6768c4b1636262941c8542",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d4510ede8957be7c35cec7f01c7c8344d4a1c39cb72d012f99e00aabd7ef1b73",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-34.js": {
+      "blob": "b483e390d3e3fc3cf6873e5c33239944c15c408e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "4ef648a3b02a2a415697cfa821d3724e7e1edc44bc46f4e0e60c844419198669",
+      "tags": [
+        "array-literal",
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-4.js": {
+      "blob": "a994d86d425bcb5677a5cd4f34dc601003e98e9e",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2cec8917bab0eb7ba46617bfbf831614cf16693926a3f2285c04acdd459c2a69",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-45.js": {
+      "blob": "82d31dc3381efe0ef25a1e98d12162d523b40bbd",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "203de8015959861af166e5761b13c2a59b77f60be50ff9e1bb6cf5ef2b66cf0f",
+      "tags": [
+        "record-literal",
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-47.js": {
+      "blob": "55d3871c93198d9b50ca8771f7b1b703633ca73d",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3e1a745af465177a96a29601e56299afc044060dbc2ac3061a59032be451cfde",
+      "tags": [
+        "record-literal",
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-5.js": {
+      "blob": "1776a50bce385f6ebb50850beb2639c0b7b3c86f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "eabf88e0f16e4c0cef8dec90a48c0f3672095416922b12353512b856ba876372",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-6.js": {
+      "blob": "a2a8b34357f69cce614801fa7fb2611bcdcaf51f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "3d5857f24117f65f07a70edd0d254dfa07f593c76effed94500847ccf8564c06",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-7.js": {
+      "blob": "fd72a3e7cf5f50e5c9df3d02419be56470deb68f",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "d579f6b692124fa019a407b529393351f35c99b4483a8348da1e42ca8fdf2994",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-8.js": {
+      "blob": "da0f732038fb11f107f6f339e2fa883407e848a3",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "33effdd52bb499e47c96546128e018cdab5dee3b5071b4b19b88e4c7053f0017",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-9.js": {
+      "blob": "f1607b830caeea76c3936f2210e5a21f2300dd72",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "16a37df668c15ebb5a77287e900cb00256b9c4ddec9e2c2a0ed202638a55c9de",
+      "tags": [
+        "string-trim"
+      ]
+    },
+    "test/staging/sm/String/split-undefined-separator.js": {
+      "blob": "75cde511e5366ad041d7fe8e832c94d98a43ddc6",
+      "modes": [
+        "non_strict",
+        "strict"
+      ],
+      "sha256": "2ff4e77d19bd4d4aec1b3bbcef566c1ae13603b8b497ea57b5c4f7c3f52b5d82",
+      "tags": [
+        "array-literal",
+        "pinned-compareArray",
+        "string-split"
+      ]
+    }
+  },
+  "admitted_files": 70,
+  "attempted_modes": 140,
+  "browser": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "version": "158.0.8127.107"
+  },
+  "native_sha256": "b03a9292c2b94b6e2859deadcc2ce413a95626507ca9647051ee9bc0a85bc6b4",
+  "pin": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "refused": {
+    "aggregate_unbound_typeof": 26,
+    "array_method_property_rebinding": 1,
+    "computed_or_prototype_key": 175,
+    "external harness": 145,
+    "function_value_outside_callback_or_declaration": 21,
+    "identifier_or_expression_outside_scope": 275,
+    "protected_binding": 3,
+    "source limit": 8,
+    "unapproved_assertion": 48,
+    "unapproved_builtin": 207,
+    "unapproved_dot_member": 8,
+    "unapproved_member_call": 20,
+    "unexpected_statement_boundary": 1,
+    "unknown_token": 46,
+    "unproved String or callback assertion count": 5,
+    "unproved prologue": 2,
+    "unproved_for_bound": 1,
+    "unproved_for_context": 1,
+    "unproved_for_initializer": 2,
+    "unsafe_assignment_target": 3,
+    "unsafe_this_access": 1,
+    "unsupported_shape": 11
+  },
+  "results": [
+    {
+      "bound_expectation": {
+        "assertions": 16
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/length-falsey.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/length-falsey.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/length-falsey.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 16
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/length-falsey.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/length-falsey.js#strict",
+      "mode": "strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/length-falsey.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 16
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/length-negative.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/length-negative.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/length-negative.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 16
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/length-negative.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/length-negative.js#strict",
+      "mode": "strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/length-negative.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 16
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/length-positive.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/length-positive.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/length-positive.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 16
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/length-positive.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/length-positive.js#strict",
+      "mode": "strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/length-positive.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 8
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/length-undef.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 8
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/length-undef.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/length-undef.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 8
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/length-undef.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 8
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/length-undef.js#strict",
+      "mode": "strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/length-undef.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 8,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 5
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/start-negative.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 5
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/start-negative.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/start-negative.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 5
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/start-negative.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 5
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/start-negative.js#strict",
+      "mode": "strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/start-negative.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 6
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/surrogate-pairs.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/surrogate-pairs.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/surrogate-pairs.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 6
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/annexB/built-ins/String/prototype/substr/surrogate-pairs.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/annexB/built-ins/String/prototype/substr/surrogate-pairs.js#strict",
+      "mode": "strict",
+      "path": "test/annexB/built-ins/String/prototype/substr/surrogate-pairs.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/S15.5.3_A1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/S15.5.3_A1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/S15.5.3_A1.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/S15.5.3_A1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/S15.5.3_A1.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/S15.5.3_A1.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 10
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/codePointAt/return-code-unit-coerced-position.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/built-ins/String/prototype/codePointAt/return-code-unit-coerced-position.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/codePointAt/return-code-unit-coerced-position.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 10
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 10,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/codePointAt/return-code-unit-coerced-position.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 10
+      },
+      "id": "test/built-ins/String/prototype/codePointAt/return-code-unit-coerced-position.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/codePointAt/return-code-unit-coerced-position.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/indexOf/S15.5.4.7_A1_T12.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/indexOf/S15.5.4.7_A1_T12.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/indexOf/S15.5.4.7_A1_T12.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/indexOf/S15.5.4.7_A1_T12.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/indexOf/S15.5.4.7_A1_T12.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/indexOf/S15.5.4.7_A1_T12.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 25
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 25,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/indexOf/position-tointeger.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 25
+      },
+      "id": "test/built-ins/String/prototype/indexOf/position-tointeger.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/indexOf/position-tointeger.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 21,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 25
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 25,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/indexOf/position-tointeger.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 25
+      },
+      "id": "test/built-ins/String/prototype/indexOf/position-tointeger.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/indexOf/position-tointeger.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 21,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 16
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/indexOf/searchstring-tostring.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/built-ins/String/prototype/indexOf/searchstring-tostring.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/indexOf/searchstring-tostring.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 13,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 16
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 16,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/indexOf/searchstring-tostring.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 16
+      },
+      "id": "test/built-ins/String/prototype/indexOf/searchstring-tostring.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/indexOf/searchstring-tostring.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 13,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A1_T12.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A1_T12.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A1_T12.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A1_T12.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A1_T12.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A1_T12.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replace/S15.5.4.11_A1_T7.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/replace/S15.5.4.11_A1_T7.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/replace/S15.5.4.11_A1_T7.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replace/S15.5.4.11_A1_T7.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/replace/S15.5.4.11_A1_T7.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/replace/S15.5.4.11_A1_T7.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 6
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0024.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0024.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0024.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 6
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0024.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0024.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0024.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 4
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0026.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0026.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0026.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 4
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0026.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0026.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0026.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 4
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0027.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0027.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0027.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 4
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0027.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0027.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0027.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 5
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0060.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 5
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0060.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0060.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 5
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0060.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 5
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0060.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0060.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 5,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 4
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 4
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 4
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/replaceValue-value-replaces-string.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/replaceValue-value-replaces-string.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/replaceAll/replaceValue-value-replaces-string.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 4
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/replaceValue-value-replaces-string.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 4
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/replaceValue-value-replaces-string.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/replaceAll/replaceValue-value-replaces-string.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 4,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string-this-empty-string.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string-this-empty-string.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string-this-empty-string.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string-this-empty-string.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string-this-empty-string.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string-this-empty-string.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 2
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 2
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 2
+      },
+      "id": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/replaceAll/searchValue-empty-string.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 2,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 6
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/split/separator-undef.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/built-ins/String/prototype/split/separator-undef.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/split/separator-undef.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 6
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/split/separator-undef.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/built-ins/String/prototype/split/separator-undef.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/split/separator-undef.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 6
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toLowerCase/Final_Sigma_U180E.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/built-ins/String/prototype/toLowerCase/Final_Sigma_U180E.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/toLowerCase/Final_Sigma_U180E.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 6
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toLowerCase/Final_Sigma_U180E.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 6
+      },
+      "id": "test/built-ins/String/prototype/toLowerCase/Final_Sigma_U180E.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/toLowerCase/Final_Sigma_U180E.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 6,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toLowerCase/S15.5.4.16_A1_T4.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/toLowerCase/S15.5.4.16_A1_T4.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/toLowerCase/S15.5.4.16_A1_T4.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidOperands",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toLowerCase/S15.5.4.16_A1_T4.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/toLowerCase/S15.5.4.16_A1_T4.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/toLowerCase/S15.5.4.16_A1_T4.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidOperands",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 15
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 15,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toLowerCase/special_casing_conditional.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 15
+      },
+      "id": "test/built-ins/String/prototype/toLowerCase/special_casing_conditional.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/toLowerCase/special_casing_conditional.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 15,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 15
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 15,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toLowerCase/special_casing_conditional.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 15
+      },
+      "id": "test/built-ins/String/prototype/toLowerCase/special_casing_conditional.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/toLowerCase/special_casing_conditional.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 15,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 40
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 40,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toLowerCase/supplementary_plane.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 40
+      },
+      "id": "test/built-ins/String/prototype/toLowerCase/supplementary_plane.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/toLowerCase/supplementary_plane.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 40,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 40
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 40,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toLowerCase/supplementary_plane.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 40
+      },
+      "id": "test/built-ins/String/prototype/toLowerCase/supplementary_plane.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/toLowerCase/supplementary_plane.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 40,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toUpperCase/S15.5.4.18_A1_T4.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/toUpperCase/S15.5.4.18_A1_T4.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/toUpperCase/S15.5.4.18_A1_T4.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidOperands",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 0
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toUpperCase/S15.5.4.18_A1_T4.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 0
+      },
+      "id": "test/built-ins/String/prototype/toUpperCase/S15.5.4.18_A1_T4.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/toUpperCase/S15.5.4.18_A1_T4.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "InvalidOperands",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 40
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 40,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toUpperCase/supplementary_plane.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 40
+      },
+      "id": "test/built-ins/String/prototype/toUpperCase/supplementary_plane.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/toUpperCase/supplementary_plane.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 40,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 40
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 40,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/toUpperCase/supplementary_plane.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 40
+      },
+      "id": "test/built-ins/String/prototype/toUpperCase/supplementary_plane.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/toUpperCase/supplementary_plane.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 40,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-0-2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-0-2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-0-2.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-0-2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-0-2.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-0-2.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-3.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-3.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-1-3.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-3.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-3.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-1-3.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-4.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-4.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-1-4.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-4.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-4.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-1-4.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-5.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-5.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-1-5.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-5.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-5.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-1-5.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-7.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-7.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-1-7.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-7.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-1-7.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-1-7.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-1.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-1.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-1.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-1.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-1.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-1.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-10.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-10.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-10.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-10.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-10.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-10.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-11.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-11.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-11.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-11.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-11.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-11.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-12.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-12.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-12.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-12.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-12.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-12.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-13.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-13.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-13.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-13.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-13.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-13.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-14.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-14.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-14.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-14.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-14.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-14.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-15.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-15.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-15.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-15.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-15.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-15.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-16.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-16.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-16.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-16.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-16.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-16.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-17.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-17.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-17.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-17.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-17.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-17.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-18.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-18.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-18.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-18.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-18.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-18.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-19.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-19.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-19.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-19.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-19.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-19.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-2.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-2.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-2.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-2.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-2.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-2.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-20.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-20.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-20.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-20.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-20.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-20.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-21.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-21.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-21.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-21.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-21.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-21.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-22.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-22.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-22.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-22.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-22.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-22.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-23.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-23.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-23.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-23.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-23.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-23.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-24.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-24.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-24.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-24.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-24.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-24.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-25.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-25.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-25.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-25.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-25.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-25.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-26.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-26.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-26.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-26.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-26.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-26.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-27.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-27.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-27.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-27.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-27.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-27.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-28.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-28.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-28.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-28.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-28.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-28.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-29.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-29.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-29.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-29.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-29.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-29.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-3.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-3.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-3.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-3.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-3.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-3.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-30.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-30.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-30.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-30.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-30.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-30.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-31.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-31.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-31.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-31.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-31.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-31.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-32.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-32.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-32.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-32.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-32.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-32.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-33.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-33.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-33.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-33.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-33.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-33.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-34.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-34.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-34.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-34.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-34.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-34.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-4.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-4.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-4.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-4.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-4.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-4.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-45.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-45.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-45.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-45.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-45.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-45.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-47.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-47.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-47.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-47.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-47.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-47.js",
+      "zig": "engine_gap",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 0,
+        "error_name": "UnsupportedSyntax",
+        "phase": "runtime"
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-5.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-5.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-5.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-5.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-5.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-5.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-6.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-6.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-6.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-6.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-6.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-6.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-7.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-7.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-7.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-7.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-7.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-7.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-8.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-8.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-8.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-8.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-8.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-8.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-9.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-9.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-9.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 1
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "entered": true,
+        "error": null,
+        "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-9.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 1
+      },
+      "id": "test/built-ins/String/prototype/trim/15.5.4.20-2-9.js#strict",
+      "mode": "strict",
+      "path": "test/built-ins/String/prototype/trim/15.5.4.20-2-9.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 1,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 7
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/String/split-undefined-separator.js#non_strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 7
+      },
+      "id": "test/staging/sm/String/split-undefined-separator.js#non_strict",
+      "mode": "non_strict",
+      "path": "test/staging/sm/String/split-undefined-separator.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "error_name": null,
+        "phase": null
+      }
+    },
+    {
+      "bound_expectation": {
+        "assertions": 7
+      },
+      "chromium": "match",
+      "chromium_observed": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "entered": true,
+        "error": null,
+        "id": "test/staging/sm/String/split-undefined-separator.js#strict",
+        "phase": null
+      },
+      "expectation": {
+        "assertions": 7
+      },
+      "id": "test/staging/sm/String/split-undefined-separator.js#strict",
+      "mode": "strict",
+      "path": "test/staging/sm/String/split-undefined-separator.js",
+      "zig": "match",
+      "zig_observed": {
+        "assertion_failed": false,
+        "assertions": 7,
+        "error_name": null,
+        "phase": null
+      }
+    }
+  ],
+  "scope": "Whole-file exact pinned String positives, native scoped ordinary/primitive strings and pinned reference helpers, no regex or ambient code admission.",
+  "standalone": 53832,
+  "verified_all_required_modes": 61,
+  "verified_ids": [
+    "test/annexB/built-ins/String/prototype/substr/length-falsey.js",
+    "test/annexB/built-ins/String/prototype/substr/length-negative.js",
+    "test/annexB/built-ins/String/prototype/substr/length-positive.js",
+    "test/annexB/built-ins/String/prototype/substr/length-undef.js",
+    "test/annexB/built-ins/String/prototype/substr/start-negative.js",
+    "test/annexB/built-ins/String/prototype/substr/surrogate-pairs.js",
+    "test/built-ins/String/S15.5.3_A1.js",
+    "test/built-ins/String/prototype/indexOf/S15.5.4.7_A1_T12.js",
+    "test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A1_T12.js",
+    "test/built-ins/String/prototype/replace/S15.5.4.11_A1_T7.js",
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0024.js",
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0026.js",
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0027.js",
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024-0x0060.js",
+    "test/built-ins/String/prototype/replaceAll/getSubstitution-0x0024.js",
+    "test/built-ins/String/prototype/replaceAll/replaceValue-value-replaces-string.js",
+    "test/built-ins/String/prototype/replaceAll/searchValue-empty-string-this-empty-string.js",
+    "test/built-ins/String/prototype/replaceAll/searchValue-empty-string.js",
+    "test/built-ins/String/prototype/split/separator-undef.js",
+    "test/built-ins/String/prototype/toLowerCase/Final_Sigma_U180E.js",
+    "test/built-ins/String/prototype/toLowerCase/special_casing_conditional.js",
+    "test/built-ins/String/prototype/toLowerCase/supplementary_plane.js",
+    "test/built-ins/String/prototype/toUpperCase/supplementary_plane.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-0-2.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-1-3.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-1-4.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-1-7.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-1.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-10.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-11.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-12.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-13.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-14.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-15.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-16.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-17.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-18.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-19.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-2.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-20.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-21.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-22.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-23.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-24.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-25.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-26.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-27.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-28.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-29.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-3.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-30.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-31.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-32.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-33.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-4.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-5.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-6.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-7.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-8.js",
+    "test/built-ins/String/prototype/trim/15.5.4.20-2-9.js",
+    "test/staging/sm/String/split-undefined-separator.js"
+  ]
+}

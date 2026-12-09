@@ -44,8 +44,9 @@ pub fn main(init: std.process.Init) u8 {
 
 fn run(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    const diagnostics = args.len == 2 and std.mem.eql(u8, args[1], "--phase-json");
-    if (args.len != 1 and !diagnostics) return error.UnexpectedArguments;
+    const diagnostics = args.len >= 2 and std.mem.eql(u8, args[1], "--phase-json");
+    const property_helper = diagnostics and args.len == 3 and std.mem.eql(u8, args[2], "--property-helper");
+    if (args.len != 1 and !(diagnostics and args.len == 2) and !property_helper) return error.UnexpectedArguments;
     var input_buffer: [4096]u8 = undefined;
     var input = std.Io.File.stdin().reader(init.io, &input_buffer);
     const source = try input.interface.allocRemaining(init.arena.allocator(), .limited(vm.max_source + 1));
@@ -54,7 +55,7 @@ fn run(init: std.process.Init) !void {
     var harness: Harness = .{};
     var state: vm.State = .{};
     var phase: ?vm.FailurePhase = null;
-    const result = state.runBudgetWithPhase(source, .{ .ctx = &harness, .call_with_view = Harness.call, .test262_errors = true, .fixture_heap_verdict = Harness.heapVerdict, .inspect_js_code_units = true }, vm.default_steps, &phase);
+    const result = state.runBudgetWithPhase(source, .{ .ctx = &harness, .call_with_view = Harness.call, .test262_errors = true, .test262_property_helper = property_helper, .fixture_heap_verdict = Harness.heapVerdict, .inspect_js_code_units = true }, vm.default_steps, &phase);
     const error_name = if (result) |_| null else |err| @errorName(err);
     if (diagnostics) {
         try std.json.Stringify.value(.{

@@ -1,12 +1,13 @@
 //! Bounded, transaction-copyable data-property storage for the primitive VM.
-//! This is not a prototype, descriptor, accessor, or garbage-collected heap.
+//! Own data attributes and explicit prototype edges; no accessors or garbage collection.
 //! An owning VM can stage a copy and publish it atomically with its bindings.
 const std = @import("std");
 
 pub const max_objects: usize = 24;
 pub const max_properties: usize = 128;
+pub const max_own_keys: usize = max_properties + 1;
 pub const max_name_bytes: usize = 48;
-pub const Error = error{ ObjectLimit, PropertyLimit, InvalidObjectRef, InvalidPropertyKey, InvalidArrayLength };
+pub const Error = error{ ObjectLimit, PropertyLimit, InvalidObjectRef, InvalidPropertyKey, InvalidArrayLength, PropertyNotWritable, IncompatibleDescriptor, ObjectNotExtensible };
 pub const Ref = struct {
     slot: u16,
     epoch: u64,
@@ -16,6 +17,7 @@ pub const Ref = struct {
     }
 };
 pub const Kind = enum { ordinary, array };
+pub const Prototype = union(enum) { standard, none, object: Ref };
 pub const ErrorClass = enum { Error, EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError, Test262Error };
 
 pub const Name = struct {
@@ -32,8 +34,13 @@ pub const Key = union(enum) {
     name: Name,
 
     pub fn fromAscii(raw: []const u8) Error!Key {
-        if (raw.len > max_name_bytes) return error.InvalidPropertyKey;
         for (raw) |byte| if (byte < 0x20 or byte > 0x7e) return error.InvalidPropertyKey;
+        return fromJsString(raw);
+    }
+
+    /// The caller owns validation of its canonical JS string representation.
+    pub fn fromJsString(raw: []const u8) Error!Key {
+        if (raw.len > max_name_bytes) return error.InvalidPropertyKey;
         if (raw.len > 0 and raw.len <= 10 and (raw.len == 1 or raw[0] != '0')) {
             var all_digits = true;
             for (raw) |byte| {
@@ -60,11 +67,11 @@ pub const Key = union(enum) {
         return switch (key) {
             .index => |i| i != std.math.maxInt(u32),
             .name => |n| n.len <= max_name_bytes and
-                (if (fromAscii(n.slice())) |canonical| canonical == .name else |_| false),
+                (if (fromJsString(n.slice())) |canonical| canonical == .name else |_| false),
         };
     }
 
-    fn equal(a: Key, b: Key) bool {
+    pub fn equal(a: Key, b: Key) bool {
         return switch (a) {
             .index => |value| b == .index and b.index == value,
             .name => |value| b == .name and std.mem.eql(u8, value.slice(), b.name.slice()),
@@ -75,8 +82,30 @@ pub const Key = union(enum) {
 pub fn Store(comptime Value: type) type {
     return struct {
         const Self = @This();
-        const Slot = struct { kind: Kind, length: u32 = 0, error_class: ?ErrorClass = null, boxed: ?Value = null };
-        const Property = struct { object: u16, key: Key, value: Value };
+        const Slot = struct {
+            kind: Kind,
+            length: u32 = 0,
+            error_class: ?ErrorClass = null,
+            boxed: ?Value = null,
+            extensible: bool = true,
+            length_writable: bool = true,
+            prototype: Prototype = .standard,
+        };
+        pub const Attributes = packed struct {
+            writable: bool = false,
+            enumerable: bool = false,
+            configurable: bool = false,
+
+            const assignment: Attributes = .{ .writable = true, .enumerable = true, .configurable = true };
+        };
+        pub const Descriptor = struct { value: Value, attributes: Attributes };
+        pub const DescriptorPatch = struct {
+            value: ?Value = null,
+            writable: ?bool = null,
+            enumerable: ?bool = null,
+            configurable: ?bool = null,
+        };
+        const Property = struct { object: u16, key: Key, value: Value, attributes: Attributes };
 
         objects: [max_objects]Slot = undefined,
         properties: [max_properties]Property = undefined,
@@ -133,6 +162,25 @@ pub fn Store(comptime Value: type) type {
             return self.objects[ref.slot].kind;
         }
 
+        pub fn prototype(self: *const Self, ref: Ref) Error!Prototype {
+            try self.validateRef(ref);
+            return self.objects[ref.slot].prototype;
+        }
+
+        /// The owner resolves the implicit realm edges before checking a cycle.
+        pub fn setPrototype(self: *Self, ref: Ref, edge: Prototype) Error!void {
+            try self.validateRef(ref);
+            if (edge == .object) try self.validateRef(edge.object);
+            self.objects[ref.slot].prototype = edge;
+        }
+
+        /// Populate the trusted own built-ins of a new prototype. This is
+        /// not exposed to script as a way to skip descriptor validation.
+        pub fn seedIntrinsic(self: *Self, ref: Ref, key: Key, value: Value) Error!void {
+            try self.put(ref, key, value);
+            self.properties[self.locate(ref, key).?].attributes.enumerable = false;
+        }
+
         pub fn length(self: *const Self, ref: Ref) Error!u32 {
             if ((try self.kind(ref)) != .array) return error.InvalidArrayLength;
             return self.objects[ref.slot].length;
@@ -163,14 +211,125 @@ pub fn Store(comptime Value: type) type {
             const slot = &self.objects[ref.slot];
             if (slot.kind == .array and key.isLength()) return error.InvalidArrayLength;
             if (self.locate(ref, key)) |i| {
+                if (!self.properties[i].attributes.writable) return error.PropertyNotWritable;
                 self.properties[i].value = value;
                 return;
             }
+            if (!slot.extensible) return error.ObjectNotExtensible;
+            if (slot.kind == .array and key == .index and key.index >= slot.length and !slot.length_writable)
+                return error.PropertyNotWritable;
             if (self.property_count == max_properties) return error.PropertyLimit;
-            self.properties[self.property_count] = .{ .object = ref.slot, .key = key, .value = value };
+            self.properties[self.property_count] = .{ .object = ref.slot, .key = key, .value = value, .attributes = Attributes.assignment };
             self.property_count += 1;
             if (slot.kind == .array and key == .index and key.index >= slot.length)
                 slot.length = key.index + 1;
+        }
+
+        pub fn descriptor(self: *const Self, ref: Ref, key: Key) Error!?Descriptor {
+            try self.validateRef(ref);
+            if (!key.valid()) return error.InvalidPropertyKey;
+            const i = self.locate(ref, key) orelse return null;
+            const prop = &self.properties[i];
+            return .{ .value = prop.value, .attributes = prop.attributes };
+        }
+
+        /// Call only for an ordinary object. Value equality uses the owning
+        /// VM's SameValue relation, including signed zero and heap identity.
+        /// A present value is distinct from the absence of a value member.
+        pub fn defineOwnData(self: *Self, ref: Ref, key: Key, patch: DescriptorPatch, missing_value: Value, same_value: bool) Error!void {
+            const kind_ = try self.kind(ref);
+            if (!key.valid() or (kind_ == .array and key.isLength())) return error.InvalidPropertyKey;
+            const slot = &self.objects[ref.slot];
+            if (self.locate(ref, key)) |i| {
+                const current = &self.properties[i];
+                const old = current.attributes;
+                if (!old.configurable) {
+                    if (patch.configurable == true) return error.IncompatibleDescriptor;
+                    if (patch.enumerable) |proposed| if (proposed != old.enumerable) return error.IncompatibleDescriptor;
+                    if (!old.writable and (patch.writable == true or (patch.value != null and !same_value)))
+                        return error.IncompatibleDescriptor;
+                }
+                if (patch.value) |value| current.value = value;
+                current.attributes = .{
+                    .writable = patch.writable orelse old.writable,
+                    .enumerable = patch.enumerable orelse old.enumerable,
+                    .configurable = patch.configurable orelse old.configurable,
+                };
+                return;
+            }
+            if (!slot.extensible) return error.ObjectNotExtensible;
+            if (slot.kind == .array and key == .index and key.index >= slot.length and !slot.length_writable)
+                return error.IncompatibleDescriptor;
+            if (self.property_count == max_properties) return error.PropertyLimit;
+            self.properties[self.property_count] = .{
+                .object = ref.slot,
+                .key = key,
+                .value = patch.value orelse missing_value,
+                .attributes = .{
+                    .writable = patch.writable orelse false,
+                    .enumerable = patch.enumerable orelse false,
+                    .configurable = patch.configurable orelse false,
+                },
+            };
+            self.property_count += 1;
+            if (slot.kind == .array and key == .index and key.index >= slot.length)
+                slot.length = key.index + 1;
+        }
+
+        pub fn extensible(self: *const Self, ref: Ref) Error!bool {
+            try self.validateRef(ref);
+            return self.objects[ref.slot].extensible;
+        }
+
+        pub fn preventExtensions(self: *Self, ref: Ref) Error!void {
+            try self.validateRef(ref);
+            self.objects[ref.slot].extensible = false;
+        }
+
+        pub fn setIntegrity(self: *Self, ref: Ref, freeze: bool) Error!void {
+            try self.preventExtensions(ref);
+            if (freeze and self.objects[ref.slot].kind == .array) self.objects[ref.slot].length_writable = false;
+            for (self.properties[0..self.property_count]) |*p| {
+                if (p.object != ref.slot) continue;
+                p.attributes.configurable = false;
+                if (freeze) p.attributes.writable = false;
+            }
+        }
+
+        pub fn hasIntegrity(self: *const Self, ref: Ref, check_frozen: bool) Error!bool {
+            if (try self.extensible(ref)) return false;
+            if (check_frozen and self.objects[ref.slot].kind == .array and self.objects[ref.slot].length_writable) return false;
+            for (self.properties[0..self.property_count]) |p| {
+                if (p.object != ref.slot) continue;
+                if (p.attributes.configurable or (check_frozen and p.attributes.writable)) return false;
+            }
+            return true;
+        }
+
+        /// Integer-index keys precede other strings; the latter retain property
+        /// insertion order, including across writes and redefinitions.
+        pub fn ownKeys(self: *const Self, ref: Ref, enumerable_only: bool, buffer: *[max_own_keys]Key) Error![]const Key {
+            try self.validateRef(ref);
+            var numeric: usize = 0;
+            for (self.properties[0..self.property_count]) |p| {
+                if (p.object != ref.slot or p.key != .index or (enumerable_only and !p.attributes.enumerable)) continue;
+                var place = numeric;
+                while (place > 0 and buffer[place - 1].index > p.key.index) : (place -= 1)
+                    buffer[place] = buffer[place - 1];
+                buffer[place] = p.key;
+                numeric += 1;
+            }
+            var count = numeric;
+            if (!enumerable_only and self.objects[ref.slot].kind == .array) {
+                buffer[count] = try Key.fromAscii("length");
+                count += 1;
+            }
+            for (self.properties[0..self.property_count]) |p| {
+                if (p.object != ref.slot or p.key != .name or (enumerable_only and !p.attributes.enumerable)) continue;
+                buffer[count] = p.key;
+                count += 1;
+            }
+            return buffer[0..count];
         }
 
         pub fn delete(self: *Self, ref: Ref, key: Key) Error!bool {
@@ -178,25 +337,68 @@ pub fn Store(comptime Value: type) type {
             if (!key.valid()) return error.InvalidPropertyKey;
             if (self.objects[ref.slot].kind == .array and key.isLength()) return false;
             const i = self.locate(ref, key) orelse return true;
+            if (!self.properties[i].attributes.configurable) return false;
             const count: usize = self.property_count;
             std.mem.copyForwards(Property, self.properties[i .. count - 1], self.properties[i + 1 .. count]);
             self.property_count -= 1;
             return true;
         }
 
-        pub fn setLength(self: *Self, ref: Ref, new: u32) Error!void {
-            if ((try self.kind(ref)) != .array) return error.InvalidArrayLength;
-            const old = self.objects[ref.slot].length;
-            if (new < old) {
-                var write: u16 = 0;
-                for (self.properties[0..self.property_count]) |p| {
-                    if (p.object == ref.slot and p.key == .index and p.key.index >= new) continue;
-                    self.properties[write] = p;
-                    write += 1;
-                }
-                self.property_count = write;
+        /// Older bulk mutators assume default index attributes. Their
+        /// implementation must not operate on sealed/special arrays until it
+        /// models exact abrupt completion and partial mutation.
+        pub fn plainArrayMutation(self: *const Self, ref: Ref) Error!bool {
+            if (!try self.lengthWritable(ref) or !try self.extensible(ref)) return false;
+            for (self.properties[0..self.property_count]) |p| {
+                if (p.object != ref.slot or p.key != .index) continue;
+                if (!p.attributes.writable or !p.attributes.configurable) return false;
             }
-            self.objects[ref.slot].length = new;
+            return true;
+        }
+
+        pub fn lengthWritable(self: *const Self, ref: Ref) Error!bool {
+            if ((try self.kind(ref)) != .array) return error.InvalidArrayLength;
+            return self.objects[ref.slot].length_writable;
+        }
+
+        fn changeLength(self: *Self, ref: Ref, new: u32) bool {
+            const slot = &self.objects[ref.slot];
+            if (new >= slot.length) {
+                slot.length = new;
+                return true;
+            }
+            // ArraySetLength deletes from highest index down. Find the first
+            // undeletable index in O(live properties) instead of traversing
+            // the full sparse length, then compact everything above it.
+            var restored = new;
+            for (self.properties[0..self.property_count]) |p| {
+                if (p.object != ref.slot or p.key != .index or p.key.index < new or p.attributes.configurable) continue;
+                restored = @max(restored, p.key.index + 1);
+            }
+            var write: u16 = 0;
+            for (self.properties[0..self.property_count]) |p| {
+                if (p.object == ref.slot and p.key == .index and p.key.index >= restored) continue;
+                self.properties[write] = p;
+                write += 1;
+            }
+            self.property_count = write;
+            slot.length = restored;
+            return restored == new;
+        }
+
+        pub fn defineLength(self: *Self, ref: Ref, new: ?u32, writable: ?bool) Error!void {
+            if ((try self.kind(ref)) != .array) return error.InvalidArrayLength;
+            const slot = &self.objects[ref.slot];
+            if (!slot.length_writable and (writable == true or (new != null and new.? != slot.length)))
+                return error.IncompatibleDescriptor;
+            const allowed = if (new) |target| self.changeLength(ref, target) else true;
+            if (writable) |flag| slot.length_writable = flag;
+            if (!allowed) return error.IncompatibleDescriptor;
+        }
+
+        pub fn setLength(self: *Self, ref: Ref, new: u32) Error!void {
+            if (!try self.lengthWritable(ref)) return error.PropertyNotWritable;
+            if (!self.changeLength(ref, new)) return error.PropertyNotWritable;
         }
     };
 }
