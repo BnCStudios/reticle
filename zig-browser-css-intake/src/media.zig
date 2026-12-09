@@ -212,6 +212,7 @@ fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
     const motion, const scheme = .{ env.motion, env.scheme };
     const colon = std.mem.indexOfScalar(u8, body, ':') orelse {
         if (InteractionFeature.parse(trim(body))) |input| return input.matches(env.interaction, null);
+        if (eq(trim(body), "prefers-contrast")) return stockContrast(env, null);
         if (eq(trim(body), "forced-colors")) return env.forced_colors != .none;
         if (eq(trim(body), "prefers-reduced-motion")) return motion == .reduce;
         // Both currently defined schemes are nonzero in boolean context.
@@ -222,6 +223,7 @@ fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
     const key = trim(body[0..colon]);
     const value = trim(body[colon + 1 ..]);
     if (InteractionFeature.parse(key)) |input| return input.matches(env.interaction, value);
+    if (eq(key, "prefers-contrast")) return stockContrast(env, value);
     if (eq(key, "forced-colors")) {
         if (eq(value, "none")) return env.forced_colors == .none;
         if (eq(value, "active")) return env.forced_colors == .active;
@@ -267,12 +269,26 @@ fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
     return axis.compare(op, true, value, width, height);
 }
 
+fn stockContrast(env: QueryEnvironment, token: ?[]const u8) QueryError!bool {
+    // Only the measured ordinary, unforced desktop capture has a modeled
+    // contrast preference. A different runtime must not inherit this result.
+    if (env.reference_runtime != .chromium_158_linux_headless_stock or env.forced_colors != .none)
+        return error.UnsupportedMedia;
+    const value = token orelse return false;
+    if (eq(value, "no-preference")) return true;
+    if (eq(value, "more") or eq(value, "less") or eq(value, "custom")) return false;
+    if (std.mem.indexOf(u8, value, "/*") != null or std.mem.indexOfScalar(u8, value, '\\') != null)
+        return error.UnsupportedMedia;
+    return error.IndeterminateMediaFeature;
+}
+
 const QueryEnvironment = struct {
     width: u32,
     height: u32,
     motion: MotionPreference,
     scheme: ColorPreference,
     forced_colors: ForcedColors = snapshot_forced_colors,
+    reference_runtime: ReferenceRuntime = .unspecified,
     interaction: InteractionProfile = .desktop_mouse,
 };
 
@@ -371,7 +387,11 @@ pub fn matchesWithMotion(raw: []const u8, width: u32, height: u32, motion: Motio
 }
 
 pub fn matchesWithPreferences(raw: []const u8, width: u32, height: u32, motion: MotionPreference, scheme: ColorPreference) Error!bool {
-    return queryList(raw, .{ .width = width, .height = height, .motion = motion, .scheme = scheme }, false);
+    return matchesWithReference(raw, width, height, motion, scheme, .unspecified);
+}
+
+pub fn matchesWithReference(raw: []const u8, width: u32, height: u32, motion: MotionPreference, scheme: ColorPreference, runtime: ReferenceRuntime) Error!bool {
+    return queryList(raw, .{ .width = width, .height = height, .motion = motion, .scheme = scheme, .reference_runtime = runtime }, false);
 }
 
 fn queryList(raw: []const u8, env: QueryEnvironment, recover_invalid: bool) Error!bool {
@@ -765,7 +785,8 @@ fn group(
             }
             const selected = if (eq(kind, "media")) b: {
                 if (!certified and rule.len == 0) return error.UnsupportedMedia;
-                break :b try queryList(rule, .{ .width = width, .height = height, .motion = motion, .scheme = scheme }, certified);
+                const reference_runtime = if (certified) evaluate.?.options().reference_runtime else .unspecified;
+                break :b try queryList(rule, .{ .width = width, .height = height, .motion = motion, .scheme = scheme, .reference_runtime = reference_runtime }, certified);
             } else if (eq(kind, "supports")) switch (supportCondition(rule, evaluate orelse return error.UnsupportedAtRule, 0) catch |err| switch (err) {
                 error.InvalidSupportsCondition => FeatureState.rejected,
                 else => return err,
@@ -1140,4 +1161,26 @@ test "stock pinned Chromium hanging-punctuation capability preserves the actual 
         .light,
         view,
     ));
+}
+
+test "stock pinned unforced media profile has no contrast preference" {
+    const ref: ReferenceRuntime = .chromium_158_linux_headless_stock;
+    for ([_][]const u8{
+        "(prefers-contrast:no-preference)",
+        "not (prefers-contrast)",
+        "not all and (prefers-contrast:more)",
+        "(prefers-contrast:NO-PREFERENCE) and (forced-colors:none)",
+    }) |q| try std.testing.expect(try matchesWithReference(q, 800, 600, .no_preference, .light, ref));
+    for ([_][]const u8{
+        "(prefers-contrast)",
+        "(prefers-contrast:more)",
+        "(prefers-contrast:less)",
+        "(prefers-contrast:custom)",
+        "(prefers-contrast:bogus)",
+        "not (prefers-contrast:bogus)",
+    }) |q| try std.testing.expect(!try matchesWithReference(q, 800, 600, .no_preference, .light, ref));
+    try std.testing.expectError(error.UnsupportedMedia, matches("(prefers-contrast:no-preference)", 800, 600));
+    try std.testing.expectError(error.UnsupportedMedia, matchesWithReference("(prefers-contrast: /* comment */ more)", 800, 600, .no_preference, .light, ref));
+    const forced_palette: QueryEnvironment = .{ .width = 800, .height = 600, .motion = .no_preference, .scheme = .light, .forced_colors = .active, .reference_runtime = ref };
+    try std.testing.expectError(error.UnsupportedMedia, queryList("(prefers-contrast:custom)", forced_palette, true));
 }

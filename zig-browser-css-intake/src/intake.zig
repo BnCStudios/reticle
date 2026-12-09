@@ -1630,7 +1630,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (tag.attrs.kind) |kind| {
             if (dom.trim(kind).len != 0 and !dom.eq(dom.trim(kind), "text/css")) continue;
         }
-        const matches = if (tag.attrs.media) |media| try viewport_media.matchesWithPreferences(media, options.width, options.height, prefs.motion, prefs.color) else true;
+        const matches = if (tag.attrs.media) |media| try viewport_media.matchesWithReference(media, options.width, options.height, prefs.motion, prefs.color, if (receipt != null) prefs.reference_runtime else .unspecified) else true;
         const remaining = source_limit - raw_len;
         if (stock_ahem) {
             // This stylesheet has just one @font-face, bound by the host to
@@ -2014,6 +2014,7 @@ pub fn buildTreeWithStyles(allocator: std.mem.Allocator, doc: dom.Document, attr
 const Presence = struct {
     nodes: []const NodeInfo,
     tags: certified.TypeAnchors,
+    source: []const u8,
     classes: std.StringHashMapUnmanaged(void) = .empty,
     ids: std.StringHashMapUnmanaged(void) = .empty,
     classes_unknown: bool = false,
@@ -2032,13 +2033,18 @@ const Presence = struct {
     }
 
     fn init(allocator: std.mem.Allocator, nodes: []const NodeInfo, source: []const u8, recovered: bool) !Presence {
-        var self: Presence = .{ .nodes = nodes, .tags = certified.TypeAnchors.fromStaticHtml(source), .recovered = recovered };
+        var self: Presence = .{ .nodes = nodes, .tags = certified.TypeAnchors.fromStaticHtml(source), .source = source, .recovered = recovered };
         for (nodes) |node| {
             const element = node.element orelse continue;
             for (element.classes) |class| try add(allocator, &self.classes, &self.classes_unknown, class);
             if (element.id) |id| try add(allocator, &self.ids, &self.ids_unknown, id);
         }
         return self;
+    }
+
+    fn containsAttributeName(ptr: *const anyopaque, name: []const u8) bool {
+        const self: *const Presence = @ptrCast(@alignCast(ptr));
+        return certified.staticHtmlMayContainAttribute(self.source, name);
     }
 
     fn containsExactAttribute(ptr: *const anyopaque, name: []const u8, value: []const u8) bool {
@@ -2772,6 +2778,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .containsExactAttribute = Presence.containsExactAttribute,
             .initial_pointer_outside = prefs.initial_pointer_outside,
             .initial_focus_absent = initialFocusAbsent(prefs, source),
+            // Explicit fresh, script-disabled, top-level fixed frame only.
+            // Do not infer immutable HTML membership for XML/recovered or
+            // mutable documents. The byte bound caps each proof lookup.
+            .containsAttributeName = if (initialFocusAbsent(prefs, source) and attrs == null and source.len <= 64 * 1024 and
+                std.unicode.utf8ValidateSlice(source) and std.mem.indexOfScalar(u8, source, 0) == null)
+                Presence.containsAttributeName
+            else
+                null,
         }, trace, if (layer_plan.count != 0) &layered_proof else null);
     } else css[0..css_len];
     const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
@@ -6300,4 +6314,19 @@ test "certified fresh focus is positive-subject only and possible autofocus reta
     try std.testing.expectEqualDeep(before, frame.boxes[0]);
     try std.testing.expectEqualDeep(before_result, frame.result);
     try std.testing.expectError(error.UnsupportedInitialFocusScope, buildWithPreferences(a, css ++ "<p></p>", body_fixture_options, .{ .initial_focus = .fresh_scripts_off }, null, null, &frame));
+}
+
+test "fixed HTML calendar attribute proof refuses live controls without replacing previous frame" {
+    const rule = "[list]:not([type=date])::-webkit-calendar-picker-indicator{display:none!important}";
+    const prefs: Preferences = .{ .scroll_behavior = .static_fixed_offset, .initial_pointer_outside = true, .initial_focus = .fresh_scripts_off };
+    var frame: Frame = .{};
+    var trace: Certification = .{};
+    try buildWithPreferences(a, "<!doctype html><style>" ++ rule ++ "</style><p>Retained</p>", body_fixture_options, prefs, null, &trace, &frame);
+    try std.testing.expectEqual(@as(usize, 1), trace.rules_requiring_attribute_name_absence);
+    try std.testing.expectEqualStrings("Retained", frame.label(frame.boxes[0].geometry.id).?);
+    trace = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, "<!doctype html><style>" ++ rule ++ "</style><input TYPE=text LIST=choices><datalist id=choices><option value=alpha></option></datalist>", body_fixture_options, prefs, null, &trace, &frame));
+    try std.testing.expectEqual(@as(usize, 0), trace.rules_requiring_attribute_name_absence);
+    try std.testing.expectEqualStrings("UnsupportedSelector", trace.blocked.?.reason);
+    try std.testing.expectEqualStrings("Retained", frame.label(frame.boxes[0].geometry.id).?);
 }

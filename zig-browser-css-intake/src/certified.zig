@@ -8,6 +8,7 @@ const reach = @import("selector_reach.zig");
 pub const Index = reach.Index;
 pub const Kind = reach.Kind;
 pub const TypeAnchors = reach.TypeAnchors;
+pub const staticHtmlMayContainAttribute = reach.staticHtmlMayContainAttribute;
 
 pub const Receipt = struct {
     scope: []const u8 = "static-css-admission-v1",
@@ -17,6 +18,7 @@ pub const Receipt = struct {
     rules_discarded_invalid_selector: usize = 0,
     rules_proven_absent: usize = 0,
     rules_requiring_type_absence: usize = 0,
+    rules_requiring_attribute_name_absence: usize = 0,
     rules_requiring_initial_pointer_absence: usize = 0,
     selector_branches_pruned_for_initial_pointer: usize = 0,
     initial_pointer_outside: bool = false,
@@ -144,6 +146,7 @@ pub fn projectLayered(allocator: std.mem.Allocator, scratch_backing: std.mem.All
             if (!reach.definitelyAbsentWithoutType(selector, index)) receipt.rules_requiring_type_absence += 1;
             if (!reach.definitelyAbsentWithoutPointer(selector, index)) receipt.rules_requiring_initial_pointer_absence += 1;
             if (!reach.definitelyAbsentWithoutFocus(selector, index)) receipt.rules_requiring_initial_focus_absence += 1;
+            if (!reach.definitelyAbsentWithoutAttributeName(selector, index)) receipt.rules_requiring_attribute_name_absence += 1;
             if (receipt.absent_count < receipt.absent.len) {
                 receipt.absent[receipt.absent_count] = trace;
                 receipt.absent_count += 1;

@@ -1,6 +1,6 @@
-# Checkpoint 72: certified initial focus and deferred grid queries
+# Checkpoint 73: immutable attribute proof and stock contrast
 
-[Same ten live-origin capture URLs and exact replay evidence](visuals/checkpoint-72/README.md).
+[Exact website replay URLs and native evidence](visuals/checkpoint-73/README.md).
 
 | Pinned suite | Verified |
 | --- | ---: |
@@ -8,18 +8,19 @@
 | JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) |
 | WPT inert HTML tree records | 1,810 / 1,973 (91.74%) |
 
-The certified host can assert a narrowly scoped fresh scripts-off, no-input
-document. The proof also rejects source that could contain autofocus,
-automatic metadata navigation or nested contexts. It can then exclude an
-entire selector list only when each branch directly requires focus on its
-subject. Negative, nested, ancestor-only and mixed live cases are not
-silently ignored. Five authored paint comparisons match Chromium and
-seven unsupported controls refuse without output.
+The fixed, validated HTML snapshot may prove a bare positive subject
+attribute does not occur, but only when every selector-list branch is
+unreachable and original-source/synthesized scope is closed. If a live
+calendar-picker selector could match, or the grammar or scope is unknown,
+the path still refuses. Four authored pixel controls match Chromium and nine
+negative controls remain refused.
 
-The pinned stock comparison capability uses real deferred var syntax
-for the CSS grid shorthand without declaring grid rendering implemented.
-All 2,467 prior original CSS results were reverified; no increase in count.
-Native ReleaseSafe intake 164/164. Renderer SHA-256
-`53707c91cd26bc808189ea64a20bed7d5b0303cd8ddd0acb8a4e2ef5db7e6cbf`.
+The explicitly pinned unforced, no-preference comparison profile can evaluate
+contrast media conditions. This is not active contrast paint, forced-color
+support, or container-query evaluation.
 
-[CSS ledger](zig-browser-compliance-v5/standards/goal-css72/release-css-progress.json)
+All 2,467 original CSS tests replayed; no new WPT credit. Native ReleaseSafe
+intake 168/168. Renderer SHA-256
+`eba3c74f774937da4373f86a751d9bb5b176d1dd974f4c612c607c8b64af6748`.
+
+[CSS ledger](zig-browser-compliance-v5/standards/goal-css73/release-css-progress.json)

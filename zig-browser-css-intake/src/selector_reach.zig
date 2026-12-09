@@ -21,6 +21,9 @@ pub const Index = struct {
     initial_pointer_outside: bool = false,
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
     initial_focus_absent: bool = false,
+    /// Optional immutable HTML first-frame evidence, never a partial DOM.
+    /// Return true for names whose global absence cannot be established.
+    containsAttributeName: ?*const fn (*const anyopaque, []const u8) bool = null,
 };
 
 /// Static HTML type absence is allowed only for local names that are never
@@ -112,6 +115,24 @@ pub const TypeAnchors = struct {
 const max_bytes = 4096;
 const max_depth = 12;
 
+/// HTML tokenization never expands character references in attribute names.
+/// Case adjustment preserves these ASCII bytes up to ASCII case. Before an
+/// attribute token closes, exact name bytes must be followed by one of these
+/// HTML name terminators. No preceding boundary is assumed: malformed
+/// adjacency, namespaced suffixes, comments or raw text can all block proof.
+/// Parser-generated shells and synthetic table elements do not invent attrs;
+/// clones/merged attr collections preserve the original name tokens.
+pub fn staticHtmlMayContainAttribute(source: []const u8, name: []const u8) bool {
+    if (name.len == 0) return true;
+    var rest = source;
+    while (std.ascii.findIgnoreCase(rest, name)) |i| {
+        const end = i + name.len;
+        if (end == rest.len or space(rest[end]) or rest[end] == '/' or rest[end] == '>' or rest[end] == '=') return true;
+        rest = rest[i + 1 ..];
+    }
+    return false;
+}
+
 pub fn definitelyAbsent(selector: []const u8, index: Index) bool {
     return check(selector, index, true, index.initial_pointer_outside, index.initial_focus_absent);
 }
@@ -127,6 +148,12 @@ pub fn definitelyAbsentWithoutPointer(selector: []const u8, index: Index) bool {
 
 pub fn definitelyAbsentWithoutFocus(selector: []const u8, index: Index) bool {
     return check(selector, index, true, index.initial_pointer_outside, false);
+}
+
+pub fn definitelyAbsentWithoutAttributeName(selector: []const u8, index: Index) bool {
+    var disabled = index;
+    disabled.containsAttributeName = null;
+    return definitelyAbsent(selector, disabled);
 }
 
 fn check(selector: []const u8, index: Index, type_anchors: bool, pointer_anchors: bool, focus_anchors: bool) bool {
@@ -249,6 +276,7 @@ const Parser = struct {
     pointer_anchors: bool = false,
     focus_anchors: bool = false,
     subject_focus_positive: bool = false,
+    subject_attribute_absent: bool = false,
 
     fn peek(self: *const Parser) u8 {
         return if (self.pos < self.source.len) self.source[self.pos] else 0;
@@ -337,8 +365,20 @@ const Parser = struct {
         return !contains(self.index.ctx, name, value);
     }
 
+    fn plainAttributeAbsent(self: *const Parser, body: []const u8) bool {
+        const contains = self.index.containsAttributeName orelse return false;
+        var entry: Parser = .{ .source = body, .index = self.index };
+        entry.skipSpace();
+        const name = entry.ident() orelse return false;
+        entry.skipSpace();
+        // Only bare unnamespaced presence; no values, escapes, namespaces,
+        // or operator ambiguity. Functional pseudos are never traversed.
+        return entry.pos == body.len and !contains(self.index.ctx, name);
+    }
+
     fn compound(self: *Parser) ?bool {
         self.subject_focus_positive = false;
+        self.subject_attribute_absent = false;
         const start = self.pos;
         var absent = false;
         if (self.peek() == '*') {
@@ -358,7 +398,9 @@ const Parser = struct {
                 '[' => {
                     const body_start = self.pos + 1;
                     if (!self.skipOpaque()) return null;
-                    absent = self.exactDataAttributeAbsent(self.source[body_start .. self.pos - 1]) or absent;
+                    const body = self.source[body_start .. self.pos - 1];
+                    absent = self.exactDataAttributeAbsent(body) or absent;
+                    self.subject_attribute_absent = self.plainAttributeAbsent(body) or self.subject_attribute_absent;
                 },
                 ':' => {
                     self.pos += 1;
@@ -371,13 +413,25 @@ const Parser = struct {
                         // compound and its left-hand anchors. No other pseudo
                         // can borrow this proof (e.g. selector-bearing slotted).
                         self.subject_focus_positive = false;
+                        self.subject_attribute_absent = false;
                         self.skipSpace();
                         return switch (self.peek()) {
                             0, ',' => absent,
                             else => null,
                         };
                     }
-                    if (double_colon) return null;
+                    if (double_colon) {
+                        // Chromium's calendar part is attached to the element
+                        // that owns the control; it cannot match independently.
+                        // No other vendor or selector-bearing pseudo borrows it.
+                        if (!std.ascii.eqlIgnoreCase(name, "-webkit-calendar-picker-indicator") or !self.subject_attribute_absent)
+                            return null;
+                        self.skipSpace();
+                        return switch (self.peek()) {
+                            0, ',' => true,
+                            else => null,
+                        };
+                    }
                     if (std.ascii.eqlIgnoreCase(name, "host") or std.ascii.eqlIgnoreCase(name, "host-context"))
                         return null;
                     if (self.peek() == '(') {
@@ -429,7 +483,7 @@ const Parser = struct {
             const before_space = self.pos;
             self.skipSpace();
             switch (self.peek()) {
-                0, ',' => return absent or (self.focus_anchors and self.subject_focus_positive) or (self.pointer_anchors and single_compound and
+                0, ',' => return absent or self.subject_attribute_absent or (self.focus_anchors and self.subject_focus_positive) or (self.pointer_anchors and single_compound and
                     self.simplePositiveHover(self.source[start..self.pos])),
                 '>', '+', '~' => {
                     self.pos += 1;
@@ -585,4 +639,36 @@ test "static button input and select absence is never inferred from a present op
     try std.testing.expect(present.couldContain("button") and present.couldContain("select") and present.couldContain("input"));
     try std.testing.expect(TypeAnchors.fromStaticHtml("<script>const s = '<button';</script>").couldContain("button"));
     try std.testing.expect(TypeAnchors.fromStaticHtml("<p>Hi\x00</p>").couldContain("input"));
+}
+
+test "static HTML attribute spelling permits only a necessary byte-ending witness" {
+    const source = "<!doctype html><p id='list' title='list]'></p><p id=x>";
+    try std.testing.expect(!staticHtmlMayContainAttribute(source, "list"));
+    for ([_][]const u8{
+        "<input LIST=abc>",  "<input list />", "<input list>",  "<input list\t>",
+        "<p x='x'list='q'>", "<svg a:list=x>", "<!-- list -->", "<input list",
+    }) |html| try std.testing.expect(staticHtmlMayContainAttribute(html, "list"));
+    try std.testing.expect(!staticHtmlMayContainAttribute("<p l&#105;st=x>", "list"));
+}
+
+test "immutable bare attributes are only positive subject anchors" {
+    const present = struct {
+        fn contains(_: *const anyopaque, name: []const u8) bool {
+            return std.ascii.eqlIgnoreCase(name, "title");
+        }
+    };
+    var index = test_data.index;
+    index.containsAttributeName = present.contains;
+    for ([_][]const u8{
+        "[list]",                                                     "p[ LIST ]",                                          "header > p[list]",
+        "[list]:not([type=date])::-webkit-calendar-picker-indicator", "[list], [other]::-webkit-calendar-picker-indicator",
+    }) |selector| {
+        try std.testing.expect(definitelyAbsent(selector, index));
+        try std.testing.expect(!definitelyAbsentWithoutAttributeName(selector, index));
+    }
+    for ([_][]const u8{
+        "[title]",            "[list],p",                                        ":not([list])",                                ":is([list],p)",                               "p:has([list])", "[list] p",
+        "[|list]",            "[*|list]",                                        "[svg|list]",                                  "[l\\69 st]",                                  "[list=x]",      "[list^=x]",
+        "[list]::slotted(p)", "[list]::-webkit-calendar-picker-indicator:hover", "[list]::-webkit-calendar-picker-indicator()", "[list]::-webkit-calendar-picker-indicator p",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
 }

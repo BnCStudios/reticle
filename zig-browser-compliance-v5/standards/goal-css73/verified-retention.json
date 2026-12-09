@@ -1,0 +1,18 @@
+{
+  "retained": 2459,
+  "denominator": 40514,
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "retention_by_lane": {
+    "render": 1668,
+    "specified": 574,
+    "computed": 189,
+    "color": 27,
+    "physical": 1
+  },
+  "proof_sha256": {
+    "ledger": "cf995aa75b62611ffacd2dd6498955c6e3a375123b7a58525eaaceb7a356a6d7",
+    "render": "5cc9b4d955f99391b0c8cc7c7562ffd85c1ddd8c5089c67cbb897f7368d1c250",
+    "cssom": "3ee6cce6d36703203b7483ea4de8d96184e88013417a8dd343a4b1dd8d254590",
+    "physical": "d1c98a60a6dd1399a1bf25dd1939ea3ed6e3f7311d9feb5e25cc44ce7549b707"
+  }
+}
