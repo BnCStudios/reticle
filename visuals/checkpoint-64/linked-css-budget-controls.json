@@ -1,0 +1,118 @@
+{
+  "compiled_native_sha256": "29ebb917d95cb63c1b3cacac8dc394c1e4733d1a95e572f338598b82ccf45495",
+  "baseline_sha256": "f20546f8310b2347869108d6073eb5659caad147520fa4244f2755746d9f17b5",
+  "exact": {
+    "data": {
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1173,
+      "requests": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/early.css",
+          200
+        ],
+        [
+          "/late.css",
+          200
+        ]
+      ],
+      "profile_args": [
+        "--certify-static",
+        "--standards-body-flow"
+      ],
+      "native_snapshot": "candidate-exact-limit-body-native.json"
+    },
+    "bytes_by_url": {
+      "https://fixture.invalid/index.html": 127,
+      "https://fixture.invalid/early.css": 655360,
+      "https://fixture.invalid/late.css": 393197
+    }
+  },
+  "aggregate": {
+    "data": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n",
+      "stdout_bytes": 0,
+      "requests": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/early.css",
+          200
+        ],
+        [
+          "/late.css",
+          200
+        ]
+      ],
+      "profile_args": [
+        "--certify-static",
+        "--standards-body-flow"
+      ]
+    },
+    "bytes_by_url": {
+      "https://fixture.invalid/index.html": 127,
+      "https://fixture.invalid/early.css": 655360,
+      "https://fixture.invalid/late.css": 393198
+    }
+  },
+  "oversized": {
+    "data": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n",
+      "stdout_bytes": 0,
+      "requests": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/early.css",
+          200
+        ]
+      ],
+      "profile_args": [
+        "--certify-static",
+        "--standards-body-flow"
+      ]
+    },
+    "bytes_by_url": {
+      "https://fixture.invalid/index.html": 127,
+      "https://fixture.invalid/early.css": 1048577,
+      "https://fixture.invalid/late.css": 393197
+    }
+  },
+  "older": {
+    "data": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: StylesheetLimit\nzig-styled-browser: StylesheetLimit\n",
+      "stdout_bytes": 0,
+      "requests": [
+        [
+          "/index.html",
+          200
+        ],
+        [
+          "/early.css",
+          200
+        ]
+      ],
+      "profile_args": [
+        "--certify-static",
+        "--standards-body-flow"
+      ]
+    },
+    "bytes_by_url": {
+      "https://fixture.invalid/index.html": 127,
+      "https://fixture.invalid/early.css": 655360,
+      "https://fixture.invalid/late.css": 393197
+    }
+  },
+  "color": "late green wins on actual SVG"
+}

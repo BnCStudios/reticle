@@ -1,0 +1,65 @@
+{
+  "native_sha256": "6e55a70d119a6f59c768586e4bd530f14d90bf9a1f2bd22b6c01a29e3c6c0fc1",
+  "controls": {
+    "shadow": {
+      "status": "refused_before_any_resource",
+      "requests": [
+        "/fixture"
+      ]
+    },
+    "fallback-visible": {
+      "status": "refused_before_any_resource",
+      "requests": [
+        "/fixture"
+      ]
+    },
+    "fallback-resource": {
+      "status": "refused_before_any_resource",
+      "requests": [
+        "/fixture"
+      ]
+    },
+    "fragment-resource": {
+      "status": "refused_before_any_resource",
+      "requests": [
+        "/fixture"
+      ]
+    },
+    "fragment-script": {
+      "status": "refused_before_any_resource",
+      "requests": [
+        "/fixture"
+      ]
+    },
+    "foreign-template": {
+      "status": "refused_before_any_resource",
+      "requests": [
+        "/fixture"
+      ]
+    },
+    "frame-resource": {
+      "status": "refused_before_any_resource",
+      "requests": [
+        "/fixture"
+      ]
+    },
+    "visible-host": {
+      "status": "refused_before_any_resource",
+      "requests": [
+        "/fixture"
+      ]
+    },
+    "isolated_template_first_frame": {
+      "status": "exact_Chromium_RGB",
+      "viewport": [
+        1280,
+        800
+      ],
+      "requests": [
+        "/fixture"
+      ],
+      "actions": 0,
+      "rgb_sha256": "3028ed1648373fb430ff4bb4b81167d34014f4fc809f386eb238322cafe3a437"
+    }
+  }
+}

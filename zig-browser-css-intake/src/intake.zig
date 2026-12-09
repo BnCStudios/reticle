@@ -54,6 +54,9 @@ pub const Preferences = struct {
     recovered_static_html: bool = false,
     recovered_static_xhtml: bool = false,
     pinned_ahem: ?*const AhemRegistration = null,
+    /// Certified replay host has separately allowlisted the capture paths.
+    /// Only the linked-sheet count changes; byte and cascade bounds do not.
+    capture_sheet_budget: bool = false,
 };
 
 pub const max_input = dom.document_byte_limit;
@@ -65,9 +68,14 @@ pub const max_inline = 1024;
 pub const max_lines = 4096;
 const max_navigation_href_bytes = 16 * 1024;
 const link_target = @import("link_target.zig");
-/// Aggregate admitted raw source. Compiled cascade has its independent bound.
+/// The non-certified path cannot reduce raw source through a certificate.
 pub const stylesheet_byte_limit = cascade.max_linked_source;
+/// Raw and normalization scratch for an opt-in linked-document certificate.
+/// This is per document, not per response. The projection's rule and compiled
+/// cascade budgets are independent and intentionally not raised.
+pub const certified_stylesheet_byte_limit = 1024 * 1024;
 pub const max_linked_stylesheets = 4;
+pub const max_captured_linked_stylesheets = 8;
 
 /// An explicit host capability for linked CSS. The view is valid until the
 /// next callback, and is consumed before then. Pure callers need not supply it.
@@ -110,7 +118,7 @@ pub const StyledBox = struct {
     column_rule: ?ColumnRule = null,
     paint_order: i64 = 0,
 };
-const GlyphFaceRun = struct { start: usize, end: usize, face_id: u32, font_px: ?f64 = null };
+const GlyphFaceRun = struct { start: usize, end: usize, face_id: u32, font_px: ?f64 = null, raise_64: i32 = 0 };
 const TextColorRun = struct { start: usize, end: usize, color: ?cascade.Color };
 const HrefSpan = struct { start: u16, len: u16 };
 const Span = struct {
@@ -162,6 +170,10 @@ pub const Frame = struct {
 
     pub fn inlineGlyphSize(self: *const Frame, box_index: usize, byte_index: usize, default: f64) f64 {
         return if (self.inlineGlyphRun(box_index, byte_index)) |run| run.font_px orelse default else default;
+    }
+
+    pub fn inlineGlyphRaise(self: *const Frame, box_index: usize, byte_index: usize) i32 {
+        return if (self.inlineGlyphRun(box_index, byte_index)) |run| run.raise_64 else 0;
     }
 
     fn inlineGlyphRun(self: *const Frame, box_index: usize, byte_index: usize) ?GlyphFaceRun {
@@ -615,6 +627,7 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
         reject_unmodeled.font_weight = null;
         reject_unmodeled.font_family = null;
         reject_unmodeled.line_height = null;
+        reject_unmodeled.vertical_align = null;
         reject_unmodeled.text_align = null;
         if (!std.meta.eql(reject_unmodeled, cascade.Style{})) return error.UnsupportedFirstLetter;
         result.first_letter = .{ .font_px = first.font_px, .style = .{
@@ -1372,10 +1385,28 @@ fn scrollKeyword(raw: []const u8) bool {
     return isAny(raw, &.{ "auto", "smooth", "initial", "inherit", "unset", "revert", "revert-layer" });
 }
 
+fn fixedScrollKeyPresent(source: []const u8) bool {
+    return std.ascii.findIgnoreCase(source, "scroll-behavior") != null;
+}
+
+fn fixedScrollDeclarationValue(key: []const u8, value: []const u8) bool {
+    if (std.ascii.eqlIgnoreCase(key, "scroll-behavior")) return scrollKeyword(value);
+    if (isAny(value, &.{ "initial", "inherit", "unset", "revert", "revert-layer" })) return true;
+    var items = std.mem.tokenizeAny(u8, value, css_spaces);
+    const first = items.next() orelse return false;
+    if (!isAny(first, &.{ "auto", "contain", "none" })) return false;
+    const second = items.next() orelse return true;
+    return std.ascii.eqlIgnoreCase(key, "overscroll-behavior") and
+        isAny(second, &.{ "auto", "contain", "none" }) and items.next() == null;
+}
+
+/// Scroll-boundary default actions and scroll animations cannot run
+/// in a certified, fixed-offset first snapshot. This is only a paint
+/// projection, not support for interactive chaining or scroll APIs.
 /// Preserve every non-target byte and all offsets. Only top-level literal
 /// declarations validated by the shared cascade scanner can be blanked.
 fn projectFixedScrollBody(body: []u8) !usize {
-    if (std.ascii.findIgnoreCase(body, "scroll-behavior") == null) return 0;
+    if (!fixedScrollKeyPresent(body)) return 0;
     var rest = body;
     var projected: usize = 0;
     while (rest.len != 0) {
@@ -1384,14 +1415,14 @@ fn projectFixedScrollBody(body: []u8) !usize {
         rest = if (end < rest.len) rest[end + 1 ..] else rest[rest.len..];
         const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
         const key = std.mem.trim(u8, raw[0..colon], css_spaces);
-        if (!std.ascii.eqlIgnoreCase(key, "scroll-behavior")) continue;
+        if (!isAny(key, &.{ "scroll-behavior", "overscroll-behavior", "overscroll-behavior-x", "overscroll-behavior-y", "overscroll-behavior-inline", "overscroll-behavior-block" })) continue;
         var value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
         if (try cascade.declarationImportantAt(value)) |bang| {
             if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, value[bang + 1 ..], css_spaces), "important"))
                 return error.UnsupportedScrollBehaviorValue;
             value = std.mem.trim(u8, value[0..bang], css_spaces);
         }
-        if (!scrollKeyword(value)) return error.UnsupportedScrollBehaviorValue;
+        if (!fixedScrollDeclarationValue(key, value)) return error.UnsupportedScrollBehaviorValue;
         @memset(raw, ' ');
         projected += 1;
     }
@@ -1399,7 +1430,7 @@ fn projectFixedScrollBody(body: []u8) !usize {
 }
 
 fn projectFixedScrollSheet(sheet: []u8) !usize {
-    if (std.ascii.findIgnoreCase(sheet, "scroll-behavior") == null) return 0;
+    if (!fixedScrollKeyPresent(sheet)) return 0;
     var rest = sheet;
     var projected: usize = 0;
     while (true) {
@@ -1438,6 +1469,10 @@ fn legacySupportsDeclaration(raw: []const u8) bool {
 
 fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool) !usize {
     std.debug.assert(ignored.len == doc.nodes.len);
+    const imported_limit: usize = if (prefs.capture_sheet_budget) limit: {
+        if (receipt == null or loader == null) return error.UnsupportedStylesheetPolicy;
+        break :limit max_captured_linked_stylesheets;
+    } else max_linked_stylesheets;
     var has_base = false;
     for (doc.nodes, 0..) |node, i| {
         ignored[i] = (if (node.parent) |p| ignored[p] else false) or (node.kind == .element and inert(node.value));
@@ -1449,8 +1484,8 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     defer arena.deinit();
     const scratch = arena.allocator();
     var admitted: std.ArrayList([]const u8) = .empty;
-    // Pure snapshots retain the existing inline input bound.
-    const source_limit = if (loader != null) stylesheet_byte_limit else css.len;
+    // Proof mode allocated this buffer. Consume the raw aggregate in tree order.
+    const source_limit = css.len;
     var raw_len: usize = 0;
     var imported: usize = 0;
     for (doc.nodes, 0..) |node, i| {
@@ -1506,7 +1541,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const metadata = if (tag.attrs.integrity) |declared| try integrity.Metadata.parse(declared) else null;
                 const href = dom.trim(tag.attrs.href orelse return error.InvalidStylesheetReference);
                 if (href.len == 0) return error.InvalidStylesheetReference;
-                if (imported == max_linked_stylesheets) return error.StylesheetLimit;
+                if (imported == imported_limit) return error.StylesheetLimit;
                 if (remaining == 0) return error.SourceLimit;
                 imported += 1;
                 const remote = try loader.?.load(loader.?.ctx, href, remaining);
@@ -1541,7 +1576,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
     var len: usize = 0;
     for (admitted.items) |body| {
-        if (prefs.scroll_behavior == .static_fixed_offset and std.ascii.findIgnoreCase(body, "scroll-behavior") != null and
+        if (prefs.scroll_behavior == .static_fixed_offset and fixedScrollKeyPresent(body) and
             std.ascii.findIgnoreCase(body, "@supports") != null)
         {
             if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = "FeatureQueryUnproven" };
@@ -1606,6 +1641,103 @@ pub fn buildWithCertificate(allocator: std.mem.Allocator, source: []const u8, op
     return buildWithPreferences(allocator, source, options, .{ .motion = motion }, loader, receipt, out);
 }
 
+fn blockDocumentScope(trace: *Certification) error{UncertifiedStylesheet} {
+    trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "DocumentScopeUnproven" };
+    return error.UncertifiedStylesheet;
+}
+
+/// Limited static HTML scope admission. Retain hosts in the live selector
+/// tree, but never hand ordinary template contents to the cascade, resource
+/// loader, layout, or action planner. The strict source tree and its original
+/// byte slices have already been validated. Other insertion modes and
+/// declarative shadow or browsing contexts are not covered by this proof.
+fn isolateDocumentScopes(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, trace: *Certification) !?dom.Document {
+    var needs_projection = false;
+    for (doc.nodes) |node| {
+        if (node.kind == .element and isAny(node.value, &.{ "noscript", "template", "iframe", "object", "embed" })) {
+            needs_projection = true;
+            break;
+        }
+    }
+    if (!needs_projection) return null;
+
+    const remap = try allocator.alloc(?u16, doc.nodes.len);
+    @memset(remap, null);
+    defer allocator.free(remap);
+    var kept: std.ArrayList(dom.Node) = .empty;
+    errdefer kept.deinit(allocator);
+    var ordinary_template: ?usize = null;
+    var empty_head_noscript: ?usize = null;
+    for (doc.nodes, 0..) |node, i| {
+        if (ordinary_template) |ancestor| {
+            if (isDescendant(doc, i, ancestor)) {
+                // These bounded fragment nodes cannot create a document,
+                // stylesheet scope, scripting state, or active resource.
+                if (node.kind == .element and !isAny(node.value, &.{
+                    "div",    "span",           "p",   "details", "summary", "details-dialog",
+                    "button", "clipboard-copy", "svg", "path",
+                })) return blockDocumentScope(trace);
+                continue;
+            }
+            ordinary_template = null;
+        }
+        if (empty_head_noscript) |ancestor| {
+            if (isDescendant(doc, i, ancestor)) {
+                if (node.kind != .text or dom.trim(node.value).len != 0) return blockDocumentScope(trace);
+                // Head noscript's allowed whitespace is part of its real DOM,
+                // not template content. Preserve it for selector semantics.
+            } else empty_head_noscript = null;
+        }
+        if (node.kind == .element and isAny(node.value, &.{ "iframe", "object", "embed" }))
+            return blockDocumentScope(trace);
+        if (node.kind == .element and isAny(node.value, &.{ "template", "noscript" })) {
+            var attributes: [32]cascade.Attribute = undefined;
+            var decoded: [512]u8 = undefined;
+            var buffer: AttributeBuffer = .{ .storage = &attributes, .decoded = &decoded };
+            _ = opening(source, node.value, &buffer) catch return blockDocumentScope(trace);
+            for (attributes[0..buffer.used]) |attr| {
+                // Includes no shadowroot*, event, URL, or style attributes.
+                if (isAny(attr.name, &.{ "id", "class" }) or std.ascii.startsWithIgnoreCase(attr.name, "data-")) continue;
+                return blockDocumentScope(trace);
+            }
+            const parent = node.parent orelse return blockDocumentScope(trace);
+            const host = doc.nodes[parent];
+            const in_head = dom.eq(host.value, "head");
+            if (dom.eq(node.value, "noscript")) {
+                if (!in_head) return blockDocumentScope(trace);
+                empty_head_noscript = i;
+            } else {
+                ordinary_template = i;
+            }
+            // Keep this separate from table, select, foreign, and legacy
+            // special insertion modes, where parentage can differ.
+            var ancestor: ?u16 = parent;
+            var found_scope = false;
+            while (ancestor) |at| : (ancestor = doc.nodes[at].parent) {
+                const entry = doc.nodes[at];
+                if (isAny(entry.value, &.{ "head", "body" })) {
+                    const html = entry.parent orelse return blockDocumentScope(trace);
+                    if (!dom.eq(doc.nodes[html].value, "html") or doc.nodes[html].parent != null)
+                        return blockDocumentScope(trace);
+                    found_scope = true;
+                    break;
+                }
+                if (!isAny(entry.value, &.{
+                    "div", "main", "header", "footer", "article", "section", "aside", "nav",
+                }) and (std.mem.indexOfScalar(u8, entry.value, '-') == null or std.mem.indexOfScalar(u8, entry.value, ':') != null))
+                    return blockDocumentScope(trace);
+            }
+            if (!found_scope) return blockDocumentScope(trace);
+        }
+        var live = node;
+        live.parent = if (node.parent) |parent| remap[parent] else null;
+        if (node.parent != null and live.parent == null) return blockDocumentScope(trace);
+        remap[i] = @intCast(kept.items.len);
+        try kept.append(allocator, live);
+    }
+    return .{ .nodes = try kept.toOwnedSlice(allocator) };
+}
+
 pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
     if (prefs.recovered_static_html or prefs.recovered_static_xhtml) return error.InvalidStageTree;
     if (prefs.initial_pointer_outside and
@@ -1645,14 +1777,10 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
         var digest: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
         trace.document_sha256 = std.fmt.bytesToHex(digest, .lower);
-        // Separate document/style scopes and scripts-off noscript recovery
-        // are outside the first single-document admission certificate.
-        for (doc.nodes) |node| if (node.kind == .element) {
-            if (isAny(node.value, &.{ "noscript", "template", "iframe", "object", "embed" })) {
-                trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "DocumentScopeUnproven" };
-                return error.UncertifiedStylesheet;
-            }
-        };
+        if (try isolateDocumentScopes(allocator, source, doc, trace)) |projected| {
+            defer projected.deinit(allocator);
+            return buildDocument(allocator, source, projected, null, options, prefs, loader, receipt, out);
+        }
     }
     try buildDocument(allocator, source, doc, null, options, prefs, loader, receipt, out);
 }
@@ -2340,7 +2468,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // Linked bytes can already have passed a larger, explicit source
     // admission bound. Keep that compiler scratch out of the call stack;
     // do not grow the compiled cascade's independent shape limits.
-    const linked_css = if (loader != null) try allocator.alloc(u8, stylesheet_byte_limit) else null;
+    const linked_limit: usize = if (receipt != null) certified_stylesheet_byte_limit else stylesheet_byte_limit;
+    const linked_css = if (loader != null) try allocator.alloc(u8, linked_limit) else null;
     defer if (linked_css) |owned| allocator.free(owned);
     const css = linked_css orelse &inline_css;
     // DOM scratch scales with this document, not maximum admission.
@@ -2391,7 +2520,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             trace.source_sha256 = std.fmt.bytesToHex(digest, .lower);
         }
         for (indexes) |*entry| if (entry.attrs.style) |style| {
-            if (std.ascii.findIgnoreCase(style, "scroll-behavior") == null) continue;
+            if (!fixedScrollKeyPresent(style)) continue;
             if (style.len > max_inline) return error.InlineStyleLimit;
             if (std.mem.indexOfAny(u8, style, "{}&") != null) return error.UnsupportedInlineSyntax;
             const copy = try proof_storage.allocator().dupe(u8, style);
@@ -2535,6 +2664,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         if (!state.hidden and node.kind == .element) {
             const tag = node.value;
+            if (receipt != null and attrs == null and dom.eq(tag, "template")) {
+                // A stylesheet may override the UA's display:none on the
+                // host. Its contents remain disconnected, but the resulting
+                // visible host box is outside this bounded admission path.
+                var generated: GeneratedBoxes = .{};
+                const host = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated);
+                if ((host.style.display orelse .none) != .none or generated.active())
+                    return blockDocumentScope(receipt.?);
+            }
             if ((!dom.eq(tag, "svg") and inert(tag)) or isAny(tag, &.{ "head", "style" })) {
                 state.hidden = true;
             } else {
@@ -2744,6 +2882,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         generated_scopes[generated_scope_count] = .{ .index = i, .after = generated.after };
                         generated_scope_count += 1;
                     }
+                    if (style.vertical_align) |alignment| if (alignment != .baseline) {
+                        // Only one direct text span in an established ordinary line box.
+                        const parent = node.parent orelse return error.UnsupportedVerticalAlign;
+                        const owner = state.owner orelse return error.UnsupportedVerticalAlign;
+                        const plan = plans[owner];
+                        if (!trusted or !standards_body or !dom.eq(tag, "span") or plan.id != parent + 1 or
+                            plan.flow_parent != null or plan.block or plan.flex_item or plan.navigation_href != null or
+                            !normalBlockTag(doc.nodes[parent].value) or style.position != null or hasBoxStyle(style) or
+                            generated.active() or plan.first_letter != null or (style.white_space orelse .normal) != .normal or
+                            i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or doc.nodes[i + 1].kind != .text or
+                            (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i))))
+                            return error.UnsupportedVerticalAlign;
+                        state.mixed_size = true;
+                    };
                     if (dom.eq(tag, "svg")) return error.UnsupportedInlineSvg;
                     if (isAny(tag, &.{ "select", "input", "img", "video", "audio", "table" })) return error.UnsupportedElement;
                     if (style.display == .inline_block or
@@ -3194,8 +3346,19 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 else => return err,
             };
             const order = try variable_storage.allocator().alloc(layout.InlineMetricRun, 1);
-            order[0] = .{ .start = run.start - span.start, .end = run.end - span.start, .metrics = alternate };
+            const raise_64: i32 = switch (run.computed.style.vertical_align orelse .baseline) {
+                .baseline => 0,
+                .px => |v| v * layout.subpixels_per_px,
+                .middle => middle: {
+                    const x: i32 = @intCast(metrics.?.face.x_height_64 orelse return error.UnsupportedVerticalAlign);
+                    const ascent: i32 = @intCast(alternate.face.ascent_64);
+                    const d: i32 = @intCast(alternate.face.descent_64);
+                    break :middle @divFloor(x - ascent + d, 2);
+                },
+            };
+            order[0] = .{ .start = run.start - span.start, .end = run.end - span.start, .metrics = alternate, .raise_64 = raise_64 };
             try next.appendInlineGlyphFace(run.start, run.end, alternate.face.face_id, alternate.font_px);
+            next.inline_glyph_faces[next.inline_glyph_face_count - 1].raise_64 = raise_64;
             break :mapped order;
         } else &.{};
         const containing_width: ?u32 = if (plan.flex_item or plan.flow_parent != null or plan.style.position == .absolute)
@@ -4949,4 +5112,136 @@ test "definite stretch margins fill ordinary and positioned used boxes" {
     try std.testing.expectEqual(@as(u32, 70), frame.boxes[1].geometry.rect.width);
     try std.testing.expectEqual(@as(u32, 50), frame.boxes[1].geometry.rect.height);
     try std.testing.expectEqual(@as(u32, 10), frame.boxes[1].geometry.rect.x);
+}
+
+test "fixed first paint projects literal overscroll boundaries but keeps other syntax" {
+    var literal = "overscroll-behavior:contain none !important;color:red;overscroll-behavior-y:auto".*;
+    try std.testing.expectEqual(@as(usize, 2), try projectFixedScrollBody(&literal));
+    try std.testing.expect(std.mem.indexOf(u8, &literal, "color:red") != null);
+    var bad = "overscroll-behavior-inline:contain auto".*;
+    try std.testing.expectError(error.UnsupportedScrollBehaviorValue, projectFixedScrollBody(&bad));
+    var unresolved = "overscroll-behavior:var(--os)".*;
+    try std.testing.expectError(error.UnsupportedScrollBehaviorValue, projectFixedScrollBody(&unresolved));
+}
+
+test "limited static document scopes retain the live hosts and isolate template fragment rows" {
+    const source = "<!doctype html><html><head><noscript data-n-css=''></noscript>" ++
+        "<style>template:empty + p{color:red} template .inside + p{color:blue}</style></head>" ++
+        "<body><template id='fragment'><div class=inside><button>Inert</button>" ++
+        "<svg><path d='M0 0' /></svg></div></template><p>Live</p></body></html>";
+    const doc = try dom.parse(std.testing.allocator, source, .{});
+    defer doc.deinit(std.testing.allocator);
+    var trace: Certification = .{};
+    const projected = (try isolateDocumentScopes(std.testing.allocator, source, doc, &trace)).?;
+    defer projected.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 8), projected.nodes.len);
+    try std.testing.expectEqualStrings("template", projected.nodes[5].value);
+    try std.testing.expectEqualStrings("p", projected.nodes[6].value);
+    try std.testing.expectEqual(projected.nodes[5].parent, projected.nodes[6].parent);
+    var frame: Frame = .{};
+    try buildWithCertificate(std.testing.allocator, source, test_options, .no_preference, null, &trace, &frame);
+    try std.testing.expectEqual(@as(usize, 1), frame.result.boxes_written);
+    try std.testing.expectEqualStrings("Live", frame.label(frame.boxes[0].geometry.id).?);
+    try std.testing.expectEqual(cascade.Color{ .r = 255, .g = 0, .b = 0 }, frame.boxes[0].color.?);
+    try std.testing.expect(!frame.boxes[0].geometry.actionable);
+}
+
+test "strict document scope refuses declarative, active, and visually overridden hosts atomically" {
+    const spans = [_][]const u8{
+        "<template SHADOWROOTMODE='open'><span>Shadow</span></template>",
+        "<template shadowroot='open'><span>Shadow</span></template>",
+        "<template data-shadowroot='just data' shadowrootclonable><span>Shadow</span></template>",
+        "<template><link rel=stylesheet href=/forbidden.css></template>",
+        "<template><style>p{color:blue}</style></template>",
+        "<template><template>Nested</template></template>",
+        "<template><iframe src='/never'></iframe></template>",
+        "<template><script>forbidden()</script></template>",
+        "<svg><template>Foreign template</template></svg>",
+        "<table><template>Different insertion mode</template></table>",
+        "<noscript><p>Real fallback</p></noscript>",
+        "<object data='/never'></object>",
+        "<embed src='/never'>",
+        "<iframe src='/never'></iframe>",
+        "<template style='display:block'></template>",
+        "<style>template{display:block}</style><template>Visible host</template>",
+    };
+    var frame: Frame = .{};
+    try build(std.testing.allocator, "<p>Baseline</p>", test_options, &frame);
+    const before = frame.result;
+    for (spans) |candidate| {
+        var buffer: [512]u8 = undefined;
+        const source = try std.fmt.bufPrint(&buffer, "<!doctype html><html><head></head><body>{s}<p>Live</p></body></html>", .{candidate});
+        var trace: Certification = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithCertificate(std.testing.allocator, source, test_options, .no_preference, null, &trace, &frame));
+        try std.testing.expectEqualStrings("DocumentScopeUnproven", trace.blocked.?.reason);
+        try std.testing.expectEqualDeep(before, frame.result);
+    }
+
+    var trace: Certification = .{};
+    const head_fallback = "<!doctype html><html><head><noscript><link href=/forbidden.css rel=stylesheet></noscript></head><body><p>Live</p></body></html>";
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithCertificate(std.testing.allocator, head_fallback, test_options, .no_preference, null, &trace, &frame));
+    try std.testing.expectEqualStrings("DocumentScopeUnproven", trace.blocked.?.reason);
+    try std.testing.expectEqualDeep(before, frame.result);
+}
+
+test "certified linked byte budget is per document and retains late reachable winners" {
+    const Link = struct {
+        first: []const u8,
+        second: []const u8,
+        budget: [2]usize = undefined,
+        calls: usize = 0,
+
+        fn load(ctx: *anyopaque, href: []const u8, remaining: usize) anyerror![]const u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            if (self.calls == self.budget.len) return error.UnexpectedTestRequest;
+            self.budget[self.calls] = remaining;
+            self.calls += 1;
+            if (std.mem.eql(u8, href, "early.css")) return self.first;
+            if (std.mem.eql(u8, href, "late.css")) return self.second;
+            return error.UnexpectedTestRequest;
+        }
+    };
+    const inline_bytes = "p{color:black}";
+    const html = "<!doctype html><style>" ++ inline_bytes ++ "</style>" ++
+        "<link rel=stylesheet href=early.css><link rel=stylesheet href=late.css><p>New</p>";
+    const early_rule = "p{color:red}/*";
+    const early_suffix = "*/p{color:blue}";
+    const late_rule = "p{color:green}";
+    const first = try a.alloc(u8, 640 * 1024);
+    defer a.free(first);
+    @memcpy(first[0..early_rule.len], early_rule);
+    @memset(first[early_rule.len .. first.len - early_suffix.len], 'x');
+    @memcpy(first[first.len - early_suffix.len ..], early_suffix);
+    var data: Link = .{ .first = first, .second = late_rule };
+    const loader: StylesheetLoader = .{ .ctx = &data, .load = Link.load };
+
+    var frame: Frame = .{};
+    try build(a, "<p>Existing</p>", test_options, &frame);
+    try std.testing.expectError(error.StylesheetLimit, buildWithStyles(a, html, test_options, loader, &frame));
+    try std.testing.expectEqual(@as(usize, 1), data.calls);
+    try std.testing.expectEqual(stylesheet_byte_limit - inline_bytes.len, data.budget[0]);
+    try std.testing.expectEqualStrings("Existing", frame.labels[0..frame.used]);
+
+    data.calls = 0;
+    var receipt: Certification = .{};
+    try buildWithCertificate(a, html, test_options, .no_preference, loader, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 2), data.calls);
+    try std.testing.expectEqual(certified_stylesheet_byte_limit - inline_bytes.len, data.budget[0]);
+    try std.testing.expectEqual(certified_stylesheet_byte_limit - inline_bytes.len - first.len, data.budget[1]);
+    try std.testing.expectEqual(@as(usize, 4), receipt.rules_examined);
+    try std.testing.expectEqual(@as(usize, 4), receipt.rules_admitted);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
+    try std.testing.expectEqualStrings("New", frame.labels[0..frame.used]);
+
+    const oversized_aggregate = try a.alloc(u8, data.budget[1] + 1);
+    defer a.free(oversized_aggregate);
+    @memset(oversized_aggregate, ' ');
+    data.second = oversized_aggregate;
+    data.calls = 0;
+    receipt = .{};
+    try std.testing.expectError(error.StylesheetLimit, buildWithCertificate(a, html, test_options, .no_preference, loader, &receipt, &frame));
+    try std.testing.expectEqual(@as(usize, 2), data.calls);
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_admitted);
+    try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
+    try std.testing.expectEqualStrings("New", frame.labels[0..frame.used]);
 }

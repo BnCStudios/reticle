@@ -9,6 +9,7 @@ pub const Font = struct {
     ascent: i16,
     descent: i16,
     line_gap: i16,
+    x_height: ?u16 = null,
     glyph_count: u16,
     metric_count: u16,
     hmtx: []const u8,
@@ -20,7 +21,7 @@ pub const Font = struct {
         const count: usize = read16(b, 4);
         const end = 12 + count * 16;
         if (count == 0 or count > 256 or end > b.len) return error.InvalidSfnt;
-        const tags = [_]*const [4]u8{ "head", "hhea", "maxp", "hmtx", "cmap" };
+        const tags = [_]*const [4]u8{ "head", "hhea", "maxp", "hmtx", "cmap", "OS/2" };
         var found: [tags.len]?[]const u8 = @splat(null);
         var offsets: [tags.len]usize = undefined;
         for (0..count) |i| {
@@ -60,6 +61,10 @@ pub const Font = struct {
             .ascent = @bitCast(read16(hhea, 4)),
             .descent = @bitCast(read16(hhea, 6)),
             .line_gap = @bitCast(read16(hhea, 8)),
+            .x_height = if (found[5]) |os2| if (os2.len >= 88 and read16(os2, 0) >= 2) x: {
+                const metric: i16 = @bitCast(read16(os2, 86));
+                break :x if (metric > 0) @intCast(metric) else null;
+            } else null else null,
             .glyph_count = glyphs,
             .metric_count = metrics,
             .hmtx = hmtx,

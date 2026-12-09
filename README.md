@@ -1,34 +1,28 @@
-# Checkpoint 63: layout, collections, and HTML tokenizer correctness
+# Checkpoint 64: iterative ten-site loading fixes
 
-| Frozen reference suite | Verified | Change | Retained |
-| --- | ---: | ---: | ---: |
-| CSS WPT original variants | 2,428 / 40,514 (5.99%) | +20 | 2,408 / 2,408 |
-| JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) | +628 | 6,456 / 6,456 |
-| WPT inert HTML tree records | 1,810 / 1,973 (91.74%) | +47 | 1,763 / 1,763 |
+[See the ten-site blocker matrix and replay evidence](visuals/checkpoint-64/README.md).
+The unchanged archive still produces zero usable Zig frames; this cut advances
+real first blockers on four document-scope sites and on the bounded Bootstrap,
+Mozilla, Tailwind, and Three.js resource profiles.
 
-These are separate pinned test populations, not full browser, HTML, or Web API
-compliance. Authored controls, harness self-tests, refusals, unrun cases, and
-Chromium reference disagreements are not scored.
+| Pinned suite | Verified | Change |
+| --- | ---: | ---: |
+| CSS WPT original variants | 2,459 / 40,514 (6.07%) | +31 |
+| JavaScript Test262 standalone files | 7,084 / 53,832 (13.16%) | Unchanged |
+| WPT inert HTML tree records | 1,810 / 1,973 (91.74%) | Unchanged |
 
-* **CSS:** Bounded `stretch` keyword box sizing adds five original render passes.
-  Legacy line clamp, text-overflow parsing, and typed animation timing add five
-  real original CSSOM gains and ten newly measured ones. No claim of animation
-  playback, text-overflow painting, or general layout support.
-  [CSS evidence](zig-browser-compliance-v5/standards/goal-css63/release-css-progress.json).
-* **JavaScript:** Seven Set methods, live collection iteration, and Map insertion
-  methods add 89 original Test262 passes. Another 539 previously working
-  originals passed the expanded required-mode verifier, including the separately
-  bounded original data-descriptor helper cohort.
-  [Test262 evidence](zig-browser-compliance-v5/standards/goal-js63/release-js-progress.json).
-* **HTML:** Fixed literal NUL in HTML data and foreign-content states while
-  preserving character-reference and raw-text behavior. Added 23 actual fixes
-  and 24 previously unmeasured inert plaintext projections. Active contexts
-  remained denied.
-  [HTML evidence](zig-browser-compliance-v5/standards/goal-html63/release-html-plaintext.json).
+Every previously verified CSS variant survives the exact release build. The 31
+additions are actual vertical-align render results against unchanged original
+WPT and pinned Chromium. No case is credited for a rejection, a partially
+admitted site, or an authored control. [CSS release ledger](zig-browser-compliance-v5/standards/goal-css64/release-css-progress.json).
 
-Pinned Chromium Headless Shell `158.0.8127.107`, WPT
-`87fa1c988337be8a0629c8f78d7a89c8d29d8c32`, Test262
-`169bb1606b2fa39589677883e833eb5ebf210cd9`. Integrated renderer SHA-256
-`1f7bd1e77f75a30f4d1e1d6438aa1596e918656afe16608eb4934d6238bb1041`.
+The runtime contains only Zig production changes. Fixed-first-frame projection
+of literal overscroll boundary policies is limited to a static viewport with
+no scroll input; it does not implement interactive overscroll. The linked
+stylesheet transport remains loopback-only with explicit authorized capture
+identity and count, byte, and compiled cascade bounds.
 
-[Visual gut check on the same ten public sites](../visuals/checkpoint-63/README.md).
+Renderer SHA-256
+`29ebb917d95cb63c1b3cacac8dc394c1e4733d1a95e572f338598b82ccf45495`;
+pinned Chromium Headless Shell `158.0.8127.107`.
+CSS release-safe: 159 cascade, 140 intake, 58 layout tests.

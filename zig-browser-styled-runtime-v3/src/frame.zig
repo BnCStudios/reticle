@@ -11,6 +11,8 @@ const Kind = burin.instance.Kind;
 
 pub const document_byte_limit = intake.max_input;
 pub const stylesheet_byte_limit = intake.stylesheet_byte_limit;
+pub const certified_stylesheet_byte_limit = intake.certified_stylesheet_byte_limit;
+pub const max_captured_linked_stylesheets = intake.max_captured_linked_stylesheets;
 pub const Certification = intake.Certification;
 pub const MotionPreference = intake.MotionPreference;
 pub const ColorPreference = intake.ColorPreference;
@@ -255,7 +257,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                         .face_id = if (direct) |glyph| glyph.fallback_face_id orelse page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id) else page.inlineGlyphFace(box_index, line.byte_start + offset, font.face_id),
                         .font_px = page.inlineGlyphSize(box_index, line.byte_start + offset, font.font_px),
                         .x_64 = page.glyphX64(box_index, line.byte_start + offset),
-                        .y_64 = font.baseline_64 - @as(i64, options.scroll_y) * 64,
+                        .y_64 = font.baseline_64 - @as(i64, options.scroll_y) * 64 - page.inlineGlyphRaise(box_index, line.byte_start + offset),
                         .byte = byte,
                         .glyph_id = if (direct) |d| d.glyph_id else null,
                         .color = color,

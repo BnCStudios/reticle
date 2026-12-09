@@ -135,6 +135,7 @@ pub const FaceMetrics = struct {
     ascent_64: u32,
     descent_64: u32,
     normal_line_height: u32,
+    x_height_64: ?u32 = null,
     /// Provider-attested ink confinement to each advance/ascent/descent cell.
     tight_cell_ink: bool = false,
     /// Zero marks an unavailable glyph, not a usable zero advance.
@@ -231,6 +232,7 @@ pub const InlineMetricRun = struct {
     start: usize,
     end: usize,
     metrics: *const TextMetrics,
+    raise_64: i32 = 0,
 };
 const max_inline_metric_runs = 32;
 
@@ -393,8 +395,8 @@ fn spanExtent(block: Block, span: Span, opt: Options) LineExtent {
         if (run.start >= span.end) break;
         if (span.start >= run.end or span.start == span.end) continue;
         const local = LineExtent.fontExtent(run.metrics);
-        extent.above = @max(extent.above, local.above);
-        extent.below = @max(extent.below, local.below);
+        extent.above = @max(extent.above, local.above + run.raise_64);
+        extent.below = @max(extent.below, local.below - run.raise_64);
     }
     return extent;
 }
@@ -1111,7 +1113,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             if (block.inline_metric_runs.len > max_inline_metric_runs) return error.InputLimit;
             var past: usize = 0;
             for (block.inline_metric_runs) |run| {
-                if (run.start < past or run.start >= run.end or run.end > block.text.len or !run.metrics.valid() or
+                if (run.start < past or run.start >= run.end or run.end > block.text.len or !run.metrics.valid() or @abs(run.raise_64) > 1024 * subpixels_per_px or
                     !std.unicode.utf8ValidateSlice(block.text[run.start..run.end]) or
                     std.mem.indexOfScalar(u8, block.text[run.start..run.end], '\n') != null)
                     return error.InvalidMetrics;

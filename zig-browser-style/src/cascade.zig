@@ -158,7 +158,10 @@ pub const MarginLength = union(enum) {
 
 pub const AspectRatio = @import("aspect_ratio.zig").Value;
 
+pub const VerticalAlign = union(enum) { baseline, middle, px: i32 };
+
 pub const Style = struct {
+    vertical_align: ?VerticalAlign = null,
     float: ?Float = null,
     clear: ?Clear = null,
     position: ?Position = null,
@@ -1856,6 +1859,23 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime std.mem.eql(u8, field, "vertical_align")) {
+        if (std.ascii.eqlIgnoreCase(value, "baseline") or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return .baseline;
+        if (std.ascii.eqlIgnoreCase(value, "middle")) return .middle;
+        // Zero at any CSS length/percentage unit has no baseline displacement.
+        const unsigned = if (value.len != 0 and (value[0] == '+' or value[0] == '-')) value[1..] else value;
+        var end: usize = 0;
+        while (end < unsigned.len and std.ascii.isDigit(unsigned[end])) : (end += 1) {}
+        if (end == 0) return error.UnsupportedValue;
+        const unit = unsigned[end..];
+        const amount = std.fmt.parseInt(i32, value[0..value.len - unit.len], 10) catch return error.UnsupportedValue;
+        if (amount == 0) {
+            for ([_][]const u8{ "", "%", "px", "pt", "pc", "cm", "mm", "q", "in", "em", "ex", "ch", "rem", "lh", "rlh", "vw", "vh", "vmin", "vmax" }) |name|
+                if (std.ascii.eqlIgnoreCase(unit, name)) return .baseline;
+        }
+        if (!std.ascii.eqlIgnoreCase(unit, "px") or amount < -256 or amount > 256) return error.UnsupportedValue;
+        return .{ .px = amount };
+    }
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     return switch (T) {
         Float => try keyword(value, Float, &.{ .{ "none", .none }, .{ "left", .left }, .{ "right", .right } }),
