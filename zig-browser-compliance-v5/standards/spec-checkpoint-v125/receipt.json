@@ -1,0 +1,35 @@
+{
+  "added": 9,
+  "added_modes": 18,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "family_counts": {
+    "fromEntries": 8,
+    "groupBy": 1
+  },
+  "native_test_harness_sha256": "b0abf892e8afea7c8cdd682ef48504b5791eb3c07326a9a10a28791661b3f953",
+  "new_evidence_sha256": "780337d2cbf76057f43552f3cc9776577da3c19efe3e0d856825b47f4610f23d",
+  "new_paths": [
+    "test/built-ins/Object/fromEntries/evaluation-order.js",
+    "test/built-ins/Object/fromEntries/iterator-closed-for-null-entry.js",
+    "test/built-ins/Object/fromEntries/iterator-closed-for-string-entry.js",
+    "test/built-ins/Object/fromEntries/iterator-closed-for-throwing-entry-key-accessor.js",
+    "test/built-ins/Object/fromEntries/iterator-closed-for-throwing-entry-key-tostring.js",
+    "test/built-ins/Object/fromEntries/iterator-closed-for-throwing-entry-value-accessor.js",
+    "test/built-ins/Object/fromEntries/iterator-not-closed-for-throwing-done-accessor.js",
+    "test/built-ins/Object/fromEntries/iterator-not-closed-for-throwing-next.js",
+    "test/built-ins/Object/groupBy/iterator-next-throws.js"
+  ],
+  "patch_sha256": "565c810267c13bbf68eff9005891811d65d726ebefae2a55daf0359340943f2e",
+  "percentage": 16.549635904294842,
+  "population": 53832,
+  "previous": 8900,
+  "previous_ledger_sha256": "fec5f05d983cd6196e18b7555fb33e705b609f15cd81b1f6fb266cbb244a36f8",
+  "prior_retained_raw_modes": 17646,
+  "remaining_original": [
+    "test/built-ins/Object/fromEntries/uses-keys-not-iterator.js"
+  ],
+  "retention_sha256": "10a1917cf3704a872ff7ce66d0f09661c22bca160c7b4c41a8be8fdd407293af",
+  "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "source_sha256": "76a2a428ed54a46f30abff5b4d3046ac1bda84eb66270057d38330404c59169b",
+  "verified": 8909
+}

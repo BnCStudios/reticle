@@ -127,6 +127,66 @@ pub fn scrollFixtureFrame(allocator: std.mem.Allocator, source: []const u8, opti
     return page.result.document_height -| options.height;
 }
 
+/// Paint the bounded authored linked fixture using actual local stylesheet
+/// bytes. The managed host owns the provenance and supplies no focus/hover
+/// projection. Range is derived first at zero from measured normal flow.
+pub fn linkedProgrammaticFixture(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, loader: StylesheetLoader, output: *std.Io.Writer) !u32 {
+    const extent = @import("root_scroll_extent.zig");
+    const page = try allocator.create(intake.Frame);
+    defer allocator.destroy(page);
+    page.* = .{};
+    var receipt: Certification = .{};
+    const prefs: Preferences = .{
+        .body_geometry = .standards_block_fixture,
+        .scroll_behavior = .static_fixed_offset,
+        .plain_root_programmatic = true,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+    };
+    var zero = options;
+    zero.scroll_y = 0;
+    try intake.buildWithPreferences(allocator, source, zero, prefs, loader, &receipt, page);
+    const body = page.body_geometry orelse return error.UnsupportedScrollFixture;
+    if (body.x != 0 or body.y != 0 or body.width != options.width or page.body_geometry_precision != null or
+        page.result.document_height_64 != null or page.result.document_height != body.height or
+        page.result.lines_written != 0 or page.backdrop != null)
+        return error.UnsupportedScrollFixture;
+    var measured = try extent.Extent.init(options.width, options.height);
+    const flow_end = @as(i64, page.result.document_height) * layout.subpixels_per_px;
+    try measured.add(.{ .root_flow_end_64 = flow_end });
+    for (page.boxes[0..page.result.boxes_written]) |box| {
+        // All these flat, normal/contained-sticky rows were admitted by
+        // intake. Reject extra contributions and paint whose overflow is
+        // outside this fixture's proved model.
+        const g = box.geometry;
+        if (g.actionable or g.continuations != null or g.horizontal != null or g.precise != null or
+            box.outline != null or box.exterior_shadow != null)
+            return error.UnsupportedScrollFixture;
+        const r = g.rect;
+        const bounds: extent.Box = .{
+            .x0 = @as(i64, r.x) * layout.subpixels_per_px,
+            .y0 = @as(i64, r.y) * layout.subpixels_per_px,
+            .x1 = (@as(i64, r.x) + r.width) * layout.subpixels_per_px,
+            .y1 = (@as(i64, r.y) + r.height) * layout.subpixels_per_px,
+        };
+        if (bounds.y1 > flow_end) return error.UnsupportedScrollFixture;
+        try measured.add(.{ .root_propagated = bounds });
+    }
+    const range = try measured.finish();
+    _ = try range.exactOffset(options.scroll_y);
+    if (options.scroll_y != 0) {
+        page.* = .{};
+        receipt = .{};
+        try intake.buildWithPreferences(allocator, source, options, prefs, loader, &receipt, page);
+        if (page.result.document_height != body.height or page.result.document_height_64 != null or
+            page.result.lines_written != 0 or page.backdrop != null)
+            return error.UnsupportedScrollFixture;
+    }
+    if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
+    page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
+    try paintPreparedFrame(allocator, page, options, null, null, null, output);
+    return range.max_scroll_y;
+}
+
 pub fn paintFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: u32, identities: ?ActionIdentity, output: *std.Io.Writer) !void {
     return paintPreparedFrame(allocator, page, options, generation, identities, null, output);
 }

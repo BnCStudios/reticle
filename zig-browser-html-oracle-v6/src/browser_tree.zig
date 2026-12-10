@@ -265,6 +265,33 @@ pub fn observeDocumentWithParserTree(allocator: Allocator, source: []const u8, l
     return observeBuiltDocument(allocator, &b);
 }
 
+const ParserScriptKind = enum { classic_inline, inert_data };
+
+/// Narrow, offline subset of HTML's script preparation type check. Types
+/// are matched as ASCII-case-insensitive tokens after HTML space trimming;
+/// a MIME parameter suffix is not stripped. Unknown types, module-like
+/// kinds and loading/configuration attributes fail closed.
+fn parserScriptKind(attributes: []const Attribute) !ParserScriptKind {
+    if (attributes.len == 0) return .classic_inline;
+    if (attributes.len != 1 or attributes[0].namespace != null or !eq(attributes[0].name, "type"))
+        return error.UnsupportedParserScriptAttributes;
+    const raw = attributes[0].value;
+    if (raw.len == 0) return .classic_inline;
+    const value = std.mem.trim(u8, raw, "\t\n\x0c\r ");
+    // HTML checks for a literally empty type before stripping HTML space.
+    if (value.len == 0) return .inert_data;
+    const classics = [_][]const u8{
+        "application/ecmascript", "application/javascript", "application/x-ecmascript",
+        "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
+        "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4",
+        "text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript", "text/x-javascript",
+    };
+    for (classics) |kind| if (std.ascii.eqlIgnoreCase(value, kind)) return .classic_inline;
+    for ([_][]const u8{ "application/json", "application/ld+json", "text/plain" }) |kind|
+        if (std.ascii.eqlIgnoreCase(value, kind)) return .inert_data;
+    return error.UnsupportedParserScriptAttributes;
+}
+
 const ScriptMode = union(enum) { writes: ParserScriptWriter, tree: ParserTreeExecutor };
 pub const ScriptNode = enum(Id) { _ };
 
@@ -497,8 +524,10 @@ const Builder = struct {
         const script = self.nodes.items[id];
         if (script.ns != .html or !eq(script.value, "script")) return error.UnsupportedParserScript;
         if (self.findOpen("template") != null) return;
-        // Do not silently emulate external, module, or specially configured scripts.
-        if (script.attributes.len != 0) return error.UnsupportedParserScriptAttributes;
+        switch (try parserScriptKind(script.attributes)) {
+            .inert_data => return,
+            .classic_inline => {},
+        }
         if (self.parser_scripts_run == 8) return error.ParserScriptLimit;
         self.parser_scripts_run += 1;
         const source = if (script.first) |child| content: {
@@ -2651,4 +2680,59 @@ test "in column group keeps decoded leading whitespace and reprocesses only the 
     try std.testing.expectEqualStrings("colgroup", foreign[4].value);
     try std.testing.expectEqualStrings(" foo", foreign[5].value);
     try std.testing.expectEqual(@as(?u16, 4), foreign[5].parent);
+}
+
+test "parser executes explicit classic type and skips inert source at the real insertion point" {
+    const Recorder = struct {
+        hits: usize = 0,
+        fn run(ctx: *anyopaque, script: []const u8, tree: ScriptTree) !void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            self.hits += 1;
+            try std.testing.expectEqualStrings("marker", script);
+            try tree.setAttribute(tree.getElementById("before").?, "id", "after");
+            try std.testing.expect(tree.getElementById("not-parsed") == null);
+        }
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var r: Recorder = .{};
+    const actual = try observeDocumentWithParserTree(a, "<p id=before></p>" ++
+        "<script type=application/ld+json>not JS <p id=bad></script>" ++
+        "<script type=' \t\n'>this is also inert</script>" ++
+        "<script TYPE='\tTeXT/JAVASCRIPT\n'>marker</script><p id=not-parsed></p>", .{}, .{ .ctx = &r, .run = Recorder.run });
+    try std.testing.expectEqual(@as(usize, 1), r.hits);
+    var after = false;
+    var inert = false;
+    for (actual.rows) |row| {
+        if (row.kind == .text and eq(row.value, "not JS <p id=bad>")) inert = true;
+        for (row.attributes) |attr| {
+            if (eq(attr.name, "id") and eq(attr.value, "after")) after = true;
+            try std.testing.expect(!eq(attr.name, "id") or !eq(attr.value, "bad"));
+        }
+    }
+    try std.testing.expect(after and inert);
+    r.hits = 0;
+    _ = try observeDocumentWithParserTree(a, "<p id=before></p><script type=''>marker</script>", .{}, .{ .ctx = &r, .run = Recorder.run });
+    try std.testing.expectEqual(@as(usize, 1), r.hits);
+}
+
+test "parser refuses loading or unmodeled script type without invoking host" {
+    const Refuse = struct {
+        fn run(_: *anyopaque, _: []const u8, _: ScriptTree) !void {
+            return error.UnexpectedExecution;
+        }
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var token_context: u8 = 0;
+    const executor: ParserTreeExecutor = .{ .ctx = &token_context, .run = Refuse.run };
+    for ([_][]const u8{
+        "<script src=/x></script>",
+        "<script type=module>ignored</script>",
+        "<script type=importmap>{}</script>",
+        "<script type=speculationrules>{}</script>",
+        "<script type='text/javascript; charset=utf-8'>ignored</script>",
+        "<script type=text/javascript nonce=x>ignored</script>",
+    }) |source| try std.testing.expectError(error.UnsupportedParserScriptAttributes, observeDocumentWithParserTree(arena.allocator(), source, .{}, executor));
 }

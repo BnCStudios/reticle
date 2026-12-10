@@ -4608,7 +4608,7 @@ const Parser = struct {
         const verdict = host.fixture_heap_verdict orelse return error.HostRejected;
         if (args.len < 2 or args.len > 3 or args[0] != .callable or args[1] != .callable)
             return error.HostRejected;
-        const expected = args[0].callable.errorClass() orelse return error.HostRejected;
+        const expected = args[0].callable.errorClass();
         const pending = self.thrown;
         defer self.thrown = pending;
         // Execute the real function; only a branded language throw counts.
@@ -4616,9 +4616,14 @@ const Parser = struct {
         const pass = pass: {
             _ = self.callFunction(args[1].callable, &.{}, .undefined) catch |err| switch (err) {
                 error.BigIntTypeError, error.SymbolTypeError => break :pass expected == .TypeError,
-                error.ScriptThrow => break :pass self.thrown == .object and
-                    try self.state.objects.errorClass(self.thrown.object) == expected and
-                    try self.state.objects.prototype(self.thrown.object) == .standard,
+                error.ScriptThrow => {
+                    if (self.thrown != .object) break :pass false;
+                    const thrown = self.thrown.object;
+                    if (expected) |native| break :pass try self.state.objects.errorClass(thrown) == native and
+                        try self.state.objects.prototype(thrown) == .standard;
+                    const ctor = try self.propertyGet(.{ .object = thrown, .key = try heap.Key.fromAscii("constructor") });
+                    break :pass ctor == .callable and std.meta.eql(ctor.callable, args[0].callable);
+                },
                 else => return err,
             };
             break :pass false;
@@ -6476,42 +6481,61 @@ const Parser = struct {
         return target;
     }
 
+    /// Explicit @@iterator (including an inherited one) overrides the VM's
+    /// native fast paths. Null/undefined are not a request for a fallback:
+    /// these consumers require an iterable, unlike Array.from.
+    fn requiredIteratorRecord(self: *Parser, input: Value) Error!?IteratorRecord {
+        if (input == .callable) return error.UnsupportedSyntax;
+        if (input != .object) return null;
+        const symbol: Property = .{ .object = input.object, .key = .{ .symbol = @backingInt(SymbolName.iterator) } };
+        if (try self.locateProperty(symbol, false) == null) return self.collectionDefaultIterator(input);
+        const method = try self.propertyGet(symbol);
+        if (method != .callable) return self.raiseNativeException(.TypeError);
+        return try self.iteratorFromCall(method.callable, input);
+    }
+
     fn objectFromEntries(self: *Parser, input: Value) Error!Value {
-        var text: String = undefined;
-        var iter = try self.makeEnumeration(&input, .values, &text);
         const target = try self.state.objects.create(.ordinary);
-        while (try self.nextEnumeration(&iter)) |entry| {
-            if (entry != .object) return self.raiseNative(.TypeError);
-            const raw_key = try self.propertyGet(.{ .object = entry.object, .key = .{ .index = 0 } });
-            const item = try self.propertyGet(.{ .object = entry.object, .key = .{ .index = 1 } });
-            const key = try self.propertyKey(raw_key);
-            // CreateDataProperty, not a mutation through an inherited setter.
-            try self.state.objects.put(target, key, item);
+        if (try self.requiredIteratorRecord(input)) |iterator| {
+            while (try self.setKeysStep(iterator)) |entry| {
+                self.objectAddEntry(target, entry) catch |err| {
+                    try self.iteratorCloseOnThrow(iterator, err);
+                    return err;
+                };
+            }
+        } else {
+            var text: String = undefined;
+            var iter = try self.makeEnumeration(&input, .values, &text);
+            while (try self.nextEnumeration(&iter)) |entry| try self.objectAddEntry(target, entry);
         }
         return .{ .object = target };
+    }
+
+    fn objectAddEntry(self: *Parser, target: heap.Ref, entry: Value) Error!void {
+        const owner = switch (entry) {
+            .object => entry.object,
+            .callable => (try self.reflectFunctionProperties(entry.callable)) orelse return error.UnsupportedSyntax,
+            else => return self.raiseNativeException(.TypeError),
+        };
+        const raw_key = try self.propertyGet(.{ .object = owner, .key = .{ .index = 0 }, .primitive_receiver = if (entry == .callable) entry else null });
+        const item = try self.propertyGet(.{ .object = owner, .key = .{ .index = 1 }, .primitive_receiver = if (entry == .callable) entry else null });
+        const key = try self.propertyKey(raw_key);
+        // CreateDataProperty, not a mutation through an inherited setter.
+        try self.state.objects.put(target, key, item);
     }
 
     fn mapGroupBy(self: *Parser, items: Value, callback: Value) Error!Value {
         if (items == .undefined or items == .null or callback != .callable) return self.raiseNative(.TypeError);
         const target = try self.makeCollection(.Map, &.{});
-        if (items == .callable) return error.UnsupportedSyntax;
-        if (items == .object) {
-            const symbol: Property = .{ .object = items.object, .key = .{ .symbol = @backingInt(SymbolName.iterator) } };
-            const record: ?IteratorRecord = if (try self.locateProperty(symbol, false) != null) explicit: {
-                const method = try self.propertyGet(symbol);
-                if (method != .callable) return self.raiseNative(.TypeError);
-                break :explicit try self.iteratorFromCall(method.callable, items);
-            } else try self.collectionDefaultIterator(items);
-            if (record) |iterator| {
-                var index: usize = 0;
-                while (try self.setKeysStep(iterator)) |item| : (index += 1) {
-                    self.mapGroupAppend(target.object, callback.callable, item, index) catch |err| {
-                        try self.iteratorCloseOnThrow(iterator, err);
-                        return err;
-                    };
-                }
-                return target;
+        if (try self.requiredIteratorRecord(items)) |iterator| {
+            var index: usize = 0;
+            while (try self.setKeysStep(iterator)) |item| : (index += 1) {
+                self.mapGroupAppend(target.object, callback.callable, item, index) catch |err| {
+                    try self.iteratorCloseOnThrow(iterator, err);
+                    return err;
+                };
             }
+            return target;
         }
         var text: String = undefined;
         var iter = try self.makeEnumeration(&items, .values, &text);
@@ -6550,24 +6574,37 @@ const Parser = struct {
 
     fn objectGroupBy(self: *Parser, items: Value, callback: Value) Error!Value {
         if (items == .undefined or items == .null or callback != .callable) return self.raiseNative(.TypeError);
-        var text: String = undefined;
-        var iter = try self.makeEnumeration(&items, .values, &text);
         const target = try self.state.objects.create(.ordinary);
         try self.state.objects.setPrototype(target, .none);
         var index: usize = 0;
-        while (try self.nextEnumeration(&iter)) |item| : (index += 1) {
-            const raw_key = try self.callFunction(callback.callable, &.{ item, .{ .number = @floatFromInt(index) } }, .undefined);
-            const key = try self.propertyKey(raw_key);
-            const group = if (try self.state.objects.get(target, key)) |existing| existing.object else blk: {
-                const created = try self.state.objects.create(.array);
-                try self.state.objects.put(target, key, .{ .object = created });
-                break :blk created;
-            };
-            const len = try self.state.objects.length(group);
-            if (len == std.math.maxInt(u32)) return error.InvalidArrayLength;
-            try self.state.objects.put(group, .{ .index = len }, item);
+        if (try self.requiredIteratorRecord(items)) |iterator| {
+            while (try self.setKeysStep(iterator)) |item| : (index += 1) {
+                self.objectGroupAppend(target, callback.callable, item, index) catch |err| {
+                    try self.iteratorCloseOnThrow(iterator, err);
+                    return err;
+                };
+            }
+        } else {
+            var text: String = undefined;
+            var iter = try self.makeEnumeration(&items, .values, &text);
+            while (try self.nextEnumeration(&iter)) |item| : (index += 1) {
+                try self.objectGroupAppend(target, callback.callable, item, index);
+            }
         }
         return .{ .object = target };
+    }
+
+    fn objectGroupAppend(self: *Parser, target: heap.Ref, callback: CallableRef, item: Value, index: usize) Error!void {
+        const raw_key = try self.callFunction(callback, &.{ item, .{ .number = @floatFromInt(index) } }, .undefined);
+        const key = try self.propertyKey(raw_key);
+        const group = if (try self.state.objects.get(target, key)) |existing| existing.object else blk: {
+            const created = try self.state.objects.create(.array);
+            try self.state.objects.put(target, key, .{ .object = created });
+            break :blk created;
+        };
+        const len = try self.state.objects.length(group);
+        if (len == std.math.maxInt(u32)) return error.InvalidArrayLength;
+        try self.state.objects.put(group, .{ .index = len }, item);
     }
 
     fn objectValuesPush(self: *Parser, output: heap.Ref, key: heap.Key, value: Value, index: u32, entries: bool) Error!void {
@@ -6882,10 +6919,41 @@ const Parser = struct {
         return .{ .object = ref };
     }
 
+    const ObjectAccessor = enum { get, set };
+
+    fn objectAccessorKind(self: *Parser) Error!?ObjectAccessor {
+        if (self.tok.kind != .name) return null;
+        const kind = std.meta.stringToEnum(ObjectAccessor, self.tok.bytes) orelse return null;
+        var ahead = self.tokens;
+        const next = try ahead.next();
+        if (next.kind == .lbracket or next.kind == .text or next.kind == .num or
+            next.kind == .radix_num or next.kind == .legacy_octal or identifierName(next))
+            return kind;
+        return null;
+    }
+
+    fn objectAccessorName(self: *Parser, kind: ObjectAccessor, key: heap.Key) Error!String {
+        var result = try String.init(@tagName(kind));
+        if (key == .symbol) {
+            if (try self.symbolDescription(key.symbol)) |description| {
+                try result.append(" [");
+                try result.append(description.slice());
+                try result.append("]");
+            } else try result.append(" ");
+        } else {
+            try result.append(" ");
+            try result.append((try keyString(key)).slice());
+        }
+        return result;
+    }
+
     fn objectLiteral(self: *Parser, active: bool) Error!Value {
         const ref = if (active) try self.state.objects.create(.ordinary) else undefined;
         while (self.tok.kind != .rbrace) {
             try self.charge(active);
+            const accessor_offset = self.tokenOffset();
+            const accessor = try self.objectAccessorKind();
+            if (accessor != null) _ = try self.advance();
             const computed = try self.eat(.lbracket);
             const token = self.tok;
             const key: heap.Key = if (computed) blk: {
@@ -6903,12 +6971,34 @@ const Parser = struct {
                 };
                 break :blk try heap.Key.fromJsString(text.slice());
             };
+            if (accessor) |kind| {
+                if (self.tok.kind != .lparen) return error.InvalidSyntax;
+                const fn_value = try self.functionSyntax(accessor_offset, "", false, false, false, true, active);
+                const template = self.declarations.templateAt(accessor_offset) orelse return error.InvalidSyntax;
+                if ((kind == .get and template.param_count != 0) or
+                    (kind == .set and (template.param_count != 1 or template.params[0].rest)))
+                    return error.InvalidSyntax;
+                if (active) {
+                    const callable_props = (try self.reflectFunctionProperties(fn_value.callable)).?;
+                    try self.applyOwnDescriptor(callable_props, try heap.Key.fromAscii("name"), .{
+                        .value = .{ .string = try self.objectAccessorName(kind, key) },
+                    });
+                    try self.applyOwnDescriptor(ref, key, .{
+                        .getter = if (kind == .get) fn_value else null,
+                        .setter = if (kind == .set) fn_value else null,
+                        .enumerable = true,
+                        .configurable = true,
+                    });
+                }
+                if (!try self.eat(.comma)) break;
+                continue;
+            }
             const value = if (try self.eat(.colon)) blk: {
                 if (!computed and key == .name and std.mem.eql(u8, key.name.slice(), "__proto__"))
                     return error.UnsupportedSyntax;
                 break :blk try self.expression(1, active);
             } else if (!computed and identifierName(token) and self.tok.kind == .lparen) blk: {
-                // HomeObject/super, accessors, generators and computed names
+                // HomeObject/super, generators and computed data methods
                 // are not emulated by this ordinary, data method profile.
                 const offset = @intFromPtr(token.bytes.ptr) - @intFromPtr(self.tokens.source.ptr);
                 break :blk try self.functionSyntax(offset, token.bytes, false, false, false, true, active);
@@ -6916,7 +7006,11 @@ const Parser = struct {
                 if (active) try self.bindingValue(self.findBinding(token.bytes)) else .undefined
             else
                 return error.UnsupportedSyntax;
-            if (active) try self.putOwn(ref, key, value);
+            // Literal data properties replace an earlier accessor without
+            // invoking it. Object literal writes are definitions, not Set.
+            if (active) try self.applyOwnDescriptor(ref, key, .{
+                .value = value, .writable = true, .enumerable = true, .configurable = true,
+            });
             if (!try self.eat(.comma)) break;
         }
         _ = try self.need(.rbrace);
@@ -11782,4 +11876,44 @@ test "symbol property reflection does not expose symbol keys as strings" {
         null,
     );
     try std.testing.expect(outcome.boolean);
+}
+
+test "object literal accessors keep symbolic names, paired descriptors and definition order" {
+    var state: State = .{};
+    const v = try state.run(
+        \\let reads=0;
+        \\let o={base:5,set item(v){this.base=v;},get item(){reads++;return this.base;},
+        \\  get [Symbol.iterator](){return this.base;}};
+        \\const d=Object.getOwnPropertyDescriptor(o,'item');
+        \\const sym=Object.getOwnPropertyDescriptor(o,Symbol.iterator);
+        \\o.item=9;
+        \\const fresh={get item(){reads++;return 1;},item:4};
+        \\o.item===9 && fresh.item===4 && reads===1 && d.get.name==='get item' &&
+        \\d.set.name==='set item' && sym.get.name==='get [Symbol.iterator]' &&
+        \\sym.get.call(o)===9 && d.enumerable && d.configurable;
+    , null);
+    try std.testing.expect(v.boolean);
+    try std.testing.expectError(error.InvalidSyntax, state.run("({get wrong(x){}});", null));
+    try std.testing.expectError(error.InvalidSyntax, state.run("({set wrong(...x){}});", null));
+}
+
+test "object iterable consumers close only on entry or key processing abrupt completion" {
+    var state: State = .{};
+    const v = try state.run(
+        \\let closed=0;
+        \\const original={};
+        \\const pair={get 0(){throw original;},get 1(){closed+=10;}};
+        \\const input={ [Symbol.iterator]:function(){return {
+        \\next(){return {value:pair,done:false};},
+        \\return(){closed++;throw 'must not replace the first error';}
+        \\};}};
+        \\let preserved=false;
+        \\try { Object.fromEntries(input); } catch(err){preserved=err===original;}
+        \\const grouped={ [Symbol.iterator]:function(){return {
+        \\next(){throw original;}, return(){closed+=10; return {};}};} };
+        \\try { Object.groupBy(grouped,(x)=>x); } catch(err){preserved=preserved&&err===original;}
+        \\const normal=Object.fromEntries(new Map([[1,'first'],[2,'second']]));
+        \\preserved && closed===1 && normal[1]==='first' && normal[2]==='second';
+    , null);
+    try std.testing.expect(v.boolean);
 }

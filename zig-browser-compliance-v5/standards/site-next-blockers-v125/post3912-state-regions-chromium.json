@@ -1,0 +1,182 @@
+{
+  "source": "https://tailwindcss.com/docs/installation/using-vite",
+  "source_sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+  "reference_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "original": {
+    "activeElement": "body",
+    "matchesFocus": 0,
+    "matchesFocusVisible": 0,
+    "allStateClasses": {
+      "focus:": {},
+      "focus-visible:": {},
+      "focus-within:": {},
+      "active:": {},
+      "disabled:": {},
+      "inert:": {},
+      "in-focus:": {}
+    },
+    "results": [
+      {
+        "klass": "focus:scale-none",
+        "sel": ".focus\\:scale-none:focus",
+        "roster": [
+          ".focus\\:scale-none:focus"
+        ],
+        "subjects": 0,
+        "tags": [],
+        "clickable": 0,
+        "initialMatches": 0
+      },
+      {
+        "klass": "focus:border-indigo-600",
+        "sel": ".focus\\:border-indigo-600:focus",
+        "roster": [
+          ".focus\\:border-indigo-600:focus"
+        ],
+        "subjects": 0,
+        "tags": [],
+        "clickable": 0,
+        "initialMatches": 0
+      },
+      {
+        "klass": "focus:invalid:border-pink-500",
+        "sel": ".focus\\:invalid\\:border-pink-500:focus:invalid",
+        "roster": [
+          ".focus\\:invalid\\:border-pink-500:focus:invalid"
+        ],
+        "subjects": 0,
+        "tags": [],
+        "clickable": 0,
+        "initialMatches": 0
+      },
+      {
+        "klass": "focus-visible:outline-2",
+        "sel": ".focus-visible\\:outline-2:focus-visible",
+        "roster": [
+          ".focus-visible\\:outline-2:focus-visible"
+        ],
+        "subjects": 0,
+        "tags": [],
+        "clickable": 0,
+        "initialMatches": 0
+      },
+      {
+        "klass": "active:bg-violet-700",
+        "sel": ".active\\:bg-violet-700:active",
+        "roster": [
+          ".active\\:bg-violet-700:active"
+        ],
+        "subjects": 0,
+        "tags": [],
+        "clickable": 0,
+        "initialMatches": 0
+      },
+      {
+        "klass": "disabled:border-gray-300",
+        "sel": ".disabled\\:border-gray-300:disabled",
+        "roster": [
+          ".disabled\\:border-gray-300:disabled"
+        ],
+        "subjects": 0,
+        "tags": [],
+        "clickable": 0,
+        "initialMatches": 0
+      },
+      {
+        "klass": "disabled:before:bg-gray-400",
+        "sel": ".disabled\\:before\\:bg-gray-400:disabled:before",
+        "roster": [
+          ".disabled\\:before\\:bg-gray-400:disabled::before"
+        ],
+        "subjects": 0,
+        "tags": [],
+        "clickable": 0,
+        "initialMatches": 0
+      },
+      {
+        "klass": "inert:opacity-25",
+        "sel": ".inert\\:opacity-25:is([inert], [inert] *)",
+        "roster": [
+          ".inert\\:opacity-25:is([inert], [inert] *)"
+        ],
+        "subjects": 0,
+        "tags": [],
+        "clickable": 0,
+        "initialMatches": 0
+      },
+      {
+        "klass": "in-focus:opacity-100",
+        "sel": ":where(:focus) .in-focus\\:opacity-100",
+        "roster": [
+          ":where(:focus) .in-focus\\:opacity-100"
+        ],
+        "subjects": 0,
+        "tags": [],
+        "clickable": 0,
+        "initialMatches": 0
+      }
+    ]
+  },
+  "independent_state_controls": {
+    "initial": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0
+    ],
+    "keyboard_focus_parent": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1
+    ],
+    "keyboard_focus_invalid_input": [
+      1,
+      1,
+      1,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+    ],
+    "pressed": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      1,
+      0
+    ],
+    "released": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0
+    ]
+  },
+  "disabled_origin_pseudo": {
+    "disabled": true,
+    "content": "\"mark\"",
+    "background": "rgb(156, 163, 175)"
+  }
+}

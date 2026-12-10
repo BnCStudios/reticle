@@ -1,0 +1,43 @@
+{
+  "renderer": "83df771291c11837c88f8547af5db238844feec2b19765f0ec674590398d1180",
+  "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "fixture": "9e875d66fd027e9770a4cc1d5ebf9ff499b403df869d43daa951a4def482ade3",
+  "observed_chromium_geometry": [
+    [
+      0,
+      0,
+      70,
+      67
+    ],
+    [
+      2,
+      15,
+      29,
+      18
+    ],
+    [
+      37.171875,
+      3,
+      29,
+      30
+    ],
+    [
+      2,
+      41,
+      35,
+      17
+    ],
+    [
+      0,
+      67,
+      12,
+      10
+    ]
+  ],
+  "native_exit": 0,
+  "stdout_bytes": 1411,
+  "stderr": "",
+  "different_pixels": 0,
+  "native_rgb_sha256": "15b0f27cb1ce60c07ebc5c8740765e0264c2e3c14f54ac90fddedae9127b7351",
+  "chromium_rgb_sha256": "15b0f27cb1ce60c07ebc5c8740765e0264c2e3c14f54ac90fddedae9127b7351"
+}

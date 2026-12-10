@@ -1879,20 +1879,32 @@ pub fn archiveRequiredPseudoHostClassFor(source: []const u8, decoded: []u8, prof
 }
 
 /// A complete .class:state form selector requires the class regardless of
-/// current HTML validity, checked state or user history. This is only an
-/// absence witness; it never compiles an unsupported state on a live subject.
+/// focus, HTML validity, or user history. This is only an absence witness:
+/// it never compiles an unsupported state on a live subject.
 pub fn archiveRequiredFormStateClass(source: []const u8, decoded: []u8) ?[]const u8 {
     if (source.len < 3 or source[0] != '.') return null;
     var at: usize = 1;
     const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
-    const suppressed = [_][]const u8{
-        ":default", ":checked", ":indeterminate", ":placeholder-shown", ":autofill",
-        ":optional", ":required", ":valid", ":invalid", ":user-valid", ":user-invalid",
-        ":in-range", ":out-of-range", ":read-only", ":read-write",
+    const states = [_][]const u8{
+        "default", "checked", "indeterminate", "placeholder-shown", "autofill",
+        "optional", "required", "valid", "invalid", "user-valid", "user-invalid",
+        "in-range", "out-of-range", "read-only", "read-write",
+        "focus", "focus-visible", "focus-within", "enabled", "disabled",
     };
-    for (suppressed) |state| if (std.ascii.eqlIgnoreCase(source[at..], state))
-        return decodeClassProofToken(token, decoded);
-    return null;
+    var count: usize = 0;
+    while (at < source.len) {
+        if (count == 4 or source[at] != ':') return null;
+        at += 1;
+        const start = at;
+        while (at < source.len and (std.ascii.isAlphabetic(source[at]) or source[at] == '-')) at += 1;
+        if (start == at) return null;
+        for (states) |state| {
+            if (std.ascii.eqlIgnoreCase(source[start..at], state)) break;
+        } else return null;
+        count += 1;
+    }
+    if (count == 0) return null;
+    return decodeClassProofToken(token, decoded);
 }
 
 fn decodeClassProofToken(ident_bytes: []const u8, buffer: []u8) ?[]const u8 {
@@ -2551,13 +2563,19 @@ pub fn isSupportedElementCompoundSelector(selector: []const u8) bool {
 /// Positive outer hover is necessary regardless of trailing valid logical
 /// filters. A nested, negated, quoted or forgiving alternative is no witness.
 pub fn archivePositiveHover(source: []const u8) bool {
+    return archivePositiveHoverFor(source, false);
+}
+
+/// The initial-pointer proof can admit a known CSS escape grammar without
+/// treating a quoted, escaped or nested occurrence of ":hover" as a test.
+pub fn archivePositiveHoverFor(source: []const u8, escaped_classes: bool) bool {
     if (source.len == 0 or source.len > max_selector_bytes) return false;
     var i: usize = 0;
     var found = false;
     var relation: Relation = .start;
     for (0..max_selector_parts) |_| {
         var generated: ?GeneratedTarget = null;
-        const part = parseCompoundDepth(source, &i, relation, &generated, .{ .proof_allow_hover = true }) catch return false;
+        const part = parseCompoundDepth(source, &i, relation, &generated, .{ .proof_allow_hover = true, .escaped_classes = escaped_classes }) catch return false;
         if (generated != null) return false;
         for (part.tests[0..part.tests_count]) |test_| {
             if (test_ == .pseudo and test_.pseudo == .proof_hover) found = true;
@@ -2570,6 +2588,27 @@ pub fn archivePositiveHover(source: []const u8) bool {
     return false;
 }
 
+/// File-selector-button has a real originating input element. A positive
+/// :hover on that host is a prerequisite, not a state of the pseudo-element.
+pub fn archiveRequiredFileButtonHostHover(source: []const u8) bool {
+    const suffix = "::file-selector-button";
+    if (source.len <= suffix.len or source.len > max_selector_bytes) return false;
+    const host_end = source.len - suffix.len;
+    if (!std.ascii.eqlIgnoreCase(source[host_end..], suffix)) return false;
+    const host = source[0..host_end];
+    // A direct, complete, singly hosted origin avoids accidentally treating
+    // an unsupported descendant pseudo-element shape as host syntax.
+    if (trim(host).len != host.len or host[0] != '.') return false;
+    var end: usize = 0;
+    var generated: ?GeneratedTarget = null;
+    const compound = parseCompoundDepth(host, &end, .start, &generated, .{ .escaped_classes = true, .proof_allow_hover = true }) catch return false;
+    if (end != host.len or generated != null or compound.class_count == 0) return false;
+    for (compound.tests[0..compound.tests_count]) |test_| {
+        if (test_ == .pseudo and test_.pseudo == .proof_hover) return true;
+    }
+    return false;
+}
+
 /// The whole outer compound contains a positive functional filter with
 /// exactly one branch, and a necessary element in that branch directly
 /// requires :hover. No truth inference through :not/:has or alternatives.
@@ -2578,7 +2617,11 @@ pub fn archiveRequiredNestedHover(source: []const u8) bool {
     var end: usize = 0;
     var generated: ?GeneratedTarget = null;
     const outer = parseCompoundDepth(source, &end, .start, &generated, .{ .escaped_classes = true, .proof_allow_hover = true }) catch return false;
-    if (end != source.len or generated != null or outer.class_count == 0) return false;
+    if (end != source.len or generated != null) return false;
+    // If there is no outer class, admit only a standalone positive logical
+    // selector. In either shape we still need one entire, non-forgiven branch.
+    if (outer.class_count == 0 and (outer.tag != null or outer.id != null or outer.tests_count != 1 or
+        (!std.ascii.startsWithIgnoreCase(source, ":is(") and !std.ascii.startsWithIgnoreCase(source, ":where(")))) return false;
     for (outer.tests[0..outer.tests_count]) |test_| {
         if (test_ != .logical or (test_.logical.kind != .any and test_.logical.kind != .where)) continue;
         const args = test_.logical.args;
@@ -9012,4 +9055,49 @@ test "archive form proof requires a complete selector with a mandatory class" {
         ".probe:default,.another", ".probe :default", ".probe:default + input",
         ".probe:default::before", ".probe:nosuchpseudo", ".probe:default()", ".probe:not(:default)",
     }) |sel| try std.testing.expect(archiveRequiredFormStateClass(sel, &decoded) == null);
+}
+
+test "positive archive hover decodes class escapes without mistaking them for state" {
+    const actual = ".hover\\:border-gray-950\\/25:hover";
+    try std.testing.expect(!archivePositiveHover(actual));
+    try std.testing.expect(archivePositiveHoverFor(actual, true));
+    try std.testing.expect(archivePositiveHoverFor(".hover\\:complex:hover > .child\\/active", true));
+    for ([_][]const u8{
+        ".hover\\:border-gray-950\\/25", ".hover\\:example:not(:hover)", ".item:where(:hover,.other)",
+        "[data-state=':hover']",         actual ++ ",.always",           actual ++ "::after",
+        actual ++ ":hover()",
+    }) |bad| try std.testing.expect(!archivePositiveHoverFor(bad, true));
+}
+
+test "archive singleton logical selector can require ancestor hover without an outer class" {
+    const actual = ":is(.hover\\:\\*\\:text-white\\/85:hover>*)";
+    try std.testing.expect(archiveRequiredNestedHover(actual));
+    try std.testing.expect(archiveRequiredNestedHover(":where(.hover\\:\\*\\:text-white\\/85:hover>*)"));
+    for ([_][]const u8{
+        ":is(.probe:hover>*, .always)", ":not(.probe:hover>*)",
+        ":is(.probe\\:hover>*)", ":is(:not(:hover)>*)",
+        actual ++ ",.always", actual ++ "::before", "span" ++ actual, actual ++ ":first-child",
+    }) |unsupported| try std.testing.expect(!archiveRequiredNestedHover(unsupported));
+}
+
+test "archive file button requires positive hover on its direct host" {
+    const actual = ".hover\\:file\\:bg-violet-100:hover::file-selector-button";
+    try std.testing.expect(archiveRequiredFileButtonHostHover(actual));
+    for ([_][]const u8{
+        ".x:hover ::file-selector-button", ".x:hover>input::file-selector-button",
+        ".x:not(:hover)::file-selector-button", ".x\\:hover::file-selector-button",
+        ".x:hover::file-selector-button:hover", actual ++ ",.live",
+    }) |unsupported| try std.testing.expect(!archiveRequiredFileButtonHostHover(unsupported));
+}
+
+test "form class proof accepts a whole positive state chain without assuming its state" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    const actual = ".focus\\:invalid\\:border-pink-500:focus:invalid";
+    try std.testing.expectEqualStrings("focus:invalid:border-pink-500", archiveRequiredFormStateClass(actual, &decoded).?);
+    try std.testing.expectEqualStrings("test", archiveRequiredFormStateClass(".test:FOCUS-VISIBLE:checked:required", &decoded).?);
+    for ([_][]const u8{
+        actual ++ ",.live", actual ++ "::before", actual ++ ":",
+        ".a:focus:not(:invalid)", ".a:focus:invalid()", ".a:focus:invalid[data-x]",
+        ".a:focus :invalid", ".a:focus:invalid-more", ".a:focus:invalid:checked:enabled:valid",
+    }) |unsupported| try std.testing.expect(archiveRequiredFormStateClass(unsupported, &decoded) == null);
 }

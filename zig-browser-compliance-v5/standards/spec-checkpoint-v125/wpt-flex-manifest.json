@@ -1,0 +1,55 @@
+{
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "paired_report_sha256": "76d31d4cc185cbb42f5b3aa9b05e307401eaaf567f228dd778d94d75604d106c",
+  "type": "reftest",
+  "cases": [
+    {
+      "url": "/css/css-flexbox/flexbox_direction-column.html",
+      "references": [
+        [
+          "/css/css-flexbox/flexbox_direction-column-ref.html",
+          "=="
+        ]
+      ],
+      "fuzzy": {},
+      "source_blob": "7647d9e9f3a4c6dcc870a816e68bb5197fd3f511",
+      "reference_blob": "9b91d50345528741a8cf3d889bc8212282e678cb"
+    },
+    {
+      "url": "/css/css-flexbox/flexbox_justifycontent-spacearound-only.html",
+      "references": [
+        [
+          "/css/css-flexbox/flexbox_justifycontent-spacearound-only-ref.html",
+          "=="
+        ]
+      ],
+      "fuzzy": {},
+      "source_blob": "62bfd90f0dcae9bc18fe93ea6c47f78ba43640ca",
+      "reference_blob": "80b7db6d386ba6d65a1130a8bbaaa5a5431281bf"
+    },
+    {
+      "url": "/css/css-flexbox/flexbox_align-items-baseline.html",
+      "references": [
+        [
+          "/css/css-flexbox/flexbox_align-items-baseline-ref.html",
+          "=="
+        ]
+      ],
+      "fuzzy": {},
+      "source_blob": "10d637b11b83bc52095f505708c357700768941b",
+      "reference_blob": "15624b3031fc7f1fd236c92fd034eb153fd32ba3"
+    },
+    {
+      "url": "/css/css-flexbox/flexbox_direction-column-reverse.html",
+      "references": [
+        [
+          "/css/css-flexbox/flexbox_direction-column-reverse-ref.html",
+          "=="
+        ]
+      ],
+      "fuzzy": {},
+      "source_blob": "8d2cd330e4c65c46a4ff2c8e36811c88c7bdc4e6",
+      "reference_blob": "dfa87f243eb6ee9833e76c432306826345787148"
+    }
+  ]
+}

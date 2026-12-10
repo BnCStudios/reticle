@@ -240,7 +240,8 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             }
         }
         if (css_profile.archiveEscapes() and index.initial_pointer_outside and
-            ((!escaped and cascade.archivePositiveHover(selector)) or cascade.archiveRequiredNestedHover(selector)))
+            (cascade.archivePositiveHoverFor(selector, escaped) or cascade.archiveRequiredNestedHover(selector) or
+                cascade.archiveRequiredFileButtonHostHover(selector)))
         {
             receipt.rules_proven_absent += 1;
             receipt.rules_requiring_initial_pointer_absence += 1;
@@ -627,7 +628,9 @@ test "deep mandatory class proof does not raise the live matcher limit" {
 test "initial pointer proof can prune live positive group hover only in an authenticated fresh capture" {
     const hover = ".group-hover\\:bg-sky-400\\/15:is(:where(.group):hover *){background-color:#00bcfe26}";
     const Seen = struct {
-        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
     };
     var hint: u8 = 0;
     var index: Index = .{ .ctx = &hint, .contains = Seen.contains, .initial_pointer_outside = true };
@@ -861,6 +864,102 @@ test "archive form state fallback only projects a wholly absent form selector li
     try std.testing.expectEqualStrings("", projected);
     try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
     live = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "escaped positive hover is projected only when the host attests an outside pointer" {
+    const Seen = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    var active: bool = false;
+    var index: Index = .{ .ctx = &active, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".hover\\:border-gray-950\\/25:hover{border-color:#03071240}";
+    var receipt: Receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    index.initial_pointer_outside = true;
+    receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_requiring_initial_pointer_absence);
+    try std.testing.expectEqual(@as(usize, 1), receipt.selector_branches_pruned_for_initial_pointer);
+    for ([_][]const u8{ ".a\\:hover{color:red}", ".a\\:hover:hover,.live{color:red}" }) |held| {
+        receipt = .{};
+        _ = projectLayeredWithOffsets(a, a, held, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked) catch {};
+        try std.testing.expectEqual(@as(usize, 0), receipt.selector_branches_pruned_for_initial_pointer);
+    }
+}
+
+test "standalone positive ancestor hover uses the same pointer certificate" {
+    const Seen = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    var active: bool = false;
+    var index: Index = .{ .ctx = &active, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ":is(.hover\\:\\*\\:text-white\\/85:hover>*){color:#ffffffd9}";
+    var receipt: Receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    index.initial_pointer_outside = true;
+    receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_requiring_initial_pointer_absence);
+}
+
+test "file button host hover remains guarded by the initial pointer certificate" {
+    const Seen = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    var active: bool = false;
+    var index: Index = .{ .ctx = &active, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".hover\\:file\\:bg-violet-100:hover::file-selector-button{background-color:var(--color-violet-100)}";
+    var receipt: Receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    index.initial_pointer_outside = true;
+    receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_requiring_initial_pointer_absence);
+}
+
+test "archived focus validity chain holds an unknown live subject" {
+    const Seen = struct {
+        fn contains(raw: *const anyopaque, kind: Kind, token: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw));
+            return kind != .class or (present.* and std.mem.eql(u8, token, "focus:invalid:border-pink-500"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".focus\\:invalid\\:border-pink-500:focus:invalid{border-color:var(--color-pink-500)}";
+    var receipt: Receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    present = true;
     receipt = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
