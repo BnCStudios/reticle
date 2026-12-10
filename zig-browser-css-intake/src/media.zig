@@ -213,6 +213,8 @@ fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
     const colon = std.mem.indexOfScalar(u8, body, ':') orelse {
         if (InteractionFeature.parse(trim(body))) |input| return input.matches(env.interaction, null);
         if (eq(trim(body), "prefers-contrast")) return stockContrast(env, null);
+        if (eq(trim(body), "inverted-colors")) return stockInvertedColors(env, null);
+        if (eq(trim(body), "scripting")) return scriptingMedia(env, null);
         if (eq(trim(body), "forced-colors")) return env.forced_colors != .none;
         if (eq(trim(body), "prefers-reduced-motion")) return motion == .reduce;
         // Both currently defined schemes are nonzero in boolean context.
@@ -224,6 +226,8 @@ fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
     const value = trim(body[colon + 1 ..]);
     if (InteractionFeature.parse(key)) |input| return input.matches(env.interaction, value);
     if (eq(key, "prefers-contrast")) return stockContrast(env, value);
+    if (eq(key, "inverted-colors")) return stockInvertedColors(env, value);
+    if (eq(key, "scripting")) return scriptingMedia(env, value);
     if (eq(key, "forced-colors")) {
         if (eq(value, "none")) return env.forced_colors == .none;
         if (eq(value, "active")) return env.forced_colors == .active;
@@ -269,6 +273,27 @@ fn feature(body: []const u8, env: QueryEnvironment) QueryError!bool {
     return axis.compare(op, true, value, width, height);
 }
 
+fn scriptingMedia(env: QueryEnvironment, value: ?[]const u8) QueryError!bool {
+    if (!env.scripts_off or env.reference_runtime != .chromium_158_linux_headless_stock) return error.UnsupportedMedia;
+    const val = value orelse return false;
+    if (eq(val, "none")) return true;
+    if (eq(val, "enabled") or eq(val, "initial-only")) return false;
+    if (std.mem.indexOf(u8, val, "/*") != null or std.mem.indexOfScalar(u8, val, 0x5c) != null)
+        return error.UnsupportedMedia;
+    return error.IndeterminateMediaFeature;
+}
+
+fn stockInvertedColors(env: QueryEnvironment, value: ?[]const u8) QueryError!bool {
+    // Pinned Chromium does not expose this media feature, including
+    // inverted-colors:none. Negation must preserve the unknown value.
+    if (env.reference_runtime != .chromium_158_linux_headless_stock) return error.UnsupportedMedia;
+    if (value) |val| {
+        if (std.mem.indexOf(u8, val, "/*") != null or std.mem.indexOfScalar(u8, val, 0x5c) != null)
+            return error.UnsupportedMedia;
+    }
+    return error.IndeterminateMediaFeature;
+}
+
 fn stockContrast(env: QueryEnvironment, token: ?[]const u8) QueryError!bool {
     // Only the measured ordinary, unforced desktop capture has a modeled
     // contrast preference. A different runtime must not inherit this result.
@@ -290,6 +315,7 @@ const QueryEnvironment = struct {
     forced_colors: ForcedColors = snapshot_forced_colors,
     reference_runtime: ReferenceRuntime = .unspecified,
     interaction: InteractionProfile = .desktop_mouse,
+    scripts_off: bool = false,
 };
 
 fn conditionTerm(rest: *[]const u8, env: QueryEnvironment, depth: usize) QueryError!FeatureState {
@@ -427,12 +453,21 @@ pub const CaptureFaceSink = struct {
     ctx: *anyopaque,
     enroll: *const fn (*anyopaque, []const u8) bool,
 };
+/// Optional only in a fixed scripts-off capture whose host has the full
+/// immutable element class inventory. False proves this exact ASCII name
+/// cannot occur; uncertainty must return true.
+pub const ClassPresence = struct {
+    ctx: *const anyopaque,
+    contains: *const fn (*const anyopaque, []const u8) bool,
+};
+
 const LayerContext = struct {
     plan: *layer.Plan,
     parent: ?layer.Id,
     base: usize,
     origins: ?*Origins = null,
     capture_faces: ?CaptureFaceSink = null,
+    container_classes: ?ClassPresence = null,
 };
 pub const Origin = struct { stylesheet_offset: usize, flat_offset: usize };
 pub const Origins = struct {
@@ -531,6 +566,7 @@ pub const FeatureProjection = struct {
     reference_runtime: ReferenceRuntime = .unspecified,
     fixed_scroll: bool = false,
     outside_cursor: bool = false,
+    scripts_off: bool = false,
 
     fn check(self: FeatureProjection, property: []const u8) GroupError!void {
         if (self.outside_cursor and eq(property, "cursor"))
@@ -747,6 +783,44 @@ fn groupOpening(source: []const u8, recover: bool) GroupError!?usize {
     return null;
 }
 
+const absence = @import("linked_container_absence.zig");
+
+// Prove every guard leaf incapable of matching, independent of measured
+// container size. No declarations, layers or effects from an unmodeled
+// nested at-rule are swallowed. Only bounded positive class-anchored leaves
+// and represented nested size queries are in this projection.
+fn containerLeavesAbsent(source: []const u8, classes: ClassPresence, depth: usize) bool {
+    if (depth > 4 or source.len > 64 * 1024) return false;
+    var rest = trim(source);
+    var count: usize = 0;
+    while (rest.len != 0) {
+        if (count >= 256) return false;
+        count += 1;
+        if (std.mem.startsWith(u8, rest, "/*")) {
+            const end = std.mem.indexOfPos(u8, rest, 2, "*/") orelse return false;
+            rest = trim(rest[end + 2 ..]);
+            continue;
+        }
+        const open = (groupOpening(rest, false) catch return false) orelse return false;
+        if (rest[open] != '{') return false;
+        const end = closing(rest, open) catch return false;
+        if (rest[0] == '@') {
+            var nested_query = rest[1..open];
+            if (!eq(word(&nested_query), "container") or @import("container_values.zig").parse(nested_query) == null)
+                return false;
+            if (!containerLeavesAbsent(rest[open + 1 .. end], classes, depth + 1)) return false;
+        } else {
+            const body = rest[open + 1 .. end];
+            // A qualified leaf may contain declaration values only. Never
+            // discard nested author rules whose scope effects are unproved.
+            if (std.mem.indexOfAny(u8, body, "{}@") != null or
+                !absence.selectorsAbsent(rest[0..open], classes.ctx, classes.contains)) return false;
+        }
+        rest = trim(rest[end + 1 ..]);
+    }
+    return true;
+}
+
 fn group(
     source: []const u8,
     width: u32,
@@ -805,7 +879,24 @@ fn group(
                 const ctx = layer_context orelse return error.UnsupportedAtRule;
                 if (kind.ptr != rest[1..].ptr) return error.UnsupportedLayerName;
                 const parent = if (active) try ctx.plan.block(ctx.parent, rule) else ctx.parent;
-                try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active, evaluate, motion, scheme, .{ .plan = ctx.plan, .parent = parent, .base = ctx.base, .origins = ctx.origins });
+                try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active, evaluate, motion, scheme, .{ .plan = ctx.plan, .parent = parent, .base = ctx.base, .origins = ctx.origins, .container_classes = ctx.container_classes });
+                rest = trim(rest[end + 1 ..]);
+                continue;
+            }
+            if (eq(kind, "starting-style")) {
+                const ctx = layer_context orelse return error.UnsupportedAtRule;
+                const classes = ctx.container_classes orelse return error.UnsupportedAtRule;
+                if (trim(rule).len != 0 or !containerLeavesAbsent(rest[open + 1 .. end], classes, 0))
+                    return error.UnsupportedAtRule;
+                rest = trim(rest[end + 1 ..]);
+                continue;
+            }
+            if (eq(kind, "container")) {
+                const ctx = layer_context orelse return error.UnsupportedAtRule;
+                const classes = ctx.container_classes orelse return error.UnsupportedAtRule;
+                if (@import("container_values.zig").parse(rule) == null or
+                    !containerLeavesAbsent(rest[open + 1 .. end], classes, 0))
+                    return error.UnsupportedAtRule;
                 rest = trim(rest[end + 1 ..]);
                 continue;
             }
@@ -834,8 +925,8 @@ fn group(
             }
             const selected = if (eq(kind, "media")) b: {
                 if (!certified and rule.len == 0) return error.UnsupportedMedia;
-                const reference_runtime = if (certified) evaluate.?.options().reference_runtime else .unspecified;
-                break :b try queryList(rule, .{ .width = width, .height = height, .motion = motion, .scheme = scheme, .reference_runtime = reference_runtime }, certified);
+                const projection: FeatureProjection = if (certified) evaluate.?.options() else .{};
+                break :b try queryList(rule, .{ .width = width, .height = height, .motion = motion, .scheme = scheme, .reference_runtime = projection.reference_runtime, .scripts_off = projection.scripts_off }, certified);
             } else if (eq(kind, "supports")) switch (supportCondition(rule, evaluate orelse return error.UnsupportedAtRule, 0) catch |err| switch (err) {
                 error.InvalidSupportsCondition => FeatureState.rejected,
                 else => return err,
@@ -1065,12 +1156,30 @@ pub fn flattenCertifiedWithLayersAndFonts(
     output_base: usize,
     capture_faces: ?CaptureFaceSink,
 ) GroupError!usize {
+    return flattenCertifiedWithLinkedGuards(source, width, height, out, evaluate, motion, scheme, projection, plan, output_base, capture_faces, null);
+}
+
+pub fn flattenCertifiedWithLinkedGuards(
+    source: []const u8,
+    width: u32,
+    height: u32,
+    out: []u8,
+    evaluate: CertifiedDeclarationSupport,
+    motion: MotionPreference,
+    scheme: ColorPreference,
+    projection: FeatureProjection,
+    plan: *layer.Plan,
+    output_base: usize,
+    capture_faces: ?CaptureFaceSink,
+    classes: ?ClassPresence,
+) GroupError!usize {
     var len: usize = 0;
     try group(source, width, height, out, &len, 0, true, .{ .certified = .{ .function = evaluate, .projection = projection } }, motion, scheme, .{
         .plan = plan,
         .parent = null,
         .base = output_base,
         .capture_faces = capture_faces,
+        .container_classes = classes,
     });
     return len;
 }
@@ -1282,4 +1391,14 @@ test "stock pinned unforced media profile has no contrast preference" {
     try std.testing.expectError(error.UnsupportedMedia, matchesWithReference("(prefers-contrast: /* comment */ more)", 800, 600, .no_preference, .light, ref));
     const forced_palette: QueryEnvironment = .{ .width = 800, .height = 600, .motion = .no_preference, .scheme = .light, .forced_colors = .active, .reference_runtime = ref };
     try std.testing.expectError(error.UnsupportedMedia, queryList("(prefers-contrast:custom)", forced_palette, true));
+}
+
+test "unimplemented stock inverted-colors remains unknown through negation or an OR rescue" {
+    const view: QueryEnvironment = .{ .width = 1280, .height = 800, .motion = .no_preference, .scheme = .light, .reference_runtime = .chromium_158_linux_headless_stock };
+    try std.testing.expect(!try queryList("(inverted-colors:inverted)", view, true));
+    try std.testing.expect(!try queryList("(inverted-colors:none)", view, true));
+    try std.testing.expect(!try queryList("not (inverted-colors)", view, true));
+    try std.testing.expect(!try queryList("not (inverted-colors:none)", view, true));
+    try std.testing.expect(try queryList("(inverted-colors:inverted), (min-width:1000px)", view, true));
+    try std.testing.expectError(error.UnsupportedMedia, queryList("(inverted-colors:none)", .{ .width = 1280, .height = 800, .motion = .no_preference, .scheme = .light }, true));
 }

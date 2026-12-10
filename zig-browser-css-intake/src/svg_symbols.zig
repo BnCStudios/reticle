@@ -254,6 +254,10 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
             if (!keyword(attr.value, "http://www.w3.org/2000/svg")) return error.UnsupportedSvgNamespace;
         } else if (keyword(attr.name, "preserveAspectRatio")) {
             if (!keyword(attr.value, "xMidYMid meet")) return error.UnsupportedSvgViewport;
+        } else if (keyword(attr.name, "focusable")) {
+            if (!keyword(attr.value, "false")) return error.UnsupportedSvgAttribute;
+        } else if (keyword(attr.name, "role")) {
+            if (!keyword(attr.value, "img")) return error.UnsupportedSvgAttribute;
         } else if (!(try attributeStyle(attr, &paint)) and
             !keyword(attr.name, "id") and !keyword(attr.name, "width") and !keyword(attr.name, "height") and
             !keyword(attr.name, "class") and !keyword(attr.name, "aria-hidden") and
@@ -268,6 +272,16 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
         if (node.parent != @as(u16, @intCast(host))) continue;
         if (node.kind == .text and onlySpace(node.value)) continue;
         if (node.kind != .element) return error.UnsupportedSvgTopology;
+        if (keyword(node.value, "title") or keyword(node.value, "desc")) {
+            // Descriptive metadata never paints a graphics box. Only passive
+            // text contents are in scope; do not drop nested element effects.
+            if (reader.attrs(i).len != 0) return error.UnsupportedSvgAttribute;
+            for (doc.nodes[i + 1 ..]) |part| {
+                if (part.parent != @as(u16, @intCast(i))) break;
+                if (part.kind != .text) return error.UnsupportedSvgTopology;
+            }
+            continue;
+        }
         if (keyword(node.value, "path")) {
             if (saw_use) return error.UnsupportedSvgTopology;
             try picture.push(try pathPrimitive(doc, reader, i, paint, color, null));
@@ -324,6 +338,14 @@ fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
         if (keyword(attr.name, "d")) {
             if (geometry != null) return error.UnsupportedSvgAttribute;
             geometry = attr.value;
+        } else if (keyword(attr.name, "stroke-width")) {
+            // Stroke itself remains unsupported and fails admission from
+            // CSS or any presentation ancestor. A bare scalar stroke-width
+            // on an unstroked path does not paint.
+            const raw = std.mem.trim(u8, attr.value, " \t\r\n");
+            var at: usize = 0;
+            const width = try numeric(raw, &at);
+            if (at != raw.len or width < 0) return error.UnsupportedSvgAttribute;
         } else if (!(try attributeStyle(attr, &style))) return error.UnsupportedSvgAttribute;
     }
     const d = geometry orelse return error.UnsupportedSvgPath;

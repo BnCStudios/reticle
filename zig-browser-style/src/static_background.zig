@@ -1,0 +1,135 @@
+//! Inert CSS data-SVG image syntax. Validating declarations never performs I/O.
+const std = @import("std");
+const cssom = @import("cssom_values.zig");
+const F = @import("font_length.zig");
+const Color = @import("color_cssom.zig");
+pub const Decl = struct { raw: []const u8 };
+pub const ws = " \r\n\t\x0c";
+pub const Fault = error{UnsupportedBackgroundImage};
+pub const Source = struct { svg_data: []const u8, bottom: ?[4]u8 = null };
+
+pub fn trim(raw: []const u8) []const u8 {
+    return std.mem.trim(u8, raw, ws);
+}
+fn eq(a: []const u8, b: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(a, b);
+}
+pub fn none(raw: Decl) bool {
+    return eq(trim(raw.raw), "none");
+}
+fn split(raw: *[]const u8) Fault!?[]const u8 {
+    if (raw.len == 0) return null;
+    const bytes = raw.*;
+    var start: usize = 0;
+    var depth: u8 = 0;
+    var quote: ?u8 = null;
+    while (start < bytes.len) : (start += 1) {
+        const value = bytes[start];
+        if (value == '\\' or value == 0) return error.UnsupportedBackgroundImage;
+        if (quote) |q| {
+            if (value == q) quote = null;
+            continue;
+        }
+        switch (value) {
+            '\'', '"' => quote = value,
+            '(' => {
+                if (depth == 8) return error.UnsupportedBackgroundImage;
+                depth += 1;
+            },
+            ')' => {
+                if (depth == 0) return error.UnsupportedBackgroundImage;
+                depth -= 1;
+            },
+            ',' => if (depth == 0) {
+                const part = trim(bytes[0..start]);
+                raw.* = bytes[start + 1 ..];
+                if (part.len == 0 or trim(raw.*).len == 0) return error.UnsupportedBackgroundImage;
+                return part;
+            },
+            else => {},
+        }
+    }
+    if (depth != 0 or quote != null) return error.UnsupportedBackgroundImage;
+    raw.* = "";
+    const part = trim(bytes);
+    return if (part.len == 0) error.UnsupportedBackgroundImage else part;
+}
+pub fn first(raw: []const u8) Fault![]const u8 {
+    var iterator = raw;
+    return (try split(&iterator)) orelse error.UnsupportedBackgroundImage;
+}
+pub fn last(raw: []const u8, expected: usize) Fault!?[]const u8 {
+    var iterator = raw;
+    var count: usize = 0;
+    var out: ?[]const u8 = null;
+    while (try split(&iterator)) |part| {
+        count += 1;
+        if (count > expected) return error.UnsupportedBackgroundImage;
+        out = part;
+    }
+    return if (count == expected) out else null;
+}
+
+fn argument(raw: []const u8, function: []const u8) Fault![]const u8 {
+    if (raw.len <= function.len + 2 or !eq(raw[0..function.len], function) or raw[function.len] != '(' or raw[raw.len - 1] != ')') return error.UnsupportedBackgroundImage;
+    return trim(raw[function.len + 1 .. raw.len - 1]);
+}
+
+fn solidStop(raw: []const u8) Fault![4]u8 {
+    if (Color.paintSolidBackground(raw, .{})) |v| return v;
+    const split_at = std.mem.lastIndexOfAny(u8, raw, ws) orelse return error.UnsupportedBackgroundImage;
+    const at = trim(raw[split_at..]);
+    if (!std.mem.eql(u8, at, "0") and !std.mem.eql(u8, at, "0%") and !std.mem.eql(u8, at, "100%"))
+        return error.UnsupportedBackgroundImage;
+    return Color.paintSolidBackground(trim(raw[0..split_at]), .{}) orelse error.UnsupportedBackgroundImage;
+}
+
+fn solidGradient(raw: []const u8) Fault![4]u8 {
+    var args = try argument(raw, "linear-gradient");
+    var left = (try split(&args)) orelse return error.UnsupportedBackgroundImage;
+    // Angle or valid cardinal direction may precede the two stops.
+    if (std.mem.endsWith(u8, left, "deg") and F.number(left[0 .. left.len - 3]) != null or
+        eq(left, "to top") or eq(left, "to bottom") or eq(left, "to left") or eq(left, "to right"))
+        left = (try split(&args)) orelse return error.UnsupportedBackgroundImage;
+    const l = try solidStop(left);
+    const r = try solidStop((try split(&args)) orelse return error.UnsupportedBackgroundImage);
+    if (args.len != 0 or l[3] != 255 or !std.mem.eql(u8, &l, &r)) return error.UnsupportedBackgroundImage;
+    return l;
+}
+pub fn source(input: []const u8) Fault!?Source {
+    if (input.len > 4096) return error.UnsupportedBackgroundImage;
+    if (eq(trim(input), "none")) return null;
+    var rest = input;
+    const token = (try split(&rest)) orelse return error.UnsupportedBackgroundImage;
+    var uri = try argument(token, "url");
+    if (uri.len > 1 and (uri[0] == '\'' or uri[0] == '"')) {
+        if (uri[uri.len - 1] != uri[0]) return error.UnsupportedBackgroundImage;
+        uri = uri[1 .. uri.len - 1];
+    }
+    const first_comma = std.mem.indexOfScalar(u8, uri, ',') orelse return error.UnsupportedBackgroundImage;
+    const mime = uri[0..first_comma];
+    if (!eq(mime, "data:image/svg+xml") and !eq(mime, "data:image/svg+xml;charset=utf-8"))
+        return error.UnsupportedBackgroundImage;
+    const data = uri[first_comma + 1 ..];
+    if (data.len == 0) return error.UnsupportedBackgroundImage;
+    var result: Source = .{ .svg_data = data };
+    if (try split(&rest)) |layer| result.bottom = try solidGradient(layer);
+    if (rest.len != 0) return error.UnsupportedBackgroundImage;
+    return result;
+}
+pub const positionAxes = cssom.splitBackgroundPosition;
+
+pub fn declaration(name: []const u8, raw: []const u8) Fault!Decl {
+    if (eq(name, "background-image")) {
+        _ = try source(raw);
+    } else if (cssom.specified(name, raw) != .valid) return error.UnsupportedBackgroundImage;
+    return .{ .raw = raw };
+}
+
+test "data SVG syntax has no fetch path and rejects non-solid second images" {
+    try std.testing.expect((try source("none")) == null);
+    const src = (try source("url(\"data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C/svg%3E\"),linear-gradient(180deg,#fff 0,#fff)")).?;
+    try std.testing.expectEqual([4]u8{ 255, 255, 255, 255 }, src.bottom.?);
+    try std.testing.expectError(error.UnsupportedBackgroundImage, source("url(https://example.com/paint.svg)"));
+    try std.testing.expectError(error.UnsupportedBackgroundImage, source("url(data:image/svg+xml,%3Csvg%3E%3C/svg%3E),linear-gradient(red,blue)"));
+}

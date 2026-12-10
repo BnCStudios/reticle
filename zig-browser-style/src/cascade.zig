@@ -12,6 +12,7 @@ pub fn specifiedValue(property: []const u8, raw: []const u8) cssom_values.Answer
         .valid => |serialized| .{ .valid = .{ .bytes = serialized.bytes, .len = serialized.len } },
     };
 }
+pub const StaticBackground = @import("static_background.zig");
 pub const Columns = @import("multicol_values.zig");
 const font = @import("font_length.zig");
 pub const initial_font_px = font.initial_px;
@@ -27,6 +28,7 @@ pub const max_declarations = 8;
 // Exact compact parsing updates one winner per understood property. More
 // ordinary declarations cost a bounded second scan, not per-entry storage.
 const max_compact_ordinary_declarations = 16;
+const max_certified_ordinary_declarations = 32;
 const max_static_identity_declarations = 2;
 const max_compact_custom_declarations = 512;
 pub const max_element_classes = 16;
@@ -66,6 +68,7 @@ pub const AlignSelf = Flex.SelfAlignment;
 pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spaces };
 pub const OverflowWrap = enum { normal, anywhere, break_word };
+pub const TextOverflow = enum { clip, ellipsis };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
 pub const Outline = @import("outline_value.zig");
@@ -230,6 +233,10 @@ pub const Style = struct {
     border_bottom_right_radius: ?PaintRadius.Pair = null,
     border_bottom_left_radius: ?PaintRadius.Pair = null,
     background_clip: ?BackgroundClip = null,
+    background_image: ?StaticBackground.Decl = null,
+    background_position: ?StaticBackground.Decl = null,
+    background_repeat: ?StaticBackground.Decl = null,
+    background_size: ?StaticBackground.Decl = null,
     filter: ?Filter = null,
     transform: ?Translate.Value = null,
     translate: ?Translate.Value = null,
@@ -284,6 +291,7 @@ pub const Style = struct {
 
     white_space: ?WhiteSpace = null,
     overflow_wrap: ?OverflowWrap = null,
+    text_overflow: ?TextOverflow = null,
     color: ?Color = null,
     font_size: ?f64 = null,
     font_weight: ?f64 = null,
@@ -352,6 +360,9 @@ pub const max_attribute_value = 256;
 pub const max_ancestors = 64;
 pub const max_selector_parts = 8;
 pub const max_selector_list = 16;
+/// Exact, immutable linked captures use the same grammar and matching
+/// budget, but may need longer syntactically valid author lists.
+pub const max_certified_capture_selector_list = 32;
 pub const max_program_selectors = 64;
 pub const max_program_parts = 128;
 const max_tests = 4;
@@ -659,7 +670,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, spacing_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, background_reset, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -673,6 +684,8 @@ pub const Computed = struct {
     text_align_authored: bool = false,
     margin_top_authored: bool = false,
     margin_bottom_authored: bool = false,
+    width_authored: bool = false,
+    height_authored: bool = false,
     custom: []const vars.Property = &.{},
     custom_storage: []const u8 = &.{},
 };
@@ -776,6 +789,7 @@ pub const max_captured_parts = 1536;
 pub const Program = struct {
     certify_values: bool = false,
     border_device_snap_1x: bool = false,
+    stock_legacy_rgba_foreground: bool = false,
     has_generated: bool = false,
     has_first_letter: bool = false,
     has_placeholder: bool = false,
@@ -1058,7 +1072,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.border_device_snap_1x and target == .after }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.border_device_snap_1x and target == .after, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -1134,9 +1148,9 @@ pub const Program = struct {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
             const custom_storage = try resolver.finish(properties, allocator);
-            return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
+            return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = properties, .custom_storage = custom_storage };
         }
-        return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
+        return .{ .style = out, .background_color_paint = retained_background_paint, .text_color_inherits_parent = text_color_inherits, .font_weight_authored = weight_authored, .text_align_authored = align_authored, .margin_top_authored = priorities[fieldIndex("margin_top")].present, .margin_bottom_authored = priorities[fieldIndex("margin_bottom")].present, .width_authored = priorities[fieldIndex("width")].present, .height_authored = priorities[fieldIndex("height")].present, .font_px = font_px, .root_font_px = root_font_px, .custom = parent.custom };
     }
 };
 
@@ -1776,11 +1790,11 @@ pub fn isSupportedElementCompoundSelector(selector: []const u8) bool {
     return true;
 }
 
-fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
+fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize) ParseError!Span {
     const start = program.selectors_count;
     var i: usize = 0;
     while (true) {
-        if (program.selectors_count == program.selectorView().len or program.selectors_count - start == max_selector_list)
+        if (program.selectors_count == program.selectorView().len or program.selectors_count - start == per_rule_limit)
             return error.SelectorLimit;
         try skipSelectorTrivia(s, &i);
         const selector_start = i;
@@ -2204,6 +2218,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
     if (comptime std.mem.eql(u8, field, "text_align_last")) return .auto;
+    if (comptime std.mem.eql(u8, field, "text_overflow")) return .clip;
     if (comptime std.mem.eql(u8, field, "direction")) return .ltr;
     if (comptime @FieldType(Style, field) == ?Overflow) return .visible;
     if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
@@ -2241,6 +2256,11 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime std.mem.eql(u8, field, "text_overflow")) {
+        if (std.ascii.eqlIgnoreCase(value, "clip")) return .clip;
+        if (std.ascii.eqlIgnoreCase(value, "ellipsis")) return .ellipsis;
+        return error.UnsupportedValue;
+    }
     if (comptime std.mem.eql(u8, field, "caption_side")) {
         if (std.ascii.eqlIgnoreCase(value, "top") or std.ascii.eqlIgnoreCase(value, "initial")) return .top;
         if (std.ascii.eqlIgnoreCase(value, "bottom")) return .bottom;
@@ -2422,7 +2442,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false };
+const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, stock_legacy_rgba_foreground: bool = false };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -3005,9 +3025,19 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             .line => null, // currentColor, without a stale lower-priority author tint
         };
     }
+    if (deferred == .background_reset) {
+        if (comptime @FieldType(Style, field) != ?StaticBackground.Decl) unreachable;
+        return null;
+    }
     if (deferred == .width_reset) {
         if (comptime @FieldType(Style, field) != ?Width) unreachable;
         return null;
+    }
+    if (deferred == .spacing_expression) {
+        if (comptime @FieldType(Style, field) != ?PaddingLength and @FieldType(Style, field) != ?MarginLength) unreachable;
+        // Direct expressions were typed before cascade. Eval happens only
+        // after the actual element/root font bases become available.
+        return try computedSpacingMath(field, deferred.spacing_expression, bases);
     }
     if (deferred == .offset_expression) {
         if (comptime !isOffset(field)) unreachable;
@@ -3201,7 +3231,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (SystemColor.lookup(value)) |system| return systemRgb(system, used_scheme orelse scheme_options.browser_default);
         if (@import("rgb.zig").analyze(value)) |result| return switch (result) {
             .opaque_rgb => |rgb| .{ .r = rgb[0], .g = rgb[1], .b = rgb[2] },
-            .translucent => if (comptime std.mem.eql(u8, field, "background_color")) try parseLonghand(field, value) else error.UnsupportedAlphaColor,
+            .translucent => if (comptime std.mem.eql(u8, field, "background_color"))
+                try parseLonghand(field, value)
+            else if (comptime std.mem.eql(u8, field, "color")) rgb_text: {
+                if (!bases.stock_legacy_rgba_foreground) return error.UnsupportedAlphaColor;
+                const c = ColorCSSOM.paintSolidBackground(value, .{}) orelse return error.UncertifiedComputedValue;
+                break :rgb_text .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
+            } else error.UnsupportedAlphaColor,
             .unsupported => error.UncertifiedComputedValue,
             .invalid => blk: {
                 if (color_inherits) |flag| flag.* = true;
@@ -3251,6 +3287,16 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime std.mem.eql(u8, field, "appearance")) {
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return error.UnsupportedValue;
     }
+    if (comptime @FieldType(Style, field) == ?StaticBackground.Decl) {
+        // The published style may borrow authored stylesheet bytes, but
+        // never the transient var() resolver buffer.
+        if (deferred) return error.UnsupportedValue;
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putDeferred(field, index, .background_reset, important);
+        const recipe = StaticBackground.declaration(comptime cssName(field), value) catch return error.UnsupportedValue;
+        return declarations.put(field, index, recipe, important);
+    }
     if (deferred) {
         if (comptime @FieldType(Style, field) == ?Visibility) return error.UnsupportedValue;
         return declarations.putDeferred(field, index, .{ .variable = value }, important);
@@ -3275,6 +3321,12 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime std.mem.eql(u8, field, "caption_side")) {
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putInherit(field, index, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
+    if (comptime std.mem.eql(u8, field, "text_overflow")) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, .clip, important);
         return declarations.put(field, index, try parseLonghand(field, value), important);
     }
     if (comptime std.mem.eql(u8, field, "text_transform")) {
@@ -3306,6 +3358,15 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime @FieldType(Style, field) == ?Overflow) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, .visible, important);
+    }
+    if (comptime @FieldType(Style, field) == ?PaddingLength or @FieldType(Style, field) == ?MarginLength) {
+        if (std.ascii.startsWithIgnoreCase(value, "calc(")) {
+            _ = font.parsePosition(value) catch |err| return switch (err) {
+                error.ExpressionLimit => error.ComputedLengthLimit,
+                else => error.UnsupportedValue,
+            };
+            return declarations.putDeferred(field, index, .{ .spacing_expression = value }, important);
+        }
     }
     if (comptime isOffset(field)) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
@@ -3679,7 +3740,7 @@ fn putOutline(decs: *Declarations, value: []const u8, important: bool) ParseErro
 }
 
 fn parseDeclarations(body: []const u8) ParseError!Declarations {
-    return parseDeclarationsWithStorage(body, null, false);
+    return parseDeclarationsWithStorage(body, null, false, max_compact_ordinary_declarations);
 }
 
 fn containerLength(raw: []const u8) ?ContainerLength {
@@ -3709,7 +3770,7 @@ pub fn definiteInlineHostHeight(raw: []const u8) bool {
     return height == .px;
 }
 
-fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool) ParseError!Declarations {
+fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize) ParseError!Declarations {
     @setEvalBranchQuota(10000);
     var declarations: Declarations = .{};
     var entries: DeclarationEntries = .{ .rest = body };
@@ -3739,7 +3800,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                 if (custom_count == storage.len) return error.DeclarationLimit;
                 custom_count += 1;
             } else {
-                if (ordinary_or_legacy_count == max_compact_ordinary_declarations) return error.DeclarationLimit;
+                if (ordinary_or_legacy_count == ordinary_limit) return error.DeclarationLimit;
                 ordinary_or_legacy_count += 1;
             }
         } else {
@@ -3969,6 +4030,14 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             const clip_index = comptime fieldIndex("background_clip");
             if (inherits) declarations.putInherit("background_clip", clip_index, important) else declarations.put("background_clip", clip_index, BackgroundClip.border_box, important);
 
+            inline for (.{ "background_image", "background_position", "background_repeat", "background_size" }) |field| {
+                const slot = comptime fieldIndex(field);
+                if (inherits)
+                    declarations.putInherit(field, slot, important)
+                else
+                    declarations.putDeferred(field, slot, .background_reset, important);
+            }
+
             // Two zero positions specify no image and reset the paint and
             // clip. Apply the transparent winner at ordinary shorthand
             // priority; merely skipping the declaration leaves previous ink.
@@ -4030,10 +4099,10 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
 }
 
 fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!Declarations {
-    return parseCompactDeclarationsFor(body, arena, false);
+    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations);
 }
 
-fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool) (ParseError || error{OutOfMemory})!Declarations {
+fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize) (ParseError || error{OutOfMemory})!Declarations {
     var entries: DeclarationEntries = .{ .rest = body };
     var custom_count: usize = 0;
     var ordinary_count: usize = 0;
@@ -4047,13 +4116,13 @@ fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, conta
             if (custom_count == max_compact_custom_declarations) return error.DeclarationLimit;
             custom_count += 1;
         } else {
-            if (ordinary_count == max_compact_ordinary_declarations) return error.DeclarationLimit;
+            if (ordinary_count == ordinary_limit) return error.DeclarationLimit;
             ordinary_count += 1;
         }
     }
     const storage = try arena.alloc(vars.Input, custom_count);
     errdefer arena.free(storage);
-    return parseDeclarationsWithStorage(body, storage, containers);
+    return parseDeclarationsWithStorage(body, storage, containers, ordinary_limit);
 }
 
 fn betweenRules(source: []const u8) ParseError![]const u8 {
@@ -4131,7 +4200,7 @@ fn chromiumInvalidAuthorPseudoElement(source: []const u8, first_colon: usize) bo
     skipSelectorComments(source, &at) catch return false;
     const name = ident(source, &at) catch return false;
     if (at < source.len and (source[at] >= 0x80 or source[at] == '(')) return false;
-    for ([_][]const u8{ "-moz-focus-inner", "-moz-focus-outer", "-moz-color-swatch", "-moz-range-thumb", "-moz-range-track", "-moz-placeholder", "-ms-thumb" }) |known|
+    for ([_][]const u8{ "-moz-focus-inner", "-moz-focus-outer", "-moz-color-swatch", "-moz-range-thumb", "-moz-range-track", "-moz-placeholder", "-ms-thumb", "-ms-expand" }) |known|
         if (std.ascii.eqlIgnoreCase(name, known)) return true;
     return false;
 }
@@ -4226,7 +4295,7 @@ pub fn parse(source: []const u8) ParseError!Program {
     return scratch;
 }
 
-pub const SourceProfile = enum { inline_only, linked, container_inline };
+pub const SourceProfile = enum { inline_only, linked, container_inline, certified_linked };
 
 /// Build into caller-owned scratch. On failure this scratch must be discarded.
 /// Linked input must have been admitted by the caller under a separate
@@ -4250,12 +4319,12 @@ pub fn parseCompactLayeredInto(source: []const u8, profile: SourceProfile, progr
 }
 
 /// A caller that has certified exact linked bytes and complete static
-/// selector topology can retain a larger *aggregate* CSS program. Existing
-/// per-rule grammar, source checks, selector recursion and match fuel remain
-/// the same. Arena storage is bounded and never shared with legacy parsing.
+/// selector topology can retain a larger aggregate CSS program and a
+/// wider top-level selector list. Inner grammars, recursion and match fuel
+/// remain guarded; legacy inline and plain linked callers keep their caps.
 pub fn parseCertifiedCaptureInto(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer) (ParseError || error{OutOfMemory})!void {
     if (source.len > max_linked_source) return error.SourceLimit;
-    return parseIntoPolicy(source, .linked, program, arena, marks, .{
+    return parseIntoPolicy(source, .certified_linked, program, arena, marks, .{
         .rules = try arena.alloc(Rule, max_captured_rules),
         .selectors = try arena.alloc(Selector, max_captured_selectors),
         .parts = try arena.alloc(Compound, max_captured_parts),
@@ -4263,7 +4332,7 @@ pub fn parseCertifiedCaptureInto(source: []const u8, program: *Program, arena: s
 }
 
 fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator, marks: ?[]const RuleLayer, captured: ?CapturedStore) (ParseError || error{OutOfMemory})!void {
-    const byte_limit: usize = if (profile == .linked) max_linked_source else max_source;
+    const byte_limit: usize = if (profile == .linked or profile == .certified_linked) max_linked_source else max_source;
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
     program.border_device_snap_1x = false;
@@ -4285,11 +4354,12 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const boundary = try @import("rule_boundary.zig").find(rest);
         const open = boundary.open;
         const close = boundary.close;
-        const selectors = try parseSelectors(program, trim(rest[0..open]));
+        const selectors = try parseSelectors(program, trim(rest[0..open]), if (profile == .certified_linked) max_certified_capture_selector_list else max_selector_list);
         const body = rest[open + 1 .. close];
         const containers = profile == .container_inline;
-        const declarations = parseDeclarationsWithStorage(body, null, containers) catch |err| switch (err) {
-            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers) else return err,
+        const ordinary_limit: usize = if (profile == .certified_linked) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
+        const declarations = parseDeclarationsWithStorage(body, null, containers, ordinary_limit) catch |err| switch (err) {
+            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit) else return err,
             else => return err,
         };
         var selected_layer: ?u5 = null;
@@ -6070,4 +6140,80 @@ test "spacing calc does not guess unresolved mixed or fractional geometry" {
     try std.testing.expectEqual(@as(?MarginLength, .{ .percent = 10 }), clamped.margin_right);
     try std.testing.expectError(error.UncertifiedComputedValue, (try parse("main{--g:20%;padding-left:calc(1px + var(--g))}")).compute(el));
     try std.testing.expectError(error.UnsupportedFractionalGeometry, (try parse("main{--g:3px;padding-left:calc(.5 * var(--g))}")).compute(el));
+}
+
+test "certified linked selector lists keep later branches and specificity" {
+    const declarations = "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,aa,bb,cc,dd,ee,#target{width:19px} .other{width:20px}";
+    try std.testing.expectError(error.SelectorLimit, parse(declarations));
+    const a = std.testing.allocator;
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const program = try a.create(Program);
+    defer a.destroy(program);
+    try std.testing.expectError(error.SelectorLimit, parseCompactInto(declarations, .linked, program, arena.allocator()));
+    for ([_]bool{ false, true }) |aggregate| {
+        if (aggregate) try parseCertifiedCaptureInto(declarations, program, arena.allocator(), null) else try parseCompactInto(declarations, .certified_linked, program, arena.allocator());
+        const specific = (try program.computeResolved(.{ .tag = "div", .id = "target", .classes = &.{"other"} }, &.{}, null, .{}, arena.allocator())).style;
+        try std.testing.expectEqual(Width{ .px = 19 }, specific.width.?);
+        const no_id = (try program.computeResolved(.{ .tag = "aa", .classes = &.{"other"} }, &.{}, null, .{}, arena.allocator())).style;
+        try std.testing.expectEqual(Width{ .px = 20 }, no_id.width.?);
+    }
+    try std.testing.expectError(error.SelectorLimit, parseCertifiedCaptureInto(
+        "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,aa,bb,cc,dd,ee,ff,gg{width:12px}",
+        program,
+        arena.allocator(),
+        null,
+    ));
+    try std.testing.expectError(error.UnsupportedSelector, parseCertifiedCaptureInto(
+        "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,div:still-unknown{width:12px}",
+        program,
+        arena.allocator(),
+        null,
+    ));
+}
+
+test "exact captures extend only the compact ordinary declaration budget" {
+    const source = "div{" ++ repeat("width:1px;", 31) ++ "width:23px!important}";
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const program = try arena.allocator().create(Program);
+    try std.testing.expectError(error.DeclarationLimit, parseCompactInto(source, .linked, program, arena.allocator()));
+    try parseCompactInto(source, .certified_linked, program, arena.allocator());
+    const computed = (try program.computeResolved(.{ .tag = "div" }, &.{}, null, .{}, arena.allocator())).style;
+    try std.testing.expectEqual(Width{ .px = 23 }, computed.width.?);
+    try std.testing.expectError(error.DeclarationLimit, parseCertifiedCaptureInto("div{" ++ repeat("width:1px;", 33) ++ "}", program, arena.allocator(), null));
+    try std.testing.expectError(error.UnsupportedProperty, parseCertifiedCaptureInto("div{" ++ repeat("width:1px;", 17) ++ "unknown-property:1px;}", program, arena.allocator(), null));
+}
+
+test "one-value text overflow participates in priority reset and explicit inheritance" {
+    const program = try parse("select{text-overflow:ellipsis!important;text-overflow:clip} p{text-overflow:initial} span{text-overflow:inherit} b{text-overflow:var(--overflow);--overflow:ellipsis}");
+    try std.testing.expectEqual(TextOverflow.ellipsis, (try program.compute(.{ .tag = "select" })).text_overflow.?);
+    try std.testing.expectEqual(TextOverflow.clip, (try program.compute(.{ .tag = "p" })).text_overflow.?);
+    try std.testing.expectEqual(TextOverflow.ellipsis, (try program.computeWithParent(.{ .tag = "span" }, &.{}, null, .{ .text_overflow = .ellipsis })).text_overflow.?);
+    try std.testing.expectEqual(null, (try program.computeWithParent(.{ .tag = "i" }, &.{}, null, .{ .text_overflow = .ellipsis })).text_overflow);
+    try std.testing.expectEqual(TextOverflow.ellipsis, (try program.compute(.{ .tag = "b" })).text_overflow.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("p{text-overflow:clip ellipsis}"));
+}
+
+test "direct spacing math uses element and root bases without losing priority" {
+    const sty = try (try parse("select{font-size:20px;padding:8px calc(1.5em + 16px) 6px calc(25% - 5%);padding-left:3px!important;margin-top:calc(-.5em + 3px)}")).compute(.{ .tag = "select" });
+    try std.testing.expectEqual(PaddingLength{ .px = 46 }, sty.padding_right.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 8 }, sty.padding_top.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 3 }, sty.padding_left.?);
+    try std.testing.expectEqual(MarginLength{ .px = -7 }, sty.margin_top.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("select{padding-right:calc(-1 * 0)}"));
+    try std.testing.expectError(error.UncertifiedComputedValue, (try parse("select{padding-right:calc(10% + 1px)}")).compute(.{ .tag = "select" }));
+}
+
+test "legacy MS select glyph is malformed only in stock reference profile" {
+    const profile: SelectorParseProfile = .chromium_158_linux_headless_stock;
+    try std.testing.expect(definitelyMalformedSelectorListFor("select::-ms-expand", profile));
+    try std.testing.expect(definitelyMalformedSelectorListFor("main,select::-MS-EXPAND", profile));
+    try std.testing.expect(!definitelyMalformedSelectorListFor("select::-ms-expand", .portable));
+    for ([_][]const u8{
+        "select::-ms-expandish",
+        "select::-ms-expand()",
+        "[data-label='::-ms-expand']",
+        "select:is(select,::-ms-expand)",
+    }) |raw| try std.testing.expect(!definitelyMalformedSelectorListFor(raw, profile));
 }

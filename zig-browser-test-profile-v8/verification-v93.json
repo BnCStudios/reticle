@@ -1,0 +1,15 @@
+{
+  "archived_site_goal": 2,
+  "base": "c98cb12bff147a224aa228e40553d0958012aef3",
+  "certification": "Pinned Chromium 158.0.8127.107 versus native Zig ReleaseSafe, scripts-off exact pinned archive profile.",
+  "complete_stylesheet_sets": 6,
+  "dashboard_report_sha256": "e9d3941f61252e6c1bfa12ed07d27757efc149fec098f80f8e058cbac2c9ebc9",
+  "exact_archived_site_profiles": 10,
+  "font_site_report_sha256": "0855fa183eacf835d79fd590df1f761337c56558b272a107ae512bd8992c4228",
+  "native_nonblank_archived_frames": 0,
+  "proof_archive_sha256": "1045295c58dfb4e4d8ccb7816cc522724c311508d657607f0ca425495f6ab5bf",
+  "renderer_retained": 2067,
+  "renderer_sha256": "400ec63ae46b1cedd8cdef2b3c40ad5f7fd7f38a1dcdd563fb8c11ca9bf69787",
+  "scope": "Verified site-directed change and existing render retention; standards score not incremented.",
+  "site_count_report_sha256": "3d4b86a538db6f000381865a34a5fdd70513bb392d2ad6a5c30ccc03991d4e3a"
+}

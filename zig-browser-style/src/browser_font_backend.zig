@@ -488,6 +488,23 @@ pub const FontSet = struct {
             if (font.advanceForCodepoint(c)) |advance|
                 slot.* = fixed(scale * @as(f64, @floatFromInt(advance)));
         }
+        if (id == 1 or id == 2) {
+            out.ordinary_cell_ink = for (req.text) |c| {
+                if (c == ' ' or c == '\n') continue;
+                if (!std.ascii.isAlphanumeric(c)) break false;
+                const glyph = font.glyphForCodepoint(c) orelse break false;
+                const advance = out.advances_64[c - ' '];
+                const bounds = face.outlines.designBounds(glyph) catch break false;
+                const ink = bounds orelse break false;
+                const px_64 = scale * 64;
+                const x_right = @as(f64, @floatFromInt(ink.x_max)) * px_64;
+                const y_upper = @as(f64, @floatFromInt(ink.y_max)) * px_64;
+                const y_lower = -@as(f64, @floatFromInt(ink.y_min)) * px_64;
+                if (ink.x_min < 0 or x_right > @as(f64, @floatFromInt(advance)) or
+                    y_upper > @as(f64, @floatFromInt(out.ascent_64)) or
+                    y_lower > @as(f64, @floatFromInt(out.descent_64))) break false;
+            } else true;
+        }
         if (req.allow_latin) {
             if (id == ahem_face_id and bindAhemCanonicalPairs(face, req, &out)) return out;
             var storage: [max_latin_clusters]LatinPlacement = undefined;
@@ -500,6 +517,11 @@ pub const FontSet = struct {
                 else => return null,
             };
             for (run.placements) |glyph| {
+                if (out.ordinary_cell_ink) {
+                    const byte = req.text[glyph.byte_start];
+                    if (byte < 32 or byte > 126 or glyph.byte_end != glyph.byte_start + 1 or
+                        glyph.advance_64 != out.advances_64[byte - ' ']) out.ordinary_cell_ink = false;
+                }
                 if (glyph.byte_end == glyph.byte_start + 1) continue;
                 if (out.unicode_count >= out.unicode.len) return null;
                 out.unicode[out.unicode_count] = .{

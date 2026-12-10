@@ -35,6 +35,11 @@ pub const Index = struct {
     stock_html_type_color_absent: bool = false,
     stock_html_type_file_absent: bool = false,
     stock_html_type_range_absent: bool = false,
+    /// Fixed original HTML: no lexical disabled attribute, including fieldsets.
+    stock_html_disabled_absent: bool = false,
+    stock_html_aria_disabled_absent: bool = false,
+    stock_html_control_attrs: ControlAttributes = .{},
+    stock_fixed_control_type_subjects: bool = false,
     /// Optional immutable HTML first-frame evidence, never a partial DOM.
     /// Return true for names whose global absence cannot be established.
     containsAttributeName: ?*const fn (*const anyopaque, []const u8) bool = null,
@@ -170,6 +175,28 @@ pub fn staticHtmlMayContainAttribute(source: []const u8, name: []const u8) bool 
     return false;
 }
 
+/// Frozen HTML control attributes checked once per document. A positive
+/// selector can only match when its literal unnamespaced attribute exists.
+pub const ControlAttributes = struct {
+    absent: u8 = 0,
+    const names = [_][]const u8{ "size", "cols", "rows", "list", "multiple", "placeholder" };
+
+    pub fn fromValidatedHtml(source: []const u8) ControlAttributes {
+        var result: ControlAttributes = .{};
+        for (names, 0..) |name, i| {
+            if (!staticHtmlMayContainAttribute(source, name)) result.absent |= @as(u8, 1) << @intCast(i);
+        }
+        return result;
+    }
+
+    fn excludes(self: ControlAttributes, name: []const u8) bool {
+        for (names, 0..) |candidate, i| {
+            if (std.ascii.eqlIgnoreCase(name, candidate)) return self.absent & (@as(u8, 1) << @intCast(i)) != 0;
+        }
+        return false;
+    }
+};
+
 pub fn definitelyAbsent(selector: []const u8, index: Index) bool {
     return check(selector, index, true, index.initial_pointer_outside, index.initial_focus_absent);
 }
@@ -290,6 +317,19 @@ pub fn projectInitialInteractionList(
     press: bool,
     focus: bool,
 ) ?InitialInteractionProjection {
+    return projectInitialInteractionListFor(selector, output, max_branches, supports_prefix, hover, press, focus, false);
+}
+
+pub fn projectInitialInteractionListFor(
+    selector: []const u8,
+    output: []u8,
+    max_branches: usize,
+    supports_prefix: *const fn ([]const u8) bool,
+    hover: bool,
+    press: bool,
+    focus: bool,
+    allow_descendant: bool,
+) ?InitialInteractionProjection {
     if (selector.len == 0 or selector.len > max_bytes or output.len < selector.len) return null;
     for (selector) |ch| if (ch >= 0x80 or ch == 0 or ch == '\\') return null;
     if (std.mem.indexOf(u8, selector, "/*") != null) return null;
@@ -327,9 +367,9 @@ pub fn projectInitialInteractionList(
                 const bytes = selector[start..i];
                 const branch = std.mem.trim(u8, bytes, " \t\r\n\x0c");
                 if (branch.len == 0) return null;
-                if (hover and terminalHover(branch, supports_prefix)) {
+                if (hover and terminalHover(branch, supports_prefix, allow_descendant)) {
                     state.hover += 1;
-                } else if (press and terminalPressed(branch, supports_prefix, focus)) {
+                } else if (press and terminalPressed(branch, supports_prefix, focus, allow_descendant)) {
                     state.press += 1;
                 } else {
                     if (retained != 0) {
@@ -348,19 +388,20 @@ pub fn projectInitialInteractionList(
     return if (state.hover != 0 or state.press != 0) state else null;
 }
 
-fn terminalHover(branch: []const u8, supports_prefix: *const fn ([]const u8) bool) bool {
+fn terminalHover(branch: []const u8, supports_prefix: *const fn ([]const u8) bool, allow_descendant: bool) bool {
     const hover = ":hover";
     if (!std.ascii.endsWithIgnoreCase(branch, hover)) return false;
     const prefix = branch[0 .. branch.len - hover.len];
     if (prefix.len == 0) return true;
     // Whitespace immediately before the pseudo starts another compound.
-    return !space(prefix[prefix.len - 1]) and supports_prefix(prefix);
+    return !space(prefix[prefix.len - 1]) and
+        (supports_prefix(prefix) or (allow_descendant and simpleDescendantPrefix(prefix, supports_prefix)));
 }
 
 /// Press-state absence is separate from the spelling of an authored class.
 /// Permit a supported host compound, optionally one ordinary adjacent
 /// relationship. No :active argument, negation or pseudo-element borrowing.
-fn terminalPressed(raw: []const u8, supports_prefix: *const fn ([]const u8) bool, focus: bool) bool {
+fn terminalPressed(raw: []const u8, supports_prefix: *const fn ([]const u8) bool, focus: bool, allow_descendant: bool) bool {
     const active = ":active";
     const focus_visible = ":focus-visible";
     const branch = if (focus and std.ascii.endsWithIgnoreCase(raw, focus_visible))
@@ -371,13 +412,23 @@ fn terminalPressed(raw: []const u8, supports_prefix: *const fn ([]const u8) bool
     const prefix = branch[0 .. branch.len - active.len];
     if (prefix.len == 0) return true;
     if (space(prefix[prefix.len - 1])) return false;
-    if (supports_prefix(prefix)) return true;
+    if (supports_prefix(prefix) or (allow_descendant and simpleDescendantPrefix(prefix, supports_prefix))) return true;
     const adjacent = std.mem.indexOfScalar(u8, prefix, '+') orelse return false;
     const left = std.mem.trim(u8, prefix[0..adjacent], " \t\r\n\x0c");
     const right = std.mem.trimStart(u8, prefix[adjacent + 1 ..], " \t\r\n\x0c");
     const simple_negative_class = left.len > ":not()".len and
         std.ascii.startsWithIgnoreCase(left, ":not(") and left[left.len - 1] == ')' and singleClassPrefix(left[5 .. left.len - 1]);
     return left.len != 0 and right.len != 0 and (supports_prefix(left) or simple_negative_class) and supports_prefix(right);
+}
+
+/// Both sides must be single supported element compounds. Do not infer
+/// anything from a space that could belong to an attribute or pseudo value.
+fn simpleDescendantPrefix(prefix: []const u8, supports: *const fn ([]const u8) bool) bool {
+    if (std.mem.indexOfAny(u8, prefix, "[]()") != null) return false;
+    const separator = std.mem.indexOfAny(u8, prefix, " \t\r\n\x0c") orelse return false;
+    const left = prefix[0..separator];
+    const right = std.mem.trimStart(u8, prefix[separator..], " \t\r\n\x0c");
+    return left.len != 0 and right.len != 0 and supports(left) and supports(right);
 }
 
 fn space(ch: u8) bool {
@@ -561,12 +612,14 @@ const Parser = struct {
 
     /// The caller bounds the full brackets first, independently of the
     /// narrower grammar of a usable exact data-* anchor.
-    fn exactDataAttributeAbsent(self: *const Parser, body: []const u8) bool {
-        const contains = self.index.containsExactAttribute orelse return false;
+    fn exactAttributeAbsent(self: *const Parser, body: []const u8) bool {
         var entry: Parser = .{ .source = body, .index = self.index };
         entry.skipSpace();
         const name = entry.ident() orelse return false;
-        if (name.len <= "data-".len or !std.ascii.eqlIgnoreCase(name[0.."data-".len], "data-")) return false;
+        const is_data = name.len > "data-".len and std.ascii.eqlIgnoreCase(name[0.."data-".len], "data-");
+        const absent_aria_disabled = self.index.stock_html_aria_disabled_absent and std.ascii.eqlIgnoreCase(name, "aria-disabled");
+        const absent_control_attr = self.index.stock_html_control_attrs.excludes(name);
+        if (!is_data and !absent_aria_disabled and !absent_control_attr) return false;
         entry.skipSpace();
         if (entry.peek() != '=') return false;
         entry.pos += 1;
@@ -587,10 +640,12 @@ const Parser = struct {
         entry.skipSpace();
         // Case flags and further operators/tokens are outside this lane.
         if (entry.pos != body.len) return false;
+        if (absent_aria_disabled or absent_control_attr) return true;
+        const contains = self.index.containsExactAttribute orelse return false;
         return !contains(self.index.ctx, name, value);
     }
 
-    fn exactSearchTypeSelector(self: *const Parser, body: []const u8) bool {
+    fn exactTypeSelector(self: *const Parser, body: []const u8, wanted: []const u8) bool {
         var entry: Parser = .{ .source = body, .index = self.index };
         entry.skipSpace();
         const name = entry.ident() orelse return false;
@@ -602,7 +657,7 @@ const Parser = struct {
         const q = entry.peek();
         if (q == '\'' or q == '"') entry.pos += 1;
         const value = entry.ident() orelse return false;
-        if (!std.ascii.eqlIgnoreCase(value, "search")) return false;
+        if (!std.ascii.eqlIgnoreCase(value, wanted)) return false;
         if (q == '\'' or q == '"') {
             if (entry.peek() != q) return false;
             entry.pos += 1;
@@ -620,6 +675,14 @@ const Parser = struct {
         // Only bare unnamespaced presence; no values, escapes, namespaces,
         // or operator ambiguity. Functional pseudos are never traversed.
         return entry.pos == body.len and !contains(self.index.ctx, name);
+    }
+
+    fn absentControlPresence(self: *const Parser, body: []const u8) bool {
+        var entry: Parser = .{ .source = body, .index = self.index };
+        entry.skipSpace();
+        const name = entry.ident() orelse return false;
+        entry.skipSpace();
+        return entry.pos == body.len and self.index.stock_html_control_attrs.excludes(name);
     }
 
     fn compound(self: *Parser) ?bool {
@@ -646,7 +709,7 @@ const Parser = struct {
                     const body_start = self.pos + 1;
                     if (!self.skipOpaque()) return null;
                     const body = self.source[body_start .. self.pos - 1];
-                    if (body_start == start + 1 and self.index.stock_html_type_search_absent and self.exactSearchTypeSelector(body)) {
+                    if (body_start == start + 1 and self.index.stock_html_type_search_absent and self.exactTypeSelector(body, "search")) {
                         // This lane only proves the complete standalone
                         // attribute branch, not a matching pseudo or chain.
                         const end = self.pos;
@@ -655,7 +718,19 @@ const Parser = struct {
                         if (self.peek() == 0 or self.peek() == ',') return true;
                         self.pos = end;
                     }
-                    absent = self.exactDataAttributeAbsent(body) or absent;
+                    // Positive explicitly typed input. Type witness scans
+                    // raw original HTML, including duplicate and entity-
+                    // bearing attributes; default input.type cannot qualify.
+                    if (self.index.stock_fixed_control_type_subjects and
+                        std.ascii.eqlIgnoreCase(self.source[start .. body_start - 1], "input"))
+                    {
+                        absent = absent or
+                            (self.index.stock_html_type_search_absent and self.exactTypeSelector(body, "search")) or
+                            (self.index.stock_html_type_color_absent and self.exactTypeSelector(body, "color")) or
+                            (self.index.stock_html_type_file_absent and self.exactTypeSelector(body, "file")) or
+                            (self.index.stock_html_type_range_absent and self.exactTypeSelector(body, "range"));
+                    }
+                    absent = self.absentControlPresence(body) or self.exactAttributeAbsent(body) or absent;
                     self.subject_attribute_absent = self.plainAttributeAbsent(body) or self.subject_attribute_absent;
                 },
                 ':' => {
@@ -784,6 +859,10 @@ const Parser = struct {
                         // Only a direct positive, non-functional test on
                         // the ultimate selector subject can use the proof.
                         self.subject_focus_positive = true;
+                    } else if (self.index.stock_html_disabled_absent and std.ascii.eqlIgnoreCase(name, "disabled")) {
+                        // Not functional or negated: matching this compound
+                        // requires a genuinely disabled originating element.
+                        absent = true;
                     }
                 },
                 else => break,
@@ -1171,4 +1250,88 @@ test "fixed capture table presence never infers absence of implied table descend
     try std.testing.expect(checker("<!doctype html><!-- <table> -->", false, true).couldContain("table"));
     try std.testing.expect(checker("<!doctype html><p>No tbody</p>", false, true).couldContain("tbody"));
     try std.testing.expect(checker("<!doctype html><p>No colgroup</p>", false, true).couldContain("colgroup"));
+}
+
+test "only positive disabled HTML selectors borrow lexical absence" {
+    const Never = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    var backing: u8 = 0;
+    const no_state: Index = .{
+        .ctx = &backing,
+        .contains = Never.contains,
+        .stock_html_disabled_absent = true,
+        .stock_html_aria_disabled_absent = true,
+    };
+    try std.testing.expect(definitelyAbsent("input[type=email]:disabled,input[type=email][aria-disabled=true],textarea:disabled", no_state));
+    try std.testing.expect(definitelyAbsent("fieldset:disabled > input, button[ARIA-DISABLED='true']", no_state));
+    try std.testing.expect(definitelyAbsent("input:disabled:focus, [aria-disabled=true]:focus", no_state));
+    for ([_][]const u8{
+        "input:not(:disabled)",  ":is(:disabled,input)",                    "input:enabled",
+        "input:disabled,button", "input::disabled",                         ":disabled(input)",
+        "[aria-disabled~=true]", "input:is([aria-disabled=true],:enabled)",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, no_state));
+    var state = no_state;
+    state.stock_html_disabled_absent = false;
+    try std.testing.expect(!definitelyAbsent("input[aria-disabled=true],input:disabled", state));
+    state.stock_html_aria_disabled_absent = false;
+    try std.testing.expect(!definitelyAbsent("input[aria-disabled=true]", state));
+    for ([_][]const u8{ "<fieldset disabled><legend><input></legend><input></fieldset>", "<input DISABLED >", "<optgroup disabled>", "<!-- disabled -->" }) |source|
+        try std.testing.expect(staticHtmlMayContainAttribute(source, "disabled"));
+    try std.testing.expect(staticHtmlMayContainAttribute("<input ArIa-DiSaBlEd=&#116;rue>", "aria-disabled"));
+    try std.testing.expect(!staticHtmlMayContainAttribute("<input data-unrelated='x' required>", "disabled"));
+}
+
+test "fixed HTML control attribute name absence retains real controls" {
+    const Possible = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    var context: u8 = 0;
+    const empty: Index = .{ .ctx = &context, .contains = Possible.contains };
+    var proof = empty;
+    proof.stock_html_control_attrs = ControlAttributes.fromValidatedHtml("<input type=email><textarea></textarea>");
+    for ([_][]const u8{ "input[size],textarea[cols]", "input[size='2']", "input[SiZe=two]", "select[multiple]" }) |selector| {
+        try std.testing.expect(!definitelyAbsent(selector, empty));
+        try std.testing.expect(definitelyAbsent(selector, proof));
+    }
+    for ([_][]const u8{ "input:not([size])", "input[type=email]", "input[size i]", "input[size='2' i]", "input[*|size]", "input[hidden]" }) |selector|
+        try std.testing.expect(!definitelyAbsent(selector, proof));
+    proof.stock_html_control_attrs = ControlAttributes.fromValidatedHtml("<input SiZe='&#50;'><textarea cols=4></textarea><!-- multiple -->");
+    try std.testing.expect(!definitelyAbsent("input[size='2']", proof));
+    try std.testing.expect(!definitelyAbsent("textarea[cols]", proof));
+    try std.testing.expect(!definitelyAbsent("select[multiple]", proof));
+}
+
+test "absent explicit input type composes without inferring another live branch" {
+    const Possible = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    var ctx: u8 = 0;
+    var proof: Index = .{
+        .ctx = &ctx,
+        .contains = Possible.contains,
+        .stock_fixed_control_type_subjects = true,
+        .stock_html_type_search_absent = true,
+        .stock_html_type_color_absent = true,
+        .stock_html_type_file_absent = true,
+    };
+    for ([_][]const u8{
+        "input[type=search]",                 "input[type=search]:hover",                           "[dir=rtl] input[TYPE='SEARCH']",
+        "input[type=color],input[type=file]", "input[type=color]:focus, input[type=file]:disabled",
+    }) |selector| try std.testing.expect(definitelyAbsent(selector, proof));
+    for ([_][]const u8{
+        "input[type=search],input[type=email]", "input[type=range]",   "input:is([type=search],button)",
+        "input[TYPE=search s]",                 "input[TYPE~=search]", "select[type=search]",
+        ".x[type=search]",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, proof));
+    proof.stock_html_type_search_absent = false;
+    try std.testing.expect(!definitelyAbsent("input[type=search]", proof));
+    proof.stock_fixed_control_type_subjects = false;
+    try std.testing.expect(!definitelyAbsent("input[type=color]", proof));
 }

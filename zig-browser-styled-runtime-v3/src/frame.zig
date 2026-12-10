@@ -187,6 +187,9 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             if (control or box.actionable) return error.UnsupportedCornerPaintScope;
             const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y);
             decorated = decorated or painted_corners;
+            // Admission proves the image does not meet either the borders
+            // or a rounded corner, so this event cannot overpaint them.
+            decorated = (try addBackgroundSvg(&events, allocator, instances.count, page, box_index, options.scroll_y)) or decorated;
         } else if (!item.hidden_box_paint and box.visible != null) {
             if (item.background_color) |rgb| {
                 decorated = decorated or rgb.a != 255;
@@ -194,6 +197,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             } else if (control) {
                 try instances.pushVerticalRect(rect, box.visible_precise, if (item.disabled) muted else primary, box.id);
             }
+            decorated = (try addBackgroundSvg(&events, allocator, instances.count, page, box_index, options.scroll_y)) or decorated;
             if (item.inset_shadow) |shadow| {
                 if (shadow.color.a != 0) {
                     const edges = item.border_edges;
@@ -242,7 +246,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         }
         if (page.svg_graphics[box_index]) |graphic| if (graphic.count != 0) {
             if (item.hidden_box_paint) return error.UnsupportedVisibilityScope;
-            if (box.visible == null or (box.horizontal != null and !item.intrinsic_overlay) or box.continuations != null or box.actionable)
+            if (box.visible == null or (box.horizontal != null and !item.intrinsic_overlay and !graphic.blockified_flex) or box.continuations != null or box.actionable)
                 return error.UnsupportedSvgGeometry;
             try addEvent(&events, allocator, instances.count, .{ .svg = .{
                 .graphic = graphic,
@@ -457,6 +461,18 @@ const PaintEvent = struct { before_rect: usize, material: PaintMaterial };
 fn addEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before_rect: usize, material: PaintMaterial) !void {
     if (events.items.len >= max_instances + 6 * layout.max_blocks) return error.PaintLimit;
     try events.append(allocator, .{ .before_rect = before_rect, .material = material });
+}
+
+fn addBackgroundSvg(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before: usize, page: *const intake.Frame, box: usize, scroll: u32) !bool {
+    const bg = page.background_svgs[box] orelse return false;
+    try addEvent(events, allocator, before, .{ .svg = .{
+        .graphic = bg.graphic,
+        .page = page,
+        .rect = bg.rect,
+        .vertical = layout.VerticalGeometry.fromRect(bg.rect),
+        .scroll_y = scroll,
+    } });
+    return true;
 }
 
 /// Bound automatic horizontal underline in the pinned font profile. Glyph
@@ -1016,8 +1032,9 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
     try w.writeAll("<svg data-kind=\"svg-path-viewport\" x=\"");
     try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
     try w.writeAll("\" y=\"");
-    const py = if (svg.horizontal != null) snapOverlayEdge(svg.vertical.y_64) else svg.vertical.y_64;
-    const ph = if (svg.horizontal != null) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
+    const snap_viewport = svg.horizontal != null or svg.graphic.blockified_flex;
+    const py = if (snap_viewport) snapOverlayEdge(svg.vertical.y_64) else svg.vertical.y_64;
+    const ph = if (snap_viewport) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
     try writePoint64(w, @as(i64, py) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
     try w.writeAll("\" width=\"");
     try writePoint64(w, svg.rect.width * layout.subpixels_per_px);
@@ -1026,6 +1043,9 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
     if (svg.horizontal) |exact| {
         try w.writeAll("\" data-layout-x=\"");
         try writePoint64(w, exact.x_px64);
+        try w.writeAll("\" data-layout-y=\"");
+        try writePoint64(w, @as(i64, svg.vertical.y_64) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
+    } else if (svg.graphic.blockified_flex) {
         try w.writeAll("\" data-layout-y=\"");
         try writePoint64(w, @as(i64, svg.vertical.y_64) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
     }
@@ -1103,10 +1123,12 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     } else if (!drawable[g.face_id - 1][g.byte - 0x20]) continue;
                     const face = (fonts orelse return error.TrustedFontBindingMissing).faceAt(g.face_id) orelse return error.TrustedFontBindingMissing;
                     const scale = g.font_px / (@as(f64, @floatFromInt(face.metrics.units_per_em)) * 2);
-                    try w.print("<use data-kind=\"trusted-glyph\" href=\"#{s}{d}-{d}\" transform=\"translate({d:.5} {d:.5}) scale({d:.8} {d:.8})\" fill=\"#{s}\"/>\n", .{
+                    try w.print("<use data-kind=\"trusted-glyph\" href=\"#{s}{d}-{d}\" transform=\"translate({d:.5} {d:.5}) scale({d:.8} {d:.8})\" fill=\"#{s}\"", .{
                         if (g.glyph_id != null) "nu" else "nt", g.face_id, g.glyph_id orelse @as(u16, g.byte), @as(f64, @floatFromInt(g.x_64)) / 64,
                         @as(f64, @floatFromInt(g.y_64)) / 64,   scale,     -scale,                             colorHex(g.color),
                     });
+                    try writeFillAlpha(w, g.color[3]);
+                    try w.writeAll("/>\n");
                 },
                 .svg => |svg| try writeSvgGraphic(w, svg),
                 .underline => |u| {

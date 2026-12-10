@@ -43,6 +43,20 @@ pub const OutlineFont = struct {
         return if (self.long_loca) u32be(self.loca, i * 4) else @as(usize, u16be(self.loca, i * 2)) * 2;
     }
 
+    pub const DesignBounds = struct { x_min: i16, y_min: i16, x_max: i16, y_max: i16 };
+
+    /// A SHA-pinned static face supplies the design-space header. This
+    /// cannot infer outlines for absent glyphs or variable instance data.
+    pub fn designBounds(self: OutlineFont, id: u16) OutlineError!?DesignBounds {
+        if (id >= self.glyph_count) return error.UnknownGlyph;
+        const bytes = self.glyphBytes(id);
+        if (bytes.len == 0) return null;
+        if (bytes.len < 10) return error.InvalidSfnt;
+        const out: DesignBounds = .{ .x_min = i16be(bytes, 2), .y_min = i16be(bytes, 4), .x_max = i16be(bytes, 6), .y_max = i16be(bytes, 8) };
+        if (out.x_min > out.x_max or out.y_min > out.y_max) return error.InvalidSfnt;
+        return out;
+    }
+
     /// Errors leave the output untouched.
     pub fn glyphSegments(self: OutlineFont, id: u16, out: []Segment) OutlineError![]const Segment {
         if (id >= self.glyph_count) return error.UnknownGlyph;

@@ -1,0 +1,222 @@
+//! Closed, single-path SVG data images and their CSS background geometry.
+const std = @import("std");
+const cascade = @import("cascade");
+const svg = @import("svg_symbols.zig");
+const layout = @import("layout");
+const B = cascade.StaticBackground;
+
+pub const Result = struct {
+    picture: svg.Picture,
+    rect: layout.Rect,
+    bottom: ?cascade.Color,
+};
+
+const Error = error{UnsupportedBackgroundSvg};
+const Attribute = struct { name: []const u8, value: []const u8 };
+const Tag = struct {
+    attrs: [8]Attribute = undefined,
+    len: usize = 0,
+    self_closing: bool = false,
+    pub fn attr(t: *const Tag, name: []const u8) ?[]const u8 {
+        for (t.attrs[0..t.len]) |a| if (std.mem.eql(u8, a.name, name)) return a.value;
+        return null;
+    }
+};
+
+fn isSpace(c: u8) bool {
+    return std.mem.indexOfScalar(u8, B.ws, c) != null;
+}
+fn isName(c: u8) bool {
+    return std.ascii.isAlphabetic(c) or c == '-';
+}
+fn readTag(rest: *[]const u8, name: []const u8) Error!Tag {
+    const raw = B.trim(rest.*);
+    if (raw.len <= name.len + 1 or raw[0] != '<' or !std.mem.eql(u8, raw[1 .. name.len + 1], name)) return error.UnsupportedBackgroundSvg;
+    var i = name.len + 1;
+    var tag: Tag = .{};
+    while (i < raw.len) {
+        const before = i;
+        while (i < raw.len and isSpace(raw[i])) i += 1;
+        if (i == raw.len) return error.UnsupportedBackgroundSvg;
+        if (raw[i] == '>' or std.mem.startsWith(u8, raw[i..], "/>")) {
+            tag.self_closing = raw[i] == '/';
+            rest.* = raw[i + 1 + @as(usize, @intFromBool(tag.self_closing)) ..];
+            return tag;
+        }
+        if (i == before or tag.len == tag.attrs.len) return error.UnsupportedBackgroundSvg;
+        const start = i;
+        while (i < raw.len and isName(raw[i])) i += 1;
+        if (i == start) return error.UnsupportedBackgroundSvg;
+        const field = raw[start..i];
+        if (tag.attr(field) != null) return error.UnsupportedBackgroundSvg;
+        while (i < raw.len and isSpace(raw[i])) i += 1;
+        if (i == raw.len or raw[i] != '=') return error.UnsupportedBackgroundSvg;
+        i += 1;
+        while (i < raw.len and isSpace(raw[i])) i += 1;
+        if (i == raw.len or (raw[i] != '\'' and raw[i] != '"')) return error.UnsupportedBackgroundSvg;
+        const quote = raw[i];
+        i += 1;
+        const value_start = i;
+        while (i < raw.len and raw[i] != quote) : (i += 1) {
+            if (raw[i] == '<' or raw[i] == '&' or raw[i] > 0x7e) return error.UnsupportedBackgroundSvg;
+        }
+        if (i == raw.len) return error.UnsupportedBackgroundSvg;
+        tag.attrs[tag.len] = .{ .name = field, .value = raw[value_start..i] };
+        tag.len += 1;
+        i += 1;
+    }
+    return error.UnsupportedBackgroundSvg;
+}
+
+fn decode(encoded: []const u8, out: []u8) Error![]const u8 {
+    var src: usize = 0;
+    var used: usize = 0;
+    while (src < encoded.len) : (src += 1) {
+        if (used == out.len) return error.UnsupportedBackgroundSvg;
+        var byte = encoded[src];
+        if (byte == '%') {
+            if (src + 2 >= encoded.len) return error.UnsupportedBackgroundSvg;
+            const a = std.fmt.charToDigit(encoded[src + 1], 16) catch return error.UnsupportedBackgroundSvg;
+            const b = std.fmt.charToDigit(encoded[src + 2], 16) catch return error.UnsupportedBackgroundSvg;
+            byte = a * 16 + b;
+            src += 2;
+        } else if (byte == '#' or byte == '\\') {
+            return error.UnsupportedBackgroundSvg;
+        }
+        if ((byte < 0x20 and !isSpace(byte)) or byte > 0x7e) return error.UnsupportedBackgroundSvg;
+        out[used] = byte;
+        used += 1;
+    }
+    return out[0..used];
+}
+
+const Intrinsic = struct { picture: svg.Picture, width: f64, height: f64 };
+fn dimension(raw: []const u8) Error!f64 {
+    const n = std.fmt.parseFloat(f64, B.trim(raw)) catch return error.UnsupportedBackgroundSvg;
+    if (!std.math.isFinite(n) or n <= 0 or n > 1024) return error.UnsupportedBackgroundSvg;
+    return n;
+}
+fn readSvg(encoded: []const u8, scratch: []u8) !Intrinsic {
+    var raw = try decode(encoded, scratch);
+    const host = try readTag(&raw, "svg");
+    if (host.self_closing or host.len != 4 or !std.mem.eql(u8, host.attr("xmlns") orelse "", "http://www.w3.org/2000/svg")) return error.UnsupportedBackgroundSvg;
+    const width = try dimension(host.attr("width") orelse return error.UnsupportedBackgroundSvg);
+    const height = try dimension(host.attr("height") orelse return error.UnsupportedBackgroundSvg);
+    var picture: svg.Picture = .{ .view_box = try svg.viewBox(host.attr("viewBox") orelse return error.UnsupportedBackgroundSvg) };
+    const path = try readTag(&raw, "path");
+    if (!path.self_closing or !std.mem.eql(u8, B.trim(raw), "</svg>") or path.len != 2) return error.UnsupportedBackgroundSvg;
+    const data = path.attr("d") orelse return error.UnsupportedBackgroundSvg;
+    try svg.validatePath(data);
+    const paint = try svg.optionalPaint(path.attr("fill") orelse return error.UnsupportedBackgroundSvg);
+    // currentColor inside an SVG image must not borrow its HTML host.
+    if (paint != .rgb) return error.UnsupportedBackgroundSvg;
+    picture.paths[0] = .{ .data = data, .rule = .nonzero, .paint = paint.rgb };
+    picture.count = 1;
+    return .{ .picture = picture, .width = width, .height = height };
+}
+
+fn offset(raw: []const u8, extent: f64, em: f64, rem: f64) Error!f64 {
+    if (std.mem.endsWith(u8, raw, "%")) {
+        const scalar = std.fmt.parseFloat(f64, raw[0 .. raw.len - 1]) catch return error.UnsupportedBackgroundSvg;
+        if (!std.math.isFinite(scalar) or @abs(scalar) > 32768) return error.UnsupportedBackgroundSvg;
+        return scalar * extent / 100;
+    }
+    inline for (.{ .{ "px", @as(f64, 1) }, .{ "em", em }, .{ "rem", rem } }) |parts| {
+        const unit, const scale = parts;
+        if (std.ascii.endsWithIgnoreCase(raw, unit) and raw.len > unit.len) {
+            const n = std.fmt.parseFloat(f64, raw[0 .. raw.len - unit.len]) catch return error.UnsupportedBackgroundSvg;
+            if (!std.math.isFinite(n) or @abs(n) > 32768) return error.UnsupportedBackgroundSvg;
+            return n * scale;
+        }
+    }
+    return if (std.mem.eql(u8, raw, "0")) 0 else error.UnsupportedBackgroundSvg;
+}
+
+fn axis(raw: []const u8, free: f64, horizontal: bool, em: f64, rem: f64) Error!f64 {
+    var terms = std.mem.tokenizeAny(u8, raw, B.ws);
+    const a = terms.next() orelse return error.UnsupportedBackgroundSvg;
+    const b = terms.next();
+    if (terms.next() != null) return error.UnsupportedBackgroundSvg;
+    if (std.mem.eql(u8, a, "center") and b == null) return free / 2;
+    const near = if (horizontal) "left" else "top";
+    const far = if (horizontal) "right" else "bottom";
+    if (std.mem.eql(u8, a, near)) return if (b) |x| try offset(x, free, em, rem) else 0;
+    if (std.mem.eql(u8, a, far)) return free - (if (b) |x| try offset(x, free, em, rem) else 0);
+    if (b != null) return error.UnsupportedBackgroundSvg;
+    return offset(a, free, em, rem);
+}
+fn requireInt(px: f64) Error!u32 {
+    if (!std.math.isFinite(px) or px < 0 or px > 4096 or @abs(px - @round(px)) > 1e-9)
+        return error.UnsupportedBackgroundSvg;
+    return @intFromFloat(@round(px));
+}
+
+pub fn realize(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, scratch: []u8) !?Result {
+    const image = style.background_image orelse return null;
+    const source = (try B.source(image.raw)) orelse return null;
+    const art = try readSvg(source.svg_data, scratch);
+    const repeat = if (style.background_repeat) |r| r.raw else "repeat";
+    if (!std.ascii.eqlIgnoreCase(try B.first(repeat), "no-repeat")) return error.UnsupportedBackgroundSvg;
+    if (source.bottom != null) {
+        const last = (try B.last(repeat, 2)) orelse return error.UnsupportedBackgroundSvg;
+        if (!std.ascii.eqlIgnoreCase(last, "repeat")) return error.UnsupportedBackgroundSvg;
+    }
+    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+    if (v.y_64 % 64 != 0 or v.height_64 % 64 != 0 or box.horizontal != null or
+        box.continuations != null or style.background_clip == .content_box or style.background_clip == .padding_box or
+        (style.box_shadow != null and style.box_shadow.? != .none))
+        return error.UnsupportedBackgroundSvg;
+    const area_width: f64 = @floatFromInt(box.rect.width -| (border.left + border.right));
+    const area_height: f64 = @floatFromInt(v.height_64 / 64 -| (border.top + border.bottom));
+    const sizing = if (style.background_size) |size| size.raw else "auto";
+    var lens = std.mem.tokenizeAny(u8, try B.first(sizing), B.ws);
+    const w = lens.next() orelse return error.UnsupportedBackgroundSvg;
+    const h = lens.next() orelse "auto";
+    if (lens.next() != null) return error.UnsupportedBackgroundSvg;
+    const width = if (std.ascii.eqlIgnoreCase(w, "auto")) null else try offset(w, area_width, em, rem);
+    const height = if (std.ascii.eqlIgnoreCase(h, "auto")) null else try offset(h, area_height, em, rem);
+    const used_w = width orelse if (height) |a| a * art.width / art.height else art.width;
+    const used_h = height orelse if (width) |a| a * art.height / art.width else art.height;
+    if (area_width <= 0 or area_height <= 0 or used_w <= 0 or used_h <= 0) return error.UnsupportedBackgroundSvg;
+    if (source.bottom != null) if (try B.last(sizing, 2)) |second| {
+        // With repeat/repeat an opaque solid-gradient image fills the
+        // border-area clip. Accept only positive second image sizes.
+        var second_terms = std.mem.tokenizeAny(u8, second, B.ws);
+        while (second_terms.next()) |s| if (!std.ascii.eqlIgnoreCase(s, "auto") and try offset(s, area_width, em, rem) <= 0) return error.UnsupportedBackgroundSvg;
+    };
+    const pos = if (style.background_position) |p| p.raw else "0% 0%";
+    const axes = try B.positionAxes(try B.first(pos));
+    const x = try axis(axes[0].slice(), area_width - used_w, true, em, rem);
+    const y = try axis(axes[1].slice(), area_height - used_h, false, em, rem);
+    // No partial image/corner clipping or subpixel placement in this lane.
+    if (x < 0 or y < 0 or x + used_w > area_width or y + used_h > area_height) return error.UnsupportedBackgroundSvg;
+    if (!cascade.PaintRadius.squareAll(style.paintRadii())) {
+        // A drawing entirely within either central strip cannot intersect a
+        // rounded corner. Distinct corner radii are resolved against border
+        // box size, while positioning remains anchored to the padding box.
+        const bw: f64 = @floatFromInt(box.rect.width);
+        const bh: f64 = @floatFromInt(v.height_64 / 64);
+        const c = try cascade.PaintRadius.resolve(style.paintRadii(), bw, bh);
+        const image_x = x + @as(f64, @floatFromInt(border.left));
+        const image_y = y + @as(f64, @floatFromInt(border.top));
+        const interior_x = image_x >= @max(c[0].x, c[3].x) and image_x + used_w <= bw - @max(c[1].x, c[2].x);
+        const interior_y = image_y >= @max(c[0].y, c[1].y) and image_y + used_h <= bh - @max(c[2].y, c[3].y);
+        if (!interior_x and !interior_y) return error.UnsupportedBackgroundSvg;
+    }
+    const b = if (source.bottom) |c| cascade.Color{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] } else null;
+    return .{ .picture = art.picture, .rect = .{
+        .x = box.rect.x + border.left + try requireInt(x),
+        .y = v.y_64 / 64 + border.top + try requireInt(y),
+        .width = try requireInt(used_w),
+        .height = try requireInt(used_h),
+    }, .bottom = b };
+}
+
+test "closed data images reject foreign attributes and markup" {
+    var scratch: [1024]u8 = undefined;
+    const data = "%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%2300ff00' d='M0 0H16V16H0Z'/%3E%3C/svg%3E";
+    const original = try readSvg(data, &scratch);
+    try std.testing.expectEqual(@as(f64, 16), original.width);
+    try std.testing.expectEqual(@as(u8, 255), original.picture.paths[0].paint.g);
+    try std.testing.expectError(error.UnsupportedBackgroundSvg, readSvg("%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cscript/%3E%3C/svg%3E", &scratch));
+}
