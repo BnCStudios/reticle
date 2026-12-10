@@ -667,6 +667,7 @@ pub const LayoutError = error{
     UnsupportedText,
     UnsupportedTextWrapping,
     UnsupportedFractionalWidthScope,
+    UnsupportedNestedFlex,
     UnsupportedIntrinsicInlineSize,
     UnsupportedAspectRatio,
     InputLimit,
@@ -932,7 +933,8 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
         return finishAdvancedFlex(container, end, blocks, prepared, opt, true);
     }
     const extended = for (blocks[start..end], prepared[start..end]) |block, item| {
-        if (item.flex_inline != null or block.aspect_ratio != null or block.flex_sizing != null or (block.content_width == null and block.relative_width == null)) break true;
+        if (item.flex_inline != null or block.aspect_ratio != null or block.flex_sizing != null or
+            block.auto_margin.left or block.auto_margin.right or (block.content_width == null and block.relative_width == null)) break true;
     } else row.direction != .row or row.wrap_reverse or row.align_content != null or row.alignment == .baseline;
     if (extended) return finishAdvancedFlex(container, end, blocks, prepared, opt, false);
     var items: [max_blocks]flex_rows.Item = undefined;
@@ -1168,6 +1170,8 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             .order = sizing.order,
             .main_before = (if (reverse) after else before) * subpixels_per_px,
             .main_after = (if (reverse) before else after) * subpixels_per_px,
+            .auto_main_before = !vertical and (if (reverse) block.auto_margin.right else block.auto_margin.left),
+            .auto_main_after = !vertical and (if (reverse) block.auto_margin.left else block.auto_margin.right),
             .cross_before = (if (row.wrap_reverse) cross_after else cross_before) * subpixels_per_px,
             .cross_after = (if (row.wrap_reverse) cross_before else cross_after) * subpixels_per_px,
             .alignment_override = sizing.alignment_override,
@@ -1745,7 +1749,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         if (block.id == 0 or (block.kind != .control and block.disabled)) return error.InvalidNode;
         var local = opt;
         if (block.flow_parent) |parent| {
-            if (parent >= i or blocks[parent].intrinsic_width != null or block.flex_item or block.flex_row != null or
+            if (parent >= i or blocks[parent].intrinsic_width != null or block.flex_item or
                 blocks[parent].flex_row != null or blocks[parent].grid_template != null or blocks[parent].flex_item or
                 blocks[parent].kind != .text or blocks[parent].text.len != 0 or
                 (block.margin.top < 0 and !block.allow_nested_leading_margin) or block.margin.bottom < 0 or
@@ -1769,12 +1773,32 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                     return error.UnsupportedGridScope;
                 container = i;
             }
+            if (block.flex_row != null) {
+                if (block.kind != .text or block.text.len != 0 or block.font != null or blocks[parent].flow_parent != null or
+                    blocks[parent].columns != null or block.columns != null or block.floating != null or block.clear_float != .none)
+                    return error.UnsupportedNestedFlex;
+                const bp = blocks[parent];
+                const border = bp.border_edges orelse Insets.uniform(bp.border_width);
+                const inset = prepared[parent].model.content_inset;
+                if (block.margin.left < -@as(i32, @intCast(inset.left -| border.left)) or
+                    block.margin.right < -@as(i32, @intCast(inset.right -| border.right)))
+                    return error.UnsupportedNestedFlex;
+                container = i;
+            }
         } else if (block.column_spanner) {
             return error.UnsupportedMulticolScope;
         } else if (block.flex_item) {
             const parent = container orelse return error.InvalidFlex;
-            if (block.flex_row != null or block.auto_margin.left or block.auto_margin.right or block.margin.left < 0 or block.margin.right < 0 or
+            if (block.flex_row != null or block.margin.left < 0 or block.margin.right < 0 or
                 block.margin.top < 0 or block.margin.bottom < 0) return error.InvalidFlex;
+            if (block.auto_margin.left or block.auto_margin.right) {
+                const row = blocks[parent].flex_row orelse return error.InvalidFlex;
+                if (row.direction == .column or row.direction == .column_reverse or row.wrap_reverse or
+                    block.kind != .text or block.text.len != 0 or block.intrinsic_width != null)
+                    return error.InvalidFlex;
+                if ((block.auto_margin.left and block.margin.left != 0) or (block.auto_margin.right and block.margin.right != 0))
+                    return error.InvalidMetrics;
+            }
             if (blocks[parent].grid_template != null) {
                 if (block.grid_item == null) return error.UnsupportedGridScope;
                 const area = grid_areas[i].area;
@@ -1913,7 +1937,9 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             prepared[container.?].model.exactWidth()
         else
             null;
-        const model = if (block.fractional_width != null or flex_basis_64 != null)
+        const model = if (block.flow_parent != null and block.flex_row != null)
+            try modelForNestedFlex(local, block, prepared[block.flow_parent.?].model)
+        else if (block.fractional_width != null or flex_basis_64 != null)
             try modelForFractional(local, block, flex_basis_64)
         else
             try modelFor(local, block);
@@ -2346,7 +2372,9 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                     return error.UnsupportedNestedFlow;
                 empty_overlap = true;
             }
-            child.x += inset.left;
+            // The nested flex host's model is already in parent-border
+            // space; each leaf still uses the actual row content box.
+            if (block.flex_row == null) child.x += inset.left;
             child.y_64 += inset.top * subpixels_per_px;
         }
         const used = try flow.finish(0);
@@ -2924,6 +2952,31 @@ fn modelForFractional(opt: Options, block: Block, containing_px64: ?u32) LayoutE
     return model;
 }
 
+/// Measure the auto-width flex carrier using its parent's content width,
+/// but represent its signed origin in the parent's nonnegative border space.
+/// A negative physical margin can borrow only the corresponding parent
+/// padding, never cross the border or require negative document coordinates.
+fn modelForNestedFlex(opt: Options, block: Block, parent: BoxModel) LayoutError!BoxModel {
+    if (block.content_width != null or block.relative_width != null or block.fractional_width != null or
+        block.intrinsic_width != null or block.min_width != null or block.max_width != null or block.stretch.any() or
+        block.auto_margin.left or block.auto_margin.right or block.rtl_containing or block.aspect_ratio != null or
+        block.flow_root or block.percent_padding.any() or block.percent_margin.left != 0 or block.percent_margin.right != 0)
+        return error.UnsupportedNestedFlex;
+    const left = @as(i64, parent.content_inset.left) + block.margin.left;
+    const right = @as(i64, parent.content_inset.right) + block.margin.right;
+    // The validated parent insets include borders. See prepare's independent
+    // padding check below; the outer border does not count as borrowable ink.
+    if (left < 0 or right < 0 or @max(left, right) > max_viewport_axis)
+        return error.UnsupportedNestedFlex;
+    var local = opt;
+    local.width += parent.content_inset.horizontal();
+    if (local.width > max_viewport_axis) return error.UnsupportedNestedFlex;
+    var projected = block;
+    projected.margin.left = @intCast(left);
+    projected.margin.right = @intCast(right);
+    return modelFor(local, projected);
+}
+
 fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
     if (block.fractional_width != null) return error.UnsupportedFractionalWidthScope;
     const pads = block.padding orelse Insets.uniform(opt.padding);
@@ -2959,7 +3012,9 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
     // CSS2 block width constraint: with two non-auto margins, the
     // direction of the containing block determines the sacrificed side.
     const x = @as(i64, opt.outer) + block.margin.left +
-        if (block.rtl_containing and !block.auto_margin.left and !block.auto_margin.right)
+        if (block.flex_item)
+            @as(i64, 0) // Auto edges are resolved after flexing and line formation.
+        else if (block.rtl_containing and !block.auto_margin.left and !block.auto_margin.right)
             available_signed - width
         else
             try block.auto_margin.leftOffset(available_signed - width);

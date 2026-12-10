@@ -484,6 +484,9 @@ const Kind = enum {
     comma,
     dot,
     question,
+    optional_dot,
+    escaped_name,
+    template_start,
     colon,
 };
 
@@ -549,6 +552,22 @@ const Lexer = struct {
         if (self.pos == start) return error.InvalidSyntax;
     }
 
+    fn identifierEscape(self: *Lexer) Error!void {
+        if (!self.eat('u')) return error.InvalidSyntax;
+        if (self.eat('{')) {
+            var count: usize = 0;
+            while (self.peek(0)) |c| {
+                if (digitForRadix(c, 16) == null) break;
+                self.pos += 1;
+                count += 1;
+            }
+            if (count == 0 or !self.eat('}')) return error.InvalidSyntax;
+        } else for (0..4) |_| {
+            if (digitForRadix(self.peek(0) orelse return error.InvalidSyntax, 16) == null) return error.InvalidSyntax;
+            self.pos += 1;
+        }
+    }
+
     fn next(self: *Lexer) Error!Token {
         var newline = false;
         while (self.peek(0)) |c| {
@@ -584,7 +603,10 @@ const Lexer = struct {
                     '}' => .rbrace,
                     ';' => .semicolon,
                     ',' => .comma,
-                    '?' => if (self.eat('?')) (if (self.eat('=')) .nullish_assign else .nullish) else .question,
+                    '?' => if (self.eat('?')) (if (self.eat('=')) .nullish_assign else .nullish) else if (self.peek(0) == '.' and !std.ascii.isDigit(self.peek(1) orelse 0)) optional: {
+                        self.pos += 1;
+                        break :optional .optional_dot;
+                    } else .question,
                     ':' => .colon,
                     '+' => if (self.eat('+')) .inc else if (self.eat('=')) .add_assign else .plus,
                     '-' => if (self.eat('-')) .dec else if (self.eat('=')) .sub_assign else .minus,
@@ -666,8 +688,20 @@ const Lexer = struct {
                 try self.numberExponent();
                 break :blk .num;
             },
-            'a'...'z', 'A'...'Z', '_', '$' => blk: {
-                while (self.peek(0)) |c| : (self.pos += 1) if (!nameContinue(c)) break;
+            0x60 => .template_start,
+            'a'...'z', 'A'...'Z', '_', '$', 0x5c => blk: {
+                var escaped = ch == 0x5c;
+                if (escaped) try self.identifierEscape();
+                while (self.peek(0)) |c| {
+                    if (nameContinue(c)) {
+                        self.pos += 1;
+                    } else if (c == 0x5c) {
+                        self.pos += 1;
+                        try self.identifierEscape();
+                        escaped = true;
+                    } else break;
+                }
+                if (escaped) break :blk .escaped_name;
                 const bytes = self.source[start..self.pos];
                 if (std.mem.eql(u8, bytes, "debugger")) break :blk .debugger;
                 for ([_]struct { []const u8, Kind }{
@@ -709,7 +743,7 @@ fn strictDirective(source: []const u8) Error!bool {
         const after = try scan.next();
         const standalone = after.kind == .semicolon or after.kind == .eof or after.kind == .rbrace or
             (after.newline_before and Parser.precedence(after.kind) == 0 and after.kind != .question and
-                after.kind != .dot and after.kind != .lparen);
+                after.kind != .dot and after.kind != .optional_dot and after.kind != .lparen);
         if (!standalone) return false;
         if (std.mem.eql(u8, current.bytes, "'use strict'") or
             std.mem.eql(u8, current.bytes, "\"use strict\"")) return true;
@@ -1009,6 +1043,7 @@ const Parser = struct {
     state: *State,
     host: ?Host,
     tok: Token = undefined,
+    member_this: ?Value = null,
     depth: usize = 0,
     declarations: *Declarations,
     validating: bool = false,
@@ -1044,6 +1079,8 @@ const Parser = struct {
         prototype: heap.Ref,
         parent: ?CallableRef,
         initializer: ?CallableRef = null,
+        anonymous_expression_start: ?usize = null,
+        anonymous_expression_after: ?Cursor = null,
     };
     const FormalCollector = struct {
         names: [max_bindings][]const u8 = undefined,
@@ -1677,9 +1714,32 @@ const Parser = struct {
     fn namedInitializer(self: *Parser, name: []const u8, active: bool) Error!Value {
         var front = self.mark();
         const prior_count = self.callable_count;
+        const prior_class_count = self.class_count;
         const value = try self.expression(1, active);
-        if (!active or value != .callable or value.callable.epoch == 0 or
-            value.callable.index < prior_count or value.callable.index >= self.callable_count) return value;
+        if (!active or value != .callable or value.callable.epoch == 0) return value;
+        if (isClassCallable(value.callable)) {
+            if (value.callable.index - CallableRef.class_base < prior_class_count) return value;
+            const class = try self.classRecord(value.callable);
+            const source = @intFromPtr(self.tokens.source.ptr);
+            const class_start = class.anonymous_expression_start orelse return value;
+            var wraps: usize = 0;
+            while (@intFromPtr(front.token.bytes.ptr) - source < class_start and front.token.kind == .lparen) : (wraps += 1)
+                front.token = try front.lexer.next();
+            if (@intFromPtr(front.token.bytes.ptr) - source != class_start) return value;
+            var after = class.anonymous_expression_after orelse return value;
+            for (0..wraps) |_| {
+                if (after.token.kind != .rparen) return value;
+                after.token = try after.lexer.next();
+            }
+            if (after.token.bytes.ptr == self.tok.bytes.ptr) {
+                const key = try heap.Key.fromAscii("name");
+                const current = try self.state.objects.get(class.properties, key);
+                if (current != null and current.? == .string and current.?.string.len == 0)
+                    try self.applyOwnDescriptor(class.properties, key, .{ .value = .{ .string = try String.init(name) } });
+            }
+            return value;
+        }
+        if (value.callable.index < prior_count or value.callable.index >= self.callable_count) return value;
         const captured = &self.callables[value.callable.index];
         const fun = captured.function;
         if (fun.name.len > 0 or fun.method) return value;
@@ -2128,9 +2188,15 @@ const Parser = struct {
         return .undefined;
     }
 
-    fn classExpression(self: *Parser, active: bool) Error!Value {
+    fn classExpression(self: *Parser, active: bool, opening: usize) Error!Value {
         const name = if (self.tok.kind == .name) (try self.advance()).bytes else "";
-        return self.classDefinition(name, active);
+        const value = try self.classDefinition(name, active);
+        if (active and name.len == 0) {
+            const class = try self.classRecord(value.callable);
+            class.anonymous_expression_start = opening;
+            class.anonymous_expression_after = self.mark();
+        }
+        return value;
     }
 
     fn classDefinition(self: *Parser, name: []const u8, active: bool) Error!Value {
@@ -2793,10 +2859,14 @@ const Parser = struct {
         _ = try self.need(target.kind);
         if (active and target.members == 0 and !target.base_this and binding_idx == null and self.declarations.findFunction(name) != null)
             return error.UnsupportedSyntax;
+        const logical = target.kind == .and_assign or target.kind == .or_assign or target.kind == .nullish_assign;
         // Compound/logical forms perform GetValue before evaluating the RHS.
         const left = if (active and target.kind != .assign) blk: {
             if (property) |p| break :blk try self.propertyGet(p);
-            break :blk try self.bindingValue(binding_idx);
+            break :blk self.bindingValue(binding_idx) catch |err| {
+                if (logical and err == error.MissingBinding) return self.raiseNative(.ReferenceError);
+                return err;
+            };
         } else .undefined;
         const exec_rhs = active and switch (target.kind) {
             .and_assign => left.truthy(),
@@ -2804,10 +2874,14 @@ const Parser = struct {
             .nullish_assign => left == .null or left == .undefined,
             else => true,
         };
-        const right = if (target.kind == .assign and target.members == 0)
-            try self.namedInitializer(name, exec_rhs)
+        const evaluated = if ((target.kind == .assign or logical) and target.members == 0)
+            self.namedInitializer(name, exec_rhs)
         else
-            try self.expression(1, exec_rhs);
+            self.expression(1, exec_rhs);
+        const right = evaluated catch |err| {
+            if (logical and err == error.MissingBinding) return self.raiseNative(.ReferenceError);
+            return err;
+        };
         if (!active) return .undefined;
         if (!exec_rhs) return left;
         const value = if (compoundOperation(target.kind)) |op| try self.bin(op, left, right) else right;
@@ -2817,7 +2891,7 @@ const Parser = struct {
             const i = binding_idx orelse return error.MissingBinding;
             _ = try self.bindingValue(i);
             if (self.state.items[i].immutable) {
-                if (self.bindingCell(i).enumeration_lexical) return self.raiseNative(.TypeError);
+                if (logical or self.bindingCell(i).enumeration_lexical) return self.raiseNative(.TypeError);
                 return error.ImmutableBinding;
             }
             self.setBinding(i, value);
@@ -2858,6 +2932,7 @@ const Parser = struct {
             try self.charge(active);
             _ = try self.advance();
             value = try self.expression(1, active);
+            self.member_this = null;
         }
         return value;
     }
@@ -2872,11 +2947,16 @@ const Parser = struct {
         defer self.depth -= 1;
         if (min == 1) {
             if (try self.arrowHead()) |bare| return self.functionSyntax(self.tokenOffset(), "", false, true, bare, false, active);
-            if (try self.assignmentTarget()) |target| return self.assignment(target, active);
+            if (try self.assignmentTarget()) |target| {
+                defer self.member_this = null;
+                return self.assignment(target, active);
+            }
             if (patternStarts(self.tok.kind)) {
                 const after = try self.afterPattern();
-                if (after.token.kind == .assign)
+                if (after.token.kind == .assign) {
+                    defer self.member_this = null;
                     return self.destructuringAssignment(after, active);
+                }
             }
         }
         // An unparenthesized unary expression cannot be the immediate
@@ -2892,6 +2972,7 @@ const Parser = struct {
             const op = (try self.advance()).kind;
             if (op == .instanceof) {
                 result = try self.intrinsicInstanceOf(result, active);
+                self.member_this = null;
                 continue;
             }
             const current: MixedShortCircuit = switch (op) {
@@ -2910,6 +2991,7 @@ const Parser = struct {
                 else => true,
             };
             const right = try self.expressionChain(precedence(op) + @as(u8, if (op == .power) 0 else 1), eval_right, short_circuit);
+            self.member_this = null;
             if (!active) continue;
             if (current != .none) {
                 if (eval_right) result = right;
@@ -2920,6 +3002,7 @@ const Parser = struct {
             const yes = try self.expression(1, selected);
             _ = try self.need(.colon);
             const no = try self.expression(1, active and !selected);
+            self.member_this = null;
             return if (selected) yes else no;
         }
         return result;
@@ -2977,14 +3060,14 @@ const Parser = struct {
                 tok = try tokens.next();
             }
         }
-        if (tok.kind == .lparen or tok.kind == .dot or tok.kind == .lbracket or ((tok.kind == .inc or tok.kind == .dec) and !tok.newline_before)) return null;
+        if (tok.kind == .lparen or tok.kind == .dot or tok.kind == .optional_dot or tok.kind == .lbracket or ((tok.kind == .inc or tok.kind == .dec) and !tok.newline_before)) return null;
         for (0..groups) |_| {
             if (tok.kind != .rparen) return null;
             tok = try tokens.next();
         }
         // Once a group has a member access it is no longer the bare
         // unresolvable Reference to which the typeof exception applies.
-        if (tok.kind == .dot or tok.kind == .lbracket) return null;
+        if (tok.kind == .dot or tok.kind == .optional_dot or tok.kind == .lbracket) return null;
         return .{ .depth = groups + 1, .is_function = is_function };
     }
 
@@ -2992,19 +3075,20 @@ const Parser = struct {
         try self.charge(active);
         try self.enter();
         defer self.depth -= 1;
+        self.member_this = null;
         const tok = try self.advance();
         return switch (tok.kind) {
-            .null => .null,
-            .undefined => .undefined,
+            .null => self.valuePostfix(.null, active),
+            .undefined => self.valuePostfix(.undefined, active),
             .true => self.valuePostfix(.{ .boolean = true }, active),
             .false => self.valuePostfix(.{ .boolean = false }, active),
             .radix_num => self.valuePostfix(.{ .number = parseRadix(tok.bytes) }, active),
             .bigint_literal => if (active) .{ .bigint = try self.literalBigInt(tok.bytes) } else .undefined,
             .legacy_octal => .{ .number = parseIntegerRadix(tok.bytes, 3) },
-            .reserved => error.UnsupportedSyntax,
+            .reserved, .escaped_name, .template_start => error.UnsupportedSyntax,
             .num => self.valuePostfix(.{ .number = std.fmt.parseFloat(f64, tok.bytes) catch return error.InvalidSyntax }, active),
             .function => self.valuePostfix(try self.functionExpression(tok, active), active),
-            .class => self.valuePostfix(try self.classExpression(active), active),
+            .class => self.valuePostfix(try self.classExpression(active, @intFromPtr(tok.bytes.ptr) - @intFromPtr(self.tokens.source.ptr)), active),
             .this => if (active) self.valuePostfix((try self.materializeThis()) orelse return error.UnsupportedSyntax, true) else self.valuePostfix(.undefined, false),
             .new => self.valuePostfix(try self.constructor(active), active),
             .lbracket => self.valuePostfix(try self.arrayLiteral(active), active),
@@ -3032,9 +3116,10 @@ const Parser = struct {
             .lparen => blk: {
                 const result = try self.sequenceExpression(active);
                 _ = try self.need(.rparen);
-                break :blk self.valuePostfix(result, active);
+                break :blk self.valuePostfixWithReceiver(result, active, self.member_this);
             },
             .typeof => blk: {
+                defer self.member_this = null;
                 const unresolvable = try self.typeofUnresolvedDepth(active);
                 // Read only inert identifier/group tokens on this path. Charge
                 // normal fuel too, so undefined names do not bypass evaluation limits.
@@ -3058,10 +3143,12 @@ const Parser = struct {
             },
             .delete => self.deletePrefix(active),
             .void => blk: {
+                defer self.member_this = null;
                 _ = try self.prefix(active);
                 break :blk .undefined;
             },
             .bang, .bit_not, .minus, .plus => blk: {
+                defer self.member_this = null;
                 const v = try self.prefix(active);
                 if (!active) break :blk .undefined;
                 if (tok.kind == .bang) break :blk .{ .boolean = !v.truthy() };
@@ -3408,8 +3495,9 @@ const Parser = struct {
     fn constructor(self: *Parser, active: bool) Error!Value {
         if (self.tok.kind == .class or self.tok.kind == .lparen) {
             const is_class_expression = self.tok.kind == .class;
+            const opening = self.tokenOffset();
             _ = try self.advance();
-            const target = if (is_class_expression) try self.classExpression(active) else try self.sequenceExpression(active);
+            const target = if (is_class_expression) try self.classExpression(active, opening) else try self.sequenceExpression(active);
             if (!is_class_expression) _ = try self.need(.rparen);
             var storage: [max_args]Value = undefined;
             const arguments = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
@@ -3420,7 +3508,9 @@ const Parser = struct {
         }
         if (self.tok.kind != .name) return error.UnsupportedSyntax;
         const name = (try self.advance()).bytes;
+        if (self.tok.kind == .optional_dot) return error.InvalidSyntax;
         if (try self.nativeConstructorMember(name, active)) |target| {
+            if (self.tok.kind == .optional_dot) return error.InvalidSyntax;
             if (self.tok.kind == .dot or self.tok.kind == .lbracket) return error.UnsupportedSyntax;
             var storage: [max_args]Value = undefined;
             const arguments = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
@@ -4469,6 +4559,27 @@ const Parser = struct {
         if (tok.bytes.len == 0 or std.ascii.isDigit(tok.bytes[0])) return false;
         for (tok.bytes) |c| if (!nameContinue(c)) return false;
         return true;
+    }
+
+    fn optionalPropertyIdentifier(token: Token) Error!heap.Key {
+        if (token.kind != .escaped_name) {
+            if (!identifierName(token)) return error.InvalidSyntax;
+            return heap.Key.fromAscii(token.bytes);
+        }
+        if (token.bytes.len > max_string - 2) return error.NameLimit;
+        // Reuse the checked Unicode escape decoder for the lexically verified
+        // identifier; only the VM's already-modeled ASCII IdentifierName
+        // character classes are admitted here.
+        var quoted: [max_string]u8 = undefined;
+        quoted[0] = '"';
+        @memcpy(quoted[1 .. token.bytes.len + 1], token.bytes);
+        quoted[token.bytes.len + 1] = '"';
+        const name = try decode(quoted[0 .. token.bytes.len + 2], true);
+        for (name.slice(), 0..) |c, n| {
+            if (c >= 0x80) return error.UnsupportedSyntax;
+            if (!nameContinue(c) or (n == 0 and std.ascii.isDigit(c))) return error.InvalidSyntax;
+        }
+        return heap.Key.fromAscii(name.slice());
     }
 
     fn bindingValue(self: *Parser, maybe_index: ?usize) Error!Value {
@@ -6820,19 +6931,39 @@ const Parser = struct {
     }
 
     fn valuePostfix(self: *Parser, base: Value, active: bool) Error!Value {
+        return self.valuePostfixWithReceiver(base, active, null);
+    }
+
+    fn valuePostfixWithReceiver(self: *Parser, base: Value, executing: bool, initial_this: ?Value) Error!Value {
         var receiver = base;
-        while (self.tok.kind == .dot or self.tok.kind == .lbracket or self.tok.kind == .lparen) {
+        var this_value = initial_this;
+        var active = executing;
+        var entered_optional = false;
+        self.member_this = null;
+        while (self.tok.kind == .dot or self.tok.kind == .lbracket or self.tok.kind == .lparen or self.tok.kind == .optional_dot) {
+            const optional = try self.eat(.optional_dot);
+            if (optional) {
+                entered_optional = true;
+                try self.charge(active);
+                if (active and (receiver == .null or receiver == .undefined)) {
+                    active = false;
+                    this_value = null;
+                }
+            }
             if (try self.eat(.lparen)) {
                 var arguments: [max_args]Value = undefined;
                 const args = try self.callArgs(&arguments, active);
                 if (active) {
-                    if (receiver != .callable) return error.InvalidOperands;
+                    if (receiver != .callable)
+                        return if (entered_optional) self.raiseNative(.TypeError) else error.InvalidOperands;
                     const ref = receiver.callable;
-                    receiver = try self.callFunction(ref, args, .undefined);
+                    receiver = try self.callFunction(ref, args, this_value orelse .undefined);
                 }
+                this_value = null;
                 continue;
             }
-            if (self.tok.kind == .dot and (!active or receiver == .string)) {
+            this_value = null;
+            if (!optional and self.tok.kind == .dot and (!active or receiver == .string)) {
                 const location = self.mark();
                 _ = try self.advance();
                 if (std.meta.stringToEnum(StringMember, self.tok.bytes)) |method| {
@@ -6845,7 +6976,11 @@ const Parser = struct {
                 self.rewind(location);
             }
             try self.charge(active);
-            const key = try self.nextPropertyKey(active);
+            const key = if (optional and self.tok.kind != .lbracket) blk: {
+                if (self.tok.kind == .template_start) return error.InvalidSyntax;
+                const name = try self.advance();
+                break :blk try optionalPropertyIdentifier(name);
+            } else try self.nextPropertyKey(active);
             if (active and receiver == .callable and isClassCallable(receiver.callable)) {
                 if (try self.classStaticMember(receiver.callable, key, receiver)) |member| {
                     if (try self.eat(.lparen)) {
@@ -6858,6 +6993,15 @@ const Parser = struct {
                 }
             }
             if (self.tok.kind == .lparen) {
+                if (active and entered_optional and receiver == .string and key == .name) {
+                    const method = std.meta.stringToEnum(StringMember, key.name.slice());
+                    _ = try self.advance();
+                    var arguments: [max_args]Value = undefined;
+                    const args = try self.callArgs(&arguments, true);
+                    if (method == null or method.? == .length) return self.raiseNative(.TypeError);
+                    receiver = try self.stringIntrinsic(method.?, receiver, args);
+                    continue;
+                }
                 if (active and receiver == .callable) {
                     if (receiver.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |ctor| {
                         if (ctor == .Object or ctor == .Array) constructor_member: {
@@ -6940,6 +7084,12 @@ const Parser = struct {
                     const ref = receiver.object;
                     const located = try self.locateProperty(.{ .object = ref, .key = key }, false);
                     const member: ?Value = if (located) |present| try self.getLocated(present, ref) else try self.standardMember(.{ .object = ref, .key = key });
+                    if (entered_optional and (member == null or member.? != .callable)) {
+                        _ = try self.advance();
+                        var arguments: [max_args]Value = undefined;
+                        _ = try self.callArgs(&arguments, true);
+                        return self.raiseNative(.TypeError);
+                    }
                     if (member) |value| {
                         if (value != .callable) return error.UnsupportedSyntax;
                         _ = try self.advance();
@@ -7007,11 +7157,13 @@ const Parser = struct {
                     } else receiver = try self.callFunction(ref, if (args.len > 0) args[1..] else args, this_arg);
                     continue;
                 }
+                if (active and entered_optional and (receiver == .null or receiver == .undefined)) return self.raiseNative(.TypeError);
                 if (active) return if (receiver == .object or receiver == .string) error.UnsupportedSyntax else error.InvalidOperands;
                 _ = try self.advance();
                 var arguments: [max_args]Value = undefined;
                 _ = try self.callArgs(&arguments, false);
             } else if (active) {
+                this_value = receiver;
                 if (receiver == .object) {
                     const ref = receiver.object;
                     receiver = try self.propertyGet(.{ .object = ref, .key = key });
@@ -7094,20 +7246,28 @@ const Parser = struct {
                         receiver = .{ .string = try String.init(func.name) };
                     } else return error.UnsupportedSyntax;
                 } else if ((receiver == .number or receiver == .boolean) and key == .name) {
-                    const callable = primitiveCallable(receiver == .number, key.name.slice()) orelse return error.InvalidOperands;
-                    receiver = .{ .callable = callable };
+                    if (primitiveCallable(receiver == .number, key.name.slice())) |method|
+                        receiver = .{ .callable = method }
+                    else if (entered_optional) receiver = .undefined else return error.InvalidOperands;
                 } else if (receiver == .string and key == .name and !key.isLength()) {
-                    const method = std.meta.stringToEnum(StringMember, key.name.slice()) orelse return error.InvalidOperands;
-                    receiver = intrinsicString(method);
+                    if (std.meta.stringToEnum(StringMember, key.name.slice())) |method|
+                        receiver = intrinsicString(method)
+                    else if (entered_optional) receiver = .undefined else return error.InvalidOperands;
                 } else if (receiver == .string and key == .index) {
                     const unit = string_units.charAt(receiver.string.slice(), key.index) catch return error.InvalidString;
                     receiver = if (unit) |u| .{ .string = try String.fromCanonical(u.slice()) } else .undefined;
                 } else if (receiver == .string and key.isLength()) {
                     const len = string_units.length(receiver.string.slice()) catch return error.InvalidString;
                     receiver = .{ .number = @floatFromInt(len) };
+                } else if (entered_optional and (receiver == .null or receiver == .undefined)) {
+                    return self.raiseNative(.TypeError);
+                } else if (entered_optional and receiver != .callable) {
+                    receiver = .undefined;
                 } else return error.InvalidOperands;
             }
         }
+        if (entered_optional and self.tok.kind == .template_start) return error.InvalidSyntax;
+        self.member_this = if (active) this_value else null;
         return if (active) receiver else .undefined;
     }
 
@@ -7842,6 +8002,20 @@ const Parser = struct {
                 if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
                 return self.valuePostfix(.{ .callable = CallableRef.errorConstructor(class) }, true);
             }
+            if (self.tok.kind == .optional_dot) {
+                if (boxedConstructor(initial)) |kind| {
+                    const op: StaticBuiltin = switch (kind) {
+                        .String => .String,
+                        .Number => .Number,
+                        .Boolean => .Boolean,
+                        .Object => unreachable,
+                    };
+                    return self.valuePostfix(staticCallable(op), true);
+                }
+                if (numberConstant(initial)) |constant| return self.valuePostfix(constant, true);
+                if (globalStaticMember(initial) == null and !std.mem.eql(u8, initial, "Math") and
+                    !std.mem.eql(u8, initial, "JSON")) return self.raiseNative(.ReferenceError);
+            }
             if (self.tok.kind == .lbracket) return error.MissingBinding;
         }
         if (std.mem.eql(u8, initial, "JSON") and active and
@@ -7953,6 +8127,9 @@ const Parser = struct {
 };
 
 const StaticBuiltin = enum {
+    String,
+    Number,
+    Boolean,
     @"Object.assign",
     @"Object.getOwnPropertyDescriptor",
     @"Object.getOwnPropertyDescriptors",
@@ -8997,7 +9174,7 @@ test "logical assignments skip effects and writes to immutable short-circuited b
     const result = try state.run("const a=0; const b=1; const c=false; a &&= missing(); b ||= missing(); c ??= missing();", null);
     try std.testing.expect(result == .boolean and !result.boolean);
     _ = try state.run("let published=5;", null);
-    try std.testing.expectError(error.ImmutableBinding, state.run("published=9; a ||= (published=10);", null));
+    try std.testing.expectError(error.ScriptThrow, state.run("published=9; a ||= (published=10);", null));
     try std.testing.expectEqual(5, state.get("published").?.number);
     try std.testing.expectError(error.InvalidSyntax, state.run("published=9; a &&= (1 + );", null));
     try std.testing.expectEqual(5, state.get("published").?.number);
@@ -9006,7 +9183,7 @@ test "logical assignments skip effects and writes to immutable short-circuited b
 test "compound reads unresolved or TDZ left binding before right host effects" {
     var state: State = .{};
     try std.testing.expectError(error.MissingBinding, state.run("missing += hook.read();", null));
-    try std.testing.expectError(error.MissingBinding, state.run("x &&= hook.read(); let x;", null));
+    try std.testing.expectError(error.ScriptThrow, state.run("x &&= hook.read(); let x;", null));
     try std.testing.expectError(error.InvalidSyntax, state.run("'str'.length += 1;", null));
 }
 
@@ -10749,4 +10926,28 @@ test "Classic function constructor live prototype, default fallback and overridi
         null,
     );
     try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "optional chains preserve property receivers and skip the remainder only on nullish bases" {
+    var state: State = .{};
+    const result = try state.run(
+        "const a={f(){return this.mark;},mark:42};let n=0; (a?.f)?.()===42 && " ++
+            "a?.f()===42 && null?.[++n].z(++n)===undefined && n===0 && (true ?.30 : false)===0.3;",
+        null,
+    );
+    try std.testing.expect(result.boolean);
+    try std.testing.expectError(error.InvalidSyntax, state.run("a?.f = 7;", null));
+    try std.testing.expectError(error.InvalidSyntax, state.run("a?.f`x`;", null));
+}
+
+test "logical assignments throw language brands and infer names without evaluating skipped operands" {
+    var state: State = .{};
+    const result = try state.run(
+        "let a=1; a&&=function(){};let b; b??=class{}; const c=0;let caught=0; " ++
+            "try{c||=7;}catch(e){if(e instanceof TypeError)caught++;} " ++
+            "try{missing &&= 1;}catch(e){if(e instanceof ReferenceError)caught++;} " ++
+            "a.name==='a' && b.name==='b' && c===0 && caught===2;",
+        null,
+    );
+    try std.testing.expect(result.boolean);
 }

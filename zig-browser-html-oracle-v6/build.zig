@@ -14,6 +14,11 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     root.addImport("dom", dom);
+    root.addImport("js_vm", b.createModule(.{
+        .root_source_file = b.path("../zig-browser-js-core-v4/src/vm.zig"),
+        .target = target,
+        .optimize = optimize,
+    }));
     const app = b.addExecutable(.{ .name = "zig-html-tree", .root_module = root });
     b.installArtifact(app);
     const audit = b.step("audit", "Verify strict parser and browser tree contracts and formatting");

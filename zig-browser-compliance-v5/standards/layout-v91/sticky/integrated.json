@@ -1,0 +1,1824 @@
+{
+  "pin": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native": "bbeeac5cc7fb86f1580b4e16513268aba5386de8ac6781a09d14a884b1915501",
+  "rows": [
+    {
+      "name": "stack",
+      "scroll": 0,
+      "html": "76af60abac54015e42a0458067fc36c2af3ad889b45a77347f98235c9061d296",
+      "chromium": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "native": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "geometry": {
+        "scroll": 0,
+        "rects": {
+          "bar": [
+            0,
+            2560,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            2944,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            3072,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            4608,
+            11520,
+            4480
+          ]
+        },
+        "hit": "lead"
+      }
+    },
+    {
+      "name": "stack",
+      "scroll": 30,
+      "html": "76af60abac54015e42a0458067fc36c2af3ad889b45a77347f98235c9061d296",
+      "chromium": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "native": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "geometry": {
+        "scroll": 30,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2688,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "stack",
+      "scroll": 40,
+      "html": "76af60abac54015e42a0458067fc36c2af3ad889b45a77347f98235c9061d296",
+      "chromium": "36541fe4b01622156e3e41a7b9a1b95b72d85114a44d345bc027dc7cce59029b",
+      "native": "36541fe4b01622156e3e41a7b9a1b95b72d85114a44d345bc027dc7cce59029b",
+      "geometry": {
+        "scroll": 40,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2048,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "stack",
+      "scroll": 60,
+      "html": "76af60abac54015e42a0458067fc36c2af3ad889b45a77347f98235c9061d296",
+      "chromium": "83adcfd3ec80e7b3ade942d514e5d7ed67390ee91d5be27a1f1e3f59c7a12581",
+      "native": "83adcfd3ec80e7b3ade942d514e5d7ed67390ee91d5be27a1f1e3f59c7a12581",
+      "geometry": {
+        "scroll": 60,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            768,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "stack",
+      "scroll": 125,
+      "html": "76af60abac54015e42a0458067fc36c2af3ad889b45a77347f98235c9061d296",
+      "chromium": "b73b9f8230726ad55cd94abd2f7bae3c3360bad13176f1dad5935ed7c309e0b3",
+      "native": "b73b9f8230726ad55cd94abd2f7bae3c3360bad13176f1dad5935ed7c309e0b3",
+      "geometry": {
+        "scroll": 125,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -3392,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "stack",
+      "scroll": 260,
+      "html": "76af60abac54015e42a0458067fc36c2af3ad889b45a77347f98235c9061d296",
+      "chromium": "b73b9f8230726ad55cd94abd2f7bae3c3360bad13176f1dad5935ed7c309e0b3",
+      "native": "b73b9f8230726ad55cd94abd2f7bae3c3360bad13176f1dad5935ed7c309e0b3",
+      "geometry": {
+        "scroll": 260,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -12032,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "px64",
+      "scroll": 0,
+      "html": "617b9b1f167cb938e607b490b3f67adea453f76003b542edb1a3b7a348391026",
+      "chromium": "ff41c52f9779615392f4b7e0476862b889bc0b1338c42ce5865655cc2def131b",
+      "native": "ff41c52f9779615392f4b7e0476862b889bc0b1338c42ce5865655cc2def131b",
+      "geometry": {
+        "scroll": 0,
+        "rects": {
+          "bar": [
+            0,
+            2560,
+            11456,
+            2048
+          ],
+          "red": [
+            0,
+            2944,
+            1909,
+            1280
+          ],
+          "blue": [
+            1909,
+            3072,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            4608,
+            11520,
+            4480
+          ]
+        },
+        "hit": "lead"
+      }
+    },
+    {
+      "name": "px64",
+      "scroll": 30,
+      "html": "617b9b1f167cb938e607b490b3f67adea453f76003b542edb1a3b7a348391026",
+      "chromium": "efc45c270a8e254a722ec2832acf2ea33d7f6efeeaef2f0fe91bb1b0a14473dd",
+      "native": "efc45c270a8e254a722ec2832acf2ea33d7f6efeeaef2f0fe91bb1b0a14473dd",
+      "geometry": {
+        "scroll": 30,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11456,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            1909,
+            1280
+          ],
+          "blue": [
+            1909,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2688,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "px64",
+      "scroll": 40,
+      "html": "617b9b1f167cb938e607b490b3f67adea453f76003b542edb1a3b7a348391026",
+      "chromium": "180c9e293916494b8ec6f04d8ac9b38c15fcba5dafff4bf7ee80656fb35e1c84",
+      "native": "180c9e293916494b8ec6f04d8ac9b38c15fcba5dafff4bf7ee80656fb35e1c84",
+      "geometry": {
+        "scroll": 40,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11456,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            1909,
+            1280
+          ],
+          "blue": [
+            1909,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2048,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "px64",
+      "scroll": 60,
+      "html": "617b9b1f167cb938e607b490b3f67adea453f76003b542edb1a3b7a348391026",
+      "chromium": "47d7f4c1cbcaac5192f7803e6d037949647a65f37cd9ef53a8f5ee3f67bcd82a",
+      "native": "47d7f4c1cbcaac5192f7803e6d037949647a65f37cd9ef53a8f5ee3f67bcd82a",
+      "geometry": {
+        "scroll": 60,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11456,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            1909,
+            1280
+          ],
+          "blue": [
+            1909,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            768,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "px64",
+      "scroll": 125,
+      "html": "617b9b1f167cb938e607b490b3f67adea453f76003b542edb1a3b7a348391026",
+      "chromium": "c06e00f1b228fa556ad61f1faad2e9a072b2e994d850616eb46f4e33af818e51",
+      "native": "c06e00f1b228fa556ad61f1faad2e9a072b2e994d850616eb46f4e33af818e51",
+      "geometry": {
+        "scroll": 125,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11456,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            1909,
+            1280
+          ],
+          "blue": [
+            1909,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -3392,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "px64",
+      "scroll": 260,
+      "html": "617b9b1f167cb938e607b490b3f67adea453f76003b542edb1a3b7a348391026",
+      "chromium": "af9b3b986d8ba0f1b0d147356021f4025e0843eabbfdff147c30522c13fb9c62",
+      "native": "af9b3b986d8ba0f1b0d147356021f4025e0843eabbfdff147c30522c13fb9c62",
+      "geometry": {
+        "scroll": 260,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11456,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            1909,
+            1280
+          ],
+          "blue": [
+            1909,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -12032,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "top-inset",
+      "scroll": 0,
+      "html": "a458515375b528e5635b7f671e32844e2fe2b30dc88625f22904e4c893dc1a14",
+      "chromium": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "native": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "geometry": {
+        "scroll": 0,
+        "rects": {
+          "bar": [
+            0,
+            2560,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            2944,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            3072,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            4608,
+            11520,
+            4480
+          ]
+        },
+        "hit": "lead"
+      }
+    },
+    {
+      "name": "top-inset",
+      "scroll": 30,
+      "html": "a458515375b528e5635b7f671e32844e2fe2b30dc88625f22904e4c893dc1a14",
+      "chromium": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "native": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "geometry": {
+        "scroll": 30,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2688,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "top-inset",
+      "scroll": 40,
+      "html": "a458515375b528e5635b7f671e32844e2fe2b30dc88625f22904e4c893dc1a14",
+      "chromium": "3ce4fd2750a427ae7ff605aedfa0e33aaa3fbd77bc7512f4006fa09b1dea324d",
+      "native": "3ce4fd2750a427ae7ff605aedfa0e33aaa3fbd77bc7512f4006fa09b1dea324d",
+      "geometry": {
+        "scroll": 40,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2048,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "top-inset",
+      "scroll": 60,
+      "html": "a458515375b528e5635b7f671e32844e2fe2b30dc88625f22904e4c893dc1a14",
+      "chromium": "d0b6e289ae46b946572feb950494ca2ce912e98c0e4c23b4aa935f190902a8a2",
+      "native": "d0b6e289ae46b946572feb950494ca2ce912e98c0e4c23b4aa935f190902a8a2",
+      "geometry": {
+        "scroll": 60,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            768,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "top-inset",
+      "scroll": 125,
+      "html": "a458515375b528e5635b7f671e32844e2fe2b30dc88625f22904e4c893dc1a14",
+      "chromium": "b96b4af2c74c771eda4b593297474b03ec77657ae4156c84aefc747e9ac444c0",
+      "native": "b96b4af2c74c771eda4b593297474b03ec77657ae4156c84aefc747e9ac444c0",
+      "geometry": {
+        "scroll": 125,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -3392,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "top-inset",
+      "scroll": 260,
+      "html": "a458515375b528e5635b7f671e32844e2fe2b30dc88625f22904e4c893dc1a14",
+      "chromium": "89423e927b3c346b7a389c547f16f88dc997364c0cc7c66c6f45717370c66281",
+      "native": "89423e927b3c346b7a389c547f16f88dc997364c0cc7c66c6f45717370c66281",
+      "geometry": {
+        "scroll": 260,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -12032,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "no-sticky",
+      "scroll": 0,
+      "html": "89b7458b17c98fe35f56bec156964c4aacff7fa5482ae20daf1ea38f6aa3169b",
+      "chromium": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "native": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "geometry": {
+        "scroll": 0,
+        "rects": {
+          "bar": [
+            0,
+            2560,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            2944,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            3072,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            4608,
+            11520,
+            4480
+          ]
+        },
+        "hit": "lead"
+      }
+    },
+    {
+      "name": "no-sticky",
+      "scroll": 30,
+      "html": "89b7458b17c98fe35f56bec156964c4aacff7fa5482ae20daf1ea38f6aa3169b",
+      "chromium": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "native": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "geometry": {
+        "scroll": 30,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2688,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "no-sticky",
+      "scroll": 40,
+      "html": "89b7458b17c98fe35f56bec156964c4aacff7fa5482ae20daf1ea38f6aa3169b",
+      "chromium": "36541fe4b01622156e3e41a7b9a1b95b72d85114a44d345bc027dc7cce59029b",
+      "native": "36541fe4b01622156e3e41a7b9a1b95b72d85114a44d345bc027dc7cce59029b",
+      "geometry": {
+        "scroll": 40,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2048,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "no-sticky",
+      "scroll": 60,
+      "html": "89b7458b17c98fe35f56bec156964c4aacff7fa5482ae20daf1ea38f6aa3169b",
+      "chromium": "2699d956ad86be2b4968f629116bbde6e24a549fe3fbfc03e3f5c081a1a1151e",
+      "native": "2699d956ad86be2b4968f629116bbde6e24a549fe3fbfc03e3f5c081a1a1151e",
+      "geometry": {
+        "scroll": 60,
+        "rects": {
+          "bar": [
+            0,
+            -1280,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            -896,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            -768,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            768,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "no-sticky",
+      "scroll": 125,
+      "html": "89b7458b17c98fe35f56bec156964c4aacff7fa5482ae20daf1ea38f6aa3169b",
+      "chromium": "b3b5a46fc0d6142bb63b738efa7e48caed109ce69d27d6f61458e02344912778",
+      "native": "b3b5a46fc0d6142bb63b738efa7e48caed109ce69d27d6f61458e02344912778",
+      "geometry": {
+        "scroll": 125,
+        "rects": {
+          "bar": [
+            0,
+            -5440,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            -5056,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            -4928,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -3392,
+            11520,
+            4480
+          ]
+        },
+        "hit": "following"
+      }
+    },
+    {
+      "name": "no-sticky",
+      "scroll": 260,
+      "html": "89b7458b17c98fe35f56bec156964c4aacff7fa5482ae20daf1ea38f6aa3169b",
+      "chromium": "f113c538daa30392d617547881e34311fd13699066db72fb14de29f2ecc4709b",
+      "native": "f113c538daa30392d617547881e34311fd13699066db72fb14de29f2ecc4709b",
+      "geometry": {
+        "scroll": 260,
+        "rects": {
+          "bar": [
+            0,
+            -14080,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            -13696,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            -13568,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -12032,
+            11520,
+            4480
+          ]
+        },
+        "hit": "tail"
+      }
+    },
+    {
+      "name": "negative-z",
+      "scroll": 0,
+      "html": "3a4abc2cec8b3768aed3ebf7af88f80b962ead3eebdb10ff7dd68c8058b150da",
+      "chromium": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "native": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "geometry": {
+        "scroll": 0,
+        "rects": {
+          "bar": [
+            0,
+            2560,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            2944,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            3072,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            4608,
+            11520,
+            4480
+          ]
+        },
+        "hit": "lead"
+      }
+    },
+    {
+      "name": "negative-z",
+      "scroll": 30,
+      "html": "3a4abc2cec8b3768aed3ebf7af88f80b962ead3eebdb10ff7dd68c8058b150da",
+      "chromium": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "native": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "geometry": {
+        "scroll": 30,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2688,
+            11520,
+            4480
+          ]
+        },
+        "hit": ""
+      }
+    },
+    {
+      "name": "negative-z",
+      "scroll": 40,
+      "html": "3a4abc2cec8b3768aed3ebf7af88f80b962ead3eebdb10ff7dd68c8058b150da",
+      "chromium": "36541fe4b01622156e3e41a7b9a1b95b72d85114a44d345bc027dc7cce59029b",
+      "native": "36541fe4b01622156e3e41a7b9a1b95b72d85114a44d345bc027dc7cce59029b",
+      "geometry": {
+        "scroll": 40,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2048,
+            11520,
+            4480
+          ]
+        },
+        "hit": ""
+      }
+    },
+    {
+      "name": "negative-z",
+      "scroll": 60,
+      "html": "3a4abc2cec8b3768aed3ebf7af88f80b962ead3eebdb10ff7dd68c8058b150da",
+      "chromium": "60c9a7e71dc786453b5c381c7754222805e988c1d7817372470db6f11e814618",
+      "native": "60c9a7e71dc786453b5c381c7754222805e988c1d7817372470db6f11e814618",
+      "geometry": {
+        "scroll": 60,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            768,
+            11520,
+            4480
+          ]
+        },
+        "hit": ""
+      }
+    },
+    {
+      "name": "negative-z",
+      "scroll": 125,
+      "html": "3a4abc2cec8b3768aed3ebf7af88f80b962ead3eebdb10ff7dd68c8058b150da",
+      "chromium": "b3b5a46fc0d6142bb63b738efa7e48caed109ce69d27d6f61458e02344912778",
+      "native": "b3b5a46fc0d6142bb63b738efa7e48caed109ce69d27d6f61458e02344912778",
+      "geometry": {
+        "scroll": 125,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -3392,
+            11520,
+            4480
+          ]
+        },
+        "hit": "following"
+      }
+    },
+    {
+      "name": "negative-z",
+      "scroll": 260,
+      "html": "3a4abc2cec8b3768aed3ebf7af88f80b962ead3eebdb10ff7dd68c8058b150da",
+      "chromium": "f113c538daa30392d617547881e34311fd13699066db72fb14de29f2ecc4709b",
+      "native": "f113c538daa30392d617547881e34311fd13699066db72fb14de29f2ecc4709b",
+      "geometry": {
+        "scroll": 260,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -12032,
+            11520,
+            4480
+          ]
+        },
+        "hit": "tail"
+      }
+    },
+    {
+      "name": "later-sticky",
+      "scroll": 0,
+      "html": "80c6c7ffcd414dc4d4849cebb08abaf7ea610fbade02e016208c0d7047ce65e5",
+      "chromium": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "native": "5f88d43b518eb4a4b015300c8e8df2a9b48b351fff3970f745eed32b1b305cf1",
+      "geometry": {
+        "scroll": 0,
+        "rects": {
+          "bar": [
+            0,
+            2560,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            2944,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            3072,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            4608,
+            11520,
+            4480
+          ]
+        },
+        "hit": "lead"
+      }
+    },
+    {
+      "name": "later-sticky",
+      "scroll": 30,
+      "html": "80c6c7ffcd414dc4d4849cebb08abaf7ea610fbade02e016208c0d7047ce65e5",
+      "chromium": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "native": "d9841f67343f0fa512cbb5279fb3076f73e26223fadce0ced5e03be62ab9cda3",
+      "geometry": {
+        "scroll": 30,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2688,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "later-sticky",
+      "scroll": 40,
+      "html": "80c6c7ffcd414dc4d4849cebb08abaf7ea610fbade02e016208c0d7047ce65e5",
+      "chromium": "36541fe4b01622156e3e41a7b9a1b95b72d85114a44d345bc027dc7cce59029b",
+      "native": "36541fe4b01622156e3e41a7b9a1b95b72d85114a44d345bc027dc7cce59029b",
+      "geometry": {
+        "scroll": 40,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2048,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "later-sticky",
+      "scroll": 60,
+      "html": "80c6c7ffcd414dc4d4849cebb08abaf7ea610fbade02e016208c0d7047ce65e5",
+      "chromium": "60c9a7e71dc786453b5c381c7754222805e988c1d7817372470db6f11e814618",
+      "native": "60c9a7e71dc786453b5c381c7754222805e988c1d7817372470db6f11e814618",
+      "geometry": {
+        "scroll": 60,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            768,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "later-sticky",
+      "scroll": 125,
+      "html": "80c6c7ffcd414dc4d4849cebb08abaf7ea610fbade02e016208c0d7047ce65e5",
+      "chromium": "1026a22e7834ade8578a825eb6d56d2be22fa589f66241f044b0a13ec262f2f6",
+      "native": "1026a22e7834ade8578a825eb6d56d2be22fa589f66241f044b0a13ec262f2f6",
+      "geometry": {
+        "scroll": 125,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            0,
+            11520,
+            4480
+          ]
+        },
+        "hit": "following"
+      }
+    },
+    {
+      "name": "later-sticky",
+      "scroll": 260,
+      "html": "80c6c7ffcd414dc4d4849cebb08abaf7ea610fbade02e016208c0d7047ce65e5",
+      "chromium": "1026a22e7834ade8578a825eb6d56d2be22fa589f66241f044b0a13ec262f2f6",
+      "native": "1026a22e7834ade8578a825eb6d56d2be22fa589f66241f044b0a13ec262f2f6",
+      "geometry": {
+        "scroll": 260,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            0,
+            11520,
+            4480
+          ]
+        },
+        "hit": "following"
+      }
+    },
+    {
+      "name": "layered-shadow",
+      "scroll": 0,
+      "html": "2f64c00a1bc5ffb3979b44f7a92d2784cf3c4b7bf0cbe2b2f2bb236c781e83f1",
+      "chromium": "acf4abd7cdfd88b02d3dd1f1a98ea39d573de6be6f5d3c62c17bf04c98f4183e",
+      "native": "acf4abd7cdfd88b02d3dd1f1a98ea39d573de6be6f5d3c62c17bf04c98f4183e",
+      "geometry": {
+        "scroll": 0,
+        "rects": {
+          "bar": [
+            0,
+            2560,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            2944,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            3072,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            4608,
+            11520,
+            4480
+          ]
+        },
+        "hit": "lead"
+      }
+    },
+    {
+      "name": "layered-shadow",
+      "scroll": 30,
+      "html": "2f64c00a1bc5ffb3979b44f7a92d2784cf3c4b7bf0cbe2b2f2bb236c781e83f1",
+      "chromium": "1a9ca82fd7bec8dd97e4e767bcbfd175f506eae246f700b57a9ea7519b1adb1e",
+      "native": "1a9ca82fd7bec8dd97e4e767bcbfd175f506eae246f700b57a9ea7519b1adb1e",
+      "geometry": {
+        "scroll": 30,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2688,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "layered-shadow",
+      "scroll": 40,
+      "html": "2f64c00a1bc5ffb3979b44f7a92d2784cf3c4b7bf0cbe2b2f2bb236c781e83f1",
+      "chromium": "72abbcd716ec75014139448ef40f08afe4c5e0a6ef0fde23011696ccb12efe92",
+      "native": "72abbcd716ec75014139448ef40f08afe4c5e0a6ef0fde23011696ccb12efe92",
+      "geometry": {
+        "scroll": 40,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2048,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "layered-shadow",
+      "scroll": 60,
+      "html": "2f64c00a1bc5ffb3979b44f7a92d2784cf3c4b7bf0cbe2b2f2bb236c781e83f1",
+      "chromium": "e323a20ab6d0600f2e40ca31e858a41bd3eb3bf4da049875f872ce768d6d782c",
+      "native": "e323a20ab6d0600f2e40ca31e858a41bd3eb3bf4da049875f872ce768d6d782c",
+      "geometry": {
+        "scroll": 60,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            768,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "layered-shadow",
+      "scroll": 125,
+      "html": "2f64c00a1bc5ffb3979b44f7a92d2784cf3c4b7bf0cbe2b2f2bb236c781e83f1",
+      "chromium": "6608582ce9426f45c1d13b4bd59488f097c0685d99aba78e5a0fefaa078af125",
+      "native": "6608582ce9426f45c1d13b4bd59488f097c0685d99aba78e5a0fefaa078af125",
+      "geometry": {
+        "scroll": 125,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -3392,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "layered-shadow",
+      "scroll": 260,
+      "html": "2f64c00a1bc5ffb3979b44f7a92d2784cf3c4b7bf0cbe2b2f2bb236c781e83f1",
+      "chromium": "6608582ce9426f45c1d13b4bd59488f097c0685d99aba78e5a0fefaa078af125",
+      "native": "6608582ce9426f45c1d13b4bd59488f097c0685d99aba78e5a0fefaa078af125",
+      "geometry": {
+        "scroll": 260,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -12032,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "closed-member",
+      "scroll": 0,
+      "html": "d7ae9991f456af6ecccb7302b1fde9c709331e5a1775c05691bdebf4c34a5946",
+      "chromium": "f8d464c0d37e61df74bf474ed92e3b8a961e1e6581209b564b3830a9103f3aac",
+      "native": "f8d464c0d37e61df74bf474ed92e3b8a961e1e6581209b564b3830a9103f3aac",
+      "geometry": {
+        "scroll": 0,
+        "rects": {
+          "bar": [
+            0,
+            2560,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            2944,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            3072,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            4608,
+            11520,
+            4480
+          ]
+        },
+        "hit": "lead"
+      }
+    },
+    {
+      "name": "closed-member",
+      "scroll": 30,
+      "html": "d7ae9991f456af6ecccb7302b1fde9c709331e5a1775c05691bdebf4c34a5946",
+      "chromium": "4f216c247de3ca58e8a0e547b52f495da32656a7e92efa90c44215d7766ee0f3",
+      "native": "4f216c247de3ca58e8a0e547b52f495da32656a7e92efa90c44215d7766ee0f3",
+      "geometry": {
+        "scroll": 30,
+        "rects": {
+          "bar": [
+            0,
+            640,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            1024,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            1152,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2688,
+            11520,
+            4480
+          ]
+        },
+        "hit": "bar"
+      }
+    },
+    {
+      "name": "closed-member",
+      "scroll": 40,
+      "html": "d7ae9991f456af6ecccb7302b1fde9c709331e5a1775c05691bdebf4c34a5946",
+      "chromium": "8678881d915390453283154cd14e428371ad2a6573a912bb0f7eb28e443d20b6",
+      "native": "8678881d915390453283154cd14e428371ad2a6573a912bb0f7eb28e443d20b6",
+      "geometry": {
+        "scroll": 40,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            2048,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "closed-member",
+      "scroll": 60,
+      "html": "d7ae9991f456af6ecccb7302b1fde9c709331e5a1775c05691bdebf4c34a5946",
+      "chromium": "94b42833f148588ed54ea585bf549909e7daa1791ea5b324419af2dfbdeda6ac",
+      "native": "94b42833f148588ed54ea585bf549909e7daa1791ea5b324419af2dfbdeda6ac",
+      "geometry": {
+        "scroll": 60,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            768,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "closed-member",
+      "scroll": 125,
+      "html": "d7ae9991f456af6ecccb7302b1fde9c709331e5a1775c05691bdebf4c34a5946",
+      "chromium": "f22560a01b633be08863e46be4c6433ed3a46841eff6cbab2e66d18d69a20321",
+      "native": "f22560a01b633be08863e46be4c6433ed3a46841eff6cbab2e66d18d69a20321",
+      "geometry": {
+        "scroll": 125,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -3392,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    },
+    {
+      "name": "closed-member",
+      "scroll": 260,
+      "html": "d7ae9991f456af6ecccb7302b1fde9c709331e5a1775c05691bdebf4c34a5946",
+      "chromium": "f22560a01b633be08863e46be4c6433ed3a46841eff6cbab2e66d18d69a20321",
+      "native": "f22560a01b633be08863e46be4c6433ed3a46841eff6cbab2e66d18d69a20321",
+      "geometry": {
+        "scroll": 260,
+        "rects": {
+          "bar": [
+            0,
+            0,
+            11520,
+            2048
+          ],
+          "red": [
+            0,
+            384,
+            3840,
+            1280
+          ],
+          "blue": [
+            8640,
+            512,
+            2880,
+            1024
+          ],
+          "following": [
+            0,
+            -12032,
+            11520,
+            4480
+          ]
+        },
+        "hit": "red"
+      }
+    }
+  ],
+  "refusals": [
+    {
+      "name": "wrap",
+      "reason": "zig-styled-browser: UnsupportedPositionScope"
+    },
+    {
+      "name": "nested-sticky",
+      "reason": "zig-styled-browser: UnsupportedPositionScope"
+    },
+    {
+      "name": "column",
+      "reason": "zig-styled-browser: UnsupportedPositionScope"
+    },
+    {
+      "name": "child-z",
+      "reason": "zig-styled-browser: UnsupportedPositionScope"
+    },
+    {
+      "name": "scroll-range",
+      "reason": "zig-styled-browser: UnsupportedStickyScrollOffset"
+    },
+    {
+      "name": "horizontal-inset",
+      "reason": "zig-styled-browser: UnsupportedStickyScope"
+    },
+    {
+      "name": "overflow",
+      "reason": "zig-styled-browser: UnsupportedFlexOverflow"
+    },
+    {
+      "name": "mixed-cli",
+      "reason": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]"
+    },
+    {
+      "name": "child-reorder",
+      "reason": "zig-styled-browser: UnsupportedStickyFlexScope"
+    },
+    {
+      "name": "closed-now-shown",
+      "reason": "zig-styled-browser: UncertifiedComputedValue"
+    }
+  ]
+}

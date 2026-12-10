@@ -1209,6 +1209,16 @@ fn complexMargin(style: cascade.Style) bool {
     return false;
 }
 
+fn onlyFlexInlineAuto(style: cascade.Style) bool {
+    for ([_]?cascade.MarginLength{ style.margin_top, style.margin_bottom }) |maybe| {
+        if (maybe) |value| if (value != .px) return false;
+    }
+    for ([_]?cascade.MarginLength{ style.margin_left, style.margin_right }) |maybe| {
+        if (maybe) |value| if (value != .px and value != .auto) return false;
+    }
+    return true;
+}
+
 fn resolveMargin(value: ?cascade.MarginLength, fallback: i32, containing_width: ?u32) !i32 {
     return switch (value orelse return fallback) {
         .auto => 0,
@@ -2999,8 +3009,8 @@ const BodyFlow = struct {
         return @divExact(shift, unit);
     }
 
-    fn applyPositioned(self: BodyFlow, blocks: []const layout.Block, placements: []const positioned.Placement, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !layout.Result {
-        if (blocks.len != placements.len or boxes.len < blocks.len) return error.UnsupportedPositionScope;
+    fn applyPositioned(self: BodyFlow, blocks: []const layout.Block, placements: []const positioned.Placement, sticky_flex_owners: []const ?usize, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !layout.Result {
+        if (blocks.len != placements.len or blocks.len != sticky_flex_owners.len or boxes.len < blocks.len) return error.UnsupportedPositionScope;
         var normal_blocks: [layout.max_blocks]layout.Block = undefined;
         var normal_boxes: [layout.max_blocks]layout.Box = undefined;
         var normal_indices: [layout.max_blocks]usize = undefined;
@@ -3030,7 +3040,9 @@ const BodyFlow = struct {
         var definite_content_heights: [layout.max_blocks]?u32 = @splat(null);
         for (placements, blocks, 0..) |placement, block, index| switch (placement.position) {
             .static, .relative, .sticky => {
-                const ancestor: Offset = if (block.flow_parent) |parent| shifts[parent] else .{};
+                // Flex-row ownership does not change in-flow block containment.
+                const position_owner = sticky_flex_owners[index] orelse block.flow_parent;
+                const ancestor: Offset = if (position_owner) |parent| shifts[parent] else .{};
                 var offset = ancestor;
                 const basis_height = if (block.flow_parent) |parent| definite_content_heights[parent] else self.fixed_height;
                 if (block.content_height != null or block.relative_height != null) {
@@ -4248,6 +4260,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             } else {
                 const node_attrs = indexes[i].attrs;
                 const element = indexes[i].element.?;
+                // Used display:none removes the flex item and its paint,
+                // never its authored selector ancestry or sibling topology.
+                if (flex_item and !grid_item and container_stage == null and standards_body and receipt != null and
+                    prefs.scroll_behavior == .static_fixed_offset and prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                    state.computed.style.display == .flex and state.computed.style.position == .sticky)
+                {
+                    if (try fixedChildDisplay(sheet, doc, indexes, i, implied_shell, state.computed, allocator) == .none) {
+                        state.hidden = true;
+                        states[i] = state;
+                        continue;
+                    }
+                }
                 const lang = languageAttribute(element, prefs.recovered_static_xhtml);
                 if (lang) |local| state.turkic_case = turkicLanguage(local);
                 var generated: GeneratedBoxes = .{};
@@ -4562,8 +4586,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                     var position_parent: ?usize = null;
                     var static_position_parent: ?usize = null;
+                    const flex_auto_margin = flex_item and !grid_item and !unproved_direction and !button and
+                        standards_body and receipt != null and prefs.initial_pointer_outside and
+                        prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                        (marginIsAuto(style.margin_left) or marginIsAuto(style.margin_right)) and
+                        onlyFlexInlineAuto(style);
                     if (complexMargin(style) and (!standards_body or unproved_direction or
-                        button or flex_item))
+                        button or (flex_item and !flex_auto_margin)))
                         return error.UnsupportedMarginContainingBlock;
                     const flex_ratio = preferredAspectRatio(style) != null and flex_item and !grid_item;
                     if (preferredAspectRatio(style) != null and (!standards_body or unproved_direction or
@@ -4578,8 +4607,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         generated.active() or is_flex or state.owner != null or hasTranslation(style) or style.clip == .empty_rect))
                         return error.UnsupportedFixedScope;
                     if (position == .sticky and !sticky_profile) return error.UnsupportedStickyScope;
+                    const sticky_flex_host = position == .sticky and is_flex and !is_grid and sticky_profile and
+                        state.owner == null and !flex_item and isDirectBodyChild(doc, i, body_index) and
+                        overflow_x == .visible and overflow_y == .visible and !hasTranslation(style) and
+                        (style.flex_direction orelse .row) == .row and (style.flex_wrap orelse .nowrap) == .nowrap;
                     if (position != .static) {
-                        if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
+                        if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or (is_flex and !sticky_flex_host) or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
                             !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" }))
                             return error.UnsupportedPositionScope;
@@ -4650,9 +4683,28 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             break :holder null;
                         break :holder owner;
                     };
+                    const nested_flex_holder: ?usize = holder: {
+                        if (!is_flex or is_grid or style.display != .flex or !standards_body or receipt == null or
+                            position != .static or flex_item or state.within_flex_item or generated.active() or
+                            style.width != null or style.min_width != null or style.max_width != null or complexMargin(style) or
+                            style.overflow_x == .hidden or style.overflow_x == .clip or style.overflow_y == .hidden or style.overflow_y == .clip)
+                            break :holder null;
+                        const owner = state.owner orelse break :holder null;
+                        const parent = node.parent orelse break :holder null;
+                        const host = plans[owner];
+                        if (host.id != parent + 1 or !isDirectBodyChild(doc, parent, body_index) or host.block or host.anonymous_body or
+                            host.flow_parent != null or host.flex_item or host.flex_row != null or host.grid_template != null or
+                            host.columns != null or host.generated or host.navigation_href != null or
+                            (host.style.position orelse .static) != .static or
+                            (host.style.display != null and host.style.display != .block) or
+                            (host.style.opacity orelse 1) != 1 or host.style.hasCornerPaint() or hasTranslation(host.style) or
+                            (host.style.overflow_x orelse .visible) != .visible or (host.style.overflow_y orelse .visible) != .visible)
+                            break :holder null;
+                        break :holder owner;
+                    };
                     if (is_flex and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
-                        (grid_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
+                        (grid_holder == null and nested_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
                         return error.UnsupportedFlexContainer;
                     if (state.within_flex_item and !isAny(tag, &.{ "span", "br" }))
@@ -4754,7 +4806,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (is_flex) {
                         anonymous_body = null;
                         if (unproved_direction) return error.UnsupportedTextDirection;
-                        if (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right))
+                        if (nested_flex_holder == null and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
                             return error.UnsupportedFlexContainer;
                         const owner = try addPlan(&plans, &count, i, state, false, style);
                         if (is_grid) {
@@ -4764,6 +4816,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             state.grid_parent = owner;
                         } else {
                             plans[owner].flex_row = try mapFlexRow(style);
+                            if (nested_flex_holder) |parent| {
+                                plans[owner].flow_parent = parent;
+                                state.owner = null;
+                            }
                         }
                         state.flex_parent = true;
                         states[i] = state;
@@ -4871,7 +4927,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             return error.UnsupportedGeneratedBox;
                         if (requiresHeightFlow(style) and !grid_item and !flex_ratio and nested_parent == null and !position.outOfFlow() and !isDirectBodyChild(doc, i, body_index))
                             return error.UnsupportedHeightScope;
-                        if (complexMargin(style) and nested_parent == null and !position.outOfFlow() and !isDirectBodyChild(doc, i, body_index))
+                        if (complexMargin(style) and !flex_auto_margin and nested_parent == null and !position.outOfFlow() and !isDirectBodyChild(doc, i, body_index))
                             return error.UnsupportedMarginContainingBlock;
                         if (standards_body and ((hasVerticalMargin(style) and !flex_item and !position.outOfFlow() and ((nested_parent == null and !isDirectBodyChild(doc, i, body_index)) or
                             (button and style.display != .block))) or
@@ -5456,31 +5512,55 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (p.position == .fixed) break true;
     } else false;
     if (any_fixed and !root_viewport_overflow_visible) return error.UnsupportedFixedScope;
+    var sticky_flex_owners: [layout.max_blocks]?usize = @splat(null);
     if (any_sticky) {
         if (!root_viewport_overflow_visible) return error.UnsupportedStickyScrollport;
-        // Separate ordinary block/stacking proof. A sticky ancestor or
-        // mixed positioned/fragmented geometry requires a paint tree.
-        for (plans[0..count], blocks[0..count], placements[0..count]) |plan, block, placement| {
+        var row_owner: ?usize = null;
+        for (plans[0..count], blocks[0..count], placements[0..count], 0..) |plan, block, placement, i| {
             if (placement.sticky_port == .unproved or hasTranslation(plan.style) or
-                (placement.sticky_port != .visible and plan.style.hasCornerPaint()) or block.flex_item or
-                block.flex_row != null or block.grid_template != null or block.grid_item != null or
+                (placement.sticky_port != .visible and plan.style.hasCornerPaint()) or
+                block.grid_template != null or block.grid_item != null or
                 (placement.position != .static and placement.position != .sticky and placement.position != .fixed))
                 return error.UnsupportedStickyScope;
             if (block.flow_parent) |parent| {
                 if (placements[parent].position == .sticky or placements[parent].position == .fixed) return error.UnsupportedStickyScope;
             }
+            if (block.flex_item) {
+                const parent = row_owner orelse return error.UnsupportedStickyFlexScope;
+                const node = doc.nodes[plan.id - 1];
+                if (node.parent == null or plans[parent].id != node.parent.? + 1) return error.UnsupportedStickyFlexScope;
+                if (placements[parent].position == .sticky) {
+                    if (placement.position != .static or placement.sticky_port != .visible or block.flow_parent != null or
+                        block.flex_row != null or block.kind != .text or plan.generated or block.floating != null or
+                        (block.flex_sizing orelse layout.FlexSizing{}).order != 0 or
+                        (plan.style.box_shadow != null and plan.style.box_shadow.? != .none))
+                        return error.UnsupportedStickyFlexScope;
+                    sticky_flex_owners[i] = parent;
+                }
+            } else {
+                row_owner = if (block.flex_row != null) i else null;
+                if (block.flex_row) |row| if (placement.position == .sticky) {
+                    if (block.flow_parent != null or block.text.len != 0 or row.wrap or row.direction != .row or
+                        placement.sticky_port != .visible or plan.generated or !std.meta.eql(block.margin, layout.Margins{}) or
+                        !std.meta.eql(block.auto_margin, layout.AutoMargins{}) or
+                        ((placement.level orelse 0) < 0 and root_background != null and
+                            (if (body_background) |c| c.a != 0 else false)))
+                        return error.UnsupportedStickyFlexScope;
+                };
+            }
         }
     } else for (placements[0..count], plans[0..count]) |p, plan| {
         if (p.sticky_port == .clip and !plan.flex_item) return error.UnsupportedFlexOverflow;
     }
-    for (plans[0..count]) |plan| if (plan.style.box_shadow) |shadow| {
-        const certified_shadow = standards_body and receipt != null and prefs.initial_pointer_outside and
+    for (plans[0..count], blocks[0..count], placements[0..count]) |plan, box, placement| if (plan.style.box_shadow) |shadow| {
+        const certified_shadow = standards_body and receipt != null and
             prefs.scroll_behavior == .static_fixed_offset and prefs.reference_runtime == .chromium_158_linux_headless_stock and
             !plan.generated and !hasTranslation(plan.style) and (plan.style.opacity orelse 1) == 1;
         switch (shadow) {
             .none => {},
-            .inset => if (!certified_shadow or any_positioned) return error.UnsupportedInsetShadowScope,
-            .exterior => if (!certified_shadow or !root_viewport_overflow_visible or plan.flow_parent != null)
+            .inset => if (!certified_shadow or !prefs.initial_pointer_outside or any_positioned) return error.UnsupportedInsetShadowScope,
+            .exterior => if (!certified_shadow or !root_viewport_overflow_visible or plan.flow_parent != null or
+                (!prefs.initial_pointer_outside and !(placement.position == .sticky and box.flex_row != null)))
                 return error.UnsupportedExteriorShadowScope,
         }
     };
@@ -5488,10 +5568,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (block.fractional_width != null) break true;
     } else false;
     if (fractional_document) {
-        if (!standards_body or any_positioned or receipt == null or !prefs.initial_pointer_outside or
+        if (!standards_body or receipt == null or (!prefs.initial_pointer_outside and !any_sticky) or
             prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock)
             return error.UnsupportedFractionalWidthScope;
-        for (plans[0..count]) |plan| if (hasTranslation(plan.style)) return error.UnsupportedFractionalWidthScope;
+        for (plans[0..count], blocks[0..count], 0..) |plan, block, i| {
+            if (hasTranslation(plan.style) or (any_positioned and block.fractional_width != null and sticky_flex_owners[i] == null))
+                return error.UnsupportedFractionalWidthScope;
+        }
     }
     if (any_positioned) for (plans[0..count]) |plan| {
         if (plan.generated or plan.columns != null or (plan.flow_root and !(any_sticky and
@@ -5611,7 +5694,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         next.certification = receipt.?.*;
         break :measured laid;
     } else if (body_flow) |flow|
-        try flow.applyPositioned(blocks[0..count], placements[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
+        try flow.applyPositioned(blocks[0..count], placements[0..count], sticky_flex_owners[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
     else
         try layout.layout(blocks[0..count], options, geometry[0..count], &next.lines);
     // Translate used border-box geometry after normal flow and positioned
@@ -5703,6 +5786,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             } else null,
             .paint_order = if (hasTranslation(plan.style) and placements[i].position == .static)
                 1
+            else if (sticky_flex_owners[i]) |owner|
+                next.boxes[owner].paint_order
             else if (placements[i].position == .static and plan.flow_parent != null)
                 next.boxes[plan.flow_parent.?].paint_order
             else

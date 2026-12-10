@@ -261,6 +261,7 @@ const properties = [_]Property{
     .{ .name = "filter", .kind = .filter_list },
     .{ .name = "backdrop-filter", .kind = .filter_list },
     .{ .name = "background-image", .kind = .css_image },
+    .{ .name = "border-image-source", .kind = .css_image },
     .{ .name = "background-size", .kind = .graphics_layer },
     .{ .name = "background-repeat", .kind = .graphics_layer },
     .{ .name = "mask-size", .kind = .graphics_layer },
@@ -2637,7 +2638,7 @@ fn anchorScope(name: []const u8, raw: []const u8) Fault!Serial {
     return out;
 }
 
-fn textDecoration(tokens: []const []const u8) Fault!Serial {
+fn parseTextDecoration(tokens: []const []const u8) Fault![4]Serial {
     var line_storage: [4][]const u8 = undefined;
     var line_count: usize = 0;
     var line_end: ?usize = null;
@@ -2665,23 +2666,27 @@ fn textDecoration(tokens: []const []const u8) Fault!Serial {
             color = try colorToken(token);
         }
     }
+    return .{
+        if (line_count == 0) try one("none") else try groupedWords("text-decoration-line", line_storage[0..line_count]),
+        thickness orelse try one("auto"),
+        try one(style orelse "solid"),
+        color orelse try one("currentcolor"),
+    };
+}
+
+pub const text_decoration_longhands = [_][]const u8{ "text-decoration-line", "text-decoration-thickness", "text-decoration-style", "text-decoration-color" };
+pub fn textDecorationComponents(raw: []const u8) Fault![4]Serial {
+    const parts = try ShapeParts.read(raw);
+    if (parts.slice().len == 0) return error.Invalid;
+    return parseTextDecoration(parts.slice());
+}
+
+fn textDecoration(tokens: []const []const u8) Fault!Serial {
+    const parts = try parseTextDecoration(tokens);
     var out: Serial = .{};
-    if (line_count != 0) {
-        const line = try groupedWords("text-decoration-line", line_storage[0..line_count]);
-        if (!same(line.slice(), "none")) try out.add(line.slice());
+    for (parts, [_][]const u8{ "none", "auto", "solid", "currentcolor" }) |part, initial| {
+        if (!same(part.slice(), initial)) try joinPosition(&out, part);
     }
-    if (thickness) |x| if (!same(x.slice(), "auto")) {
-        if (out.len != 0) try out.add(" ");
-        try out.add(x.slice());
-    };
-    if (style) |x| if (!same(x, "solid")) {
-        if (out.len != 0) try out.add(" ");
-        try out.add(x);
-    };
-    if (color) |x| if (!same(x.slice(), "currentcolor")) {
-        if (out.len != 0) try out.add(" ");
-        try out.add(x.slice());
-    };
     return if (out.len == 0) one("none") else out;
 }
 
@@ -5408,7 +5413,7 @@ fn nameCollision(t: []const u8, animation: bool) bool {
 fn nonzeroTime(value: Serial) bool {
     return !same(value.slice(), "0s") and !same(value.slice(), "0ms") and !same(value.slice(), "auto");
 }
-fn shorthandItem(raw: []const u8, animation: bool) Fault!Serial {
+fn parseTimelineItem(raw: []const u8, animation: bool) Fault!AnimationItem {
     var parts = try ShapeParts.read(raw);
     const tokens = parts.slice();
     if (tokens.len == 0) return error.Invalid;
@@ -5465,6 +5470,10 @@ fn shorthandItem(raw: []const u8, animation: bool) Fault!Serial {
         item.name = token;
     }
     if (item.name) |name| if (nameCollision(name, animation)) return error.Unsupported;
+    return item;
+}
+
+fn showTimelineItem(item: AnimationItem, animation: bool) Fault!Serial {
     var out: Serial = .{};
     if (!animation) if (item.name) |key| if (!same(key, "all")) try joinPosition(&out, try one(key));
     const emit_delay = if (item.delay) |value| nonzeroTime(value) else false;
@@ -5488,11 +5497,122 @@ fn timelineShorthand(name: []const u8, raw: []const u8) Fault!Serial {
     for (0..16) |i| {
         const t = (try list.next()) orelse return out;
         if (i != 0) try out.add(", ");
-        const value = try shorthandItem(t, same(name, "animation"));
+        const animation = same(name, "animation");
+        const value = try showTimelineItem(try parseTimelineItem(t, animation), animation);
         try out.add(value.slice());
     }
     return if (list.exhausted) out else error.Unsupported;
 }
+pub const animation_longhands = [_][]const u8{
+    "animation-duration",  "animation-timing-function", "animation-delay",      "animation-iteration-count",
+    "animation-direction", "animation-fill-mode",       "animation-play-state", "animation-name",
+    "animation-timeline",  "animation-range-start",     "animation-range-end",
+};
+pub const transition_longhands = [_][]const u8{
+    "transition-property", "transition-duration", "transition-timing-function", "transition-delay", "transition-behavior",
+};
+
+fn listAppend(out: *Serial, text: []const u8) Fault!void {
+    if (out.len != 0) try out.add(", ");
+    try out.add(text);
+}
+
+/// Animation/transition state is transposed from item tuples to longhand
+/// lists. Reset-only animation fields are single values even for many items.
+pub fn timelineComponents(name: []const u8, raw: []const u8) Fault![11]Serial {
+    const animation = same(name, "animation");
+    var result: [11]Serial = @splat(.{});
+    var list: CssList = .{ .rest = raw };
+    var count: usize = 0;
+    while (try list.next()) |t| {
+        if (count == 16) return error.Unsupported;
+        count += 1;
+        const item = try parseTimelineItem(t, animation);
+        const duration = item.duration orelse try one(if (animation) "auto" else "0s");
+        const easing = item.easing orelse try one("ease");
+        const delay = item.delay orelse try one("0s");
+        if (animation) {
+            const repetitions = item.count orelse try one("1");
+            for ([_][]const u8{
+                duration.slice(),        easing.slice(),             delay.slice(),           repetitions.slice(), item.direction orelse "normal",
+                item.fill orelse "none", item.play orelse "running", item.name orelse "none",
+            }, 0..) |value, i| try listAppend(&result[i], value);
+        } else {
+            for ([_][]const u8{ item.name orelse "all", duration.slice(), easing.slice(), delay.slice(), item.behavior orelse "normal" }, 0..) |value, i| {
+                try listAppend(&result[i], value);
+            }
+        }
+    }
+    if (animation) {
+        result[8] = try one("auto");
+        result[9] = try one("normal");
+        result[10] = try one("normal");
+    }
+    return result;
+}
+
+/// Serialize a shorthand only if it faithfully represents every stored
+/// longhand list. Nonuniform lists or reset-only overrides stay longhands.
+pub fn timelineFromComponents(name: []const u8, values: []const []const u8) Fault!?Serial {
+    const animation = same(name, "animation");
+    const n: usize = if (animation) 8 else 5;
+    if (values.len != (if (animation) @as(usize, 11) else 5)) return error.Invalid;
+    if (animation and (!same(values[8], "auto") or !same(values[9], "normal") or !same(values[10], "normal"))) return null;
+    var lists: [8]CssList = undefined;
+    for (values[0..n], 0..) |item, i| lists[i] = .{ .rest = item };
+    var result: Serial = .{};
+    for (0..16) |_| {
+        var pieces: [8][]const u8 = undefined;
+        var seen: usize = 0;
+        for (lists[0..n], 0..) |*list, i| {
+            if (try list.next()) |piece| {
+                pieces[i] = piece;
+                seen += 1;
+            }
+        }
+        if (seen == 0) break;
+        if (seen != n) return null;
+        const item: AnimationItem = if (animation) .{
+            .duration = try one(pieces[0]),
+            .easing = try one(pieces[1]),
+            .delay = try one(pieces[2]),
+            .count = try one(pieces[3]),
+            .direction = pieces[4],
+            .fill = pieces[5],
+            .play = pieces[6],
+            .name = pieces[7],
+        } else .{
+            .name = pieces[0],
+            .duration = try one(pieces[1]),
+            .easing = try one(pieces[2]),
+            .delay = try one(pieces[3]),
+            .behavior = pieces[4],
+        };
+        const shown = try showTimelineItem(item, animation);
+        try listAppend(&result, shown.slice());
+    }
+    for (lists[0..n]) |list| if (!list.exhausted) return null;
+    const roundtrip = timelineComponents(name, result.slice()) catch return null;
+    for (values, 0..) |raw, i| if (!std.mem.eql(u8, raw, roundtrip[i].slice())) return null;
+    return result;
+}
+
+fn animationTimelineValue(raw: []const u8) Fault!Serial {
+    const text = std.mem.trim(u8, raw, css_space);
+    if (word(text, common_keywords)) |wide| return one(wide);
+    var list: CssList = .{ .rest = text };
+    var out: Serial = .{};
+    while (try list.next()) |part| {
+        if (word(part, "auto none")) |k| {
+            try listAppend(&out, k);
+        } else if (std.mem.startsWith(u8, part, "--")) {
+            const id = try counterIdent(part);
+            try listAppend(&out, id.slice());
+        } else if (deferred(part)) return error.Unsupported else return error.Invalid;
+    }
+    return out;
+}
+
 fn areaKeyword(t: []const u8) Fault![]const u8 {
     if (word(t, "left right top bottom center start end span-left span-right span-top span-bottom span-all")) |k| return k;
     const logical = "span-start span-end self-start self-end span-self-start span-self-end " ++
@@ -6116,8 +6236,8 @@ fn impliedGridLine(line: GridPlacementLine) Fault!GridPlacementLine {
     return if (line.name_only) line else .{ .serial = try one("auto") };
 }
 
-pub fn gridPlacement(name: []const u8, raw: []const u8, context: ?LengthContext) Fault!Serial {
-    if (word(std.mem.trim(u8, raw, css_space), common_keywords)) |wide| return one(wide);
+const GridPlacementParts = struct { lines: [4]GridPlacementLine = undefined, slots: usize };
+fn parseGridPlacement(name: []const u8, raw: []const u8, context: ?LengthContext) Fault!GridPlacementParts {
     if (!gridPlacementName(name)) return error.Unsupported;
     const slots: usize = if (same(name, "grid-area")) 4 else if (word(name, "grid-row grid-column") != null) 2 else 1;
     var source = raw;
@@ -6130,9 +6250,23 @@ pub fn gridPlacement(name: []const u8, raw: []const u8, context: ?LengthContext)
         count += 1;
         if (end) |i| source = source[i + 1 ..] else break;
     }
-    if (slots == 1) return lines[0].serial;
     for (count..slots) |i| lines[i] = try impliedGridLine(lines[if (i == 3) 1 else 0]);
-    var kept = slots;
+    return .{ .lines = lines, .slots = slots };
+}
+
+/// Fully expanded grid line slots, using the same grammar as serialization.
+pub fn gridPlacementComponents(name: []const u8, raw: []const u8) Fault![4]Serial {
+    const parsed = try parseGridPlacement(name, raw, null);
+    var result: [4]Serial = undefined;
+    for (parsed.lines[0..parsed.slots], 0..) |line, i| result[i] = line.serial;
+    return result;
+}
+
+pub fn gridPlacement(name: []const u8, raw: []const u8, context: ?LengthContext) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords)) |wide| return one(wide);
+    const parsed = try parseGridPlacement(name, raw, context);
+    const lines = parsed.lines;
+    var kept = parsed.slots;
     while (kept > 1) {
         const i = kept - 1;
         const implied = try impliedGridLine(lines[if (i == 3) 1 else 0]);
@@ -7257,7 +7391,52 @@ test "container declarations keep name case and duplicates and order independent
         try std.testing.expect(specified("container-name", bad) == .invalid);
 }
 
+/// Pending-substitution values in CSSOM retain authored token spellings;
+/// parsing the shape first would reject valid CSS variables inside it.
+fn clipPending(raw: []const u8) Fault!?Serial {
+    if (raw.len > max_input or !std.unicode.utf8ValidateSlice(raw)) return error.Unsupported;
+    if (std.mem.indexOfScalar(u8, raw, '!') != null) return null;
+    const inspect = @import("conditional_value.zig").inspect(raw) catch return null;
+    if (!inspect.has_var) return null;
+    var from: ?usize = null;
+    var end: usize = 0;
+    var i: usize = 0;
+    while (i < raw.len) {
+        if (std.mem.indexOfScalar(u8, css_space, raw[i]) != null) {
+            i += 1;
+            continue;
+        }
+        if (std.mem.startsWith(u8, raw[i..], "/*")) {
+            i = (std.mem.indexOfPos(u8, raw, i + 2, "*/") orelse return error.Invalid) + 2;
+            continue;
+        }
+        if (from == null) from = i;
+        const quote = raw[i];
+        i += 1;
+        if (quote == '\'' or quote == '"') {
+            while (i < raw.len and raw[i] != quote) {
+                if (raw[i] == '\\') i += 1;
+                i += 1;
+            }
+            if (i >= raw.len) return error.Invalid;
+            i += 1;
+        }
+        end = i;
+    }
+    return try one(raw[(from orelse return error.Invalid)..end]);
+}
+
 pub fn specified(property: []const u8, value: []const u8) Answer {
+    if (same(property, "animation-timeline")) {
+        if (value.len > max_input or !std.unicode.utf8ValidateSlice(value)) return .unsupported;
+        return .{ .valid = animationTimelineValue(value) catch |err| return switch (err) {
+            error.Invalid => .invalid,
+            error.Unsupported => .unsupported,
+        } };
+    }
+    if (same(property, "clip-path")) {
+        if (clipPending(value) catch return .unsupported) |pending| return .{ .valid = pending };
+    }
     if (same(property, "font-stretch")) return .{ .valid = fontStretchValue(value, null) catch |err| return switch (err) {
         error.Invalid => .invalid,
         error.Unsupported => .unsupported,

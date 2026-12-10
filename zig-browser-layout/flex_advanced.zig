@@ -35,6 +35,8 @@ pub const Item = struct {
     order: i32,
     main_before: u32,
     main_after: u32,
+    auto_main_before: bool = false,
+    auto_main_after: bool = false,
     cross_before: u32,
     cross_after: u32,
     alignment_override: ?legacy.Align,
@@ -157,7 +159,9 @@ pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, co
     var auto_main: u64 = @as(u64, settings.main_gap) * (items.len - 1);
     for (items, 0..) |item, index| {
         if (item.min_main > item.max_main or !std.math.isFinite(item.grow) or !std.math.isFinite(item.shrink) or
-            item.grow < 0 or item.shrink < 0) return error.InvalidFlex;
+            item.grow < 0 or item.shrink < 0 or
+            (item.auto_main_before and item.main_before != 0) or
+            (item.auto_main_after and item.main_after != 0)) return error.InvalidFlex;
         auto_main += @as(u64, hypothetical(item)) + item.main_before + item.main_after;
         var at = index;
         while (at > 0 and items[ordered[at - 1]].order > item.order) : (at -= 1)
@@ -216,11 +220,22 @@ pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, co
         const extra = if (cross_stretch) 0 else offset(settings.align_content, free_cross, used_lines, l);
         const cross_line = @as(f64, @floatFromInt(line.cross)) + each_cross;
         const free = main -| line.main;
+        var automatic_edges: u32 = 0;
+        for (ordered[line.lo..line.hi]) |index| {
+            automatic_edges += @intFromBool(items[index].auto_main_before);
+            automatic_edges += @intFromBool(items[index].auto_main_after);
+        }
+        // Auto margins are zero during flexing and line formation. Only
+        // positive leftover space goes to them, before justify-content.
+        const auto_share: f64 = if (automatic_edges != 0) @as(f64, @floatFromInt(free)) / @as(f64, @floatFromInt(automatic_edges)) else 0;
+        const justify_free = if (automatic_edges != 0) 0 else free;
         var cursor: f64 = 0;
         for (ordered[line.lo..line.hi], 0..) |index, i| {
             const item = items[index];
             const main_i = measured[index];
-            const main_offset = cursor + offset(settings.justify, free, line.hi - line.lo, i) + @as(f64, @floatFromInt(item.main_before));
+            const before = @as(f64, @floatFromInt(item.main_before)) + if (item.auto_main_before) auto_share else 0;
+            const after = @as(f64, @floatFromInt(item.main_after)) + if (item.auto_main_after) auto_share else 0;
+            const main_offset = cursor + offset(settings.justify, justify_free, line.hi - line.lo, i) + before;
             const available_cross = cross_line - @as(f64, @floatFromInt(item.cross_before + item.cross_after));
             const alignment_override = item.alignment_override orelse settings.align_items;
             const size_cross = if (item.cross_auto and alignment_override == .stretch) available_cross else @as(f64, @floatFromInt(measured_cross[index]));
@@ -237,7 +252,7 @@ pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, co
                 .main_size = main_i,
                 .cross_size = try fixed(size_cross),
             };
-            cursor += @floatFromInt(main_i + item.main_before + item.main_after + settings.main_gap);
+            cursor += @as(f64, @floatFromInt(main_i + settings.main_gap)) + before + after;
         }
         origin += cross_line + @as(f64, @floatFromInt(settings.cross_gap));
     }
@@ -281,4 +296,42 @@ test "first baselines share line cross extent and never leak across wrapped line
     third.first_baseline = 91;
     try std.testing.expectError(error.InvalidFlex, place(&.{ initial, large, third }, settings, &slots));
     try std.testing.expectEqualDeep(saved, slots);
+}
+
+test "positive fractional leftover goes to each auto edge rather than justify" {
+    const item: Item = .{
+        .base = 128,
+        .inner_base = 128,
+        .min_main = 0,
+        .max_main = 4096,
+        .cross = 64,
+        .cross_auto = false,
+        .grow = 0,
+        .shrink = 0,
+        .order = 0,
+        .main_before = 0,
+        .main_after = 0,
+        .cross_before = 0,
+        .cross_after = 0,
+        .alignment_override = null,
+    };
+    var a = item;
+    var b = item;
+    a.auto_main_after = true;
+    b.auto_main_before = true;
+    b.auto_main_after = true;
+    var slots: [2]Slot = undefined;
+    _ = try place(&.{ a, b }, .{ .main = 320, .cross = null, .justify = .end }, &slots);
+    try std.testing.expectEqual(@as(u32, 0), slots[0].main);
+    try std.testing.expectEqual(@as(u32, 171), slots[1].main);
+    var flipped_a = a;
+    flipped_a.auto_main_before = true;
+    flipped_a.auto_main_after = false;
+    _ = try place(&.{ flipped_a, b }, .{ .main = 320, .cross = null, .reverse = true }, &slots);
+    try std.testing.expectEqual(@as(u32, 171), slots[0].main);
+    try std.testing.expectEqual(@as(u32, 21), slots[1].main);
+    _ = try place(&.{ a, b }, .{ .main = 200, .cross = null, .wrap = true }, &slots);
+    try std.testing.expectEqual(@as(u32, 0), slots[0].main);
+    try std.testing.expectEqual(@as(u32, 36), slots[1].main);
+    try std.testing.expectEqual(@as(u32, 64), slots[1].cross);
 }

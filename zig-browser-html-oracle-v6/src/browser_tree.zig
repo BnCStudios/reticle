@@ -228,6 +228,26 @@ pub fn observeDocument(allocator: Allocator, source: []const u8, limits: Limits)
 pub fn observeDocumentWithParserScripting(allocator: Allocator, source: []const u8, limits: Limits, scripting: ParserScripting) !DocumentObservation {
     var b = try buildDocumentWithParserScripting(allocator, source, limits, true, true, true, scripting);
     defer b.deinit();
+    return observeBuiltDocument(allocator, &b);
+}
+
+/// The caller supplies a separately sandboxed classic-script executor. The
+/// returned bytes are staged at the current parser insertion point, not parsed
+/// as a fragment. This offline lane has no loader or browser event loop.
+/// The callback receives no DOM capability; a caller must discard its context
+/// if the parse fails. Diagnostic attribute spans describe the expanded stream.
+pub const ParserScriptWriter = struct {
+    ctx: *anyopaque,
+    run: *const fn (*anyopaque, []const u8) anyerror![]const u8,
+};
+
+pub fn observeDocumentWithParserWrites(allocator: Allocator, source: []const u8, limits: Limits, writer: ParserScriptWriter) !DocumentObservation {
+    var b = try buildDocumentWithScripts(allocator, source, limits, true, true, true, .enabled, writer);
+    defer b.deinit();
+    return observeBuiltDocument(allocator, &b);
+}
+
+fn observeBuiltDocument(allocator: Allocator, b: *Builder) !DocumentObservation {
     const doctype: ?DoctypeObservation = if (b.doctype) |d| .{
         .name = try std.ascii.allocLowerString(allocator, try Builder.normalizeMetadata(allocator, d.name)),
         .public_id = try Builder.normalizeMetadata(allocator, d.public_id orelse ""),
@@ -243,16 +263,26 @@ fn buildDocument(allocator: Allocator, source: []const u8, limits: Limits, detai
 }
 
 fn buildDocumentWithParserScripting(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool, scripting: ParserScripting) !Builder {
+    return buildDocumentWithScripts(allocator, source, limits, detailed, retain_comments, retain_instructions, scripting, null);
+}
+
+fn buildDocumentWithScripts(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool, scripting: ParserScripting, writer: ?ParserScriptWriter) !Builder {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
-    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting };
+    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting, .has_script_writer = writer != null };
     errdefer b.deinit();
     b.html = try b.insert(null, null, .element, "html", .html);
     try b.push(b.html);
     while (true) {
         b.scanner.allow_cdata = b.nodes.items[b.current()].ns != .html;
+        const was_script = b.scanner.mode == .script;
         const t = b.scanner.next() orelse break;
+        const script = if (writer != null and was_script and t.kind == .end_tag)
+            b.current()
+        else
+            null;
         try b.consume(t);
+        if (script) |id| try b.runParserScript(id, writer.?);
     }
     _ = try b.ensureHead();
     if (!b.framesetDocument()) _ = try b.ensureBody();
@@ -291,6 +321,37 @@ const Builder = struct {
     trailing_comments: std.ArrayList(Id) = .empty,
     fragment: bool = false,
     attribute_tokens: usize = 0,
+    has_script_writer: bool = false,
+    parser_scripts_run: usize = 0,
+    parser_inserted_bytes: usize = 0,
+
+    fn runParserScript(self: *Builder, id: Id, writer: ParserScriptWriter) !void {
+        const script = self.nodes.items[id];
+        if (script.ns != .html or !eq(script.value, "script")) return error.UnsupportedParserScript;
+        if (self.findOpen("template") != null) return;
+        // Do not silently emulate external, module, or specially configured scripts.
+        if (script.attributes.len != 0) return error.UnsupportedParserScriptAttributes;
+        if (self.parser_scripts_run == 8) return error.ParserScriptLimit;
+        self.parser_scripts_run += 1;
+        const source = if (script.first) |child| content: {
+            const text = self.nodes.items[child];
+            if (text.kind != .text or text.next != null) return error.UnsupportedParserScript;
+            break :content text.value;
+        } else "";
+        const inserted = try writer.run(writer.ctx, source);
+        if (inserted.len == 0) return;
+        if (inserted.len > @as(usize, 16 * 1024) - self.parser_inserted_bytes or
+            inserted.len > self.limits.bytes - self.scanner.source.len) return error.InputTooLarge;
+        if (!std.unicode.utf8ValidateSlice(inserted)) return error.InvalidUtf8;
+        self.parser_inserted_bytes += inserted.len;
+        const pos = self.scanner.pos;
+        const old_source = self.scanner.source;
+        const expanded = try self.a.alloc(u8, old_source.len + inserted.len);
+        @memcpy(expanded[0..pos], old_source[0..pos]);
+        @memcpy(expanded[pos..][0..inserted.len], inserted);
+        @memcpy(expanded[pos + inserted.len ..], old_source[pos..]);
+        self.scanner.source = expanded;
+    }
 
     fn deinit(self: *Builder) void {
         self.nodes.deinit(self.a);
@@ -1208,6 +1269,8 @@ const Builder = struct {
         const adjusted = if (ns == .svg) svgName(canonical) else canonical;
         const table_place = self.currentNs() == .html and self.inTable() and !one(name, &.{ "tbody", "thead", "tfoot", "tr", "td", "th", "caption", "colgroup", "col", "style", "script", "template", "input" });
         const parent, const before = if (table_place) self.foster() else .{ self.current(), null };
+        if (self.has_script_writer and ns == .svg and eq(name, "script") and self.findOpen("template") == null)
+            return error.UnsupportedParserScript;
         const id = try self.insert(parent, before, .element, adjusted, ns);
         try self.setAuthored(id, t, true);
         if (ns == .html and eq(name, "selectedcontent")) self.has_selected_content = true;

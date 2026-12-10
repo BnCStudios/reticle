@@ -1,0 +1,374 @@
+{
+  "candidate": "bbeeac5cc7fb86f1580b4e16513268aba5386de8ac6781a09d14a884b1915501",
+  "pin": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "rows": [
+    {
+      "width": 84,
+      "direction": "row",
+      "before": "margin-left:auto",
+      "after": "",
+      "geometry": [
+        [
+          768,
+          0,
+          2688,
+          1280
+        ],
+        [
+          3456,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "3915b82e22ad3bc2c6242cb20363fede973a117124f89bdadc045261535937b5",
+      "chrome_rgb": "3915b82e22ad3bc2c6242cb20363fede973a117124f89bdadc045261535937b5",
+      "exact": true
+    },
+    {
+      "width": 84,
+      "direction": "row",
+      "before": "",
+      "after": "margin-right:auto",
+      "geometry": [
+        [
+          0,
+          0,
+          2688,
+          1280
+        ],
+        [
+          2688,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "cd2f6273fdfc2a11230c3c1255fe1e3a579f85410f5650996974cca4eac266b6",
+      "chrome_rgb": "cd2f6273fdfc2a11230c3c1255fe1e3a579f85410f5650996974cca4eac266b6",
+      "exact": true
+    },
+    {
+      "width": 84,
+      "direction": "row",
+      "before": "margin-right:auto",
+      "after": "margin-left:auto",
+      "geometry": [
+        [
+          0,
+          0,
+          2688,
+          1280
+        ],
+        [
+          3456,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "46be67fa78d2394c897ab52410785cad4b4612b2653131934362f8a5936e7581",
+      "chrome_rgb": "46be67fa78d2394c897ab52410785cad4b4612b2653131934362f8a5936e7581",
+      "exact": true
+    },
+    {
+      "width": 84,
+      "direction": "row-reverse",
+      "before": "margin-left:auto",
+      "after": "",
+      "geometry": [
+        [
+          2688,
+          0,
+          2688,
+          1280
+        ],
+        [
+          0,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "6ce4b092892084ef88482db9a187c5d2fcfccda4bebb1c22835879ee6bae0c1f",
+      "chrome_rgb": "6ce4b092892084ef88482db9a187c5d2fcfccda4bebb1c22835879ee6bae0c1f",
+      "exact": true
+    },
+    {
+      "width": 96,
+      "direction": "row",
+      "before": "margin-left:auto",
+      "after": "",
+      "geometry": [
+        [
+          1536,
+          0,
+          2688,
+          1280
+        ],
+        [
+          4224,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "a5559b8b0055cfa9609be6a481657ab18379a93a9627fee3d96c1dc6d96cc610",
+      "chrome_rgb": "a5559b8b0055cfa9609be6a481657ab18379a93a9627fee3d96c1dc6d96cc610",
+      "exact": true
+    },
+    {
+      "width": 96,
+      "direction": "row",
+      "before": "",
+      "after": "margin-right:auto",
+      "geometry": [
+        [
+          0,
+          0,
+          2688,
+          1280
+        ],
+        [
+          2688,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "36800b5ce3ee851cbf29814e6be950f3a2463daa8ec8bd8016b369139bc98510",
+      "chrome_rgb": "36800b5ce3ee851cbf29814e6be950f3a2463daa8ec8bd8016b369139bc98510",
+      "exact": true
+    },
+    {
+      "width": 96,
+      "direction": "row",
+      "before": "margin-right:auto",
+      "after": "margin-left:auto",
+      "geometry": [
+        [
+          0,
+          0,
+          2688,
+          1280
+        ],
+        [
+          4224,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "4e4c20c7a6a3dcfc72f421f7577b48dfce8bb5f7b5d1422c4c1a6f42810b5a97",
+      "chrome_rgb": "4e4c20c7a6a3dcfc72f421f7577b48dfce8bb5f7b5d1422c4c1a6f42810b5a97",
+      "exact": true
+    },
+    {
+      "width": 96,
+      "direction": "row-reverse",
+      "before": "margin-left:auto",
+      "after": "",
+      "geometry": [
+        [
+          3456,
+          0,
+          2688,
+          1280
+        ],
+        [
+          0,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "ac926f7743f9859dbf687fdfcdb1c79c34d041ec048a894cde05e04c75367bc8",
+      "chrome_rgb": "ac926f7743f9859dbf687fdfcdb1c79c34d041ec048a894cde05e04c75367bc8",
+      "exact": true
+    },
+    {
+      "width": 120,
+      "direction": "row",
+      "before": "margin-left:auto",
+      "after": "",
+      "geometry": [
+        [
+          3072,
+          0,
+          2688,
+          1280
+        ],
+        [
+          5760,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "7bbc33a42c5a536a6ff30ad03cc95d112f053e34d75bb48a2b651204adf829a1",
+      "chrome_rgb": "7bbc33a42c5a536a6ff30ad03cc95d112f053e34d75bb48a2b651204adf829a1",
+      "exact": true
+    },
+    {
+      "width": 120,
+      "direction": "row",
+      "before": "",
+      "after": "margin-right:auto",
+      "geometry": [
+        [
+          0,
+          0,
+          2688,
+          1280
+        ],
+        [
+          2688,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "958a7a8d268a8b0f92957046f9e5828dad29ce7fa98d7bccbd67ee596a74fa73",
+      "chrome_rgb": "958a7a8d268a8b0f92957046f9e5828dad29ce7fa98d7bccbd67ee596a74fa73",
+      "exact": true
+    },
+    {
+      "width": 120,
+      "direction": "row",
+      "before": "margin-right:auto",
+      "after": "margin-left:auto",
+      "geometry": [
+        [
+          0,
+          0,
+          2688,
+          1280
+        ],
+        [
+          5760,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "9663a8a76a1f445669d35482c5520906f1607789a9d5de50be7afaa552462765",
+      "chrome_rgb": "9663a8a76a1f445669d35482c5520906f1607789a9d5de50be7afaa552462765",
+      "exact": true
+    },
+    {
+      "width": 120,
+      "direction": "row-reverse",
+      "before": "margin-left:auto",
+      "after": "",
+      "geometry": [
+        [
+          4992,
+          0,
+          2688,
+          1280
+        ],
+        [
+          0,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "ea5758a70ca5bd854208d3423097ada8f6fa3f4402ff30588a29fc7282a03c41",
+      "chrome_rgb": "ea5758a70ca5bd854208d3423097ada8f6fa3f4402ff30588a29fc7282a03c41",
+      "exact": true
+    },
+    {
+      "width": 150,
+      "direction": "row",
+      "before": "margin-left:auto",
+      "after": "",
+      "geometry": [
+        [
+          4992,
+          0,
+          2688,
+          1280
+        ],
+        [
+          7680,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "28e0d38d942221a4dd421b5c0e33ff2738c495f05d3d0458dcb826ac39eb5188",
+      "chrome_rgb": "28e0d38d942221a4dd421b5c0e33ff2738c495f05d3d0458dcb826ac39eb5188",
+      "exact": true
+    },
+    {
+      "width": 150,
+      "direction": "row",
+      "before": "",
+      "after": "margin-right:auto",
+      "geometry": [
+        [
+          0,
+          0,
+          2688,
+          1280
+        ],
+        [
+          2688,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "fe44ce34236ececfc53e33b4c80f37a579a498c4989dae7ea33d88d474177408",
+      "chrome_rgb": "fe44ce34236ececfc53e33b4c80f37a579a498c4989dae7ea33d88d474177408",
+      "exact": true
+    },
+    {
+      "width": 150,
+      "direction": "row",
+      "before": "margin-right:auto",
+      "after": "margin-left:auto",
+      "geometry": [
+        [
+          0,
+          0,
+          2688,
+          1280
+        ],
+        [
+          7680,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "1c8671dd00ff35550fa7ec1457d6e717df467f2dfe10023f36f796ff4241ee35",
+      "chrome_rgb": "1c8671dd00ff35550fa7ec1457d6e717df467f2dfe10023f36f796ff4241ee35",
+      "exact": true
+    },
+    {
+      "width": 150,
+      "direction": "row-reverse",
+      "before": "margin-left:auto",
+      "after": "",
+      "geometry": [
+        [
+          6912,
+          0,
+          2688,
+          1280
+        ],
+        [
+          0,
+          0,
+          1920,
+          1280
+        ]
+      ],
+      "native_rgb": "e5cb8e65d3e1d4f96a69792ac020ec583aa08dcf5df52bd744891bbaf2507395",
+      "chrome_rgb": "e5cb8e65d3e1d4f96a69792ac020ec583aa08dcf5df52bd744891bbaf2507395",
+      "exact": true
+    }
+  ]
+}

@@ -1,0 +1,2908 @@
+{
+  "prior_css_ledger_size": 2753,
+  "specified_originals_replayed": 580,
+  "observations": 5666,
+  "changed": [],
+  "case_outcomes": [
+    {
+      "id": "/css/compositing/parsing/background-blend-mode-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/compositing/parsing/background-blend-mode-valid.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/compositing/parsing/isolation-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/compositing/parsing/isolation-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/compositing/parsing/mix-blend-mode-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/compositing/parsing/mix-blend-mode-valid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/align-content-invalid.html",
+      "assertions": 37,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/align-items-invalid.html",
+      "assertions": 30,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/align-self-invalid.html",
+      "assertions": 28,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/column-gap-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/column-gap-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/gap-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/gap-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/grid-column-gap-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/grid-column-gap-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/grid-gap-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/grid-gap-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/grid-row-gap-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/grid-row-gap-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/justify-content-invalid.html",
+      "assertions": 36,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/justify-content-valid.html",
+      "assertions": 18,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/justify-items-invalid.html",
+      "assertions": 24,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/justify-self-invalid.html",
+      "assertions": 23,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/place-content-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/place-items-invalid.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/place-self-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/row-gap-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-align/parsing/row-gap-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-anchor-position/parsing/anchor-scope-parsing.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/css-anchor-position/parsing/position-try-fallbacks-parsing.html",
+      "assertions": 57,
+      "changed": []
+    },
+    {
+      "id": "/css/css-anchor-position/parsing/position-try-order-parsing.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-anchor-position/parsing/position-visibility-parsing.html",
+      "assertions": 30,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-composition-invalid.tentative.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-composition-valid.tentative.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-delay-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-delay-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-direction-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-direction-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-duration-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-duration-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-fill-mode-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-fill-mode-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-iteration-count-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-iteration-count-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-name-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-name-valid.html",
+      "assertions": 27,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-play-state-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-play-state-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-range-end-invalid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-range-end-valid.html",
+      "assertions": 24,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-range-start-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-range-start-valid.html",
+      "assertions": 26,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-timing-function-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-animations/parsing/animation-valid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-attachment-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-attachment-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-clip-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-clip-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-color-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-color-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-origin-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-origin-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-position-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-position-valid.html",
+      "assertions": 31,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-position-x-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-position-y-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-repeat-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-size-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/background-size-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/box-shadow-invalid.html",
+      "assertions": 61,
+      "changed": []
+    },
+    {
+      "id": "/css/css-backgrounds/parsing/box-shadow-valid.html",
+      "assertions": 38,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-color-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-color-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-image-outset-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-image-outset-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-image-repeat-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-image-repeat-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-image-slice-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-image-slice-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-image-width-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-image-width-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-radius-invalid.html",
+      "assertions": 15,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-radius-valid.html",
+      "assertions": 23,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-style-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-style-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-width-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/parsing/border-width-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-borders/tentative/parsing/border-shape-invalid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/clear-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/clear-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/float-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/float-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/height-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/height-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/margin-trim.html",
+      "assertions": 21,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/margin-valid.html",
+      "assertions": 15,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/max-height-invalid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/max-height-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/max-width-invalid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/max-width-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/overflow-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/overflow-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/padding-valid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/visibility-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/visibility-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/width-invalid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-box/parsing/width-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-break/parsing/box-decoration-break-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-break/parsing/box-decoration-break-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-break/parsing/break-after-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-break/parsing/break-before-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-break/parsing/break-inside-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-break/parsing/orphans-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-break/parsing/orphans-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-break/parsing/widows-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-break/parsing/widows-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-cascade/parsing/all-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-cascade/parsing/all-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-color-adjust/parsing/color-scheme-invalid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-color-adjust/parsing/color-scheme-valid.html",
+      "assertions": 22,
+      "changed": []
+    },
+    {
+      "id": "/css/css-color/parsing/alpha-color-parsing-invalid.html",
+      "assertions": 23,
+      "changed": []
+    },
+    {
+      "id": "/css/css-color/parsing/alpha-color-parsing-valid.html",
+      "assertions": 45,
+      "changed": []
+    },
+    {
+      "id": "/css/css-color/parsing/color-valid-system-color.html",
+      "assertions": 19,
+      "changed": []
+    },
+    {
+      "id": "/css/css-color/parsing/color-valid.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/css-color/parsing/opacity-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-contain/content-visibility/parsing/content-visibility-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-contain/content-visibility/parsing/content-visibility-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-contain/parsing/contain-invalid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-contain/parsing/contain-valid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-display/parsing/display-invalid.html",
+      "assertions": 55,
+      "changed": []
+    },
+    {
+      "id": "/css/css-display/reading-flow/reading-flow-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-display/reading-flow/reading-flow-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-display/reading-flow/reading-order-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-display/reading-flow/reading-order-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-easing/timing-functions-syntax-invalid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/balance/flex-flow-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/balance/flex-flow-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/balance/flex-line-count-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/balance/flex-line-count-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/balance/flex-wrap-invalid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/balance/flex-wrap-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-basis-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-basis-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-direction-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-direction-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-flow-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-flow-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-grow-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-grow-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-invalid.html",
+      "assertions": 30,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-shrink-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-shrink-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-wrap-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/flex-wrap-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/order-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-flexbox/parsing/order-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-family-invalid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-feature-settings-invalid.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-feature-settings-valid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-invalid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-kerning-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-kerning-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-language-override-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-language-override-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-optical-sizing-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-optical-sizing-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-palette-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-palette-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-size-adjust-invalid.html",
+      "assertions": 57,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-size-adjust-valid.html",
+      "assertions": 19,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-size-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-size-valid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-style-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-style-valid.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-synthesis-invalid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-synthesis-position-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-synthesis-small-caps-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-synthesis-small-caps-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-synthesis-style-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-synthesis-weight-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-synthesis-weight-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-alternates-invalid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-alternates-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-caps-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-caps-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-east-asian-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-east-asian-valid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-emoji-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-emoji-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-invalid.html",
+      "assertions": 21,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-ligatures-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-ligatures-valid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-numeric-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-numeric-valid.html",
+      "assertions": 15,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-position-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variant-position-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-variation-settings-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-weight-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-fonts/parsing/font-weight-valid.html",
+      "assertions": 22,
+      "changed": []
+    },
+    {
+      "id": "/css/css-forced-color-adjust/parsing/forced-color-adjust-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-forced-color-adjust/parsing/forced-color-adjust-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-gaps/parsing/rule-overlap-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-gaps/parsing/rule-overlap-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-auto-columns-invalid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-auto-columns-valid.html",
+      "assertions": 30,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-auto-flow-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-auto-flow-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-auto-rows-invalid.html",
+      "assertions": 15,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-auto-rows-valid.html",
+      "assertions": 30,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-row-invalid.html",
+      "assertions": 31,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-shorthand-invalid.html",
+      "assertions": 34,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-shorthand-valid.html",
+      "assertions": 49,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-template-areas-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-template-areas-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-template-columns-invalid.html",
+      "assertions": 42,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-template-columns-valid.html",
+      "assertions": 34,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-template-rows-invalid.html",
+      "assertions": 42,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-template-rows-valid.html",
+      "assertions": 34,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-template-shorthand-invalid.html",
+      "assertions": 66,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/parsing/grid-template-shorthand-valid.html",
+      "assertions": 42,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/subgrid/grid-template-invalid.html",
+      "assertions": 22,
+      "changed": []
+    },
+    {
+      "id": "/css/css-grid/subgrid/grid-template-valid.html",
+      "assertions": 38,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/object-view-box-parsing.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/conic-gradient-calc-angle-percentage-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/conic-gradient-calc-angle-percentage-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/gradient-position-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/gradient-position-valid.html",
+      "assertions": 22,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/image-function-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/image-orientation-invalid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/image-orientation-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/image-rendering-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/object-fit-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/object-position-invalid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-images/parsing/object-position-valid.html",
+      "assertions": 18,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/baseline-source/baseline-source-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/baseline-source/baseline-source-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/initial-letter/initial-letter-invalid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/initial-letter/initial-letter-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/parsing/dominant-baseline-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/parsing/line-height-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/parsing/line-height-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/parsing/vertical-align-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/text-box-trim/parsing/text-box-edge-invalid.html",
+      "assertions": 25,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/text-box-trim/parsing/text-box-invalid.html",
+      "assertions": 18,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/text-box-trim/parsing/text-box-trim-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-inline/text-box-trim/parsing/text-box-trim-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-lists/parsing/counter-increment-invalid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-lists/parsing/counter-increment-valid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-lists/parsing/counter-reset-invalid.html",
+      "assertions": 15,
+      "changed": []
+    },
+    {
+      "id": "/css/css-lists/parsing/counter-set-invalid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-lists/parsing/counter-set-valid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-lists/parsing/list-style-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-lists/parsing/list-style-position-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-lists/parsing/list-style-position-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-lists/parsing/list-style-type-valid.html",
+      "assertions": 27,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/block-size-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/block-size-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-block-color-invalid.html",
+      "assertions": 15,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-block-color-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-block-style-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-block-style-valid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-block-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-block-width-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-block-width-valid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-inline-color-invalid.html",
+      "assertions": 15,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-inline-color-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-inline-style-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-inline-style-valid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-inline-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-inline-width-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/border-inline-width-valid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/inline-size-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/inline-size-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/inset-block-inline-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/inset-block-inline-valid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/inset-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/inset-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/margin-block-inline-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/margin-block-inline-valid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/max-block-size-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/max-block-size-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/max-inline-size-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/max-inline-size-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/min-block-size-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/min-block-size-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/min-inline-size-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/min-inline-size-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/padding-block-inline-invalid.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/css-logical/parsing/padding-block-inline-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/clip-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/clip-path-invalid.html",
+      "assertions": 44,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/clip-rule-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/clip-rule-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/clip-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-composite-invalid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-composite-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-mode-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-mode-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-position-invalid.html",
+      "assertions": 18,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-position-valid.html",
+      "assertions": 23,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-repeat-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-size-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-size-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-type-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-masking/parsing/mask-type-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-count-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-count-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-fill-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-rule-color-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-rule-color-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-rule-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-rule-style-invalid.html",
+      "assertions": 1,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-rule-style-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-rule-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-rule-width-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-rule-width-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-span-invalid.html",
+      "assertions": 1,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-width-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/column-width-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/columns-invalid.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/css-multicol/parsing/columns-valid.html",
+      "assertions": 24,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/continue-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/overflow-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/overflow-valid.html",
+      "assertions": 18,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/scroll-axis-lock-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/scroll-axis-lock-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/scroll-markers-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/scroll-markers-invalid.tentative.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/scroll-markers-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/scroll-target-group-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/scroll-target-group-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/scrollbar-gutter-invalid.html",
+      "assertions": 26,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/scrollbar-gutter-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-overflow/parsing/text-overflow-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-page/parsing/page-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-page/parsing/page-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/overlay/overlay-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/overlay/overlay-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/bottom-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/bottom-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/left-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/left-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/position-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/position-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/right-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/right-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/top-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/top-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/z-index-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-position/parsing/z-index-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ruby/parsing/ruby-align-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ruby/parsing/ruby-align-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ruby/parsing/ruby-merge-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ruby/parsing/ruby-overhang-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ruby/parsing/ruby-overhang-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ruby/parsing/ruby-position-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-anchoring/parsing/overflow-anchor-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-anchoring/parsing/overflow-anchor-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-margin-block-inline-invalid.html",
+      "assertions": 24,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-margin-block-inline-valid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-margin-invalid.html",
+      "assertions": 21,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-margin-valid.html",
+      "assertions": 19,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-padding-block-inline-invalid.html",
+      "assertions": 32,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-padding-block-inline-valid.html",
+      "assertions": 36,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-padding-invalid.html",
+      "assertions": 28,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-padding-valid.html",
+      "assertions": 36,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-snap-align-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-snap-align-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-snap-stop-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-snap-stop-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-snap-type-invalid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-snap-type-pair.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/parsing/scroll-snap-type-valid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/scroll-initial-target/parsing/scroll-initial-target-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scroll-snap/scroll-initial-target/parsing/scroll-initial-target-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scrollbars/scrollbar-color-parsing.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-scrollbars/scrollbar-width-parsing.html",
+      "assertions": 15,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-image-threshold-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-image-threshold-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-margin-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-margin-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-outside-invalid-position.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-outside-path-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-outside-path-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-outside-shape-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-outside-shape-valid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/parsing/shape-outside-valid-position.html",
+      "assertions": 20,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/circle-function-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/ellipse-function-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/inset-function-invalid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/inset-function-valid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/path-function-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/path-function-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/polygon-function-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/polygon-function-round-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/polygon-function-round-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/polygon-function-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/rect-function-invalid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/rect-function-valid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/shape-function-invalid.html",
+      "assertions": 40,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/shape-function-valid.html",
+      "assertions": 51,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/xywh-function-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-shapes/shape-functions/xywh-function-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-size-adjust/parsing/text-size-adjust-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-size-adjust/parsing/text-size-adjust-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/aspect-ratio/parsing/aspect-ratio-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/aspect-ratio/parsing/aspect-ratio-valid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-invalid.html",
+      "assertions": 40,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-valid.html",
+      "assertions": 27,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/box-sizing-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/box-sizing-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/height-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/max-height-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/max-size-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/max-width-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/min-height-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/min-size-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/min-width-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/parsing/width-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-sizing/responsive-iframe/parsing/frame-sizing-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/border-collapse-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/border-collapse-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/border-spacing-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/border-spacing-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/caption-side-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/caption-side-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/empty-cells-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/empty-cells-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/table-layout-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-tables/parsing/table-layout-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-color-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-color-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-inset-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-inset-valid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-line-invalid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-line-valid.html",
+      "assertions": 67,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-skip-ink-invalid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-skip-ink-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-skip-spaces-invalid.html",
+      "assertions": 19,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-style-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-style-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-decoration-valid.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-emphasis-position-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-underline-position-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/parsing/text-underline-position-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/text-decoration-thickness-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/text-decoration-thickness-valid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/text-shadow/parsing/text-shadow-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/text-shadow/parsing/text-shadow-valid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/text-underline-offset-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text-decor/text-underline-offset-valid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/hanging-punctuation-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/hyphenate-character-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/hyphenate-character-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/hyphenate-limit-chars-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/hyphenate-limit-lines-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/hyphens-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/hyphens-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/letter-spacing-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/letter-spacing-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/line-break-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/line-break-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/overflow-wrap-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/overflow-wrap-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/tab-size-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/tab-size-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-align-all-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-align-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-align-last-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-autospace-invalid.html",
+      "assertions": 15,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-fit-valid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-group-align-invalid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-indent-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-indent-valid.html",
+      "assertions": 14,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-justify-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-justify-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-spacing-trim-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-transform-invalid.html",
+      "assertions": 19,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-wrap-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-wrap-mode-invalid.html",
+      "assertions": 18,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-wrap-mode-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-wrap-style-invalid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-wrap-style-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/text-wrap-valid.html",
+      "assertions": 22,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/white-space-collapse-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/white-space-collapse-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/white-space-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/white-space-trim-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/white-space-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/word-break-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/word-spacing-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/word-spacing-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/word-wrap-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/word-wrap-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-text/parsing/wrap-inside-invalid.html",
+      "assertions": 18,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/backface-visibility-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/backface-visibility-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/perspective-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/perspective-origin-invalid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/perspective-origin-valid.html",
+      "assertions": 18,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/perspective-valid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/rotate-parsing-invalid.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/rotate-parsing-valid.html",
+      "assertions": 23,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/scale-parsing-invalid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/scale-parsing-valid.html",
+      "assertions": 32,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/transform-box-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/transform-box-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/transform-invalid.html",
+      "assertions": 20,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/transform-origin-invalid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/transform-origin-valid.html",
+      "assertions": 16,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/translate-parsing-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transforms/parsing/translate-parsing-valid.html",
+      "assertions": 20,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transitions/parsing/transition-delay-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transitions/parsing/transition-delay-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transitions/parsing/transition-duration-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transitions/parsing/transition-duration-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transitions/parsing/transition-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transitions/parsing/transition-property-valid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transitions/parsing/transition-timing-function-invalid.html",
+      "assertions": 25,
+      "changed": []
+    },
+    {
+      "id": "/css/css-transitions/parsing/transition-valid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/accent-color-parsing.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/animation/caret-animation-parsing.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/caret-shape-parsing.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/box-sizing-invalid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/box-sizing-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/caret-color-invalid.html",
+      "assertions": 17,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/field-sizing-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/field-sizing-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/interactivity.html",
+      "assertions": 9,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/outline-color-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/outline-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/outline-offset-invalid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/outline-style-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/outline-style-valid.html",
+      "assertions": 10,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/outline-width-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/outline-width-valid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/resize-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/user-select-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-ui/parsing/user-select-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/css-values/calc-size/interpolate-size-parsing.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-view-transitions/parsing/view-transition-class-invalid.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-view-transitions/parsing/view-transition-class-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-view-transitions/parsing/view-transition-group-invalid.tentative.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-view-transitions/parsing/view-transition-group-valid.tentative.html",
+      "assertions": 7,
+      "changed": []
+    },
+    {
+      "id": "/css/css-view-transitions/parsing/view-transition-name-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/css-will-change/parsing/will-change-valid.html",
+      "assertions": 20,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/direction-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/direction-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/text-combine-upright-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/text-combine-upright-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/text-orientation-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/text-orientation-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/unicode-bidi-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/unicode-bidi-valid.html",
+      "assertions": 6,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/writing-mode-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/css-writing-modes/parsing/writing-mode-valid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/cssom-view/parsing/scroll-behavior-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/cssom-view/parsing/scroll-behavior-valid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/filter-effects/parsing/color-interpolation-filters-parsing-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/filter-effects/parsing/color-interpolation-filters-parsing-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/filter-effects/parsing/flood-color-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/filter-effects/parsing/flood-color-valid.html",
+      "assertions": 8,
+      "changed": []
+    },
+    {
+      "id": "/css/filter-effects/parsing/lighting-color-parsing-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/filter-effects/parsing/lighting-color-parsing-valid.html",
+      "assertions": 5,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-anchor-parsing-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-anchor-parsing-valid.html",
+      "assertions": 11,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-distance-parsing-invalid.html",
+      "assertions": 2,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-distance-parsing-valid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-parsing-invalid.html",
+      "assertions": 13,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-parsing-valid.html",
+      "assertions": 29,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-path-parsing-invalid.html",
+      "assertions": 24,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-path-shape-parsing.html",
+      "assertions": 35,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-position-parsing-invalid.html",
+      "assertions": 3,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-position-parsing-valid.html",
+      "assertions": 12,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-rotate-parsing-invalid.html",
+      "assertions": 4,
+      "changed": []
+    },
+    {
+      "id": "/css/motion/parsing/offset-rotate-parsing-valid.html",
+      "assertions": 7,
+      "changed": []
+    }
+  ]
+}

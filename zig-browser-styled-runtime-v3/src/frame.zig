@@ -154,7 +154,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             // Coverage carries its actual alpha in paint order, behind this
             // border box but over earlier paint. No color is baked into the mask.
             const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-            if (!cascade.PaintRadius.squareAll(item.radii) or options.scroll_y != 0 or box.continuations != null or
+            if (!cascade.PaintRadius.squareAll(item.radii) or box.continuations != null or
                 box.horizontal != null or v.y_64 % 64 != 0 or v.height_64 % 64 != 0 or item.opacity != 1)
                 return error.UnsupportedExteriorShadowScope;
             decorated = (try paintExteriorMask(&instances, box.rect, shadow, options)) or decorated;
@@ -535,7 +535,7 @@ fn paintExteriorMask(instances: *PaintQueue, rect: layout.Rect, shadow: @FieldTy
     const mask = try ExteriorShadow.Mask.init(blur, rect.width, rect.height);
     const pad = mask.pad();
     const x: i32 = @intCast(rect.x);
-    const y: i32 = @intCast(rect.y);
+    const y = @as(i32, @intCast(rect.y)) - @as(i32, @intCast(options.scroll_y));
     const w: i32 = @intCast(rect.width);
     const h: i32 = @intCast(rect.height);
     const sx = x + @as(i32, @intFromFloat(shadow.x.magnitude));

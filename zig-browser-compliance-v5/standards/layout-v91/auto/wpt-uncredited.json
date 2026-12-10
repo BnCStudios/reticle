@@ -1,0 +1,26 @@
+{
+  "css/css-flexbox/flexbox-margin-auto-horiz-001.xhtml": {
+    "source": "9aca7df59492d2ddc11e4fc1143379201d520b4f0eb4a87072c9d1f089823e37",
+    "chromium_rgb": "9be152ff54bd06ba4d6e8d72cd826778ebd24340fe9c7cbc48fe51a650ab9e68",
+    "native": {
+      "base": {
+        "error": "CSS admission did not certify the frame: UnsupportedMarginContainingBlock"
+      },
+      "candidate": {
+        "error": "CSS admission did not certify the frame: UnsupportedMarginContainingBlock"
+      }
+    }
+  },
+  "css/css-flexbox/flexbox-margin-auto-horiz-001-ref.xhtml": {
+    "source": "d5bc61d5fcbc09e44d2e6bfaf4bdd4cd3c1f0629ffdcf6cb9e88f89b5f57499a",
+    "chromium_rgb": "9be152ff54bd06ba4d6e8d72cd826778ebd24340fe9c7cbc48fe51a650ab9e68",
+    "native": {
+      "base": {
+        "error": "CSS admission refused: normalized rule 10, byte 529: UnsupportedValue"
+      },
+      "candidate": {
+        "error": "CSS admission refused: normalized rule 10, byte 529: UnsupportedValue"
+      }
+    }
+  }
+}

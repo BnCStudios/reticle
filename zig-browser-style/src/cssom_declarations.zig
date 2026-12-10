@@ -49,7 +49,11 @@ fn normalizedName(raw: []const u8, out: *[max_name]u8) Fault![]const u8 {
     if (custom(raw)) {
         @memcpy(out[0..raw.len], raw);
     } else _ = std.ascii.lowerString(out[0..raw.len], raw);
-    return out[0..raw.len];
+    const normalized = out[0..raw.len];
+    if (same(normalized, "grid-gap")) return "gap";
+    if (same(normalized, "grid-row-gap")) return "row-gap";
+    if (same(normalized, "grid-column-gap")) return "column-gap";
+    return normalized;
 }
 
 const Entry = struct {
@@ -83,6 +87,13 @@ const families = [_]Family{
     .{ .name = "border-width", .members = &.{ "border-top-width", "border-right-width", "border-bottom-width", "border-left-width" }, .group = 5 },
     .{ .name = "border-color", .members = &.{ "border-top-color", "border-right-color", "border-bottom-color", "border-left-color" }, .group = 6 },
     .{ .name = "overflow", .members = &.{ "overflow-x", "overflow-y" }, .group = 7 },
+    .{ .name = "gap", .members = &.{ "row-gap", "column-gap" }, .group = 8 },
+    .{ .name = "scroll-margin", .members = &.{ "scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left" }, .group = 9 },
+    .{ .name = "scroll-margin-inline", .members = &.{ "scroll-margin-inline-start", "scroll-margin-inline-end" }, .group = 9 },
+    .{ .name = "scroll-margin-block", .members = &.{ "scroll-margin-block-start", "scroll-margin-block-end" }, .group = 9 },
+    .{ .name = "scroll-padding", .members = &.{ "scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left" }, .group = 10 },
+    .{ .name = "scroll-padding-inline", .members = &.{ "scroll-padding-inline-start", "scroll-padding-inline-end" }, .group = 10 },
+    .{ .name = "scroll-padding-block", .members = &.{ "scroll-padding-block-start", "scroll-padding-block-end" }, .group = 10 },
 };
 fn shorthand(name: []const u8) ?Family {
     for (families) |f| if (same(name, f.name)) return f;
@@ -126,6 +137,14 @@ const mixed_shorthands = [_]Mixed{
     .{ .name = "flex", .members = &.{ "flex-grow", "flex-shrink", "flex-basis" } },
     .{ .name = "flex-flow", .members = &.{ "flex-direction", "flex-wrap" } },
     .{ .name = "container", .members = &.{ "container-name", "container-type" } },
+    .{ .name = "grid-area", .members = &.{ "grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end" } },
+    .{ .name = "grid-row", .members = &.{ "grid-row-start", "grid-row-end" } },
+    .{ .name = "grid-column", .members = &.{ "grid-column-start", "grid-column-end" } },
+    .{ .name = "column-rule", .members = &.{ "column-rule-width", "column-rule-style", "column-rule-color" } },
+    .{ .name = "animation", .members = &V.animation_longhands },
+    .{ .name = "transition", .members = &V.transition_longhands },
+    .{ .name = "position-try", .members = &.{ "position-try-order", "position-try-fallbacks" } },
+    .{ .name = "text-decoration", .members = &V.text_decoration_longhands },
 };
 fn mixed(name: []const u8) ?Mixed {
     for (mixed_shorthands) |group| if (same(name, group.name)) return group;
@@ -139,7 +158,7 @@ fn hasMember(names: []const []const u8, name: []const u8) bool {
 const LogicalKind = enum { physical, logical };
 const LogicalGroup = struct { category: u8, kind: LogicalKind };
 fn logicalGroup(name: []const u8) ?LogicalGroup {
-    for (families) |f| if (f.group <= 3 and familyMember(f, name)) {
+    for (families) |f| if ((f.group <= 3 or f.group == 9 or f.group == 10) and familyMember(f, name)) {
         return .{ .category = f.group, .kind = if (f.members.len == 4) .physical else .logical };
     };
     return null;
@@ -274,6 +293,9 @@ fn sizeFamily(f: Family, value: []const u8) Fault![4]V.Serial {
 const border_default = [_][]const u8{ "medium", "none", "currentcolor" };
 fn isBorderSide(name: []const u8) bool {
     return token(name, "border-top border-right border-bottom border-left") != null;
+}
+fn isGridPlacement(name: []const u8) bool {
+    return token(name, "grid-area grid-row grid-column") != null;
 }
 fn serial(text: []const u8) V.Serial {
     return V.one(text) catch unreachable; // bounded internal CSS keywords
@@ -446,6 +468,29 @@ pub const Block = struct {
     fn putOrdinaryMixed(self: *Block, group: Mixed, raw: []const u8, important: bool, source: Source) Fault!bool {
         const name = group.name;
         if (raw.len == 0) return error.Invalid;
+        if (token(name, "animation transition") != null) {
+            _ = try accepted(name, raw);
+            const list = try V.timelineComponents(name, raw);
+            for (group.members, list[0..group.members.len]) |member, part|
+                try self.put(member, part, important, source);
+            return true;
+        }
+        if (same(name, "position-try")) {
+            const canonical = try accepted(name, raw);
+            var scanner = @import("visual_values.zig").Tokens{ .raw = canonical.slice() };
+            const first = (scanner.next() catch return error.Unsupported) orelse return error.Invalid;
+            const order = token(first, "most-width most-height most-block-size most-inline-size");
+            const fallbacks = if (order != null) trim(canonical.slice()[scanner.index..]) else canonical.slice();
+            try self.put(group.members[0], serial(order orelse "normal"), important, source);
+            try self.put(group.members[1], try accepted(group.members[1], fallbacks), important, source);
+            return true;
+        }
+        if (same(name, "text-decoration")) {
+            _ = try accepted(name, raw);
+            const parts = try V.textDecorationComponents(raw);
+            for (group.members, parts) |member, part| try self.put(member, part, important, source);
+            return true;
+        }
         if (same(name, "border-image") and same(raw, "none")) {
             for (group.members, [_][]const u8{ "none", "100%", "1", "0", "stretch" }) |member, v|
                 try self.put(member, serial(v), important, source);
@@ -510,7 +555,7 @@ pub const Block = struct {
                 try self.putComponent(member, val orelse serial("initial"), important, source, val == null);
             return true;
         }
-        if (same(name, "border") or same(name, "outline") or isBorderSide(name)) {
+        if (same(name, "border") or same(name, "outline") or same(name, "column-rule") or isBorderSide(name)) {
             const is_outline = same(name, "outline");
             const w = if (is_outline) "outline-width" else "border-top-width";
             const t = if (is_outline) "outline-style" else "border-top-style";
@@ -544,12 +589,27 @@ pub const Block = struct {
         if (same(name, "flex-flow")) {
             var p = @import("visual_values.zig").Tokens{ .raw = value.slice() };
             var direction: []const u8 = "row";
-            var wrapping: []const u8 = "nowrap";
+            var wrapping: V.Serial = .{};
             while (p.next() catch return error.Unsupported) |part| {
-                if (token(part, "row row-reverse column column-reverse")) |t| direction = t else if (token(part, "nowrap wrap wrap-reverse")) |t| wrapping = t else return error.Unsupported;
+                if (token(part, "row row-reverse column column-reverse")) |t| direction = t else try addPart(&wrapping, part, " ");
             }
-            try self.put("flex-direction", V.one(direction) catch return error.Unsupported, important, source);
-            try self.put("flex-wrap", V.one(wrapping) catch return error.Unsupported, important, source);
+            try self.put("flex-direction", serial(direction), important, source);
+            try self.put("flex-wrap", if (wrapping.len == 0) serial("nowrap") else try accepted("flex-wrap", wrapping.slice()), important, source);
+            return;
+        }
+        if (same(name, "flex")) {
+            var p = @import("visual_values.zig").Tokens{ .raw = value.slice() };
+            for (group.members) |member| {
+                const part = (p.next() catch return error.Unsupported) orelse return error.Invalid;
+                try self.put(member, try accepted(member, part), important, source);
+            }
+            if ((p.next() catch return error.Unsupported) != null) return error.Invalid;
+            return;
+        }
+        if (isGridPlacement(name)) {
+            const pieces = try V.gridPlacementComponents(name, value.slice());
+            for (group.members, pieces[0..group.members.len]) |member, part|
+                try self.put(member, part, important, source);
             return;
         }
         if (same(name, "container")) {
@@ -769,6 +829,26 @@ pub const Block = struct {
                 const v = vals[i * @as(usize, if (full) 4 else 1)].value.slice();
                 if (!same(v, d)) try addPart(&result, v, " ");
             }
+        } else if (token(name, "animation transition") != null) {
+            var inputs: [11][]const u8 = undefined;
+            for (vals[0..group.members.len], 0..) |part, i| inputs[i] = part.value.slice();
+            result = (try V.timelineFromComponents(name, inputs[0..group.members.len])) orelse return .{};
+        } else if (same(name, "position-try")) {
+            if (!same(vals[0].value.slice(), "normal")) try addPart(&result, vals[0].value.slice(), " ");
+            try addPart(&result, vals[1].value.slice(), " ");
+        } else if (same(name, "text-decoration")) {
+            for (vals[0..4], [_][]const u8{ "none", "auto", "solid", "currentcolor" }) |part, initial| {
+                if (!same(part.value.slice(), initial)) try addPart(&result, part.value.slice(), " ");
+            }
+            if (result.len == 0) result = serial("none");
+        } else if (same(name, "column-rule")) {
+            for (border_default, 0..) |d, i| if (!equal(vals[i].value.slice(), d)) try addPart(&result, vals[i].value.slice(), " ");
+            if (result.len == 0) result = serial("medium");
+        } else if (same(name, "flex")) {
+            for (vals[0..group.members.len]) |v| try addPart(&result, v.value.slice(), " ");
+        } else if (isGridPlacement(name)) {
+            for (vals[0..group.members.len]) |v| try addPart(&result, v.value.slice(), " / ");
+            result = try V.gridPlacement(name, result.slice(), null);
         } else if (same(name, "outline")) {
             for ([_]usize{ 2, 1, 0 }) |i| if (!vals[i].implicit_initial) try addPart(&result, vals[i].value.slice(), " ");
         } else if (same(name, "border-radius")) {

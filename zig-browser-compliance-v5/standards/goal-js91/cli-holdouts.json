@@ -1,0 +1,255 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cli_sha256": "c45b32165fd4efbb2e187f8523e1ed9be889aa8022b3b335a8b5cc184e3986aa",
+  "authored_total": 13,
+  "authored_matches": 13,
+  "rows": [
+    {
+      "id": "side effects stop across the entire chain",
+      "source": "let n=0; const v=null?.[++n].m(++n).value; v===undefined&&n===0;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "side effects stop across the entire chain",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "ordinary value after a skipped intermediate",
+      "source": "let n=0; const v={p:null}?.p?.(++n).value; v===undefined&&n===0;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "ordinary value after a skipped intermediate",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "live getter and correct method receiver",
+      "source": "const a={mark:42};let n=0; Object.defineProperty(a,'f',{get:function(){n++;return function(){return this.mark;}}}); (a?.f)?.()===42&&n===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "live getter and correct method receiver",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "comma operator clears the receiver",
+      "source": "const a={f:function(){'use strict';return this===undefined;}}; (0,a?.f)?.();",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "comma operator clears the receiver",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "conditional operator clears the receiver",
+      "source": "const a={f:function(){'use strict';return this===undefined;}}; (true?a?.f:null)?.();",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "conditional operator clears the receiver",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "establish a new chain with grouping",
+      "source": "const a={b:null}; (a?.b)?.x===undefined;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "establish a new chain with grouping",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "noncallable must evaluate argument before throwing",
+      "source": "let n=0;try{({m:7}).m?.(++n);}catch(e){if(!(e instanceof TypeError)) n=0;} n===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "noncallable must evaluate argument before throwing",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "active missing intermediate throws",
+      "source": "let n=0;try{({p:null})?.p.q;}catch(e){if(e instanceof TypeError)n=1;}n===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "active missing intermediate throws",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "escaped keys are normalized",
+      "source": "let n={length:4}; n?.l\\u{0065}ngth===4;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "escaped keys are normalized",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "number lookahead retains ternary syntax",
+      "source": "true ?.30 : false;",
+      "target": true,
+      "native": {
+        "kind": "number",
+        "value": 0.3
+      },
+      "chromium": {
+        "id": "number lookahead retains ternary syntax",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "number",
+          "value": 0.3
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "unnamed callable gets target name only in named evaluation",
+      "source": "let a=1;let b=0;let c; a&&=function(){};b||=()=>{};c??=class{};a.name==='a'&&b.name==='b'&&c.name==='c';",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "unnamed callable gets target name only in named evaluation",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "non-name values and skipped logical right-hand side",
+      "source": "let a=0;let n=0;let b=1;a&&=(++n);b&&=(0,function(){});a===0&&b.name===''&&n===0;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "non-name values and skipped logical right-hand side",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "script-visible ReferenceError preserves left binding",
+      "source": "let a=1;try{a&&=missing;}catch(e){if(!(e instanceof ReferenceError))a=0;}a===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "script-visible ReferenceError preserves left binding",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    }
+  ]
+}
