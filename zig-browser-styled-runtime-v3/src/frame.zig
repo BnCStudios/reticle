@@ -96,6 +96,37 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
     return paintPreparedFrame(allocator, page, options, if (prefs.navigation_links) null else prefs.authored_container_generation orelse 1, null, fonts, output);
 }
 
+/// Bounded, scripts-off, inline-styles-only fixture lane. Unlike the linked
+/// first-frame profile, it makes no claim about an initially absent pointer.
+pub fn scrollFixtureFrame(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, output: *std.Io.Writer) !u32 {
+    const page = try allocator.create(intake.Frame);
+    defer allocator.destroy(page);
+    page.* = .{};
+    var receipt: Certification = .{};
+    try intake.buildWithPreferences(allocator, source, options, .{
+        .body_geometry = .standards_block_fixture,
+        .scroll_behavior = .static_fixed_offset,
+        .plain_root_wheel = true,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+    }, null, &receipt, page);
+    // Start with integral full-width flow, no independent overflow or text
+    // shaping. Broader scopes must supply a root scrollable overflow proof.
+    const body = page.body_geometry orelse return error.UnsupportedScrollFixture;
+    if (body.x != 0 or body.y != 0 or body.width != options.width or
+        page.body_geometry_precision != null or page.result.document_height_64 != null or
+        page.result.document_height != body.height or page.result.lines_written != 0 or
+        page.backdrop != null)
+        return error.UnsupportedScrollFixture;
+    for (page.boxes[0..page.result.boxes_written]) |box| {
+        const rect = box.geometry.rect;
+        if (@as(u64, rect.x) + rect.width > options.width) return error.UnsupportedScrollFixture;
+    }
+    if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
+    page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
+    try paintPreparedFrame(allocator, page, options, null, null, null, output);
+    return page.result.document_height -| options.height;
+}
+
 pub fn paintFrame(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: u32, identities: ?ActionIdentity, output: *std.Io.Writer) !void {
     return paintPreparedFrame(allocator, page, options, generation, identities, null, output);
 }

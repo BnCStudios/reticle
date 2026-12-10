@@ -55,6 +55,20 @@ fn validHTMLFloatingPoint(raw: []const u8) bool {
     return i == raw.len and std.math.isFinite(std.fmt.parseFloat(f64, raw) catch return false);
 }
 
+/// Blink's pinned HTML form-state lane. Disabled, readonly and
+/// willValidate are intentionally separate from these two CSS states.
+pub fn requirement(tag: []const u8, attrs: []const cascade.Attribute) cascade.FormRequirement {
+    const authored = attribute(attrs, "required") != null;
+    if (eq(tag, "textarea") or eq(tag, "select"))
+        return if (authored) .required else .optional;
+    if (eq(tag, "button")) return .optional;
+    if (!eq(tag, "input")) return .not_applicable;
+    const kind = attribute(attrs, "type") orelse "text";
+    for ([_][]const u8{ "hidden", "range", "color", "submit", "image", "reset", "button" }) |not_required|
+        if (eq(kind, not_required)) return .optional;
+    return if (authored) .required else .optional;
+}
+
 pub fn textarea(attrs: []const cascade.Attribute, literal_rcdata: []const u8) ?bool {
     _ = attribute(attrs, "placeholder") orelse return false;
     if (std.mem.indexOfAny(u8, literal_rcdata, "&\x00") != null) return null;
@@ -83,4 +97,18 @@ test "initial input and RCDATA sanitize without guessing unsupported reference b
     try test_.expectEqual(@as(?bool, false), textarea(html, "\r\n\n"));
     try test_.expectEqual(@as(?bool, false), textarea(html, " "));
     try test_.expectEqual(@as(?bool, null), textarea(html, "&#10;"));
+}
+
+test "initial required state follows applicability and boolean presence not string spellings or disabled validation" {
+    const Req = cascade.FormRequirement;
+    const a: []const cascade.Attribute = &.{.{ .name = "required", .value = "false" }, .{ .name = "disabled", .value = "" }};
+    try std.testing.expectEqual(Req.required, requirement("input", a));
+    try std.testing.expectEqual(Req.required, requirement("textarea", a));
+    try std.testing.expectEqual(Req.required, requirement("select", a));
+    try std.testing.expectEqual(Req.optional, requirement("button", a));
+    try std.testing.expectEqual(Req.not_applicable, requirement("fieldset", a));
+    try std.testing.expectEqual(Req.not_applicable, requirement("div", a));
+    try std.testing.expectEqual(Req.optional, requirement("input", &.{.{ .name = "type", .value = "COLOR" }, .{ .name = "required", .value = "" }}));
+    try std.testing.expectEqual(Req.required, requirement("input", &.{.{ .name = "type", .value = "wrong name" }, .{ .name = "required", .value = "" }}));
+    try std.testing.expectEqual(Req.optional, requirement("input", &.{}));
 }

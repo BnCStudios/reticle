@@ -528,6 +528,8 @@ pub const CursorKeyword = CursorValue.Keyword;
 pub const ListStyle = enum { none, disc, circle, decimal, square };
 pub const ListStylePosition = enum { outside, inside };
 
+pub const FormRequirement = enum { required, optional, not_applicable };
+
 pub const Element = struct {
     tag: []const u8,
     xml_names: bool = false,
@@ -541,6 +543,7 @@ pub const Element = struct {
     checked_unproved: bool = false,
     // null means no authority over the current form value.
     placeholder_shown: ?bool = null,
+    form_requirement: ?FormRequirement = null,
     /// Non-HTML or unproved link-capable elements remain null.
     history_free_hyperlink: ?bool = null,
     focus: ?bool = null,
@@ -589,7 +592,7 @@ pub const Element = struct {
     }
 };
 
-const Pseudo = enum { root, archive_document_unmatched_host, proof_hover, empty, disabled, enabled, checked, placeholder_shown, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
+const Pseudo = enum { root, archive_document_unmatched_host, proof_hover, empty, disabled, enabled, checked, placeholder_shown, required, optional, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
 const Nth = struct {
     a: i32,
     b: i32,
@@ -774,6 +777,11 @@ const Compound = struct {
                         false
                     else
                         (element.placeholder_shown orelse return error.UnsupportedSelector),
+                    .required, .optional => if (!element.nameEqual(element.tag, "input") and !element.nameEqual(element.tag, "textarea") and
+                        !element.nameEqual(element.tag, "select") and !element.nameEqual(element.tag, "button"))
+                        false
+                    else
+                        ((element.form_requirement orelse return error.UnsupportedSelector) == (if (p == .required) FormRequirement.required else FormRequirement.optional)),
                     .focus => element.focus orelse return error.UnsupportedSelector,
                     .focus_within => element.focus_within orelse return error.UnsupportedSelector,
                     .first_child => element.first_child,
@@ -1822,6 +1830,23 @@ pub fn singleArchiveEscapedClass(source: []const u8, buffer: []u8) ?[]const u8 {
     return decodeClassProofToken(ident_bytes, buffer);
 }
 
+/// A class is a required host (or a required ancestor for a standalone
+/// descendant marker). Independent of pseudo painting; a present class
+/// is not enough to establish either a selector match or its absence.
+pub fn archiveRequiredPseudoHostClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    if (source.len < 3 or source[0] != '.') return null;
+    var at: usize = 1;
+    const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    const tail = source[at..];
+    const pseudo = std.mem.trimStart(u8, tail, " \t\r\n\x0c");
+    const host = pseudo.len == tail.len;
+    if (!std.ascii.eqlIgnoreCase(pseudo, "::marker") and
+        !std.ascii.eqlIgnoreCase(pseudo, "::-webkit-details-marker") and
+        !(host and (std.ascii.eqlIgnoreCase(pseudo, ":first-line") or std.ascii.eqlIgnoreCase(pseudo, "::first-line"))))
+        return null;
+    return decodeClassProofToken(token, decoded);
+}
+
 fn decodeClassProofToken(ident_bytes: []const u8, buffer: []u8) ?[]const u8 {
     var i: usize = 0;
     var n: usize = 0;
@@ -2432,6 +2457,7 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                         .{ "disabled", .disabled },         .{ "first-child", .first_child },   .{ "last-child", .last_child },       .{ "only-child", .only_child },
                         .{ "focus", .focus },               .{ "focus-within", .focus_within }, .{ "first-of-type", .first_of_type }, .{ "last-of-type", .last_of_type },
                         .{ "only-of-type", .only_of_type }, .{ "placeholder-shown", .placeholder_shown },
+                        .{ "required", .required }, .{ "optional", .optional },
                     }) catch return error.UnsupportedSelector };
                     out.tests_count += 1;
                 }
@@ -8861,8 +8887,17 @@ test "ARIA value comparison stays literal through nested selector functions" {
 test "archive group hover needs a parsed positive singleton functional witness" {
     try std.testing.expect(archiveRequiredNestedHover(".group-hover\\:bg-sky-400\\/15:is(:where(.group):hover *)"));
     try std.testing.expect(archiveRequiredNestedHover(".x:where(.group:hover *)"));
-    for ([_][]const u8{ ".x:is(.group:hover *, .always)", ".x:not(.group:hover *)", ".x:is(:not(:hover) *)",
-        ".x:is(:where(.group:hover) *)", ".x:is(.group:hover *),.always", ".x:is([data-label=':hover'])",
-        ".x:is(.group:hover *)::before", ".x:is(.group:hover *) .child",
+    for ([_][]const u8{
+        ".x:is(.group:hover *, .always)", ".x:not(.group:hover *)",        ".x:is(:not(:hover) *)",
+        ".x:is(:where(.group:hover) *)",  ".x:is(.group:hover *),.always", ".x:is([data-label=':hover'])",
+        ".x:is(.group:hover *)::before",  ".x:is(.group:hover *) .child",
     }) |selector| try std.testing.expect(!archiveRequiredNestedHover(selector));
+}
+
+test "archive pseudo class host proof checks whole selector boundaries" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    for ([_][]const u8{ ".only\\:fixture:first-line", ".only\\:fixture::FIRST-LINE", ".only\\:fixture::marker", ".only\\:fixture \t::marker", ".only\\:fixture ::-webkit-details-marker" }) |simple|
+        try std.testing.expectEqualStrings("only:fixture", archiveRequiredPseudoHostClass(simple, &decoded).?);
+    for ([_][]const u8{ ".only\\:fixture :first-line", ".only\\:fixture::marker,p", ".only\\:fixture > ::marker", ".only\\:fixture::marker:hover", ".only\\:fixture:first-line+div", ".only\\:fixture:is(::marker)" }) |complex|
+        try std.testing.expect(archiveRequiredPseudoHostClass(complex, &decoded) == null);
 }

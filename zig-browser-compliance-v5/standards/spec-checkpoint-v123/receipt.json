@@ -1,0 +1,39 @@
+{
+  "added": 14,
+  "added_modes": 28,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "family_counts": {
+    "Map.groupBy": 14
+  },
+  "inventory_sha256": "aebe24faa9772034cf0c4519b02084a6d30f5cb7b4cd1e0acf288d8c5547f517",
+  "native_test_harness_sha256": "85e2cc4613b6d8ed4214dccfaa0b591f2b27d9dbd652ae8374f2c0fab6afd736",
+  "new_evidence_sha256": "bd2dc59c84f27e7a9b196cc7266fdfd1845dad00ddcf5eefa429ab77b467cf91",
+  "new_paths": [
+    "test/built-ins/Map/groupBy/callback-arg.js",
+    "test/built-ins/Map/groupBy/callback-throws.js",
+    "test/built-ins/Map/groupBy/emptyList.js",
+    "test/built-ins/Map/groupBy/evenOdd.js",
+    "test/built-ins/Map/groupBy/groupLength.js",
+    "test/built-ins/Map/groupBy/invalid-callback.js",
+    "test/built-ins/Map/groupBy/invalid-iterable.js",
+    "test/built-ins/Map/groupBy/iterator-next-throws.js",
+    "test/built-ins/Map/groupBy/length.js",
+    "test/built-ins/Map/groupBy/map-instance.js",
+    "test/built-ins/Map/groupBy/name.js",
+    "test/built-ins/Map/groupBy/negativeZero.js",
+    "test/built-ins/Map/groupBy/string.js",
+    "test/built-ins/Map/groupBy/toPropertyKey.js"
+  ],
+  "patch_sha256": "4f82ebb638909a99ab1e6918c13ad21ad51675c3c440fa791a8bf679b515453f",
+  "percentage": 16.532917223956012,
+  "population": 53832,
+  "previous": 8886,
+  "previous_ledger_sha256": "f5327f7c9375758fb9f60a55472ec893bc0c948eb476a927ee8628cd42ba8e54",
+  "retention_sha256": "ee8b5a5b780207ac8bdd038a52371e6709602015dd3ec94893b0dfe45a4966c9",
+  "revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "verified": 8900,
+  "source_sha256": "c635e96a338d69d90d6bf0aaa54ac0c9120280a67008fa28e9008abb2b898b7d",
+  "weak_retained_modes": 439,
+  "prior_retained_raw_modes": 17618,
+  "cli_holdout_sha256": "67a3ac512dd45259c5ed57377af425ea8a7630438cf8cc369c48c1a71f5d5076"
+}

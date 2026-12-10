@@ -518,6 +518,7 @@ pub const Block = struct {
     border_only_flex_rule: bool = false,
     exact_sidebar_nav_item: bool = false,
     proven_nav_row: bool = false,
+    capped_nested_row: bool = false,
     /// One proved replaced inline and the host line box it determines.
     replaced_line: ?struct { width_64: u32, height_64: u32 } = null,
     precise_inline_replaced: bool = false,
@@ -1638,6 +1639,12 @@ fn preciseTrackGroup(row: FlexRow, children: []const Block) bool {
 fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[max_blocks]Prepared, opt: Options) LayoutError!void {
     const start = container + 1;
     const row = blocks[container].flex_row.?;
+    if (blocks[container].capped_nested_row) {
+        if (row.direction != .row or row.wrap or row.wrap_reverse or row.justify != .space_between or
+            row.alignment != .start or end <= start or end - start > 16)
+            return error.UnsupportedNestedFlex;
+        return finishAdvancedFlex(container, end, blocks, prepared, opt, true);
+    }
     if ((blocks[container].nested_max_row and blocks[container].measured_nested_row_inline_64 != null) or
         ((blocks[container].precise_ordinary_row or blocks[container].proven_nav_row) and blocks[container].resolved_inline_basis_64 != null) or
         (blocks[container].measured_detached_flex_inline_64 != null and row.direction == .row))
@@ -2685,7 +2692,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 container = i;
             }
             if (block.flex_row != null) {
-                if (block.kind != .text or block.text.len != 0 or block.font != null or blocks[parent].flow_parent != null or
+                if (block.kind != .text or block.text.len != 0 or block.font != null or (!block.capped_nested_row and blocks[parent].flow_parent != null) or
                     blocks[parent].columns != null or block.columns != null or block.floating != null or block.clear_float != .none)
                     return error.UnsupportedNestedFlex;
                 const bp = blocks[parent];
@@ -2884,7 +2891,17 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             try fitContentChildren(blocks, i)
         else
             null;
-        var model = if (block.flow_parent != null and block.flex_row != null)
+        var model = if (block.capped_nested_row) capped: {
+            const parent = block.flow_parent orelse return error.UnsupportedNestedFlex;
+            if (blocks[parent].flow_parent == null or prepared[parent].model.inline_px64 != null or
+                block.flex_row == null or block.relative_width != 100 or block.box_sizing != .border_box or
+                block.max_width == null or block.max_width.? != .px or block.content_width != null or
+                block.min_width != null or block.margin.left != 0 or block.margin.right != 0 or
+                !block.auto_margin.left or !block.auto_margin.right or block.percent_padding.any() or
+                block.rtl_containing or block.fractional_width != null or block.flow_root)
+                return error.UnsupportedNestedFlex;
+            break :capped try modelFor(local, block);
+        } else if (block.flow_parent != null and block.flex_row != null)
             try modelForNestedFlex(local, block, prepared[block.flow_parent.?].model)
         else if (block.fractional_width != null or flex_basis_64 != null)
             try modelForFractional(local, block, flex_basis_64)
@@ -3102,6 +3119,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             return error.UnsupportedGridScope;
         prepared[i] = .{
             .model = model,
+            .inline_offset_px64 = if (block.capped_nested_row and
+                (local.width - model.content_width - model.content_inset.horizontal()) % 2 != 0) 32 else 0,
             .inline_line = atomic_line,
             .fit_content_children = nested_intrinsic != null,
             .height_64 = box_height_64,
@@ -3166,6 +3185,11 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             // with the carrier, before any caller-owned output is changed.
         } else if (item.parent orelse block.flow_parent) |parent| {
             item.x += prepared[parent].x;
+            if (blocks[parent].capped_nested_row) {
+                const residual = @as(u32, item.inline_offset_px64) + prepared[parent].inline_offset_px64;
+                item.x += residual / subpixels_per_px;
+                item.inline_offset_px64 = @intCast(residual % subpixels_per_px);
+            }
             item.y_64 += prepared[parent].y_64;
         } else {
             const previous_end = flow.y;
@@ -3497,7 +3521,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             }
             // The nested flex host's model is already in parent-border
             // space; each leaf still uses the actual row content box.
-            if (block.flex_row == null) child.x += inset.left;
+            if (block.flex_row == null or block.capped_nested_row) child.x += inset.left;
             child.y_64 += inset.top * subpixels_per_px;
         }
         const used = try flow.finish(0);

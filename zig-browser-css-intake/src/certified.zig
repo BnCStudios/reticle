@@ -334,7 +334,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         const checked = cascade.parseInto(rule, css_profile, parsed);
         if (checked) |_| {} else |err| {
             if (css_profile.archiveEscapes() and (err == error.UnsupportedSelector or err == error.SelectorLimit) and
-                allArchiveGroupArmsAbsent(selector, index))
+                allArchivePositiveArmsAbsent(selector, index))
             {
                 recordAbsent(receipt, trace, selector, index, false, false);
                 continue;
@@ -343,7 +343,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 (err == error.UnsupportedValue or err == error.UnsupportedProperty or err == error.UnsupportedSelector or err == error.SelectorLimit))
             {
                 var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
-                const required = if (err == error.SelectorLimit)
+                const required = cascade.archiveRequiredPseudoHostClass(selector, &decoded) orelse if (err == error.SelectorLimit)
                     cascade.archiveRequiredDeepPositiveClass(selector, &decoded)
                 else
                     cascade.archiveRequiredFailedCompoundClass(selector, &decoded);
@@ -436,7 +436,7 @@ fn recordAbsent(receipt: *Receipt, trace: Trace, selector: []const u8, index: re
 
 /// Unlike pruning a false arm, every arm must establish an independently
 /// absent required class. Any unknown or live class keeps the rule intact.
-fn allArchiveGroupArmsAbsent(selector: []const u8, index: Index) bool {
+fn allArchivePositiveArmsAbsent(selector: []const u8, index: Index) bool {
     var at: usize = 0;
     var count: usize = 0;
     var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
@@ -447,7 +447,7 @@ fn allArchiveGroupArmsAbsent(selector: []const u8, index: Index) bool {
         if (index.contains(index.ctx, .class, class)) return false;
         count += 1;
     }
-    return count >= 2;
+    return count != 0;
 }
 
 fn validateCompact(scratch: std.mem.Allocator, rule: []const u8, parsed: *cascade.Program, trace: Trace, receipt: *Receipt, css_profile: cascade.SourceProfile) !void {
@@ -655,12 +655,12 @@ test "complete failed selector group requires each positive class absent" {
     };
     var present = false;
     const index: Index = .{ .ctx = &present, .contains = Seen.contains };
-    try std.testing.expect(allArchiveGroupArmsAbsent(group, index));
+    try std.testing.expect(allArchivePositiveArmsAbsent(group, index));
     const common = ".other:is(:where(.group):has(.dynamic) *):is(:where(.group):not(:has(:is([data-hover],[data-focus]))) *)";
     try std.testing.expect(group.len + common.len + 1 > cascade.max_selector_bytes);
-    try std.testing.expect(allArchiveGroupArmsAbsent(group ++ "," ++ common, index));
+    try std.testing.expect(allArchivePositiveArmsAbsent(group ++ "," ++ common, index));
     for ([_][]const u8{ group ++ ",",group ++ ",p",group ++ ",.other:not(:hover)",group ++ ",,.x:is(.body *)" }) |uncertain|
-        try std.testing.expect(!allArchiveGroupArmsAbsent(uncertain, index));
+        try std.testing.expect(!allArchivePositiveArmsAbsent(uncertain, index));
     var receipt: Receipt = .{};
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -670,7 +670,63 @@ test "complete failed selector group requires each positive class absent" {
     try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
     present = true;
     receipt = .{};
-    try std.testing.expect(!allArchiveGroupArmsAbsent(group, index));
+    try std.testing.expect(!allArchivePositiveArmsAbsent(group, index));
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, raw, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "missing positive subject can disprove a single unsupported logical selector" {
+    const a = std.testing.allocator;
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const subject: *const []const u8 = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or std.mem.eql(u8, name, subject.*);
+        }
+    };
+    const raw = ".peer-invalid\\:visible:is(:where(.peer):invalid~*)";
+    var live: []const u8 = "other";
+    const index: Index = .{ .ctx = @ptrCast(&live), .contains = Seen.contains };
+    try std.testing.expect(allArchivePositiveArmsAbsent(raw, index));
+    try std.testing.expect(!allArchivePositiveArmsAbsent(raw ++ " .other", index));
+    try std.testing.expect(!allArchivePositiveArmsAbsent(raw ++ "+.other", index));
+    try std.testing.expect(!allArchivePositiveArmsAbsent(raw ++ "::before", index));
+    try std.testing.expect(!allArchivePositiveArmsAbsent(raw ++ ",.other:is(:invalid)", index));
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const scratch = arena.allocator();
+    var receipt: Receipt = .{};
+    const projected = try projectLayeredWithOffsets(scratch, scratch, raw ++ "{visibility:visible}p{color:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("p{color:red}", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    receipt = .{};
+    live = "peer-invalid:visible";
+    try std.testing.expect(!allArchivePositiveArmsAbsent(raw, index));
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(scratch, scratch, raw ++ "{visibility:visible}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "missing generated pseudo host never bypasses live first-line or marker selectors" {
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "must:exist"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{ ".must\\:exist:first-line", ".must\\:exist::marker", ".must\\:exist ::marker", ".must\\:exist ::-webkit-details-marker" }) |selector| {
+        const css = try std.fmt.allocPrint(a, "{s}{{color:red}}p{{color:blue}}", .{selector});
+        var receipt: Receipt = .{};
+        present = false;
+        const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked);
+        try std.testing.expectEqualStrings("p{color:blue}", projected);
+        try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+        present = true;
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    }
 }

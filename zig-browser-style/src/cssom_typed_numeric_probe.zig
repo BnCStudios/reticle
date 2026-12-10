@@ -1,9 +1,10 @@
 //! Transport for the actual bounded Typed OM numeric objects.
 const std = @import("std");
 const typed = @import("cssom_typed_numeric.zig");
+const parser = @import("cssom_typed_numeric_parser.zig");
 const Decl = @import("cssom_declarations.zig");
 const Request = struct {
-    mode: enum { unit, factory, property, declaration, math },
+    mode: enum { unit, factory, property, declaration, math, numeric_parse },
     value: f64 = 0,
     unit: []const u8 = "number",
     assign: ?f64 = null,
@@ -17,6 +18,7 @@ const Request = struct {
     method: ?typed.Store.Method = null,
     arguments: []const u8 = &.{},
     export_tree: bool = false,
+    serialize_math: bool = false,
 };
 const Entry = struct {
     op: typed.Op,
@@ -78,8 +80,8 @@ pub fn main(init: std.process.Init) u8 {
 }
 
 fn result(r: Request, serial: *[256]u8, terms: *typed.ConvertedSum, graph: *Graph) typed.Fault!Response {
-    if (r.mode == .math) {
-        if (r.entries.len > 64 or r.entries.len == 0) return error.Unsupported;
+    if (r.mode == .math or r.mode == .numeric_parse) {
+        if (r.mode == .math and (r.entries.len > 64 or r.entries.len == 0)) return error.Unsupported;
         var s: typed.Store = .{};
         for (r.entries) |node| {
             _ = if (node.op == .unit)
@@ -89,7 +91,7 @@ fn result(r: Request, serial: *[256]u8, terms: *typed.ConvertedSum, graph: *Grap
             else
                 try s.make(node.op, node.args);
         }
-        const receiver = r.target orelse @as(u8, @intCast(s.len - 1));
+        const receiver = if (r.mode == .numeric_parse) try parser.parse(&s, r.source) else r.target orelse @as(u8, @intCast(s.len - 1));
         const chosen = if (r.method) |m| try s.apply(m, receiver, r.arguments) else receiver;
         if (r.to_sum) |order| {
             terms.* = try s.toSum(chosen, order);
@@ -113,6 +115,11 @@ fn result(r: Request, serial: *[256]u8, terms: *typed.ConvertedSum, graph: *Grap
             out.equal = true;
             for (r.equals) |other| out.equal = out.equal.? and s.equals(chosen, other);
         }
+        if (r.serialize_math) {
+            const serialized = try parser.serialize(&s, chosen);
+            @memcpy(serial[0..serialized.len], serialized.slice());
+            out.serialized = serial[0..serialized.len];
+        }
         if (r.export_tree) {
             _ = try graph.build(&s, chosen);
             out.tree = graph.objects[0..graph.len];
@@ -128,7 +135,7 @@ fn result(r: Request, serial: *[256]u8, terms: *typed.ConvertedSum, graph: *Grap
             block.setText(r.source) catch return error.Unsupported;
             break :value try typed.fromDeclaration(&block, r.property);
         },
-        .math => unreachable,
+        .math, .numeric_parse => unreachable,
     };
     if (r.assign) |next| try v.set(next);
     if (r.to) |u| v = try v.to(u);

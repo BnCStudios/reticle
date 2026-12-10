@@ -1,0 +1,2652 @@
+{
+  "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native": "036eeb7373c200ce4d8abf81fda70b6e76e1c22deac86e0efa78ee7bb2a8ed3e",
+  "results": [
+    {
+      "source": "calc(1in + 2em - 1px)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 95,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(95px + 2em)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 95,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(95px + 2em)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px + (2em - 3vh))",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            },
+            {
+              "op": "negate",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 3,
+                  "unit": "vh"
+                }
+              ]
+            }
+          ]
+        },
+        "serialized": "calc(1px + 2em - 3vh)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            },
+            {
+              "op": "negate",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 3,
+                  "unit": "vh"
+                }
+              ]
+            }
+          ]
+        },
+        "serialized": "calc(1px + 2em - 3vh)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px - (2em + 3vh))",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "negate",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 2,
+                  "unit": "em"
+                }
+              ]
+            },
+            {
+              "op": "negate",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 3,
+                  "unit": "vh"
+                }
+              ]
+            }
+          ]
+        },
+        "serialized": "calc(1px - 2em - 3vh)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "negate",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 2,
+                  "unit": "em"
+                }
+              ]
+            },
+            {
+              "op": "negate",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 3,
+                  "unit": "vh"
+                }
+              ]
+            }
+          ]
+        },
+        "serialized": "calc(1px - 2em - 3vh)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px + 2em + 3vw + 4em)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 6,
+              "unit": "em"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 3,
+              "unit": "vw"
+            }
+          ]
+        },
+        "serialized": "calc(1px + 6em + 3vw)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 6,
+              "unit": "em"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 3,
+              "unit": "vw"
+            }
+          ]
+        },
+        "serialized": "calc(1px + 6em + 3vw)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(2em - 1em)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(1em)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(1em)"
+      },
+      "match": true
+    },
+    {
+      "source": "min(2em,1em)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "min",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "min(2em, 1em)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "min",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "min(2em, 1em)"
+      },
+      "match": true
+    },
+    {
+      "source": "min(2.54cm,2in)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "unit",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "value": 96,
+          "unit": "px"
+        },
+        "serialized": "96px"
+      },
+      "chromium": {
+        "tree": {
+          "op": "unit",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "value": 96,
+          "unit": "px"
+        },
+        "serialized": "96px"
+      },
+      "match": true
+    },
+    {
+      "source": "clamp(10px,0px,5px)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "unit",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "value": 10,
+          "unit": "px"
+        },
+        "serialized": "10px"
+      },
+      "chromium": {
+        "tree": {
+          "op": "unit",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "value": 10,
+          "unit": "px"
+        },
+        "serialized": "10px"
+      },
+      "match": true
+    },
+    {
+      "source": "max(5%,2%)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "max",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "percent_hint": null,
+              "value": 5,
+              "unit": "percent"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "percent"
+            }
+          ]
+        },
+        "serialized": "max(5%, 2%)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "max",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "percent_hint": null,
+              "value": 5,
+              "unit": "percent"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "percent"
+            }
+          ]
+        },
+        "serialized": "max(5%, 2%)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1s + 500ms)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1.5,
+              "unit": "s"
+            }
+          ]
+        },
+        "serialized": "calc(1.5s)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1.5,
+              "unit": "s"
+            }
+          ]
+        },
+        "serialized": "calc(1.5s)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1rad)",
+      "serialization_compared": false,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 57.29577951308232,
+              "unit": "deg"
+            }
+          ]
+        },
+        "serialized": "calc(57.29577951308232deg)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 57.29577951308232,
+              "unit": "deg"
+            }
+          ]
+        },
+        "serialized": "calc(57.2958deg)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1kHz)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1000,
+              "unit": "hz"
+            }
+          ]
+        },
+        "serialized": "calc(1000hz)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1000,
+              "unit": "hz"
+            }
+          ]
+        },
+        "serialized": "calc(1000hz)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(2% * 2%)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "product",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "percent"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "percent"
+            }
+          ]
+        },
+        "serialized": "calc(2% * 2%)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "product",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "percent"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "percent"
+            }
+          ]
+        },
+        "serialized": "calc(2% * 2%)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(9em / 2px)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "product",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 9,
+              "unit": "em"
+            },
+            {
+              "op": "invert",
+              "powers": [
+                -1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 2,
+                  "unit": "px"
+                }
+              ]
+            }
+          ]
+        },
+        "serialized": "calc(9em / 2px)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "product",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 9,
+              "unit": "em"
+            },
+            {
+              "op": "invert",
+              "powers": [
+                -1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 2,
+                  "unit": "px"
+                }
+              ]
+            }
+          ]
+        },
+        "serialized": "calc(9em / 2px)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px * (2 / 3px))",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "product",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "product",
+              "powers": [
+                -1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 2,
+                  "unit": "number"
+                },
+                {
+                  "op": "invert",
+                  "powers": [
+                    -1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "args": [
+                    {
+                      "op": "unit",
+                      "powers": [
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "percent_hint": null,
+                      "value": 3,
+                      "unit": "px"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "serialized": "calc(1px * (2 / 3px))"
+      },
+      "chromium": {
+        "tree": {
+          "op": "product",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "product",
+              "powers": [
+                -1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "args": [
+                {
+                  "op": "unit",
+                  "powers": [
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "value": 2,
+                  "unit": "number"
+                },
+                {
+                  "op": "invert",
+                  "powers": [
+                    -1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "percent_hint": null,
+                  "args": [
+                    {
+                      "op": "unit",
+                      "powers": [
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "percent_hint": null,
+                      "value": 3,
+                      "unit": "px"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "serialized": "calc(1px * (2 / 3px))"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(2 * (1px + 1em))",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(2px + 2em)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(2px + 2em)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px * 2px / 3)",
+      "serialization_compared": false,
+      "native": {
+        "tree": {
+          "op": "product",
+          "powers": [
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 0.3333333333333333,
+              "unit": "number"
+            }
+          ]
+        },
+        "serialized": "calc(1px * 2px * 0.3333333333333333)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "product",
+          "powers": [
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 0.3333333333333333,
+              "unit": "number"
+            }
+          ]
+        },
+        "serialized": "calc(1px * 2px * 0.333333)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px + 2em * 3)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 6,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(1px + 6em)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 6,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(1px + 6em)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(.5e2pX)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 50,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(50px)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 50,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(50px)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1 + 2",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 3,
+              "unit": "number"
+            }
+          ]
+        },
+        "serialized": "calc(3)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 3,
+              "unit": "number"
+            }
+          ]
+        },
+        "serialized": "calc(3)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px/* */ + /* */2px)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 3,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(3px)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 3,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(3px)"
+      },
+      "match": true
+    },
+    {
+      "source": "c\\61lc(1\\70x + 2px)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 3,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(3px)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 3,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(3px)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px + 2em /*)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(1px + 2em)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 1,
+              "unit": "px"
+            },
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "em"
+            }
+          ]
+        },
+        "serialized": "calc(1px + 2em)"
+      },
+      "match": true
+    },
+    {
+      "source": "-webkit-calc(2px)",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "unit",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "value": 2,
+          "unit": "px"
+        },
+        "serialized": "2px"
+      },
+      "chromium": {
+        "tree": {
+          "op": "unit",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "value": 2,
+          "unit": "px"
+        },
+        "serialized": "2px"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(8px / sign(2px))",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 8,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(8px)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 8,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(8px)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(pi * 2px)",
+      "serialization_compared": false,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 6.283185307179586,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(6.283185307179586px)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 6.283185307179586,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(6.28319px)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(abs(-2px))",
+      "serialization_compared": true,
+      "native": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(2px)"
+      },
+      "chromium": {
+        "tree": {
+          "op": "sum",
+          "powers": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "percent_hint": null,
+          "args": [
+            {
+              "op": "unit",
+              "powers": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "percent_hint": null,
+              "value": 2,
+              "unit": "px"
+            }
+          ]
+        },
+        "serialized": "calc(2px)"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px/**/+/**/2px)",
+      "serialization_compared": false,
+      "native": {
+        "fault": "SyntaxError"
+      },
+      "chromium": {
+        "fault": "SyntaxError"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px + 2s)",
+      "serialization_compared": false,
+      "native": {
+        "fault": "SyntaxError"
+      },
+      "chromium": {
+        "fault": "SyntaxError"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1% + 2s)",
+      "serialization_compared": false,
+      "native": {
+        "fault": "SyntaxError"
+      },
+      "chromium": {
+        "fault": "SyntaxError"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px +)",
+      "serialization_compared": false,
+      "native": {
+        "fault": "SyntaxError"
+      },
+      "chromium": {
+        "fault": "SyntaxError"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px) 2",
+      "serialization_compared": false,
+      "native": {
+        "fault": "SyntaxError"
+      },
+      "chromium": {
+        "fault": "SyntaxError"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1fr)",
+      "serialization_compared": false,
+      "native": {
+        "fault": "SyntaxError"
+      },
+      "chromium": {
+        "fault": "SyntaxError"
+      },
+      "match": true
+    },
+    {
+      "source": "1number",
+      "serialization_compared": false,
+      "native": {
+        "fault": "SyntaxError"
+      },
+      "chromium": {
+        "fault": "SyntaxError"
+      },
+      "match": true
+    },
+    {
+      "source": "clamp(1px, 2px,)",
+      "serialization_compared": false,
+      "native": {
+        "fault": "SyntaxError"
+      },
+      "chromium": {
+        "fault": "SyntaxError"
+      },
+      "match": true
+    },
+    {
+      "source": "calc(1px / sign(2em))",
+      "serialization_compared": false,
+      "native": {
+        "fault": "SyntaxError"
+      },
+      "chromium": {
+        "fault": "SyntaxError"
+      },
+      "match": true
+    }
+  ]
+}

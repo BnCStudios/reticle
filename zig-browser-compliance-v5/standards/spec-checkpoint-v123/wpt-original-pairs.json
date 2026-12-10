@@ -1,0 +1,119 @@
+{
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "cases": [
+    {
+      "url": "/css/css-position/position-static-001.html",
+      "test": "css/css-position/position-static-001.html",
+      "test_blob": "38647cbb0feb64a50cf176379cbdcd8c4f189812",
+      "reference": "css/reference/ref-filled-green-200px-square.html",
+      "reference_blob": "d8d71f86201219171c2a6f84eab9cfb987da879e",
+      "operator": "==",
+      "chromium": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1",
+        "reference_rgb_sha256": "a26a7a3fedf931e19dff0c21827d7f6a11d5404b8982ea53c2f9b21f30fd7aa1"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "295883f6774c0671755bea096da3073f8513efae9e2000fc00f24e2ad5dbb6d9",
+        "reference_rgb_sha256": "295883f6774c0671755bea096da3073f8513efae9e2000fc00f24e2ad5dbb6d9"
+      },
+      "paired": "both_match_upstream_relationship"
+    },
+    {
+      "url": "/css/css-backgrounds/background-size/background-size-near-zero-color.html",
+      "test": "css/css-backgrounds/background-size/background-size-near-zero-color.html",
+      "test_blob": "b85895b85b27f20269eb69788cfc4b755ae009d0",
+      "reference": "css/css-backgrounds/background-size/reference/background-size-near-zero-ref.html",
+      "reference_blob": "ebd2d860cec74ba0d535637934aca8dadf90571d",
+      "operator": "==",
+      "chromium": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "3593e85c2768feca481858375a31a22a70e3c485e815d5f13cc37f84fbc05160",
+        "reference_rgb_sha256": "3593e85c2768feca481858375a31a22a70e3c485e815d5f13cc37f84fbc05160"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "3593e85c2768feca481858375a31a22a70e3c485e815d5f13cc37f84fbc05160",
+        "reference_rgb_sha256": "3593e85c2768feca481858375a31a22a70e3c485e815d5f13cc37f84fbc05160"
+      },
+      "paired": "both_match_upstream_relationship"
+    },
+    {
+      "url": "/css/css-backgrounds/background-color-body-propagation-001.html",
+      "test": "css/css-backgrounds/background-color-body-propagation-001.html",
+      "test_blob": "4cfc36033d403ade4a2bf48bde48eb0d6a82c21b",
+      "reference": "css/css-backgrounds/background-color-body-propagation-ref.html",
+      "reference_blob": "1a138740de91c7aca95757c0b8daef0feef0b9d2",
+      "operator": "==",
+      "chromium": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "e62c0cec8775bf0ca05c24f8264e82190b027a0fd11ec8918dae212eda2676ab",
+        "reference_rgb_sha256": "e62c0cec8775bf0ca05c24f8264e82190b027a0fd11ec8918dae212eda2676ab"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "5d143978f63594e75fafed413b3caaa513b98c7b842367b377e864ce2dbe7397",
+        "reference_rgb_sha256": "5d143978f63594e75fafed413b3caaa513b98c7b842367b377e864ce2dbe7397"
+      },
+      "paired": "both_match_upstream_relationship"
+    },
+    {
+      "url": "/css/css-text-decor/text-decoration-shorthands-001.html",
+      "test": "css/css-text-decor/text-decoration-shorthands-001.html",
+      "test_blob": "01654e503aaa8f34c4e0fd8f6fd271412cc61269",
+      "reference": "css/css-text-decor/reference/text-decoration-shorthands-001-ref.html",
+      "reference_blob": "55436218b83199d3d49accaa9cdcc2e6f0753ef7",
+      "operator": "==",
+      "chromium": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "bdb049b61ffd47ca61e08074cec694f6b824cf8dce95503a909597848700c1e5",
+        "reference_rgb_sha256": "bdb049b61ffd47ca61e08074cec694f6b824cf8dce95503a909597848700c1e5"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "f70b6cbdff7f1b9e8f9398a5a85ccddaa7b02c8e472bd4453e73fb06db263ade",
+        "reference_rgb_sha256": "f70b6cbdff7f1b9e8f9398a5a85ccddaa7b02c8e472bd4453e73fb06db263ade"
+      },
+      "paired": "both_match_upstream_relationship"
+    },
+    {
+      "url": "/css/css-ui/outline-style-014.html",
+      "test": "css/css-ui/outline-style-014.html",
+      "test_blob": "52440db87df84ff7f6e479f0633cb15eaca639fa",
+      "reference": "css/css-ui/reference/outline-style-014-ref.html",
+      "reference_blob": "345be332be504f37a277788697a5047d60498aa8",
+      "operator": "==",
+      "chromium": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "d1c66a3d6a886731ce12e080c58774473a2af3418d39c6b916df4ad51ce3c625",
+        "reference_rgb_sha256": "d1c66a3d6a886731ce12e080c58774473a2af3418d39c6b916df4ad51ce3c625"
+      },
+      "zig": {
+        "status": "pass",
+        "different_pixels": 0,
+        "test_rgb_sha256": "01612a12ec9b54fac76efc043ec591f3c99cc6bd31269ec0929caff5bb7b9057",
+        "reference_rgb_sha256": "01612a12ec9b54fac76efc043ec591f3c99cc6bd31269ec0929caff5bb7b9057"
+      },
+      "paired": "both_match_upstream_relationship"
+    }
+  ],
+  "provisional_matches": [
+    "/css/css-position/position-static-001.html",
+    "/css/css-backgrounds/background-size/background-size-near-zero-color.html",
+    "/css/css-backgrounds/background-color-body-propagation-001.html",
+    "/css/css-text-decor/text-decoration-shorthands-001.html",
+    "/css/css-ui/outline-style-014.html"
+  ],
+  "renderer_sha256": "126c63bf1786dd968240ca164fecb0247bbfcf7d9229c279171506ebfbb44137",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+}

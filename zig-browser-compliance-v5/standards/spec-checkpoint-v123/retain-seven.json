@@ -1,0 +1,53 @@
+{
+  "results": [
+    {
+      "id": "/css/css-typed-om/factory-absolute-length.html",
+      "source_sha256": "8b55861c64290b33e99bbc8a66152a574fe3b365b95fbb787d38d159aa4d0617",
+      "native_receipt_identical": true,
+      "cases": 7,
+      "requests": 21
+    },
+    {
+      "id": "/css/css-typed-om/factory-duration.html",
+      "source_sha256": "bcaf6fd1791e8b342352a818ee6f6df63a2f3725d8860d8b1c9444a1957e7551",
+      "native_receipt_identical": true,
+      "cases": 2,
+      "requests": 6
+    },
+    {
+      "id": "/css/css-typed-om/factory-font-relative-length.html",
+      "source_sha256": "dc31e64722a23d04109af9a8e85ff73e5b8d004ae5d2048689e89b1f78f798ab",
+      "native_receipt_identical": true,
+      "cases": 12,
+      "requests": 36
+    },
+    {
+      "id": "/css/css-typed-om/factory-frequency.html",
+      "source_sha256": "d156da001f79a191558e0cb6737811d34a347aec3dcc62792d8ed2f1a8662a8f",
+      "native_receipt_identical": true,
+      "cases": 2,
+      "requests": 6
+    },
+    {
+      "id": "/css/css-typed-om/stylevalue-subclasses/numeric-objects/toSum.tentative.html",
+      "source_sha256": "4b6fbb0c77a0ed9e546f31051efea00383d3e89d120534f6d6d388b044bd6a70",
+      "native_receipt_identical": true,
+      "cases": 11,
+      "requests": 34
+    },
+    {
+      "id": "/css/css-typed-om/stylevalue-subclasses/numeric-objects/to.tentative.any.html",
+      "source_sha256": "ab77500987c5be3d5ea71abb3531df83b069b4a5d6fb984b13189f411b2d78a5",
+      "native_receipt_identical": true,
+      "cases": 19,
+      "requests": 106
+    },
+    {
+      "id": "/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.html",
+      "source_sha256": "a3564cb1f7e399376f4a7237688fe2a87ef353dd415dca98e995d1673f63c957",
+      "native_receipt_identical": true,
+      "cases": 67,
+      "requests": 113
+    }
+  ]
+}

@@ -286,9 +286,10 @@ const CollectionOp = enum {
     weakSetDelete,
     weakGetOrInsert,
     weakGetOrInsertComputed,
+    mapGroupBy,
 
     fn weakMethod(op: CollectionOp) bool {
-        return @backingInt(op) >= @backingInt(CollectionOp.weakGet);
+        return @backingInt(op) >= @backingInt(CollectionOp.weakGet) and op != .mapGroupBy;
     }
 
     fn constructorKind(op: CollectionOp) ?CollectionKind {
@@ -4122,9 +4123,10 @@ const Parser = struct {
             .mapGetOrInsert, .weakGetOrInsert => "getOrInsert",
             .mapGetOrInsertComputed, .weakGetOrInsertComputed => "getOrInsertComputed",
             .setIteratorNext, .mapIteratorNext => "next",
+            .mapGroupBy => "groupBy",
         }, .length = switch (op) {
             .Map, .Set, .WeakMap, .WeakSet, .mapClear, .setClear, .mapKeys, .mapValues, .mapEntries, .setValues, .setEntries, .setIteratorNext, .mapIteratorNext => 0,
-            .mapSet, .mapGetOrInsert, .mapGetOrInsertComputed, .weakSet, .weakGetOrInsert, .weakGetOrInsertComputed => 2,
+            .mapSet, .mapGetOrInsert, .mapGetOrInsertComputed, .mapGroupBy, .weakSet, .weakGetOrInsert, .weakGetOrInsertComputed => 2,
             else => 1,
         } };
     }
@@ -4214,8 +4216,30 @@ const Parser = struct {
         const iterator = try self.callFunction(method, &.{}, receiver);
         if (iterator == .callable) return error.UnsupportedSyntax;
         if (iterator != .object) return self.raiseNativeException(.TypeError);
+        return self.iteratorRecord(iterator);
+    }
+
+    fn iteratorRecord(self: *Parser, iterator: Value) Error!IteratorRecord {
         const next = try self.propertyGet(.{ .object = iterator.object, .key = try heap.Key.fromAscii("next") });
         return .{ .iterator = iterator, .next = next };
+    }
+
+    fn collectionDefaultIterator(self: *Parser, source: Value) Error!?IteratorRecord {
+        if (self.state.collection_iterators[source.object.slot]) |cursor| {
+            const brand = self.state.collections[cursor.owner.slot].?.brand;
+            const prototype = self.state.collection_iterator_prototypes[@backingInt(brand)].?;
+            if ((try self.objectIntrinsic(.isPrototypeOf, .{ .object = prototype }, &.{source})).truthy())
+                return try self.iteratorRecord(source);
+        }
+        if (self.state.collections[source.object.slot]) |collection| {
+            if (collection.brand.weak()) return null;
+            const prototype = try self.collectionPrototype(collection.brand);
+            if ((try self.objectIntrinsic(.isPrototypeOf, .{ .object = prototype }, &.{source})).truthy()) {
+                const cursor = try self.makeCollectionIterator(source.object, if (collection.brand == .Map) .map_pair else .key);
+                return try self.iteratorRecord(cursor);
+            }
+        }
+        return null;
     }
 
     fn setKeysStep(self: *Parser, record: IteratorRecord) Error!?Value {
@@ -4339,6 +4363,7 @@ const Parser = struct {
         try self.charge(true);
         const brand: CollectionKind = switch (op) {
             .Map, .Set, .WeakMap, .WeakSet => return self.raiseNative(.TypeError),
+            .mapGroupBy => return self.mapGroupBy(if (args.len > 0) args[0] else .undefined, if (args.len > 1) args[1] else .undefined),
             .weakGet, .weakSet, .weakMapHas, .weakMapDelete, .weakGetOrInsert, .weakGetOrInsertComputed => .WeakMap,
             .weakAdd, .weakSetHas, .weakSetDelete => .WeakSet,
             .setIteratorNext => return self.collectionNextResult(.Set, receiver),
@@ -5858,7 +5883,7 @@ const Parser = struct {
             ref.methodAs(NumberMember, CallableRef.number_native_base) != null or
             ref.methodAs(StaticBuiltin, CallableRef.static_native_base) != null or
             (if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |method| method != .Object and method != .Array else false) or
-            (if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op| op.weakMethod() else false) or
+            (if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op| (op.weakMethod() or op == .mapGroupBy) else false) or
             ref.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base) != null or
             (ref.epoch == 0 and ref.index == CallableRef.boolean_native_base);
     }
@@ -5941,7 +5966,7 @@ const Parser = struct {
         }
         if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |native| {
             // Constructors have existing separate prototype resolution.
-            if (native != .Map and native != .Set) {
+            if (native != .Set) {
                 const i: usize = @backingInt(native);
                 if (self.state.collection_function_properties[i]) |obj| return obj;
                 const obj = try self.state.objects.create(.ordinary);
@@ -5951,6 +5976,7 @@ const Parser = struct {
                 if (native.constructorKind()) |kind| try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("prototype"), .{
                     .value = .{ .object = try self.collectionPrototype(kind) },
                 });
+                if (native == .Map) try self.state.objects.seedIntrinsic(obj, try heap.Key.fromAscii("groupBy"), collectionIntrinsic(.mapGroupBy));
                 self.state.collection_function_properties[i] = obj;
                 return obj;
             }
@@ -6465,6 +6491,63 @@ const Parser = struct {
         return .{ .object = target };
     }
 
+    fn mapGroupBy(self: *Parser, items: Value, callback: Value) Error!Value {
+        if (items == .undefined or items == .null or callback != .callable) return self.raiseNative(.TypeError);
+        const target = try self.makeCollection(.Map, &.{});
+        if (items == .callable) return error.UnsupportedSyntax;
+        if (items == .object) {
+            const symbol: Property = .{ .object = items.object, .key = .{ .symbol = @backingInt(SymbolName.iterator) } };
+            const record: ?IteratorRecord = if (try self.locateProperty(symbol, false) != null) explicit: {
+                const method = try self.propertyGet(symbol);
+                if (method != .callable) return self.raiseNative(.TypeError);
+                break :explicit try self.iteratorFromCall(method.callable, items);
+            } else try self.collectionDefaultIterator(items);
+            if (record) |iterator| {
+                var index: usize = 0;
+                while (try self.setKeysStep(iterator)) |item| : (index += 1) {
+                    self.mapGroupAppend(target.object, callback.callable, item, index) catch |err| {
+                        try self.iteratorCloseOnThrow(iterator, err);
+                        return err;
+                    };
+                }
+                return target;
+            }
+        }
+        var text: String = undefined;
+        var iter = try self.makeEnumeration(&items, .values, &text);
+        var index: usize = 0;
+        while (try self.nextEnumeration(&iter)) |item| : (index += 1)
+            try self.mapGroupAppend(target.object, callback.callable, item, index);
+        return target;
+    }
+
+    fn mapGroupAppend(self: *Parser, target: heap.Ref, callback: CallableRef, item: Value, index: usize) Error!void {
+        const key = try self.callFunction(callback, &.{ item, .{ .number = @floatFromInt(index) } }, .undefined);
+        const group = if (try self.collectionFind(target, key)) |slot| self.state.collection_entries[slot].?.value.object else blk: {
+            const created = try self.state.objects.create(.array);
+            try self.collectionInsert(target, key, .{ .object = created });
+            break :blk created;
+        };
+        const len = try self.state.objects.length(group);
+        if (len == std.math.maxInt(u32)) return error.InvalidArrayLength;
+        try self.state.objects.put(group, .{ .index = len }, item);
+    }
+
+    // IteratorClose on a throw retains the original error even if retrieving
+    // or calling return throws. Capacity and policy refusals are not JS throws.
+    fn iteratorCloseOnThrow(self: *Parser, iterator: IteratorRecord, err: Error) Error!void {
+        switch (err) {
+            error.ScriptThrow, error.BigIntTypeError, error.SymbolTypeError => {},
+            else => return,
+        }
+        const held = self.thrown;
+        self.setKeysClose(iterator) catch |closing| switch (closing) {
+            error.ScriptThrow, error.BigIntTypeError, error.SymbolTypeError => {},
+            else => return closing,
+        };
+        self.thrown = held;
+    }
+
     fn objectGroupBy(self: *Parser, items: Value, callback: Value) Error!Value {
         if (items == .undefined or items == .null or callback != .callable) return self.raiseNative(.TypeError);
         var text: String = undefined;
@@ -6860,8 +6943,31 @@ const Parser = struct {
         if (mapper != .undefined and mapper != .callable) return self.raiseNative(.TypeError);
         if (source == .undefined or source == .null) return self.raiseNative(.TypeError);
         if (source == .callable) return error.UnsupportedSyntax;
+        var has_explicit_iterator = false;
+        if (source == .object) {
+            const symbol: Property = .{ .object = source.object, .key = .{ .symbol = @backingInt(SymbolName.iterator) } };
+            has_explicit_iterator = try self.locateProperty(symbol, false) != null;
+            const record: ?IteratorRecord = if (has_explicit_iterator) explicit: {
+                const method = try self.propertyGet(symbol);
+                if (method == .undefined or method == .null) break :explicit null;
+                if (method != .callable) return self.raiseNative(.TypeError);
+                break :explicit try self.iteratorFromCall(method.callable, source);
+            } else try self.collectionDefaultIterator(source);
+            if (record) |iterator| {
+                const output = try self.state.objects.create(.array);
+                var index: u32 = 0;
+                while (try self.setKeysStep(iterator)) |item| : (index += 1) {
+                    if (index == std.math.maxInt(u32)) return error.InvalidArrayLength;
+                    self.appendFrom(output, mapper, this_arg, index, item) catch |err| {
+                        try self.iteratorCloseOnThrow(iterator, err);
+                        return err;
+                    };
+                }
+                return .{ .object = output };
+            }
+        }
         const boxed = if (source == .object) try self.state.objects.boxedPrimitive(source.object) else null;
-        const string_source: ?String = if (source == .string) source.string else if (boxed != null and boxed.? == .string and try self.state.objects.prototype(source.object) == .standard)
+        const string_source: ?String = if (source == .string) source.string else if (!has_explicit_iterator and boxed != null and boxed.? == .string and try self.state.objects.prototype(source.object) == .standard)
             boxed.?.string
         else
             null;
@@ -6876,7 +6982,7 @@ const Parser = struct {
                 try self.appendFrom(output, mapper, this_arg, index, .{ .string = try String.fromCanonical(unit) });
             }
         } else if (source == .object) {
-            const iterator = (try self.state.objects.kind(source.object)) == .array and (try self.actualPrototypeRoots(source.object)).array;
+            const iterator = !has_explicit_iterator and (try self.state.objects.kind(source.object)) == .array and (try self.actualPrototypeRoots(source.object)).array;
             const raw_length = try self.propertyGet(.{ .object = source.object, .key = try heap.Key.fromAscii("length") });
             const length = @max(0, try self.arrayInteger(raw_length));
             if (length > 4294967295) return self.raiseNative(.RangeError);
@@ -7767,6 +7873,19 @@ const Parser = struct {
                         receiver = try self.callFunction(method.callable, args, receiver);
                         continue;
                     }
+                }
+                if (active and receiver == .callable and
+                    receiver.callable.methodAs(CollectionOp, CallableRef.collection_native_base) == .Map and
+                    key == .name and std.mem.eql(u8, key.name.slice(), "groupBy"))
+                {
+                    const owner = (try self.reflectFunctionProperties(receiver.callable)).?;
+                    const member = try self.propertyGet(.{ .object = owner, .key = key });
+                    _ = try self.advance();
+                    var arguments: [max_args]Value = undefined;
+                    const args = try self.callArgs(&arguments, true);
+                    if (member != .callable) return self.raiseNative(.TypeError);
+                    receiver = try self.callFunction(member.callable, args, receiver);
+                    continue;
                 }
                 if (active and receiver == .callable and receiver.callable.epoch != 0 and !isClassCallable(receiver.callable)) {
                     // Only materialize when a callable's shape has actually

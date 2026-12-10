@@ -36,8 +36,15 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     const typed_tests = b.addRunArtifact(b.addTest(.{ .root_module = typed_numeric }));
-    b.step("test-cssom-typed-numeric", "Verify bounded CSS Typed OM numeric objects").dependOn(&typed_tests.step);
-    tests.dependOn(&typed_tests.step);
+    const typed_parse_tests = b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("src/cssom_typed_numeric_parser.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) }));
+    const typed_test_step = b.step("test-cssom-typed-numeric", "Verify bounded CSS Typed OM numeric objects and grammar");
+    typed_test_step.dependOn(&typed_tests.step);
+    typed_test_step.dependOn(&typed_parse_tests.step);
+    tests.dependOn(typed_test_step);
     const typed_probe = b.addExecutable(.{
         .name = "zig-cssom-typed-numeric-probe",
         .root_module = b.createModule(.{

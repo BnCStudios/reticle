@@ -69,6 +69,8 @@ pub const Preferences = struct {
     motion: MotionPreference = .no_preference,
     color: ColorPreference = .light,
     scroll_behavior: ScrollBehaviorAdmission = .reject,
+    /// User wheel is proved only for this non-interactive root-flow subset.
+    plain_root_wheel: bool = false,
     /// One stateless certified initial frame only. The host guarantees no
     /// initial pointer target and never reuses this for pointer updates.
     initial_pointer_outside: bool = false,
@@ -1130,6 +1132,7 @@ const Plan = struct {
     passive_flex_rule: bool = false,
     primary_flex_row: bool = false,
     proven_nav_row: bool = false,
+    capped_nested_row: bool = false,
     max_content_toolbar: bool = false,
     flex_main_scrollable: ?bool = null,
     navigation_href: ?[]const u8 = null,
@@ -4860,14 +4863,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const element = if (info.element) |*e| e else continue;
         element.focus = false;
         element.focus_within = false;
-        if (initial_form_state and isAny(element.tag, &.{ "input", "textarea" })) exact: {
+        if (initial_form_state and isAny(element.tag, &.{ "input", "textarea", "select", "button" })) exact: {
             var ancestor = doc.nodes[i].parent;
             while (ancestor) |parent| : (ancestor = doc.nodes[parent].parent)
                 if (isAny(doc.nodes[parent].value, &.{ "svg", "math", "template", "noscript" })) break :exact;
             const state = @import("initial_placeholder.zig");
+            element.form_requirement = state.requirement(element.tag, element.attributes);
             if (dom.eq(element.tag, "input")) {
                 element.placeholder_shown = state.input(element.attributes);
-            } else {
+            } else if (dom.eq(element.tag, "textarea")) {
                 const rcdata = if (i + 1 < doc.nodes.len and doc.nodes[i + 1].parent == @as(u16, @intCast(i))) raw: {
                     if (doc.nodes[i + 1].kind != .text) break :exact;
                     break :raw doc.nodes[i + 1].value;
@@ -6319,6 +6323,45 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             break :holder null;
                         break :holder owner;
                     };
+                    const capped_flex_holder: ?usize = holder: {
+                        // Ordinary LTR block slot with physically independent
+                        // inline size. Relative positioning is permitted on
+                        // the real holder only when it consumes no offsets.
+                        if (!fixed_stock_interaction or !standards_body or !is_flex or is_grid or flex_item or
+                            state.within_flex_item or position != .static or unproved_direction or !dom.eq(tag, "div") or
+                            generated.active() or generated_scope_count != 0 or opacity != 1 or
+                            hasTranslation(style) or style.hasCornerPaint() or style.box_shadow != null or
+                            style.width == null or style.width.? != .percent or style.width.?.percent != 100 or
+                            style.max_width == null or style.max_width.? != .px or style.max_width.?.px == 0 or
+                            style.min_width != null or style.height != null or style.min_height != null or style.max_height != null or
+                            style.aspect_ratio != null or style.box_sizing != .border_box or
+                            !marginIsAuto(style.margin_left) or !marginIsAuto(style.margin_right) or hasVerticalMargin(style) or percentagePaddingFor(style).any() or
+                            (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
+                            style.justify_content != .space_between or
+                            (style.align_items != .start and style.align_items != .flex_start) or
+                            overflow_x != .visible or overflow_y != .visible) break :holder null;
+                        const owner = state.owner orelse break :holder null;
+                        const parent = node.parent orelse break :holder null;
+                        const host = plans[owner];
+                        const top_owner = host.flow_parent orelse break :holder null;
+                        const top = plans[top_owner];
+                        const outer = doc.nodes[parent].parent orelse break :holder null;
+                        if (host.id != parent + 1 or top.id != outer + 1 or !isDirectBodyChild(doc, outer, body_index) or
+                            !normalBlockTag(doc.nodes[parent].value) or !normalBlockTag(doc.nodes[outer].value) or
+                            top.flow_parent != null or top.block or top.generated or top.anonymous_body or
+                            top.flex_item or top.flex_row != null or top.grid_template != null or top.columns != null or
+                            (top.style.position orelse .static) != .static or
+                            host.block or host.generated or host.anonymous_body or host.flex_item or host.flex_row != null or
+                            host.grid_template != null or host.columns != null or host.navigation_href != null or
+                            host.style.position != .relative or !isAutoPositionInset(host.style.left) or
+                            !isAutoPositionInset(host.style.right) or !isAutoPositionInset(host.style.top) or
+                            !isAutoPositionInset(host.style.bottom) or hasTranslation(host.style) or
+                            host.style.hasCornerPaint() or (host.style.opacity orelse 1) != 1 or
+                            (host.style.overflow_x orelse .visible) != .visible or
+                            (host.style.overflow_y orelse .visible) != .visible)
+                            break :holder null;
+                        break :holder owner;
+                    };
                     const nested_flex_item = proof: {
                         if (!is_flex or is_grid or !flex_item or !sticky_profile or position != .static or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or hasTranslation(style) or
@@ -6362,7 +6405,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
                     if (is_flex and !nested_column_subgrid and !nested_flex_item and !max_content_toolbar and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
-                        (grid_holder == null and nested_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
+                        (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
                         return error.UnsupportedFlexContainer;
                     const heading = isAny(tag, &.{ "h1", "h2", "h3", "h4", "h5", "h6" });
@@ -6503,6 +6546,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                     if (dom.eq(tag, "img") and prefs.offline_images != null) {
                         if (icon_only_host) |owner| {
+                            // For a sole inline replacement in this shrink-to-fit
+                            // flex item, percentage max-width is cyclic during
+                            // its intrinsic contribution. At layout, the line
+                            // checks the item kept its full natural used width.
+                            const capped_owner = plans[owner].admitted_flex_owner;
+                            const cyclic_max = if (capped_owner) |row| plans[row].capped_nested_row and
+                                style.max_width != null and style.max_width.? == .percent and style.max_width.?.percent == 100
+                            else false;
                             if (node.parent == null or plans[owner].id != node.parent.? + 1 or !plans[owner].flex_item or
                                 !state.within_flex_item or flex_item or grid_item or is_float or clear or is_multicol or
                                 generated.active() or generated.first_letter != null or style.z_index != null or style.clip != null or
@@ -6511,7 +6562,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 style.background_color != null or (style.outline_style orelse .none) != .none or
                                 !zeroRowMargins(style) or hiddenVisibility(style) or style.pointer_events == .none or
                                 (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
-                                style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+                                style.min_width != null or (style.max_width != null and !cyclic_max) or style.min_height != null or style.max_height != null or
                                 style.width != null or !computed.width_authored)
                                 return error.UnsupportedHtmlImageScope;
                             const declared_height = fixedHeight(style.height) orelse return error.UnsupportedHtmlImageSizing;
@@ -6701,6 +6752,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 plans[owner].max_content_toolbar = max_content_toolbar;
                                 plans[owner].admitted_flex_owner = admitted_flex_owner;
                                 plans[owner].flex_main_scrollable = false;
+                            }
+                            if (capped_flex_holder) |parent| {
+                                plans[owner].capped_nested_row = true;
+                                plans[owner].flow_parent = parent;
+                                state.owner = null;
                             }
                             if (nested_flex_holder) |parent| {
                                 plans[owner].flow_parent = parent;
@@ -7620,6 +7676,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             else
                 false,
             .proven_nav_row = plan.proven_nav_row,
+            .capped_nested_row = plan.capped_nested_row,
             .border_only_flex_rule = plan.passive_flex_rule,
             .marker_free_nav_item = plan.flex_item and plan.admitted_flex_owner != null and
                 plan.style.list_style == .none and plan.id <= doc.nodes.len and dom.eq(doc.nodes[plan.id - 1].value, "li"),
@@ -7733,6 +7790,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (p.position == .fixed) break true;
     } else false;
     if (any_fixed and !root_viewport_overflow_visible) return error.UnsupportedFixedScope;
+    if (prefs.plain_root_wheel) {
+        if (!standards_body or receipt == null or prefs.initial_pointer_outside or !root_viewport_overflow_visible or
+            !(body_flow orelse return error.UnsupportedScrollFixture).viewport_overflow_visible)
+            return error.UnsupportedScrollFixture;
+        for (plans[0..count], placements[0..count], blocks[0..count]) |plan, placement, block| {
+            if (placement.sticky_port != .visible or
+                (placement.position != .static and placement.position != .sticky) or
+                block.flow_parent != null or block.flex_row != null or block.flex_item or block.grid_template != null or
+                block.kind != .text or plan.generated or plan.columns != null or hasTranslation(plan.style))
+                return error.UnsupportedScrollFixture;
+        }
+    }
     // A descendant may keep its own ordinary nested flow, but a detached
     // flex item's containing context must not carry positional, clip or
     // independent stacking behavior through this narrow measurement lane.
@@ -8362,6 +8431,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
             if (!local) return error.UnsupportedInlineUnderlineScope;
         }
+        const capped_paint_parent = paint: {
+            const owner = plan.admitted_flex_owner orelse break :paint null;
+            break :paint if (plans[owner].capped_nested_row) owner else null;
+        };
         next.boxes[i] = .{
             .inline_underline = inline_underline,
             .border_image = border_image,
@@ -8408,6 +8481,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .paint_order = if (hasTranslation(plan.style) and placements[i].position == .static)
                 1
             else if (sticky_flex_owners[i]) |owner|
+                next.boxes[owner].paint_order
+            else if (capped_paint_parent) |owner|
                 next.boxes[owner].paint_order
             else if (placements[i].position == .static and plan.flow_parent != null)
                 next.boxes[plan.flow_parent.?].paint_order

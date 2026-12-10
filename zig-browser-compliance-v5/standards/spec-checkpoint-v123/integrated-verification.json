@@ -1,0 +1,12 @@
+{
+  "changes": 0,
+  "historical_replays": 2067,
+  "release_safe_units": {
+    "cascade": 297,
+    "intake": 271,
+    "layout": 95
+  },
+  "renderer_sha256": "126c63bf1786dd968240ca164fecb0247bbfcf7d9229c279171506ebfbb44137",
+  "retention_full_sha256": "ce63ea33d1c9968e90d06a444c03c8d7b59438951f7c61a65a4ea7ad9eb9c07b",
+  "revision": "v123"
+}
