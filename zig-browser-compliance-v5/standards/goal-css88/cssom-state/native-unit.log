@@ -1,0 +1,18 @@
+1/1 cssom_declarations.test.declaration setter differs from duplicate declaration importance and preserves custom case...OK
+All 1 tests passed.
+1/1 cssom_declarations.test.all masks only covered properties and preserves the mixed shorthand guard...OK
+All 1 tests passed.
+1/1 cssom_declarations.test.shorthand cssText cannot move across a different logical group...OK
+All 1 tests passed.
+1/1 cssom_declarations.test.inline equal-value setters relocate only physical or logical peers that could overlap...OK
+All 1 tests passed.
+1/1 cssom_declarations.test.heterogeneous CSS-wide shorthands reset and remove their actual constituent slots...OK
+All 1 tests passed.
+1/1 cssom_declarations.test.ordinary mixed declarations retain typed components and implicit reset provenance...OK
+All 1 tests passed.
+1/1 cssom_declarations.test.cssText recovery consumes whole at-rules but not following declarations...OK
+All 1 tests passed.
+1/1 cssom_rule_lists.test.append consumes exactly one frame and a removed handle stays detached...OK
+All 1 tests passed.
+1/1 cssom_rule_lists.test.keyframe sheet ordinal counts style rules and quoted keyframe names, keeping child mutation local...OK
+All 1 tests passed.

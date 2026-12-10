@@ -1,0 +1,14 @@
+<!doctype html><html><head><style>
+body {margin:0}
+.host{position:fixed;bottom:0;right:0;margin:0 16px 16px 0;z-index:20}
+.press{display:flex;align-items:center;font-size:16px;padding:8px 12px;border:1px solid #623; background:#623;color:white}
+.press::after{display:inline-block;content:"";margin-left:.255em;border-top:.3em solid white;border-right:.3em solid transparent;border-bottom:0;border-left:.3em solid transparent}
+.mark{width:16px;height:16px;margin:4px 0;fill:currentColor}
+.hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.closed{display:none;--closed-poison:rgba(0,40,80,.25);color:var(--closed-poison)} .closed.show{display:block!important}
+</style></head><body>
+<svg style="display:none"><symbol id="shape" viewBox="0 0 16 16"><path d="M0 0H16V16H0zM3 3H9V9H3z" fill-rule="evenodd"/></symbol></svg>
+<div style="height:10px;width:90px;background:green"></div>
+<section class=host><button type=button aria-label="Open panel" class=press><svg class=mark><use href="#shape"/></svg><span class=hidden>Open panel</span></button><ul class=closed><li>Menu</li></ul></section>
+<div style="height:10px;width:90px;background:red"></div>
+</body></html>

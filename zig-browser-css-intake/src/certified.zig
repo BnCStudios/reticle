@@ -25,6 +25,7 @@ pub const Receipt = struct {
     rules_requiring_attribute_name_absence: usize = 0,
     rules_requiring_initial_pointer_absence: usize = 0,
     selector_branches_pruned_for_initial_pointer: usize = 0,
+    selector_type_branches_proven_absent: usize = 0,
     rules_requiring_initial_press_absence: usize = 0,
     selector_branches_pruned_for_initial_press: usize = 0,
     initial_pointer_outside: bool = false,
@@ -58,6 +59,33 @@ const ProofError = error{ UncertifiedStylesheet, CertificationLimit };
 
 fn trim(raw: []const u8) []const u8 {
     return std.mem.trim(u8, raw, " \t\r\n\x0c");
+}
+
+const TypePruned = struct { written: usize, pruned: usize };
+
+fn pruneWidePlainTypes(source: []const u8, index: Index, out: []u8) ?TypePruned {
+    const count = std.mem.count(u8, source, ",") + 1;
+    if (count <= cascade.max_selector_list or count > 32) return null;
+    var keep: usize = 0;
+    var written: usize = 0;
+    var types = std.mem.splitScalar(u8, source, ',');
+    while (types.next()) |raw| {
+        const branch = trim(raw);
+        if (branch.len == 0 or !std.ascii.isAlphabetic(branch[0])) return null;
+        for (branch) |c| if (!std.ascii.isAlphanumeric(c)) return null;
+        if (!index.contains(index.ctx, .tag, branch)) continue;
+        if (keep == cascade.max_selector_list) return null;
+        if (branch.len + @as(usize, if (keep == 0) 0 else 1) > out.len - written) return null;
+        if (keep != 0) {
+            out[written] = ',';
+            written += 1;
+        }
+        @memcpy(out[written..][0..branch.len], branch);
+        written += branch.len;
+        keep += 1;
+    }
+    if (keep == 0 or keep == count) return null;
+    return .{ .written = written, .pruned = count - keep };
 }
 
 pub fn project(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, index: Index, receipt: *Receipt) ![]const u8 {
@@ -196,6 +224,18 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 receipt.absent_count += 1;
             }
             continue;
+        }
+        if (index.prune_wide_type_lists and std.mem.count(u8, selector, ",") >= cascade.max_selector_list) {
+            if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
+            const scratch_rule = rule_scratch.?;
+            if (pruneWidePlainTypes(selector, index, scratch_rule)) |projection| {
+                const body_and_braces = rule[open .. close + 1];
+                @memcpy(scratch_rule[projection.written..][0..body_and_braces.len], body_and_braces);
+                open = projection.written;
+                rule = scratch_rule[0 .. open + body_and_braces.len];
+                close = rule.len - 1;
+                receipt.selector_type_branches_proven_absent += projection.pruned;
+            }
         }
         const project_hover = index.initial_pointer_outside and std.ascii.findIgnoreCase(selector, ":hover") != null;
         const project_press = index.initial_press_absent and index.initial_pointer_outside and

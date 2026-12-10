@@ -68,6 +68,9 @@ pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spa
 pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
+pub const Outline = @import("outline_value.zig");
+pub const Visibility = enum { visible, hidden, collapse };
+
 pub const BoxShadow = union(enum) {
     none,
     inset: struct { spread: u32, x: i32 = 0, y: i32 = 0, color: Color },
@@ -171,13 +174,14 @@ fn overflowPair(raw: []const u8) ParseError![2]Overflow {
 /// percentage, and auto until flow assigns used margins.
 pub const MarginLength = union(enum) {
     px: i32,
+    px64: i32,
     percent: i32,
     auto,
 
     pub fn isZero(value: ?MarginLength) bool {
         const length = value orelse return true;
         return switch (length) {
-            .px => |px| px == 0,
+            .px, .px64 => |px| px == 0,
             .percent => |percent| percent == 0,
             .auto => false,
         };
@@ -285,6 +289,11 @@ pub const Style = struct {
     max_height: ?Height = null,
     background_color: ?Color = null,
     box_shadow: ?BoxShadow = null,
+    outline_width: ?Outline.Length = null,
+    outline_offset: ?Outline.Length = null,
+    outline_style: ?Outline.Stroke = null,
+    outline_color: ?ColumnRuleColor = null,
+    visibility: ?Visibility = null,
     border_color: ?Color = null,
     border_width: ?u32 = null,
     borders: ?Borders = null,
@@ -813,7 +822,7 @@ pub const Program = struct {
     /// Use separately reclaimable work memory for compact certified variables,
     /// rather than accumulating resolver scratch in the revision arena.
     pub fn computeResolvedWithScratch(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
-        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator, null);
+        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator, null, false);
     }
 
     /// Runs the ordinary cascade with transaction-local per-subject
@@ -823,7 +832,35 @@ pub const Program = struct {
     pub fn computeAtFrontier(self: *const Program, generation: u64, frontier: RuleFrontier, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (generation == 0 or frontier.generation != generation or frontier.program != self or self.has_generated)
             return error.UnprovenConditionalRule;
-        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator, frontier);
+        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator, frontier, false);
+    }
+
+    /// Prove that matching author rules cannot change SVG primitive ink.
+    /// The caller checks both the source and the known cloned ancestry.
+    pub fn canKeepSvgPrimitivePaint(self: *const Program, element: Element, ancestors: []const Element) bool {
+        for (self.ruleView()[0..self.count]) |rule| {
+            var could_match = false;
+            for (self.selectorView()[rule.selectors.start..rule.selectors.end]) |selector| {
+                if (selector.generated != null) continue;
+                if (matchesChain(self.partView()[selector.parts.start..selector.parts.end], element, ancestors) catch return false) {
+                    could_match = true;
+                    break;
+                }
+            }
+            if (could_match) {
+                var style = rule.declarations.style;
+                style.box_sizing = null;
+                if (style.overflow_x != null and style.overflow_x != .visible and style.overflow_x != .hidden) return false;
+                if (style.overflow_y != null and style.overflow_y != .visible and style.overflow_y != .hidden) return false;
+                style.overflow_x = null;
+                style.overflow_y = null;
+                if (!std.meta.eql(style, Style{}) or rule.declarations.borders.active) return false;
+                for (rule.declarations.deferred, rule.declarations.inherit) |deferred, inherit| {
+                    if (deferred != null or inherit) return false;
+                }
+            }
+        }
+        return true;
     }
 
     pub fn ruleIdentityAt(self: *const Program, offset: usize) ?RuleIdentity {
@@ -857,14 +894,21 @@ pub const Program = struct {
     /// The owner supplies the origin's computed style as its pseudo parent;
     /// selector ancestors are the actual origin's ancestors.
     pub fn computeGeneratedWithScratch(self: *const Program, target: GeneratedTarget, element: Element, ancestors: []const Element, origin: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
-        return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null);
+        return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false);
     }
 
-    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+    /// Resolve only the winning display value with the same selector,
+    /// custom-variable and layer priority as a full computed style. No
+    /// caller may use this to infer a visible element or change topology.
+    pub fn computeDisplayOnly(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, scratch: std.mem.Allocator) !?Display {
+        return (try self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, scratch, scratch, null, true)).style.display;
+    }
+
+    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
-        var out: Style = .{ .fill = parent.style.fill, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .list_style = parent.style.list_style };
+        var out: Style = .{ .fill = parent.style.fill, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .list_style = parent.style.list_style, .visibility = parent.style.visibility };
         var priorities: [field_count]Importance = @splat(.{});
         var pending: [field_count]?Deferred = @splat(null);
         var text_color_inherits = false;
@@ -923,6 +967,11 @@ pub const Program = struct {
             const inline_declarations = try parseDeclarations(raw);
             try inline_declarations.apply(inline_bit, null, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
             local = local or inline_declarations.custom_count != 0;
+        }
+        if (only_display) {
+            const index = comptime fieldIndex("display");
+            const display = if (pending[index]) |specified| try resolveDeferred("display", specified, parent, &resolver, .{ .em = parent.font_px, .rem = parent.root_font_px orelse font.initial_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, parent.style.color_scheme, null) else out.display;
+            return .{ .style = .{ .display = display } };
         }
         // Font size computes before every ordinary font-relative longhand.
         // Size em/% read the parent; root font-size rem reads the initial size.
@@ -992,7 +1041,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.border_device_snap_1x and target == .after }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -1045,6 +1094,9 @@ pub const Program = struct {
         if (!priorities[comptime fieldIndex("text_align_last")].present) out.text_align_last = parent.style.text_align_last;
         if (!priorities[comptime fieldIndex("orphans")].present) out.orphans = parent.style.orphans;
         if (!priorities[comptime fieldIndex("widows")].present) out.widows = parent.style.widows;
+        inline for (.{ "outline_width", "outline_offset" }) |field| if (@field(out, field)) |length| {
+            @field(out, field) = try length.computed(font_px, root_font_px);
+        };
         inline for (corner_fields) |field| if (@field(out, field)) |pair| {
             @field(out, field) = try pair.computed(font_px, root_font_px);
         };
@@ -2272,6 +2324,9 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
         BoxShadow => try insetBoxShadow(value),
+        Outline.Length => try Outline.Length.parse(value, comptime std.mem.eql(u8, field, "outline_offset")),
+        Outline.Stroke => Outline.Stroke.parse(value) orelse error.InvalidSyntax,
+        Visibility => keyword(value, Visibility, &.{ .{ "visible", .visible }, .{ "hidden", .hidden }, .{ "collapse", .collapse } }) catch error.InvalidSyntax,
         PointerEvents => try keyword(value, PointerEvents, &.{ .{ "auto", .auto }, .{ "none", .none } }),
         ListStyle => try keyword(value, ListStyle, &.{.{ "none", .none }}),
         BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
@@ -2319,7 +2374,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null, border_device_snap_1x: bool = false };
+const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -2405,6 +2460,9 @@ fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBa
     // Only eliminate insignificant binary64 noise, not actual subpixel lengths.
     if (@abs(px - integral) > 1e-9) {
         if (comptime std.mem.eql(u8, field, "height")) return .{ .fractional_px = px };
+        if (comptime std.mem.eql(u8, field, "margin_left")) {
+            if (bases.retain_generated_inline_margin) return .{ .px64 = @intFromFloat(px * 64) };
+        }
         return error.UnsupportedFractionalGeometry;
     }
     return switch (T) {
@@ -3109,7 +3167,27 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime std.mem.eql(u8, field, "appearance")) {
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return error.UnsupportedValue;
     }
-    if (deferred) return declarations.putDeferred(field, index, .{ .variable = value }, important);
+    if (deferred) {
+        if (comptime @FieldType(Style, field) == ?Visibility) return error.UnsupportedValue;
+        return declarations.putDeferred(field, index, .{ .variable = value }, important);
+    }
+    if (comptime @FieldType(Style, field) == ?Visibility) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset") or std.ascii.eqlIgnoreCase(value, "revert"))
+            return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, Visibility.visible, important);
+        return declarations.put(field, index, parseLonghand(field, value) catch return, important);
+    }
+    if (comptime isOutlineField(field)) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset") or std.ascii.eqlIgnoreCase(value, "revert")) {
+            return declarations.put(field, index, initialOutline(field), important);
+        }
+        const parsed = parseLonghand(field, value) catch |err| switch (err) {
+            error.InvalidSyntax => return,
+            else => return err,
+        };
+        return declarations.put(field, index, parsed, important);
+    }
     if (comptime std.mem.eql(u8, field, "caption_side")) {
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putInherit(field, index, important);
@@ -3476,6 +3554,46 @@ fn checkStaticIdentity(identity: StaticIdentity, raw: []const u8) ParseError!voi
     if (!std.ascii.eqlIgnoreCase(token, expected)) return error.UnsupportedValue;
 }
 
+fn initialOutline(comptime field: []const u8) @FieldType(Style, field) {
+    if (comptime std.mem.eql(u8, field, "outline_width")) return Outline.Length.medium;
+    if (comptime std.mem.eql(u8, field, "outline_offset")) return Outline.Length.zero;
+    if (comptime std.mem.eql(u8, field, "outline_style")) return .none;
+    if (comptime std.mem.eql(u8, field, "outline_color")) return .{ .color = .current_color };
+    unreachable;
+}
+
+fn isOutlineField(comptime field: []const u8) bool {
+    return std.mem.startsWith(u8, field, "outline_");
+}
+
+fn putOutline(decs: *Declarations, value: []const u8, important: bool) ParseError!void {
+    const fields = .{ "outline_width", "outline_style", "outline_color" };
+    if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset") or std.ascii.eqlIgnoreCase(value, "revert")) {
+        inline for (fields) |f| try putLonghand(decs, f, fieldIndex(f), value, false, important);
+        return;
+    }
+    var width: ?Outline.Length = null;
+    var stroke: ?Outline.Stroke = null;
+    var color: ?ColumnRuleColor = null;
+    var tokens: Visual.Tokens = .{ .raw = value };
+    while (try tokens.next()) |token| {
+        if (Outline.Stroke.parse(token)) |v| {
+            if (stroke != null) return error.InvalidSyntax;
+            stroke = v;
+        } else if (Visual.borderWidth(token)) |v| {
+            if (width != null) return error.InvalidSyntax;
+            width = .{ .source = v };
+        } else {
+            if (color != null) return error.InvalidSyntax;
+            if (font.parse(token)) |_| return error.InvalidSyntax;
+            color = try parseBorderColor(token);
+        }
+    }
+    decs.put("outline_width", fieldIndex("outline_width"), width orelse Outline.Length.medium, important);
+    decs.put("outline_style", fieldIndex("outline_style"), stroke orelse Outline.Stroke.none, important);
+    decs.put("outline_color", fieldIndex("outline_color"), color orelse ColumnRuleColor{ .color = .current_color }, important);
+}
+
 fn parseDeclarations(body: []const u8) ParseError!Declarations {
     return parseDeclarationsWithStorage(body, null, false);
 }
@@ -3602,6 +3720,14 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             }
             declarations.borders.add(.{ .group = .full }, "inherit", false, important, false);
             declarations.borders.all_inherit = true;
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "outline")) {
+            if (deferred) return error.UnsupportedValue;
+            putOutline(&declarations, value, important) catch |err| switch (err) {
+                error.InvalidSyntax => {},
+                else => return err,
+            };
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "border-radius")) {

@@ -423,7 +423,17 @@ test "attributes resolve screen, inclusive viewport bounds, and orientation" {
 }
 
 const layer = @import("layer_plan.zig");
-const LayerContext = struct { plan: *layer.Plan, parent: ?layer.Id, base: usize, origins: ?*Origins = null };
+pub const CaptureFaceSink = struct {
+    ctx: *anyopaque,
+    enroll: *const fn (*anyopaque, []const u8) bool,
+};
+const LayerContext = struct {
+    plan: *layer.Plan,
+    parent: ?layer.Id,
+    base: usize,
+    origins: ?*Origins = null,
+    capture_faces: ?CaptureFaceSink = null,
+};
 pub const Origin = struct { stylesheet_offset: usize, flat_offset: usize };
 pub const Origins = struct {
     source: []const u8,
@@ -701,6 +711,18 @@ fn supportCondition(raw: []const u8, evaluate: SupportProbe, depth: usize) Group
     }
 }
 
+/// @import supports() accepts either a declaration or a supports
+/// condition. Its tokenizer supplies the outer parentheses, which can
+/// serve as the declaration boundary or the nested condition boundary.
+pub fn certifiedImportSupports(expression: []const u8, check: CertifiedDeclarationSupport, runtime: ReferenceRuntime) GroupError!bool {
+    const probe: SupportProbe = .{ .certified = .{ .function = check, .projection = .{ .reference_runtime = runtime } } };
+    return switch (try supportCondition(expression, probe, 0)) {
+        .supported => true,
+        .rejected => false,
+        .unproven => error.FeatureQueryUnproven,
+    };
+}
+
 fn groupOpening(source: []const u8, recover: bool) GroupError!?usize {
     var kinds: [16]u8 = undefined;
     var level: usize = 0;
@@ -784,6 +806,18 @@ fn group(
                 if (kind.ptr != rest[1..].ptr) return error.UnsupportedLayerName;
                 const parent = if (active) try ctx.plan.block(ctx.parent, rule) else ctx.parent;
                 try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active, evaluate, motion, scheme, .{ .plan = ctx.plan, .parent = parent, .base = ctx.base, .origins = ctx.origins });
+                rest = trim(rest[end + 1 ..]);
+                continue;
+            }
+            if (eq(kind, "font-face")) {
+                // Enrollment is exclusively an explicit host-certified
+                // root author rule. Unknown/conditional faces keep failing
+                // closed, even in an inactive media group.
+                const ctx = layer_context orelse return error.UnsupportedAtRule;
+                const sink = ctx.capture_faces orelse return error.UnsupportedAtRule;
+                if (!active or depth != 0 or ctx.parent != null or trim(rule).len != 0 or
+                    !sink.enroll(sink.ctx, rest[open + 1 .. end]))
+                    return error.UnsupportedAtRule;
                 rest = trim(rest[end + 1 ..]);
                 continue;
             }
@@ -1015,8 +1049,29 @@ pub fn flattenCertifiedWithLayers(
     plan: *layer.Plan,
     output_base: usize,
 ) GroupError!usize {
+    return flattenCertifiedWithLayersAndFonts(source, width, height, out, evaluate, motion, scheme, projection, plan, output_base, null);
+}
+
+pub fn flattenCertifiedWithLayersAndFonts(
+    source: []const u8,
+    width: u32,
+    height: u32,
+    out: []u8,
+    evaluate: CertifiedDeclarationSupport,
+    motion: MotionPreference,
+    scheme: ColorPreference,
+    projection: FeatureProjection,
+    plan: *layer.Plan,
+    output_base: usize,
+    capture_faces: ?CaptureFaceSink,
+) GroupError!usize {
     var len: usize = 0;
-    try group(source, width, height, out, &len, 0, true, .{ .certified = .{ .function = evaluate, .projection = projection } }, motion, scheme, .{ .plan = plan, .parent = null, .base = output_base });
+    try group(source, width, height, out, &len, 0, true, .{ .certified = .{ .function = evaluate, .projection = projection } }, motion, scheme, .{
+        .plan = plan,
+        .parent = null,
+        .base = output_base,
+        .capture_faces = capture_faces,
+    });
     return len;
 }
 

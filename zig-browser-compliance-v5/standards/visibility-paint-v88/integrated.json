@@ -1,0 +1,80 @@
+{
+  "admitted": 1,
+  "baseline_sha256": null,
+  "candidate_sha256": "9780054ef723617125eb7d7cc33927e348c0542fb434028fa5dfa7427c338102",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "classified": 4,
+  "denominator": 40514,
+  "excluded": {
+    "not_requested_in_exact_replay": 3
+  },
+  "families": [
+    "CSS2"
+  ],
+  "font_sha256": {
+    "NotoSans-Bold.ttf": "e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5",
+    "NotoSans-Regular.ttf": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d"
+  },
+  "inventory_sha256": "46753f0c92ffbe58c0420f59cb117b947eb6016cf68b966364a7457b49616737",
+  "ledger_sha256": "1a10e487af054a90a5a16933936d727b18d67e6eafe5785a6ada26908864d0d3",
+  "native_profile": [
+    "--certify-static",
+    "--standards-body-flow",
+    "--font-regular",
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    "--font-bold",
+    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
+  ],
+  "new_behavior": [],
+  "prefix": [
+    "css/"
+  ],
+  "python_scope": "Exact original MIME and intact source Git blobs. Script-free leaf-only. Original global fuzzy budget when present; nonuniformity required.",
+  "results": [
+    {
+      "baseline": null,
+      "browser_ahem_requested": false,
+      "chromium": {
+        "different_pixels": 0,
+        "max_channel_delta": 0,
+        "reference_rgb_sha256": "17fa9216a371f18122dedbefaf555ac0d670c5b5012c4c40eb698a6ce79842ab",
+        "status": "pass",
+        "test_rgb_sha256": "17fa9216a371f18122dedbefaf555ac0d670c5b5012c4c40eb698a6ce79842ab"
+      },
+      "fuzzy": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "native": {
+        "different_pixels": 0,
+        "max_channel_delta": 0,
+        "reference_rgb_sha256": "e3a3d01cd1ea186878d85668d16c0b219dff7c63c1ce0a37689229ae1c54887a",
+        "status": "pass",
+        "test_rgb_sha256": "e3a3d01cd1ea186878d85668d16c0b219dff7c63c1ce0a37689229ae1c54887a"
+      },
+      "operator": "==",
+      "reference": "css/CSS2/reference/no-red-on-blank-page-ref.xht",
+      "reference_ahem": false,
+      "reference_blob": "810e90fd42d7b5fd01783ff43ee00078f9d14a03",
+      "reference_mime": "application/xhtml+xml",
+      "reference_sha256": "fa58cb5350d63aa3f69ba1fe4e85d03a9f296df2d98fbd498c14cfdc1568dd8c",
+      "test": "css/CSS2/visufx/visibility-block-001.xht",
+      "test_ahem": false,
+      "test_blob": "945d85deaf141892b003b23a91a27d0547b94e7d",
+      "test_mime": "application/xhtml+xml",
+      "test_sha256": "115847be7e3e6a012e5640d1cca326dd2593d59c956be7d1e2fed00eae7d9a48",
+      "url": "/css/CSS2/visufx/visibility-block-001.xht"
+    }
+  ],
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "stock_ahem_pins": null,
+  "verified": [
+    "/css/CSS2/visufx/visibility-block-001.xht"
+  ]
+}

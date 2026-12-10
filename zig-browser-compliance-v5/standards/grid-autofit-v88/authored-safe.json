@@ -1,0 +1,464 @@
+{
+  "authored": {
+    "bounded-maximize-with-growth-cap": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "08bf7fdae6a4a987bbe168035eb7a812be450dd69756896f83fbbbdf363695c9",
+        "snapshot_sha256": "00787a85ff6e599b8822e34440cada900181b3c4186ffdf7ec0778f9979b9795",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            30,
+            40
+          ],
+          [
+            35,
+            0,
+            50,
+            40
+          ],
+          [
+            90,
+            0,
+            10,
+            40
+          ]
+        ],
+        "rgb_sha256": "08bf7fdae6a4a987bbe168035eb7a812be450dd69756896f83fbbbdf363695c9",
+        "tracks": [
+          "30px 50px 10px",
+          "40px"
+        ]
+      },
+      "html_sha256": "208d7f4eab2af971ca3fd66f46a57225d7e0c68c96c9adbde3a20f8176ee5087"
+    },
+    "content-alignment-uses-post-collapse-track-area": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "0dd29dd47a7a32651259d84b3be5c55568d69438fd6d3ce6e5e1e8c4e240c90e",
+        "snapshot_sha256": "c096723c3f9cd9a9186334dbdd16e026fde9c1b411424b4a7f1c3e2a11d314c9",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            95,
+            0,
+            50,
+            40
+          ],
+          [
+            155,
+            0,
+            50,
+            40
+          ]
+        ],
+        "rgb_sha256": "0dd29dd47a7a32651259d84b3be5c55568d69438fd6d3ce6e5e1e8c4e240c90e",
+        "tracks": [
+          "0px 0px 50px 0px 50px",
+          "40px"
+        ]
+      },
+      "html_sha256": "c6de6b95d5b62a4487b1c29e5eea5fdceadd264afdb3bda079d0f53c54dd7ec6"
+    },
+    "empty-leading-middle-fit-gutters": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "678a784d2cb5c581d5c50439add87ab0abbf1f9ad0a1b97ead7f6acd753fe473",
+        "snapshot_sha256": "1229abb2b09067482e93e5d26a6c08b859f733235ce840c9b3451c9832402316",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            50,
+            40
+          ],
+          [
+            60,
+            0,
+            50,
+            40
+          ]
+        ],
+        "rgb_sha256": "678a784d2cb5c581d5c50439add87ab0abbf1f9ad0a1b97ead7f6acd753fe473",
+        "tracks": [
+          "0px 0px 50px 0px 50px",
+          "40px"
+        ]
+      },
+      "html_sha256": "5d62569af77f505769825bdba64770a7e67db3955cd79fbbed5eb809a56217e0"
+    },
+    "fill-does-not-collapse": {
+      "baseline": {
+        "snapshot_sha256": "1715ebd19da68ff5368ad9089b31e10be61d1fe8c20ae41547a42d9718f5b947",
+        "status": "rendered"
+      },
+      "candidate": {
+        "rgb_sha256": "8f25e82fa59be86a5a60c8884f67c93e2049983f2064291e512127861eb9c9e4",
+        "snapshot_sha256": "1715ebd19da68ff5368ad9089b31e10be61d1fe8c20ae41547a42d9718f5b947",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            120,
+            0,
+            50,
+            40
+          ],
+          [
+            240,
+            0,
+            50,
+            40
+          ]
+        ],
+        "rgb_sha256": "8f25e82fa59be86a5a60c8884f67c93e2049983f2064291e512127861eb9c9e4",
+        "tracks": [
+          "50px 50px 50px 50px 50px",
+          "40px"
+        ]
+      },
+      "html_sha256": "c84e1004eada878a55ce06ec3e5e208c2c9fcff4c15329ed4773d6df98fea0b3"
+    },
+    "fit-max-content-definite-repeat-bound": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "2687af5a02ee6c735b0ef20ff0eaf14cfd20e1e3cdeafaa44d34ba02974b67a1",
+        "snapshot_sha256": "e101b36fb7075fbabb7d4d20a9ee7bc341914b2d730c670f5645f06eb9c84bf3",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            50,
+            50
+          ],
+          [
+            60,
+            0,
+            50,
+            50
+          ]
+        ],
+        "rgb_sha256": "2687af5a02ee6c735b0ef20ff0eaf14cfd20e1e3cdeafaa44d34ba02974b67a1",
+        "tracks": [
+          "50px 0px 50px",
+          "50px"
+        ]
+      },
+      "html_sha256": "595dccb60a9027803046f0471d5e9368b4617d06ccb68927e702ea530400eb99"
+    },
+    "fit-min-content-definite-repeat-bound": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "df0bdf6d1f8471818ee44396ed61dacceb78a3751493b9cb0577f82167f1a9f0",
+        "snapshot_sha256": "6741ff33422dd816822d7d9074125ecc422ad7baefee633c832a30c3dd01399c",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            30,
+            50
+          ],
+          [
+            40,
+            0,
+            30,
+            50
+          ]
+        ],
+        "rgb_sha256": "df0bdf6d1f8471818ee44396ed61dacceb78a3751493b9cb0577f82167f1a9f0",
+        "tracks": [
+          "30px 30px",
+          "50px"
+        ]
+      },
+      "html_sha256": "6c8f05344a1ef027888d6eb44acaccc537494133e7d4f50e3c91815912f5de0f"
+    },
+    "flexible-fit-rows-redistribute-after-collapse": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "e87e2b8348620054b2c6fc8ddd39af62712cc87c6b425434824a39d3277f02db",
+        "snapshot_sha256": "8a41ba6804871c01dbe83695e6e88cbee96734c693daecf947bd662bc3c5c7a8",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            50,
+            110
+          ],
+          [
+            0,
+            120,
+            50,
+            110
+          ]
+        ],
+        "rgb_sha256": "e87e2b8348620054b2c6fc8ddd39af62712cc87c6b425434824a39d3277f02db",
+        "tracks": [
+          "50px",
+          "110px 110px 0px 0px"
+        ]
+      },
+      "html_sha256": "add912a2740f5b0ab108f40f320d65e6afb8815c71adb9173e2f76bfab194368"
+    },
+    "leading-implicit-line-before-a-collapsed-grid": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "735a9430f0e3ae8e825e3883b98cde7d7acb8b1a49660feb0c3116cae19235a2",
+        "snapshot_sha256": "4b98c67d7e1af4f6bc90beb78dc12f6b0bfdcd42d5126e036df9154aa28fa78f",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            30,
+            40
+          ],
+          [
+            40,
+            0,
+            50,
+            40
+          ]
+        ],
+        "rgb_sha256": "735a9430f0e3ae8e825e3883b98cde7d7acb8b1a49660feb0c3116cae19235a2",
+        "tracks": [
+          "30px 0px 0px 50px 0px 0px",
+          "40px"
+        ]
+      },
+      "html_sha256": "a8562eb80544d1d12f5eadfd86afb9d01acef2058428ca6ce5d03cc195c1063e"
+    },
+    "negative-lines-read-uncollapsed-explicit-track-count": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "c5042977d874310ef78d1befb19ef765642e0329ba936fb299cfbbff958fa33f",
+        "snapshot_sha256": "1b2824522faddb4a61d146660bf2533cd67f29224ab2919f8d49444dc55564aa",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            60,
+            0,
+            50,
+            40
+          ],
+          [
+            0,
+            0,
+            50,
+            40
+          ]
+        ],
+        "rgb_sha256": "c5042977d874310ef78d1befb19ef765642e0329ba936fb299cfbbff958fa33f",
+        "tracks": [
+          "50px 0px 0px 0px 50px",
+          "40px"
+        ]
+      },
+      "html_sha256": "405f95b88f750507dda8ee1f8593e8b00739cc4a48f5c6f5471754387d08d200"
+    },
+    "patterns-grow-backward-and-forward-from-explicit": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "6019a1bd05826f31a900ae8923199b37532c4539cf6b63ffc54d6c6a7634c187",
+        "snapshot_sha256": "58c8ca7afbc80fbb5077842584f7a2289524f9dcaefedff544b04f34aa4e61f1",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            15,
+            40
+          ],
+          [
+            15,
+            0,
+            18,
+            40
+          ],
+          [
+            33,
+            0,
+            20,
+            40
+          ],
+          [
+            63,
+            0,
+            15,
+            40
+          ]
+        ],
+        "rgb_sha256": "6019a1bd05826f31a900ae8923199b37532c4539cf6b63ffc54d6c6a7634c187",
+        "tracks": [
+          "15px 18px 20px 10px 15px",
+          "40px"
+        ]
+      },
+      "html_sha256": "236c13836a20025e20f78885c5a0f27230e42fb6403e35745f3e65f9ef59832e"
+    },
+    "repeat-entirely-collapses-between-prefix-and-suffix": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "3048178536f6a13c49c16a144465b47925b9efb1a4fd35c212656d3d31e40b67",
+        "snapshot_sha256": "2d8017aad95cd22ee8e1a1fcab208f235b82787119e988bb9a0777e84419d842",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            30,
+            40
+          ],
+          [
+            40,
+            0,
+            70,
+            40
+          ]
+        ],
+        "rgb_sha256": "3048178536f6a13c49c16a144465b47925b9efb1a4fd35c212656d3d31e40b67",
+        "tracks": [
+          "30px 0px 0px 0px 0px 0px 70px",
+          "40px"
+        ]
+      },
+      "html_sha256": "944e12783593fe451863829916cf4c452b356b1c5398ad8a64fa86c4abaa739e"
+    },
+    "spanning-item-keeps-every-covered-track": {
+      "baseline": {
+        "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "9d46362e771db44618356fb156a0bf9bf12d2d2f69c6e36281163b8b5ad4a04a",
+        "snapshot_sha256": "b5458ac7bdb3aad6564c6bb874eae37a6d4e5efe8f7c043e97bd825a4e79ac94",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            170,
+            40
+          ]
+        ],
+        "rgb_sha256": "9d46362e771db44618356fb156a0bf9bf12d2d2f69c6e36281163b8b5ad4a04a",
+        "tracks": [
+          "0px 50px 50px 50px 0px",
+          "40px"
+        ]
+      },
+      "html_sha256": "a1ac2e90adc26cd4dff6df5893786d3b21b0a8fc1d47718fbd1db979d1be721f"
+    }
+  },
+  "dimensions": [
+    420,
+    260
+  ],
+  "negative": {
+    "out-of-flow-item-not-invented-as-in-flow-occupant": {
+      "error": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope",
+      "status": "refused",
+      "stdout": 0
+    },
+    "unproved-fit-intrinsic-without-repeat-ceiling": {
+      "error": "CSS admission did not certify the frame: UnsupportedIntrinsicInlineSize\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedIntrinsicInlineSize",
+      "status": "refused",
+      "stdout": 0
+    },
+    "unproved-fit-repeat-geometry-changes-between-bases": {
+      "error": "CSS admission did not certify the frame: UnsupportedIntrinsicInlineSize\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedIntrinsicInlineSize",
+      "status": "refused",
+      "stdout": 0
+    },
+    "unproved-fit-repeat-too-many-tracks": {
+      "error": "CSS admission did not certify the frame: InvalidMetrics\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: InvalidMetrics",
+      "status": "refused",
+      "stdout": 0
+    },
+    "unproved-fit-repeat-with-named-lines": {
+      "error": "CSS admission refused: normalized rule 2, byte 31: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet",
+      "status": "refused",
+      "stdout": 0
+    },
+    "unproved-flex-mixed-with-finite-growth-caps": {
+      "error": "CSS admission did not certify the frame: UnsupportedIntrinsicTrack\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedIntrinsicTrack",
+      "status": "refused",
+      "stdout": 0
+    }
+  },
+  "pins": {
+    "baseline": "a7d2c49043ac16f02bdf3d6534cb6f0cb5233f8bc6a3f941a73b612b421312bc",
+    "candidate": "c0f2c77474d60edf41e5023761e915c9ee61ba0ce8b3bba635c903674b1e0141",
+    "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  }
+}

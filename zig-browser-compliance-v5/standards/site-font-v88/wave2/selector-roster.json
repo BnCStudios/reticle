@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "url": "https://www.mozilla.org/en-US/",
+  "native_normalized_rule": 35,
+  "native_normalized_byte": 5786,
+  "raw_stylesheet_byte": 8386,
+  "scope": "Exact archived offline Chromium author sheet and matching static DOM. No native selector support claim.",
+  "raw_rule_sha256": "a1c25d408915d954a22fc67248883bbe5bf702b82b49e208c33ba12385d90c71",
+  "reference": {
+    "requests": [
+      "/en-US/",
+      "/media/css/protocol-mozilla.eafbcba9bb2a.css",
+      "/media/css/m24-navigation-and-footer.038277dadfff.css",
+      "/media/css/m24-root.12db9edf7537.css",
+      "/media/css/m24-base.c3746f2411e1.css",
+      "/media/css/m24-home.b76e8efd70d8.css"
+    ],
+    "blocked_requests": [],
+    "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "png_sha256": "5f8861617bdfcbc80f47a8bfbf0147c353790e89a6f6106a112b78ec33a120bf",
+    "scripts_enabled": false,
+    "network_mode": "offline",
+    "observations": {
+      "selector": "blockquote, body, dd, dl, dt, figcaption, figure, h1, h2, h3, h4, h5, h6, hr, html, li, ol, p, pre, table, ul",
+      "style": "margin: 0px; padding: 0px;",
+      "href": "https://www.mozilla.org/media/css/protocol-mozilla.eafbcba9bb2a.css",
+      "branches": [
+        {
+          "tag": "blockquote",
+          "matches": 0
+        },
+        {
+          "tag": "body",
+          "matches": 1
+        },
+        {
+          "tag": "dd",
+          "matches": 0
+        },
+        {
+          "tag": "dl",
+          "matches": 0
+        },
+        {
+          "tag": "dt",
+          "matches": 0
+        },
+        {
+          "tag": "figcaption",
+          "matches": 0
+        },
+        {
+          "tag": "figure",
+          "matches": 1
+        },
+        {
+          "tag": "h1",
+          "matches": 1
+        },
+        {
+          "tag": "h2",
+          "matches": 31
+        },
+        {
+          "tag": "h3",
+          "matches": 11
+        },
+        {
+          "tag": "h4",
+          "matches": 0
+        },
+        {
+          "tag": "h5",
+          "matches": 0
+        },
+        {
+          "tag": "h6",
+          "matches": 0
+        },
+        {
+          "tag": "hr",
+          "matches": 2
+        },
+        {
+          "tag": "html",
+          "matches": 1
+        },
+        {
+          "tag": "li",
+          "matches": 71
+        },
+        {
+          "tag": "ol",
+          "matches": 0
+        },
+        {
+          "tag": "p",
+          "matches": 39
+        },
+        {
+          "tag": "pre",
+          "matches": 0
+        },
+        {
+          "tag": "table",
+          "matches": 0
+        },
+        {
+          "tag": "ul",
+          "matches": 13
+        }
+      ]
+    }
+  }
+}

@@ -4,7 +4,7 @@ pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
 pub const GridTemplate = struct {
-    pub const Repeat = struct { start: usize, len: usize };
+    pub const Repeat = struct { start: usize, len: usize, collapse: bool = false };
     columns: []const grid.Track,
     rows: []const grid.Track,
     auto_columns: []const grid.Track = &.{},
@@ -379,6 +379,8 @@ pub const Block = struct {
     /// The caller has proved a carrier for solid color only. A physical
     /// continuation never reuses a UI action, border or decorated subtree.
     plain_column_slice: bool = false,
+    /// An in-flow direct block spanning the containing multi-column box.
+    column_spanner: bool = false,
     /// Host-proved transparent source block. It can emit its actual
     /// line fragments without needing split box decorations or hit regions.
     transparent_column_text: ?struct { widows: u16, orphans: u16 } = null,
@@ -558,6 +560,19 @@ pub const ColumnDecoration = struct {
     content_left: u32,
     content_top: u32,
     height_64: u32,
+    set_offset_64: u32 = 0,
+};
+
+pub const ColumnBands = struct {
+    const max_sets = 8;
+    items: [max_sets]ColumnDecoration = undefined,
+    len: u8 = 0,
+
+    fn append(self: *ColumnBands, value: ColumnDecoration) LayoutError!void {
+        if (self.len == self.items.len) return error.ColumnFragmentLimit;
+        self.items[self.len] = value;
+        self.len += 1;
+    }
 };
 
 /// Exact horizontal border box and content width from native layout.
@@ -587,6 +602,7 @@ pub const Box = struct {
     resolved_percent_padding: ?Insets = null,
     continuations: ?FragmentSequence = null,
     column_decoration: ?ColumnDecoration = null,
+    column_bands: ?ColumnBands = null,
     precise: ?VerticalGeometry = null,
     visible_precise: ?VerticalGeometry = null,
     horizontal: ?HorizontalGeometry = null,
@@ -841,6 +857,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             .resolved_percent_padding = placed.resolved_percent_padding,
             .continuations = placed.continuations,
             .column_decoration = placed.column_decoration,
+            .column_bands = placed.column_bands,
             .precise = vertical.optional(),
             .horizontal = horizontal,
             .visible_precise = if (visible) |clipped| clipped.precise else null,
@@ -879,6 +896,7 @@ const Prepared = struct {
     column_lines: ?multicol.Lines = null,
     continuations: ?FragmentSequence = null,
     column_decoration: ?ColumnDecoration = null,
+    column_bands: ?ColumnBands = null,
     used_margin: Margins = .{},
     used_before: MarginStrut = .{},
     used_after: MarginStrut = .{},
@@ -1225,8 +1243,15 @@ fn expandAutoFill(tracks: []const grid.Track, repeat: ?GridTemplate.Repeat, basi
     var fixed: u64 = 0;
     var cycle: u64 = 0;
     for (tracks, 0..) |track, i| {
-        if (track != .fixed or track.fixed != .px_64) return error.UnsupportedGridScope;
-        const segment = @as(u64, track.fixed.px_64) + gap;
+        const definite: grid.Length = switch (track) {
+            .fixed => |length| length,
+            .bounded => |caps| caps.maximum,
+            .auto_above => |minimum| .{ .px_64 = minimum },
+            .flex => |flex| if (flex.minimum_is_auto) return error.UnsupportedGridScope else flex.minimum,
+            else => return error.UnsupportedGridScope,
+        };
+        if (definite != .px_64) return error.UnsupportedGridScope;
+        const segment = @as(u64, definite.px_64) + gap;
         if (i >= region.start and i < region.start + region.len) cycle += segment else fixed += segment;
     }
     if (cycle == 0) return error.UnsupportedGridScope;
@@ -1241,6 +1266,106 @@ fn expandAutoFill(tracks: []const grid.Track, repeat: ?GridTemplate.Repeat, basi
     }
     @memcpy(out[written..@intCast(expanded)], tracks[region.start + region.len ..]);
     return @intCast(expanded);
+}
+
+const SignedGridAxis = struct { start: ?i32 = null, span: usize = 1 };
+
+fn numericGridLine(line: grid.Line, explicit_count: usize) ?i32 {
+    return switch (line) {
+        .positive => |n| @as(i32, n) - 1,
+        .from_end => |n| @as(i32, @intCast(explicit_count)) + 1 - @as(i32, n),
+        else => null,
+    };
+}
+
+fn resolveGridAxis(start: grid.Line, end: grid.Line, explicit_count: usize) SignedGridAxis {
+    const a = numericGridLine(start, explicit_count);
+    const b = numericGridLine(end, explicit_count);
+    if (a) |pos| {
+        if (b) |other| return .{ .start = @min(pos, other), .span = @max(1, @abs(pos - other)) };
+        return .{ .start = pos, .span = if (end == .span) end.span else 1 };
+    }
+    const span = if (start == .span) start.span else if (end == .span) end.span else 1;
+    return .{ .start = if (b) |position| position - @as(i32, span) else null, .span = span };
+}
+
+const LeadingGridTracks = struct { rows: usize = 0, columns: usize = 0 };
+
+/// Signed CSS lines read the original, expanded number of explicit
+/// tracks, not the eventual compacted visual track count.
+fn canonicalGridItems(children: []const Block, row_explicit: usize, col_explicit: usize, items: []grid.Item) LayoutError!LeadingGridTracks {
+    if (children.len > grid.max_items or children.len != items.len) return error.Capacity;
+    const SignedItem = struct { row: SignedGridAxis, column: SignedGridAxis };
+    var signed: [grid.max_items]SignedItem = undefined;
+    var leading: LeadingGridTracks = .{};
+    for (children, signed[0..children.len]) |child, *pair| {
+        const item = child.grid_item orelse return error.UnsupportedGridScope;
+        if (item.authored) |authored| {
+            pair.* = .{
+                .row = resolveGridAxis(authored.row_start, authored.row_end, row_explicit),
+                .column = resolveGridAxis(authored.column_start, authored.column_end, col_explicit),
+            };
+        } else {
+            if ((item.row_start orelse 0) >= grid.max_tracks or (item.column_start orelse 0) >= grid.max_tracks)
+                return error.ImplicitTrackRequired;
+            pair.* = .{
+                .row = .{ .start = if (item.row_start) |start| @intCast(start) else null, .span = item.row_span },
+                .column = .{ .start = if (item.column_start) |start| @intCast(start) else null, .span = item.column_span },
+            };
+        }
+        if (pair.row.start) |slot| if (slot < 0) {
+            leading.rows = @max(leading.rows, @abs(slot));
+        };
+        if (pair.column.start) |slot| if (slot < 0) {
+            leading.columns = @max(leading.columns, @abs(slot));
+        };
+    }
+    if (leading.rows + row_explicit > grid.max_tracks or leading.columns + col_explicit > grid.max_tracks) return error.Capacity;
+    for (signed[0..children.len], items) |pair, *item| {
+        item.* = .{
+            .row_start = if (pair.row.start) |slot| @intCast(slot + @as(i32, @intCast(leading.rows))) else null,
+            .column_start = if (pair.column.start) |slot| @intCast(slot + @as(i32, @intCast(leading.columns))) else null,
+            .row_span = pair.row.span,
+            .column_span = pair.column.span,
+        };
+    }
+    return leading;
+}
+
+fn prependGridTracks(out: *[grid.max_tracks]grid.Track, count: usize, leading: usize, pattern: []const grid.Track) void {
+    if (leading == 0) return;
+    std.mem.copyBackwards(grid.Track, out[leading..][0..count], out[0..count]);
+    for (out[0..leading], 0..) |*track, i| {
+        // An implicit track immediately before the first explicit line
+        // receives the *last* declared pattern value.
+        track.* = if (pattern.len == 0) .auto else pattern[pattern.len - 1 - ((leading - 1 - i) % pattern.len)];
+    }
+}
+
+fn compactAutoFit(tracks: []grid.Track, repeat: ?GridTemplate.Repeat, stored_len: usize, explicit_count: usize, leading: usize, cells: []grid.Cell, items: []const grid.Item, comptime inline_axis: bool) []grid.Track {
+    const spec = repeat orelse return tracks;
+    if (!spec.collapse) return tracks;
+    const first = leading + spec.start;
+    const repeated_count = explicit_count - (stored_len - spec.len);
+    var collapsed: [grid.max_tracks]bool = @splat(false);
+    @memset(collapsed[first..][0..repeated_count], true);
+    for (cells, items) |cell, item| {
+        const from = if (inline_axis) cell.column else cell.row;
+        const span = if (inline_axis) item.column_span else item.row_span;
+        @memset(collapsed[from..][0..span], false);
+    }
+    var offset: [grid.max_tracks]usize = undefined;
+    var count: usize = 0;
+    for (tracks, 0..) |track, i| {
+        offset[i] = count;
+        if (collapsed[i]) continue;
+        tracks[count] = track;
+        count += 1;
+    }
+    for (cells) |*cell| {
+        if (inline_axis) cell.column = offset[cell.column] else cell.row = offset[cell.row];
+    }
+    return tracks[0..count];
 }
 
 fn extendGridTracks(out: *[grid.max_tracks]grid.Track, explicit: usize, count: usize, pattern: []const grid.Track) void {
@@ -1275,13 +1400,16 @@ fn gridAreaInlineWidth(slots: []const grid.Slice, col: usize, span: usize) u32 {
 fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch: bool, cells: []const grid.Cell, items: []const grid.Item, children: []const Block, completed_inline: []const grid.Slice, opt: Options, comptime inline_axis: bool) LayoutError!void {
     var autos: [grid.max_tracks]bool = @splat(false);
     var count: u32 = 0;
-    for (tracks, 0..) |track, i| if (track == .auto) {
+    for (tracks, 0..) |track, i| if (track == .auto or track == .auto_above) {
         autos[i] = true;
         count += 1;
     };
     if (count == 0) return;
     for (tracks, autos[0..tracks.len]) |*track, auto| {
-        if (auto) track.* = .{ .fixed = .{ .px_64 = 0 } } else if (track.* != .fixed) return error.UnsupportedGridScope;
+        if (auto) {
+            const minimum = if (track.* == .auto_above) track.auto_above else 0;
+            track.* = .{ .fixed = .{ .px_64 = minimum } };
+        } else if (track.* != .fixed) return error.UnsupportedGridScope;
     }
     for (cells, items, children) |cell, item, child| {
         const from = if (inline_axis) cell.column else cell.row;
@@ -1320,10 +1448,17 @@ fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch:
 /// contributions are the same exact explicit + used implicit track sum.
 /// Placement still uses the actual block-axis repeat and source order.
 fn fixedGridIntrinsicInline(template: GridTemplate, block: Block, children: []const Block) LayoutError!u32 {
-    if (template.column_repeat != null or block.box_sizing != .content_box or children.len > grid.max_items)
+    if (block.box_sizing != .content_box or children.len > grid.max_items)
         return error.UnsupportedIntrinsicInlineSize;
+    // In the intrinsic pass an explicit pixel max-width supplies the
+    // repeat limit for fit; the final layout still measures its own width
+    // before resolving its own line identities and collapsing empties.
+    const repeat_basis: ?u32 = if (template.column_repeat) |repeat| basis: {
+        if (!repeat.collapse or block.max_width == null or block.max_width.? != .px)
+            return error.UnsupportedIntrinsicInlineSize;
+        break :basis std.math.mul(u32, block.max_width.?.px, subpixels_per_px) catch return error.InvalidMetrics;
+    } else null;
     var items: [grid.max_items]grid.Item = undefined;
-    for (children, 0..) |child, i| items[i] = child.grid_item orelse return error.UnsupportedGridScope;
     var rows: [grid.max_tracks]grid.Track = undefined;
     var columns: [grid.max_tracks]grid.Track = undefined;
     const row_height: ?u32 = if (template.row_repeat != null) height: {
@@ -1334,17 +1469,57 @@ fn fixedGridIntrinsicInline(template: GridTemplate, block: Block, children: []co
     const row_gap = std.math.mul(u32, template.row_gap, subpixels_per_px) catch return error.InvalidMetrics;
     const col_gap = std.math.mul(u32, template.column_gap, subpixels_per_px) catch return error.InvalidMetrics;
     const row_count = try expandAutoFill(template.rows, template.row_repeat, row_height, row_gap, &rows);
-    const col_count = try expandAutoFill(template.columns, null, null, 0, &columns);
-    const scope = try grid.locateGrowing(row_count, col_count, items[0..children.len], template.mode, .{ .rows = true, .columns = true });
-    extendGridTracks(&columns, col_count, scope.columns, template.auto_columns);
-    const concrete = columns[0..scope.columns];
-    for (concrete) |track| {
-        if (track != .fixed or track.fixed != .px_64) return error.UnsupportedIntrinsicInlineSize;
+    const col_count = try expandAutoFill(template.columns, template.column_repeat, repeat_basis, col_gap, &columns);
+    const selected = items[0..children.len];
+    const leading = try canonicalGridItems(children, row_count, col_count, selected);
+    var scope = try grid.locateGrowing(row_count + leading.rows, col_count + leading.columns, selected, template.mode, .{ .rows = true, .columns = true });
+    prependGridTracks(&columns, col_count, leading.columns, template.auto_columns);
+    extendGridTracks(&columns, col_count + leading.columns, scope.columns, template.auto_columns);
+    const concrete = compactAutoFit(columns[0..scope.columns], template.column_repeat, template.columns.len, col_count, leading.columns, scope.cells[0..selected.len], selected, true);
+    for (concrete) |*track| {
+        const length = switch (track.*) {
+            .fixed => |fixed| fixed,
+            .bounded => |bounded| switch (block.intrinsic_width orelse return error.UnsupportedIntrinsicInlineSize) {
+                .min_content => bounded.minimum,
+                .max_content => bounded.maximum,
+                .fit_content => return error.UnsupportedIntrinsicInlineSize,
+            },
+            else => return error.UnsupportedIntrinsicInlineSize,
+        };
+        if (length != .px_64) return error.UnsupportedIntrinsicInlineSize;
+        track.* = .{ .fixed = length };
     }
     if (concrete.len == 0) return 0;
     var slots: [grid.max_tracks]grid.Slice = undefined;
     const exact = try grid.sizeTracks(.{ .tracks = concrete, .gap = .{ .px_64 = col_gap } }, &slots);
     if (exact % subpixels_per_px != 0 or exact / subpixels_per_px > max_viewport_axis) return error.UnsupportedFractionalTrack;
+    if (repeat_basis) |ceiling| {
+        // The intrinsic pass used the definite max width. Ensure the
+        // actual used-width repetition converges to the same geometry;
+        // don't claim parity for a line identity or gap that depends on
+        // preserving a different repetition count between these passes.
+        if (exact > ceiling or block.min_width != null) return error.UnsupportedIntrinsicInlineSize;
+        var final_columns: [grid.max_tracks]grid.Track = undefined;
+        var final_items: [grid.max_items]grid.Item = undefined;
+        const final_col_count = try expandAutoFill(template.columns, template.column_repeat, exact, col_gap, &final_columns);
+        const final_selected = final_items[0..children.len];
+        const final_leading = try canonicalGridItems(children, row_count, final_col_count, final_selected);
+        var final_scope = try grid.locateGrowing(row_count + final_leading.rows, final_col_count + final_leading.columns, final_selected, template.mode, .{ .rows = true, .columns = true });
+        prependGridTracks(&final_columns, final_col_count, final_leading.columns, template.auto_columns);
+        extendGridTracks(&final_columns, final_col_count + final_leading.columns, final_scope.columns, template.auto_columns);
+        const final_tracks = compactAutoFit(final_columns[0..final_scope.columns], template.column_repeat, template.columns.len, final_col_count, final_leading.columns, final_scope.cells[0..children.len], final_selected, true);
+        if (final_tracks.len != concrete.len) return error.UnsupportedIntrinsicInlineSize;
+        var final_slots: [grid.max_tracks]grid.Slice = undefined;
+        const final_extent = try grid.sizeTracks(.{ .tracks = final_tracks, .available = exact, .gap = .{ .px_64 = col_gap }, .alignment = template.align_columns }, &final_slots);
+        if (final_extent != exact) return error.UnsupportedIntrinsicInlineSize;
+        for (slots[0..concrete.len], final_slots[0..concrete.len]) |first, last| {
+            if (!std.meta.eql(first, last)) return error.UnsupportedIntrinsicInlineSize;
+        }
+        for (scope.cells[0..children.len], final_scope.cells[0..children.len], selected, final_selected) |before, after, old_item, new_item| {
+            if (!std.meta.eql(before, after) or old_item.row_span != new_item.row_span or old_item.column_span != new_item.column_span)
+                return error.UnsupportedIntrinsicInlineSize;
+        }
+    }
     return exact / subpixels_per_px;
 }
 
@@ -1361,8 +1536,7 @@ fn gridCanOverflow(template: GridTemplate, children: []const Block) bool {
 
 fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block, areas: []grid.Placed, opt: Options) LayoutError!u32 {
     var items: [max_blocks]grid.Item = undefined;
-    for (children, 0..) |child, i| {
-        items[i] = child.grid_item orelse return error.UnsupportedGridScope;
+    for (children) |child| {
         if (child.margin.left != 0 or child.margin.right != 0 or child.margin.top != 0 or child.margin.bottom != 0 or
             child.auto_margin.left or child.auto_margin.right or child.grid_template != null or child.flex_row != null or
             child.min_height != null or child.max_height != null or
@@ -1388,12 +1562,17 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
         return error.UnsupportedGridScope;
     const col_explicit = try expandAutoFill(template.columns, template.column_repeat, width_64, col_gap, &cols_staging);
     const row_explicit = try expandAutoFill(template.rows, template.row_repeat, height_64, row_gap, &rows_staging);
-    const placement = try grid.locateGrowing(row_explicit, col_explicit, selected, template.mode, .{ .rows = true, .columns = true });
+    const leading = try canonicalGridItems(children, row_explicit, col_explicit, selected);
+    var placement = try grid.locateGrowing(row_explicit + leading.rows, col_explicit + leading.columns, selected, template.mode, .{ .rows = true, .columns = true });
     const cells = placement.cells[0..selected.len];
-    extendGridTracks(&cols_staging, col_explicit, placement.columns, template.auto_columns);
-    extendGridTracks(&rows_staging, row_explicit, placement.rows, template.auto_rows);
-    const col_tracks = cols_staging[0..placement.columns];
-    const row_tracks = rows_staging[0..placement.rows];
+    prependGridTracks(&cols_staging, col_explicit, leading.columns, template.auto_columns);
+    prependGridTracks(&rows_staging, row_explicit, leading.rows, template.auto_rows);
+    extendGridTracks(&cols_staging, col_explicit + leading.columns, placement.columns, template.auto_columns);
+    extendGridTracks(&rows_staging, row_explicit + leading.rows, placement.rows, template.auto_rows);
+    // Geometry may compact collapsed auto-fit tracks, but CSS line
+    // numbering and the placement order above always saw the full grid.
+    const col_tracks = compactAutoFit(cols_staging[0..placement.columns], template.column_repeat, template.columns.len, col_explicit, leading.columns, cells, selected, true);
+    const row_tracks = compactAutoFit(rows_staging[0..placement.rows], template.row_repeat, template.rows.len, row_explicit, leading.rows, cells, selected, false);
     try solveGridAutoTracks(col_tracks, width_64, col_gap, template.stretch_columns, cells, selected, children, &.{}, opt, true);
     var computed_columns: [grid.max_tracks]grid.Track = undefined;
     var computed_rows: [grid.max_tracks]grid.Track = undefined;
@@ -1421,8 +1600,20 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
     for (areas, 0..) |slot, i| {
         const area = slot.area;
         if (area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0 or
-            area.height % subpixels_per_px != 0 or area.width == 0 or area.height == 0)
+            area.height % subpixels_per_px != 0 or area.width == 0)
             return error.UnsupportedFractionalTrack;
+        if (area.height == 0) {
+            // An occupied implicit auto row can still have zero used
+            // height. Admit only a measured empty, unsized paint leaf;
+            // it cannot create positive-height content or an action.
+            const child = children[i];
+            const pad = child.padding orelse Insets{};
+            const border = child.border_edges orelse Insets.uniform(child.border_width);
+            if (child.kind != .text or child.text.len != 0 or (child.content_height orelse 0) != 0 or
+                child.relative_height != null or child.aspect_ratio != null or child.stretch.blockAxis() or
+                pad.vertical() != 0 or border.vertical() != 0 or child.percent_padding.any())
+                return error.UnsupportedGridScope;
+        }
         for (areas[0..i]) |previous| {
             const other = previous.area;
             if (area.x < other.x + other.width and other.x < area.x + area.width and
@@ -1493,14 +1684,22 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 if (block.columns != null or block.relative_height != null or
                     isPercentage(block.min_height) or isPercentage(block.max_height))
                     return error.UnsupportedMulticolScope;
-                local.width = geometry.width;
+                local.width = if (block.column_spanner) prepared[parent].model.content_width else geometry.width;
                 local.containing_height = null;
             } else {
+                if (block.column_spanner) return error.UnsupportedMulticolScope;
                 local.width = prepared[parent].model.content_width;
                 local.containing_height = prepared[parent].model.content_height;
             }
             local.outer = 0;
             local.padding = 0;
+            if (block.grid_template != null) {
+                if (block.kind != .text or block.text.len != 0 or block.font != null or blocks[parent].columns != null)
+                    return error.UnsupportedGridScope;
+                container = i;
+            }
+        } else if (block.column_spanner) {
+            return error.UnsupportedMulticolScope;
         } else if (block.flex_item) {
             const parent = container orelse return error.InvalidFlex;
             if (block.flex_row != null or block.auto_margin.left or block.auto_margin.right or block.margin.left < 0 or block.margin.right < 0 or
@@ -1788,6 +1987,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             }
         }
         if (@as(u64, item.y_64) + item.height_64 > max_document_height * subpixels_per_px) return error.InputLimit;
+        if (item.column_bands != null and item.y_64 % subpixels_per_px != 0)
+            return error.UnsupportedColumnGeometry;
         if (item.continuations) |fragments| {
             const continuation_count = 1 + (fragments.remaining_64 - 1) / fragments.capacity_64;
             if (@as(u64, item.x) + @as(u64, continuation_count) * fragments.pitch + item.model.content_width + item.model.content_inset.horizontal() > max_document_height)
@@ -2238,15 +2439,22 @@ fn placeColumnChildren(blocks: []const Block, p: usize, prepared: *[max_blocks]P
     if (owner.line_count != 0) return error.UnsupportedMulticolScope;
     var ordered: [max_blocks]usize = undefined;
     var items: [max_blocks]multicol.FlowItem = undefined;
-    var result: [max_blocks]multicol.Placement = undefined;
     var count: usize = 0;
+    var has_spanner = false;
     for (blocks[p + 1 ..], p + 1..) |block, i| {
         if (block.flow_parent != p) continue;
         const child = &prepared[i];
+        has_spanner = has_spanner or block.column_spanner;
+        const available = if (block.column_spanner) owner.model.content_width else geometry.width;
         if (parents[i] or child.columns != null or block.flex_row != null or block.grid_template != null or
-            block.flex_item or child.used_margin.top != 0 or child.used_margin.bottom != 0 or
+            block.flex_item or (!block.column_spanner and (child.used_margin.top != 0 or child.used_margin.bottom != 0)) or
             child.used_margin.left < 0 or child.used_margin.right < 0 or
-            child.model.x + child.model.content_width + child.model.content_inset.horizontal() > geometry.width)
+            (!block.column_spanner and child.model.x + child.model.content_width + child.model.content_inset.horizontal() > available))
+            return error.UnsupportedMulticolScope;
+        if (block.column_spanner and (block.kind != .text or block.break_before != .auto or block.break_after != .auto or
+            block.floating != null or block.clear_float != .none or block.rtl_containing or child.continuations != null or
+            child.used_margin.top < 0 or child.used_margin.bottom < 0 or
+            (child.height_64 == 0 and (child.used_margin.top != 0 or child.used_margin.bottom != 0))))
             return error.UnsupportedMulticolScope;
         ordered[count] = i;
         items[count] = .{
@@ -2258,7 +2466,99 @@ fn placeColumnChildren(blocks: []const Block, p: usize, prepared: *[max_blocks]P
         };
         count += 1;
     }
-    if (count == 1) {
+    const fixed_64 = if (owner.model.content_height) |height| height * subpixels_per_px else null;
+    if (!has_spanner) {
+        const band = try placeColumnGroup(blocks, p, prepared, ordered[0..count], items[0..count], configuration, geometry, fixed_64, 0);
+        owner.height_64 = try owner.model.boxHeight64(band.height_64);
+        owner.column_decoration = band;
+        return;
+    }
+
+    // A spanner closes the previous set, which balances even under
+    // column-fill:auto. Relate each rule band to its own used extent.
+    if (owner.model.height_bounds.min != 0 or owner.model.height_bounds.max != null)
+        return error.UnsupportedMulticolScope;
+    // This first compositor lane paints integer CSS-pixel bands.
+    // Fractional edges need Chromium's separate fragment paint snapping,
+    // so do not publish SVG antialias seams as certified first frames.
+    for (ordered[0..count]) |index| {
+        const block = blocks[index];
+        const child = &prepared[index];
+        if (child.height_64 % subpixels_per_px != 0) return error.UnsupportedColumnGeometry;
+        if (child.line_count != 0) {
+            const face = (block.font orelse return error.UnsupportedColumnGeometry).face;
+            if (!face.tight_cell_ink or face.ascent_64 % subpixels_per_px != 0 or face.descent_64 % subpixels_per_px != 0)
+                return error.UnsupportedColumnGeometry;
+        }
+    }
+    var bands: ColumnBands = .{};
+    var y_64: u32 = 0;
+    var pending_margin: u32 = 0;
+    var start: usize = 0;
+    for (0..count + 1) |j| {
+        if (j != count and !blocks[ordered[j]].column_spanner) continue;
+        if (j != start) {
+            // Margins of a spanner cannot adjoin the interior margins of a
+            // column formatting context. Discharge the pending margin once.
+            y_64 = std.math.add(u32, y_64, pending_margin) catch return error.ColumnFragmentLimit;
+            pending_margin = 0;
+            var effective = configuration;
+            if (j < count) effective.fill = .balance;
+            var set_geometry = geometry;
+            const room_64: ?u32 = if (j < count)
+                null // A fitting prefix balances independently of box height.
+            else if (fixed_64) |size| room: {
+                if (y_64 >= size) return error.UnsupportedMulticolScope;
+                break :room size - y_64;
+            } else room: {
+                if (effective.fill == .auto) {
+                    // Without a finite fragmentainer, the trailing
+                    // sequential set fills only its first column. Its
+                    // column width and pitch still come from the authored
+                    // multi-column geometry, not a resized containing box.
+                    for (items[start..j]) |item| {
+                        if (item.before == .column or item.after == .column) return error.UnsupportedMulticolScope;
+                    }
+                    set_geometry.count = 1;
+                }
+                break :room null;
+            };
+            const band = try placeColumnGroup(blocks, p, prepared, ordered[start..j], items[start..j], effective, set_geometry, room_64, y_64);
+            if (band.height_64 % subpixels_per_px != 0) return error.UnsupportedColumnGeometry;
+            try bands.append(band);
+            y_64 = std.math.add(u32, y_64, band.height_64) catch return error.ColumnFragmentLimit;
+        }
+        if (j == count) break;
+        const spanner = &prepared[ordered[j]];
+        const top_margin = @as(u32, @intCast(spanner.used_margin.top)) * subpixels_per_px;
+        y_64 = std.math.add(u32, y_64, @max(pending_margin, top_margin)) catch return error.ColumnFragmentLimit;
+        spanner.x = owner.model.content_inset.left + spanner.model.x;
+        spanner.y_64 = std.math.add(u32, owner.model.content_inset.top * subpixels_per_px, y_64) catch return error.ColumnFragmentLimit;
+        y_64 = std.math.add(u32, y_64, spanner.height_64) catch return error.ColumnFragmentLimit;
+        pending_margin = @as(u32, @intCast(spanner.used_margin.bottom)) * subpixels_per_px;
+        start = j + 1;
+    }
+    y_64 = std.math.add(u32, y_64, pending_margin) catch return error.ColumnFragmentLimit;
+    if (fixed_64) |fixed| if (y_64 > fixed) return error.UnsupportedMulticolScope;
+    owner.height_64 = try owner.model.boxHeight64(fixed_64 orelse y_64);
+    owner.column_bands = bands;
+}
+
+fn placeColumnGroup(
+    blocks: []const Block,
+    p: usize,
+    prepared: *[max_blocks]Prepared,
+    ordered: []const usize,
+    items: []const multicol.FlowItem,
+    configuration: multicol.Columns,
+    geometry: multicol.Geometry,
+    fixed_64: ?u32,
+    set_offset_64: u32,
+) LayoutError!ColumnDecoration {
+    const owner = &prepared[p];
+    const top_64 = std.math.add(u32, owner.model.content_inset.top * subpixels_per_px, set_offset_64) catch return error.ColumnFragmentLimit;
+    var result: [max_blocks]multicol.Placement = undefined;
+    if (ordered.len == 1) {
         const index = ordered[0];
         const block = blocks[index];
         const child = &prepared[index];
@@ -2276,35 +2576,25 @@ fn placeColumnChildren(blocks: []const Block, p: usize, prepared: *[max_blocks]P
             var effective = configuration;
             effective.widows = fragment.widows;
             effective.orphans = fragment.orphans;
-            const flow = try multicol.planLines(effective, geometry, child.line_count, font.advanceY(), if (owner.model.content_height) |height| height * subpixels_per_px else null);
+            const flow = try multicol.planLines(effective, geometry, child.line_count, font.advanceY(), fixed_64);
             child.height_64 = flow.height_64;
             child.columns = geometry;
             child.column_lines = flow;
             child.x = owner.model.content_inset.left;
-            child.y_64 = owner.model.content_inset.top * subpixels_per_px;
-            owner.height_64 = try owner.model.boxHeight64(flow.height_64);
-            owner.column_decoration = .{
+            child.y_64 = top_64;
+            return .{
                 .width = geometry.width,
                 .pitch = geometry.pitch,
                 .occupied = flow.placement(flow.total - 1).column + 1,
                 .content_left = owner.model.content_inset.left,
                 .content_top = owner.model.content_inset.top,
                 .height_64 = flow.height_64,
+                .set_offset_64 = set_offset_64,
             };
-            return;
         }
     }
-    const used = try multicol.placeChildren(configuration, geometry, items[0..count], if (owner.model.content_height) |height| height * subpixels_per_px else null, result[0..count]);
-    owner.height_64 = try owner.model.boxHeight64(used.content_64);
-    owner.column_decoration = .{
-        .width = geometry.width,
-        .pitch = geometry.pitch,
-        .occupied = used.occupied,
-        .content_left = owner.model.content_inset.left,
-        .content_top = owner.model.content_inset.top,
-        .height_64 = used.content_64,
-    };
-    for (ordered[0..count], result[0..count], 0..) |index, fragment, j| {
+    const used = try multicol.placeChildren(configuration, geometry, items, fixed_64, result[0..ordered.len]);
+    for (ordered, result[0..ordered.len], 0..) |index, fragment, j| {
         const child = &prepared[index];
         if (j != 0) {
             const prior = result[j - 1];
@@ -2327,7 +2617,7 @@ fn placeColumnChildren(blocks: []const Block, p: usize, prepared: *[max_blocks]P
             }
         }
         child.x = owner.model.content_inset.left + try geometry.x(fragment.column) + child.model.x;
-        child.y_64 = owner.model.content_inset.top * subpixels_per_px + fragment.y_64;
+        child.y_64 = std.math.add(u32, top_64, fragment.y_64) catch return error.ColumnFragmentLimit;
         const in_first = used.column_64 - fragment.y_64;
         if (child.height_64 > in_first) {
             if (!items[j].sliceable or used.column_64 == 0) return error.UnsupportedMulticolScope;
@@ -2340,6 +2630,15 @@ fn placeColumnChildren(blocks: []const Block, p: usize, prepared: *[max_blocks]P
             child.height_64 = in_first;
         }
     }
+    return .{
+        .width = geometry.width,
+        .pitch = geometry.pitch,
+        .occupied = used.occupied,
+        .content_left = owner.model.content_inset.left,
+        .content_top = owner.model.content_inset.top,
+        .height_64 = used.content_64,
+        .set_offset_64 = set_offset_64,
+    };
 }
 
 /// Bounded CSS block flow. The same state machine
@@ -2592,8 +2891,14 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
         else
             try block.auto_margin.leftOffset(available_signed - width);
     if (x < 0) return error.InvalidMetrics;
-    if ((!block.flex_item or block.text.len != 0) and width > available or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
-        ((!block.flex_item or block.text.len != 0) and x + width + inset.horizontal() > opt.width))
+    // An explicit full-width spanner can itself overflow the multicol
+    // inline axis. Its actual width is not truncated to either area. The
+    // source scope proved a visible ordinary box with no auto margins.
+    const spanner_overflow = block.column_spanner and block.content_width != null and block.relative_width == null and
+        !block.auto_margin.left and !block.auto_margin.right and !block.rtl_containing and
+        block.min_width == null and block.max_width == null;
+    if ((!spanner_overflow and (!block.flex_item or block.text.len != 0)) and width > available or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
+        ((!spanner_overflow and (!block.flex_item or block.text.len != 0)) and x + width + inset.horizontal() > opt.width))
         return error.InvalidMetrics;
     if (((block.flex_item and block.grid_item == null) or block.flex_row != null) and (block.relative_height != null or block.min_height != null or block.max_height != null))
         return error.InvalidFlex;
@@ -3952,4 +4257,49 @@ test "RTL containing block resolves physically specified normal-flow margin from
     child.margin.right = 0;
     _ = try layout(&.{child}, opt, &boxes, &lines);
     try std.testing.expectEqual(@as(u32, 8), boxes[0].rect.x);
+}
+
+test "column spanners close balanced sets and adjacent margins collapse only between spanners" {
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 132, .columns = .{ .count = 2, .gap = 12 } },
+        .{ .id = 2, .text = "", .flow_parent = 0, .content_height = 60, .plain_column_slice = true },
+        .{ .id = 3, .text = "", .flow_parent = 0, .content_height = 18, .column_spanner = true, .margin = .{ .top = 7, .bottom = 3 } },
+        .{ .id = 4, .text = "", .flow_parent = 0, .content_height = 18, .column_spanner = true, .margin = .{ .top = 11, .bottom = 5 } },
+        .{ .id = 5, .text = "", .flow_parent = 0, .content_height = 42, .plain_column_slice = true },
+    };
+    const opt: Options = .{ .width = 160, .height = 140, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [0]Line = .{};
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 110), boxes[0].rect.height);
+    try std.testing.expectEqual(@as(u32, 37), boxes[2].rect.y);
+    try std.testing.expectEqual(@as(u32, 132), boxes[2].rect.width);
+    try std.testing.expectEqual(@as(u32, 66), boxes[3].rect.y);
+    try std.testing.expectEqual(@as(u32, 89), boxes[4].rect.y);
+    try std.testing.expectEqual(@as(u8, 2), boxes[0].column_bands.?.len);
+    try std.testing.expectEqual(@as(u32, 89 * subpixels_per_px), boxes[0].column_bands.?.items[1].set_offset_64);
+    try std.testing.expectEqual(@as(u32, 21 * subpixels_per_px), boxes[0].column_bands.?.items[1].height_64);
+}
+
+test "a fixed multicol balances the prefix and gives the trailing sequential set its residual height" {
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_width = 132, .content_height = 80, .columns = .{ .count = 2, .gap = 12, .fill = .auto } },
+        .{ .id = 2, .text = "", .flow_parent = 0, .content_height = 60, .plain_column_slice = true },
+        .{ .id = 3, .text = "", .flow_parent = 0, .content_height = 18, .column_spanner = true },
+        .{ .id = 4, .text = "", .flow_parent = 0, .content_height = 42, .plain_column_slice = true },
+    };
+    const opt: Options = .{ .width = 160, .height = 140, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [0]Line = .{};
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 80), boxes[0].rect.height);
+    try std.testing.expectEqual(@as(u32, 30), boxes[2].rect.y);
+    try std.testing.expectEqual(@as(u32, 48), boxes[3].rect.y);
+    try std.testing.expectEqual(@as(u32, 32), boxes[3].rect.height);
+    var second = boxes[3].continuations.?.iterator(boxes[3].rect, boxes[3].precise);
+    const continuation = second.next().?;
+    try std.testing.expectEqual(Rect{ .x = 72, .y = 48, .width = 60, .height = 10 }, continuation.rect);
+    try std.testing.expectEqual(@as(u32, 32 * subpixels_per_px), boxes[0].column_bands.?.items[1].height_64);
+    blocks[0].content_height = 30;
+    try std.testing.expectError(error.UnsupportedMulticolScope, layout(&blocks, opt, &boxes, &lines));
 }

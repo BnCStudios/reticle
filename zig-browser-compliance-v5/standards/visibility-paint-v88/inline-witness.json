@@ -1,0 +1,33 @@
+{
+  "native_sha256": "713266f45210b1d212687de335ee625d83d387711467cd44874c2faa45ccc0b8",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "source": "<!doctype html><style>p{visibility:hidden;color:red} #ink{visibility:visible;color:green}</style><p>AAAA<span id=ink>BBBB</span>CCCC</p>",
+  "control": "<!doctype html><style>p{visibility:hidden;color:red} #ink{visibility:visible;color:green}</style><p><span id=ink>BBBB</span>CCCC</p>",
+  "native_visible_glyph_positions": [
+    [
+      48.875,
+      59.28125,
+      69.6875,
+      80.09375
+    ],
+    [
+      8.0,
+      18.40625,
+      28.8125,
+      39.21875
+    ]
+  ],
+  "chromium_pixel_checks": [
+    {
+      "first_green_x": 54,
+      "green_pixel_count": 280,
+      "red_pixels": 0
+    },
+    {
+      "first_green_x": 8,
+      "green_pixel_count": 289,
+      "red_pixels": 0
+    }
+  ],
+  "scope": "Authored independent glyph presence and relative geometry; not cross-engine font-raster equality."
+}

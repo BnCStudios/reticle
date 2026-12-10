@@ -9,7 +9,12 @@ const Operation = enum { escape, keyframes, selector, media, declarations, frame
 const ArgKind = enum { string, null, undefined, boolean, integer, missing, arity };
 const MediaAction = struct { action: enum { set, append, remove }, value: ?[]const u8 = null };
 const DeclAction = struct { action: enum { text, rule, set, remove }, property: []const u8 = "", value: ?[]const u8 = null, priority: ?[]const u8 = null };
-const RosterAction = struct { action: enum { append, remove, rename }, value: []const u8 };
+const RosterAction = struct {
+    action: enum { append, remove, rename, style_set, style_text },
+    value: []const u8,
+    index: ?usize = null,
+    property: ?[]const u8 = null,
+};
 const Request = struct {
     op: Operation,
     text: []const u8 = "",
@@ -29,7 +34,9 @@ const Request = struct {
     hold: ?usize = null,
     frame_index: ?i32 = null,
     find_keys: ?[]const u8 = null,
-    frame_query: enum { length, key_text, css_text, parent_rule, parent_sheet, name } = .length,
+    frame_query: enum { length, key_text, css_text, parent_rule, parent_sheet, name, style, style_len } = .length,
+    sheet_rule: ?usize = null,
+    after_property: ?[]const u8 = null,
 };
 const Outcome = struct {
     status: enum { valid, invalid, unsupported, TypeError, NotFoundError } = .valid,
@@ -42,6 +49,7 @@ const Outcome = struct {
     indexed_missing: bool = false,
     priority: []const u8 = "",
     owner: ?u32 = null,
+    ordered_after: ?bool = null,
 };
 
 pub fn main(init: std.process.Init) u8 {
@@ -96,12 +104,20 @@ fn eval(r: Request, text: []u8, css: []u8, units: []u16) K.MediaFault!Outcome {
         },
         .frame_list => {
             if (r.roster.len > 48) return error.Unsupported;
-            var frames = try Rules.Frames.parse(r.text, 17, 23);
+            var frames = if (r.sheet_rule) |ordinal| blk: {
+                const sheet = try Rules.Sheet.parse(r.text);
+                break :blk (try sheet.keyframes(ordinal)) orelse return error.Invalid;
+            } else try Rules.Frames.parse(r.text, 17, 23);
             const held = if (r.hold) |i| frames.at(i) else null;
             for (r.roster) |action| switch (action.action) {
                 .append => try frames.append(action.value),
                 .remove => try frames.remove(action.value),
                 .rename => try frames.rename(action.value),
+                .style_set, .style_text => {
+                    const id = frames.at(action.index orelse return error.Invalid) orelse return error.Invalid;
+                    const frame = frames.getMutable(id) orelse return error.Invalid;
+                    if (action.action == .style_set) try frame.setStyle(action.property orelse return error.Invalid, action.value) else try frame.putForwardsStyle(action.value);
+                },
             };
             var out: Outcome = .{ .count = frames.len };
             if (r.frame_query == .name) {
@@ -119,6 +135,13 @@ fn eval(r: Request, text: []u8, css: []u8, units: []u16) K.MediaFault!Outcome {
                     .css_text => out.text = try f.cssText(text),
                     .parent_rule => out.owner = f.parent_rule,
                     .parent_sheet => out.owner = f.parent_sheet,
+                    .style => out.text = try f.getStyle(r.property orelse return error.Invalid, text),
+                    .style_len => {
+                        var block: D.Block = .{};
+                        try block.setText(f.style_bytes[0..f.style_len]);
+                        out.count = block.len;
+                        out.text = "object";
+                    },
                     else => unreachable,
                 }
             } else if (r.frame_query == .css_text and r.frame_index == null and r.find_keys == null and r.hold == null) {
@@ -158,6 +181,15 @@ fn eval(r: Request, text: []u8, css: []u8, units: []u16) K.MediaFault!Outcome {
                 @memcpy(text[0..val.value.len], val.value.slice());
                 out.text = text[0..val.value.len];
                 if (val.important) out.priority = "important";
+                if (r.after_property) |after| {
+                    var a: ?usize = null;
+                    var b: ?usize = null;
+                    for (0..block.len) |i| {
+                        if (std.mem.eql(u8, name, block.item(i))) a = i;
+                        if (std.mem.eql(u8, after, block.item(i))) b = i;
+                    }
+                    out.ordered_after = a != null and b != null and a.? > b.?;
+                }
             }
             if (r.serialization) out.css_text = try block.serialize(css);
             return out;

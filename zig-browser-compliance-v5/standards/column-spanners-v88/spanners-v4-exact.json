@@ -1,0 +1,538 @@
+{
+  "baseline_sha256": "a7d2c49043ac16f02bdf3d6534cb6f0cb5233f8bc6a3f941a73b612b421312bc",
+  "blocked": {
+    "css/css-multicol/abspos-after-spanner.html": {
+      "css/css-multicol/abspos-after-spanner.html": [
+        "UnsupportedPositionContainingBlock",
+        "UnsupportedPositionContainingBlock"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/column-balancing-with-span-and-oof-001.html": {
+      "css/css-multicol/column-balancing-with-span-and-oof-001.html": [
+        "UnsupportedPositionScope",
+        "UnsupportedPositionScope"
+      ],
+      "css/reference/ref-filled-green-100px-square-only.html": [
+        "admitted",
+        "admitted"
+      ]
+    },
+    "css/css-multicol/column-balancing-with-span-and-oof-002.html": {
+      "css/css-multicol/column-balancing-with-span-and-oof-002.html": [
+        "UnsupportedPositionScope",
+        "UnsupportedPositionScope"
+      ],
+      "css/reference/ref-filled-green-100px-square-only.html": [
+        "admitted",
+        "admitted"
+      ]
+    },
+    "css/css-multicol/inline-block-and-column-span-all.html": {
+      "css/css-multicol/inline-block-and-column-span-all.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-013.html": {
+      "css/css-multicol/multicol-span-all-013.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-014.html": {
+      "css/css-multicol/multicol-span-all-014.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-015.html": {
+      "css/css-multicol/multicol-span-all-015.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-children-height-007.html": {
+      "css/css-multicol/multicol-span-all-children-height-007-ref.html": [
+        "UnsupportedBodyGeometryDocument",
+        "UnsupportedMulticolScope"
+      ],
+      "css/css-multicol/multicol-span-all-children-height-007.html": [
+        "UnsupportedBodyGeometryDocument",
+        "UnsupportedMulticolScope"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-children-height-008.html": {
+      "css/css-multicol/multicol-span-all-children-height-008-ref.html": [
+        "UnsupportedBodyGeometryDocument",
+        "UnsupportedMulticolScope"
+      ],
+      "css/css-multicol/multicol-span-all-children-height-008.html": [
+        "UnsupportedBodyGeometryDocument",
+        "UnsupportedMulticolScope"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-children-height-009.html": {
+      "css/css-multicol/multicol-span-all-children-height-009.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-children-height-011.html": {
+      "css/css-multicol/multicol-span-all-children-height-011.html": [
+        "UnsupportedNestedFlow",
+        "UnsupportedNestedFlow"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-children-height-012.html": {
+      "css/css-multicol/multicol-span-all-children-height-012.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-children-height-013.html": {
+      "css/css-multicol/multicol-span-all-children-height-013.html": [
+        "UnsupportedNestedFlow",
+        "UnsupportedNestedFlow"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-margin-003.html": {
+      "css/css-multicol/multicol-span-all-margin-003.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square-only.html": [
+        "admitted",
+        "admitted"
+      ]
+    },
+    "css/css-multicol/multicol-span-all-rule-001.html": {
+      "css/css-multicol/multicol-span-all-rule-001-ref.html": [
+        "UnsupportedBodyGeometryDocument",
+        "UnsupportedColumnGeometry"
+      ],
+      "css/css-multicol/multicol-span-all-rule-001.html": [
+        "UnsupportedBodyGeometryDocument",
+        "UnsupportedColumnGeometry"
+      ]
+    },
+    "css/css-multicol/nested-with-padding-and-spanner.html": {
+      "css/css-multicol/nested-with-padding-and-spanner.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/non-adjacent-spanners-000.html": {
+      "css/css-multicol/non-adjacent-spanners-000.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square-only.html": [
+        "admitted",
+        "admitted"
+      ]
+    },
+    "css/css-multicol/non-adjacent-spanners-001.html": {
+      "css/css-multicol/non-adjacent-spanners-001.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/parallel-flow-after-spanner-001.html": {
+      "css/css-multicol/parallel-flow-after-spanner-001.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/parallel-flow-after-spanner-002.html": {
+      "css/css-multicol/parallel-flow-after-spanner-002.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-000.html": {
+      "css/css-multicol/spanner-fragmentation-000.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-001.html": {
+      "css/css-multicol/spanner-fragmentation-001.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-002.html": {
+      "css/css-multicol/spanner-fragmentation-002.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-003.html": {
+      "css/css-multicol/spanner-fragmentation-003.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-004.html": {
+      "css/css-multicol/spanner-fragmentation-004.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-005.html": {
+      "css/css-multicol/spanner-fragmentation-005.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-006.html": {
+      "css/css-multicol/spanner-fragmentation-006.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-007.html": {
+      "css/css-multicol/spanner-fragmentation-007.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-008.html": {
+      "css/css-multicol/spanner-fragmentation-008.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-009.html": {
+      "css/css-multicol/spanner-fragmentation-009.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-010.html": {
+      "css/css-multicol/spanner-fragmentation-010.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-011.html": {
+      "css/css-multicol/spanner-fragmentation-011.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-fragmentation-012.html": {
+      "css/css-multicol/spanner-fragmentation-012.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    },
+    "css/css-multicol/spanner-in-child-after-parallel-flow-004.html": {
+      "css/css-multicol/spanner-in-child-after-parallel-flow-004.html": [
+        "UnsupportedMulticolScope",
+        "UnsupportedMulticolScope"
+      ],
+      "css/reference/ref-filled-green-100px-square.xht": [
+        "admitted"
+      ]
+    }
+  },
+  "chromium": {
+    "css/css-multicol/always-balancing-before-column-span.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/reference/ref-filled-green-100px-square.xht",
+          "ref_blob": "05a13794482a94f6c10bd9d4c98704e63ef60331",
+          "reference_pixels": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+          "test_pixels": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+        }
+      ],
+      "native": {
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/reference/ref-filled-green-100px-square.xht",
+              "reference": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3",
+              "test": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "a80617b96ef8c4e1061640ac0347c5a5cd96af71",
+      "verified": true
+    },
+    "css/css-multicol/multicol-span-all-012.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/reference/ref-filled-green-100px-square.xht",
+          "ref_blob": "05a13794482a94f6c10bd9d4c98704e63ef60331",
+          "reference_pixels": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+          "test_pixels": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+        }
+      ],
+      "native": {
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/reference/ref-filled-green-100px-square.xht",
+              "reference": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3",
+              "test": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "7f1f9ae1ac41b1760f03056f7998746082f87e2e",
+      "verified": true
+    },
+    "css/css-multicol/multicol-span-all-020.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-multicol/multicol-span-all-020-ref.html",
+          "ref_blob": "53e9ff359dd24e106722cff882cba7e5a87a8a92",
+          "reference_pixels": "d42282cd5fcb5ae8760afb509e460503c65e7f72184135c90fcbd8e2f15046ca",
+          "test_pixels": "d42282cd5fcb5ae8760afb509e460503c65e7f72184135c90fcbd8e2f15046ca"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-multicol/multicol-span-all-020-ref.html",
+              "reference": "8a730753db2d3b8bbcd4f74d1b7167a9388076724064b80d4df17af44a1f842a",
+              "test": "8a730753db2d3b8bbcd4f74d1b7167a9388076724064b80d4df17af44a1f842a"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-multicol/multicol-span-all-020-ref.html",
+              "reference": "8a730753db2d3b8bbcd4f74d1b7167a9388076724064b80d4df17af44a1f842a",
+              "test": "8a730753db2d3b8bbcd4f74d1b7167a9388076724064b80d4df17af44a1f842a"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "9534f84fecbf7df211090c8d3d9363fb9c2ffeaf",
+      "verified": true
+    },
+    "css/css-multicol/no-balancing-after-column-span.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/reference/ref-filled-green-100px-square.xht",
+          "ref_blob": "05a13794482a94f6c10bd9d4c98704e63ef60331",
+          "reference_pixels": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a",
+          "test_pixels": "6ab2cb28fe6463f728dd4ccf79c5a49a38e8112fdec35e75a6b106ec8943738a"
+        }
+      ],
+      "native": {
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/reference/ref-filled-green-100px-square.xht",
+              "reference": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3",
+              "test": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "8c05ffdd27fd774ff5b9061af8c471bd2bcfa1bf",
+      "verified": true
+    }
+  },
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "denominator": 40514,
+  "excluded": [],
+  "native": {
+    "css/css-multicol/always-balancing-before-column-span.html": {
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/reference/ref-filled-green-100px-square.xht",
+            "reference": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3",
+            "test": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3"
+          }
+        ]
+      }
+    },
+    "css/css-multicol/multicol-span-all-012.html": {
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/reference/ref-filled-green-100px-square.xht",
+            "reference": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3",
+            "test": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3"
+          }
+        ]
+      }
+    },
+    "css/css-multicol/multicol-span-all-020.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-multicol/multicol-span-all-020-ref.html",
+            "reference": "8a730753db2d3b8bbcd4f74d1b7167a9388076724064b80d4df17af44a1f842a",
+            "test": "8a730753db2d3b8bbcd4f74d1b7167a9388076724064b80d4df17af44a1f842a"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-multicol/multicol-span-all-020-ref.html",
+            "reference": "8a730753db2d3b8bbcd4f74d1b7167a9388076724064b80d4df17af44a1f842a",
+            "test": "8a730753db2d3b8bbcd4f74d1b7167a9388076724064b80d4df17af44a1f842a"
+          }
+        ]
+      }
+    },
+    "css/css-multicol/no-balancing-after-column-span.html": {
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/reference/ref-filled-green-100px-square.xht",
+            "reference": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3",
+            "test": "593a3f666703f22e9dd60215eca17f6cccf742d9d2108ba505f391a91c7fa3c3"
+          }
+        ]
+      }
+    }
+  },
+  "native_sha256": "9fdee3ed4ac42177a8df71aa88f1d85b130c046503711f368efffb2f99a8ebb7",
+  "new_verified_ids": [
+    "/css/css-multicol/always-balancing-before-column-span.html",
+    "/css/css-multicol/multicol-span-all-012.html",
+    "/css/css-multicol/multicol-span-all-020.html",
+    "/css/css-multicol/no-balancing-after-column-span.html"
+  ],
+  "prior_sha256": "1a10e487af054a90a5a16933936d727b18d67e6eafe5785a6ada26908864d0d3",
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "static_roster_count": 38,
+  "viewport": [
+    800,
+    600
+  ]
+}

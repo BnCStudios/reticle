@@ -1,0 +1,586 @@
+{
+  "reference": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "renderer": "9780054ef723617125eb7d7cc33927e348c0542fb434028fa5dfa7427c338102",
+  "rows": [
+    {
+      "sha256": "cfc49f08660d6a338f3e63f6457adc24b44df3a651c2bf663330a4b2921c4807",
+      "viewport": [
+        180,
+        120
+      ],
+      "surface": "square",
+      "gap": ".255em",
+      "border": ".3em",
+      "geometry": {
+        "button": [
+          109.921875,
+          62,
+          54.078125,
+          42
+        ],
+        "icon": [
+          122.921875,
+          75,
+          16,
+          16
+        ],
+        "after": [
+          "4.08px",
+          "4px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 110,
+          "y": 62,
+          "width": 54,
+          "height": 42
+        }
+      },
+      "rgb_expected": "bdf3eeae30c678c50d3dc4b842ad5c25f38c9992cba8f597d6c1ffae213d4bb9",
+      "rgb_actual": "bdf3eeae30c678c50d3dc4b842ad5c25f38c9992cba8f597d6c1ffae213d4bb9",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "6c43c2746cbdb01f9c4e2ee551860b45f239a738fb6709e9ecf9d1161ed01b87"
+    },
+    {
+      "sha256": "54aec8335fbe9c3554bed2bccf73b5c210933498d8e658dfe8651a9a2c65b9b2",
+      "viewport": [
+        180,
+        120
+      ],
+      "surface": "square",
+      "gap": ".125em",
+      "border": ".18em",
+      "geometry": {
+        "button": [
+          110,
+          64,
+          54,
+          40
+        ],
+        "icon": [
+          123,
+          77,
+          22,
+          14
+        ],
+        "after": [
+          "2px",
+          "2px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 110,
+          "y": 64,
+          "width": 54,
+          "height": 40
+        }
+      },
+      "rgb_expected": "1b5b6c192ee0603a6ce682cd1515bdb0bf4457d3a0b7ae4c0900db4b616130c4",
+      "rgb_actual": "1b5b6c192ee0603a6ce682cd1515bdb0bf4457d3a0b7ae4c0900db4b616130c4",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "9e9afe7c1902d6c876a4c5fb2c55b98c1df8569e6920384da7e7c70255b5b746"
+    },
+    {
+      "sha256": "5467a87e495dbe4d12209275d3e22a94edcf4cb52184168aaf79d5d47629be69",
+      "viewport": [
+        180,
+        120
+      ],
+      "surface": "square",
+      "gap": ".06em",
+      "border": ".3em",
+      "geometry": {
+        "button": [
+          117.046875,
+          60,
+          46.953125,
+          44
+        ],
+        "icon": [
+          130.046875,
+          73,
+          12,
+          18
+        ],
+        "after": [
+          "0.96px",
+          "4px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 117,
+          "y": 60,
+          "width": 47,
+          "height": 44
+        }
+      },
+      "rgb_expected": "17b5d3db636421c23a50dfba3d37bbdc885e0953f78e86475add723e13dc09a0",
+      "rgb_actual": "17b5d3db636421c23a50dfba3d37bbdc885e0953f78e86475add723e13dc09a0",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "7c6126ba331f573def5875bed4e1182b4bdcdc5b72788ba2c7fb8af311ed0fa0"
+    },
+    {
+      "sha256": "0a01c80dfbd7425b2504114c2cc65e7c9639366582796ffa026cf0026c3cc209",
+      "viewport": [
+        180,
+        120
+      ],
+      "surface": "button-skin",
+      "gap": ".255em",
+      "border": ".3em",
+      "geometry": {
+        "button": [
+          109.921875,
+          62,
+          54.078125,
+          42
+        ],
+        "icon": [
+          122.921875,
+          75,
+          16,
+          16
+        ],
+        "after": [
+          "4.08px",
+          "4px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 110,
+          "y": 62,
+          "width": 54,
+          "height": 42
+        }
+      },
+      "rgb_expected": "bdf3eeae30c678c50d3dc4b842ad5c25f38c9992cba8f597d6c1ffae213d4bb9",
+      "rgb_actual": "bdf3eeae30c678c50d3dc4b842ad5c25f38c9992cba8f597d6c1ffae213d4bb9",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "d5a871aa392cbbd9113e2895cc559f8b05f8bd557185a282fe1bab6ed0cdcd0b"
+    },
+    {
+      "sha256": "cfc49f08660d6a338f3e63f6457adc24b44df3a651c2bf663330a4b2921c4807",
+      "viewport": [
+        390,
+        160
+      ],
+      "surface": "square",
+      "gap": ".255em",
+      "border": ".3em",
+      "geometry": {
+        "button": [
+          319.921875,
+          102,
+          54.078125,
+          42
+        ],
+        "icon": [
+          332.921875,
+          115,
+          16,
+          16
+        ],
+        "after": [
+          "4.08px",
+          "4px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 320,
+          "y": 102,
+          "width": 54,
+          "height": 42
+        }
+      },
+      "rgb_expected": "a873e08fc3931d51dfc6eb734e9a852378a1e4a0956f53b1dabec4103ce77ed1",
+      "rgb_actual": "a873e08fc3931d51dfc6eb734e9a852378a1e4a0956f53b1dabec4103ce77ed1",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "dfa9f2bddff81a7ce5ac8182e70a14f468dd355288c305eedfd9b323f86f9a9d"
+    },
+    {
+      "sha256": "54aec8335fbe9c3554bed2bccf73b5c210933498d8e658dfe8651a9a2c65b9b2",
+      "viewport": [
+        390,
+        160
+      ],
+      "surface": "square",
+      "gap": ".125em",
+      "border": ".18em",
+      "geometry": {
+        "button": [
+          320,
+          104,
+          54,
+          40
+        ],
+        "icon": [
+          333,
+          117,
+          22,
+          14
+        ],
+        "after": [
+          "2px",
+          "2px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 320,
+          "y": 104,
+          "width": 54,
+          "height": 40
+        }
+      },
+      "rgb_expected": "92fbefdf7c0617a8817fb284bd5abbd9694f4bc789aa622175b33b46a83d40c5",
+      "rgb_actual": "92fbefdf7c0617a8817fb284bd5abbd9694f4bc789aa622175b33b46a83d40c5",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "15890ded2c50fc7d56952ad089c17af5137b1685fe17287b1e83bee5a022821c"
+    },
+    {
+      "sha256": "5467a87e495dbe4d12209275d3e22a94edcf4cb52184168aaf79d5d47629be69",
+      "viewport": [
+        390,
+        160
+      ],
+      "surface": "square",
+      "gap": ".06em",
+      "border": ".3em",
+      "geometry": {
+        "button": [
+          327.046875,
+          100,
+          46.953125,
+          44
+        ],
+        "icon": [
+          340.046875,
+          113,
+          12,
+          18
+        ],
+        "after": [
+          "0.96px",
+          "4px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 327,
+          "y": 100,
+          "width": 47,
+          "height": 44
+        }
+      },
+      "rgb_expected": "c5b7623941182b2446bb738d65f3abd12522e752d69255508a1fd167bd426ae0",
+      "rgb_actual": "c5b7623941182b2446bb738d65f3abd12522e752d69255508a1fd167bd426ae0",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "629ca0b2ce6455a231b920f1e916483d609665c044dd949fc63460df0cc923a1"
+    },
+    {
+      "sha256": "0a01c80dfbd7425b2504114c2cc65e7c9639366582796ffa026cf0026c3cc209",
+      "viewport": [
+        390,
+        160
+      ],
+      "surface": "button-skin",
+      "gap": ".255em",
+      "border": ".3em",
+      "geometry": {
+        "button": [
+          319.921875,
+          102,
+          54.078125,
+          42
+        ],
+        "icon": [
+          332.921875,
+          115,
+          16,
+          16
+        ],
+        "after": [
+          "4.08px",
+          "4px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 320,
+          "y": 102,
+          "width": 54,
+          "height": 42
+        }
+      },
+      "rgb_expected": "a873e08fc3931d51dfc6eb734e9a852378a1e4a0956f53b1dabec4103ce77ed1",
+      "rgb_actual": "a873e08fc3931d51dfc6eb734e9a852378a1e4a0956f53b1dabec4103ce77ed1",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "846db4b6a8fb4268f3dc3e8a298240902273664138d090e177f6011629f0523e"
+    },
+    {
+      "sha256": "cfc49f08660d6a338f3e63f6457adc24b44df3a651c2bf663330a4b2921c4807",
+      "viewport": [
+        1280,
+        800
+      ],
+      "surface": "square",
+      "gap": ".255em",
+      "border": ".3em",
+      "geometry": {
+        "button": [
+          1209.921875,
+          742,
+          54.078125,
+          42
+        ],
+        "icon": [
+          1222.921875,
+          755,
+          16,
+          16
+        ],
+        "after": [
+          "4.08px",
+          "4px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 1210,
+          "y": 742,
+          "width": 54,
+          "height": 42
+        }
+      },
+      "rgb_expected": "063061eab2ccc216968057bd70d6a5bfb5d833735f55b34d475a3308a742051c",
+      "rgb_actual": "063061eab2ccc216968057bd70d6a5bfb5d833735f55b34d475a3308a742051c",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "da344e954d59c07e1bf3a4abc4894363e3a2473ebe71634f016f51ce20e4794f"
+    },
+    {
+      "sha256": "54aec8335fbe9c3554bed2bccf73b5c210933498d8e658dfe8651a9a2c65b9b2",
+      "viewport": [
+        1280,
+        800
+      ],
+      "surface": "square",
+      "gap": ".125em",
+      "border": ".18em",
+      "geometry": {
+        "button": [
+          1210,
+          744,
+          54,
+          40
+        ],
+        "icon": [
+          1223,
+          757,
+          22,
+          14
+        ],
+        "after": [
+          "2px",
+          "2px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 1210,
+          "y": 744,
+          "width": 54,
+          "height": 40
+        }
+      },
+      "rgb_expected": "41d042fe14c29a328e5a99dbe570d6a6394779f979ae30f06b899a525623b3ed",
+      "rgb_actual": "41d042fe14c29a328e5a99dbe570d6a6394779f979ae30f06b899a525623b3ed",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "ea6dffb98a2cf921fddcae018d9f01d0a70c8749a814aa654348ac7659c9a903"
+    },
+    {
+      "sha256": "5467a87e495dbe4d12209275d3e22a94edcf4cb52184168aaf79d5d47629be69",
+      "viewport": [
+        1280,
+        800
+      ],
+      "surface": "square",
+      "gap": ".06em",
+      "border": ".3em",
+      "geometry": {
+        "button": [
+          1217.046875,
+          740,
+          46.953125,
+          44
+        ],
+        "icon": [
+          1230.046875,
+          753,
+          12,
+          18
+        ],
+        "after": [
+          "0.96px",
+          "4px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 1217,
+          "y": 740,
+          "width": 47,
+          "height": 44
+        }
+      },
+      "rgb_expected": "e80a0312513df8be665a70706e2477a7b3a5c3685778de92080d7fd3801c5d62",
+      "rgb_actual": "e80a0312513df8be665a70706e2477a7b3a5c3685778de92080d7fd3801c5d62",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "5209b6515618f81f643cc68216757bdbb9c83bc047f2ebe0d45f1f87a87246a0"
+    },
+    {
+      "sha256": "0a01c80dfbd7425b2504114c2cc65e7c9639366582796ffa026cf0026c3cc209",
+      "viewport": [
+        1280,
+        800
+      ],
+      "surface": "button-skin",
+      "gap": ".255em",
+      "border": ".3em",
+      "geometry": {
+        "button": [
+          1209.921875,
+          742,
+          54.078125,
+          42
+        ],
+        "icon": [
+          1222.921875,
+          755,
+          16,
+          16
+        ],
+        "after": [
+          "4.08px",
+          "4px"
+        ]
+      },
+      "action": {
+        "id": 13,
+        "name": "Open panel",
+        "rect": {
+          "x": 1210,
+          "y": 742,
+          "width": 54,
+          "height": 42
+        }
+      },
+      "rgb_expected": "063061eab2ccc216968057bd70d6a5bfb5d833735f55b34d475a3308a742051c",
+      "rgb_actual": "063061eab2ccc216968057bd70d6a5bfb5d833735f55b34d475a3308a742051c",
+      "exact_rgb": true,
+      "differ": 0,
+      "diff_rect": null,
+      "native_sha256": "54871fdd6830d18e0d25c422ec7d8732b9fb89f86d8052c0e1709717a28402d1"
+    }
+  ],
+  "refusals": [
+    {
+      "name": "paint-selector",
+      "source": "670723d43354301f224bc0cf4f91e461d2297b7c2871152ef4081cb1f5eca970",
+      "reason": "zig-styled-browser: UnprovenSvgPrimitiveStyle"
+    },
+    {
+      "name": "mixed-inline",
+      "source": "a681c67a4c038f25688666541ef0199238c71daf1fa5a77516130e011b445302",
+      "reason": "zig-styled-browser: UnsupportedFixedIntrinsicIcon"
+    },
+    {
+      "name": "visible-menu",
+      "source": "9110cedfba5d62d8c729ccec9bb00dd16c3ce3e9e8013ecb273bc84f2dafc780",
+      "reason": "zig-styled-browser: UnsupportedAlphaColor"
+    },
+    {
+      "name": "horizontal-scroll-container",
+      "source": "399020421c73f01f0fb6fd1683875947289dee753bc9547e410af60b6ef4ce0e",
+      "reason": "zig-styled-browser: UnsupportedFloatScope"
+    },
+    {
+      "name": "unproved-center",
+      "source": "4a5a9182ef4cd23ad4da86020380f24e98a6b5edfb4cddc3fba7114ed1a0f979",
+      "reason": "zig-styled-browser: UnsupportedFixedIntrinsicControl"
+    },
+    {
+      "name": "small-viewport",
+      "source": "0ab39837add9b4ccd5f7c040726d12629b2646185e6cdb3cf7e9596082f9f45e",
+      "reason": "zig-styled-browser: UnprovedAvailableSpace"
+    },
+    {
+      "name": "missing-semantic-name",
+      "source": "5c8dc4d941d6a1b344437e62a15261162c97c7d673f7287f9198b9a8df1aa54d",
+      "reason": "zig-styled-browser: UnsupportedFixedIntrinsicControl"
+    },
+    {
+      "name": "rounded-unproved-raster",
+      "source": "747f1bba6eb4deb28c2859da2dec27f549a30963f374ef75da1085784d317913",
+      "reason": "zig-styled-browser: UnsupportedFixedIntrinsicRaster"
+    },
+    {
+      "name": "half-pixel-caret-raster",
+      "source": "3257f1da9d69b32be59478c4e12d9d57bf93e6eed1b3e2422bc656c7a8a535a5",
+      "reason": "zig-styled-browser: UnsupportedFixedIntrinsicRaster"
+    },
+    {
+      "name": "one-pixel-caret-raster",
+      "source": "2f38ead44dca93f055a7e37e1ca762307f146865c189591bcba3a09f5c7623fb",
+      "reason": "zig-styled-browser: UnsupportedFixedIntrinsicRaster"
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "scope": "Production loopback native CLI and pinned offline Chromium, authored one-scalar runs using genuine public font responses; not whole-page, shaping, raster equality or standards score.",
+  "renderer_sha256": "9780054ef723617125eb7d7cc33927e348c0542fb434028fa5dfa7427c338102",
+  "native": {
+    "code": 0,
+    "requests": [
+      "/authored.html",
+      "/fixture.css"
+    ],
+    "sha256": "b48e7dd719e689a0b800428f03d5c4450568a7599675698b8adeb3ee4264bb05",
+    "svg_sha256": "999adf42961fa938652acbabb6c628c1c4a66136a3ad90cf8615033ace28f16b",
+    "typography": "trusted-capture-ascii-single-scalar-unhinted/1",
+    "glyphs": [
+      {
+        "face": 6,
+        "scalar": 72,
+        "x": 0.0,
+        "y": 31.0
+      },
+      {
+        "face": 6,
+        "scalar": 72,
+        "x": 0.0,
+        "y": 71.0
+      },
+      {
+        "face": 8,
+        "scalar": 72,
+        "x": 0.0,
+        "y": 111.0
+      }
+    ]
+  },
+  "chromium": [
+    {
+      "selector": "#r",
+      "glyph": [
+        {
+          "familyName": "Mozilla Text",
+          "postScriptName": "MozillaText-Regular",
+          "isCustomFont": true,
+          "glyphCount": 1
+        }
+      ],
+      "bounds": [
+        0,
+        1,
+        22,
+        38
+      ]
+    },
+    {
+      "selector": "#m",
+      "glyph": [
+        {
+          "familyName": "Mozilla Text",
+          "postScriptName": "MozillaText-Regular",
+          "isCustomFont": true,
+          "glyphCount": 1
+        }
+      ],
+      "bounds": [
+        0,
+        41,
+        22,
+        38
+      ]
+    },
+    {
+      "selector": "#b",
+      "glyph": [
+        {
+          "familyName": "Mozilla Text",
+          "postScriptName": "MozillaText-Bold",
+          "isCustomFont": true,
+          "glyphCount": 1
+        }
+      ],
+      "bounds": [
+        0,
+        81,
+        22,
+        38
+      ]
+    }
+  ],
+  "chromium_requested": [
+    "https://www.mozilla.org/authored.html",
+    "https://www.mozilla.org/fixture.css",
+    "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Bold.4af7ce689fd6.woff2",
+    "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Regular.71c103450d6d.woff2"
+  ],
+  "controls": {
+    "no_host_opt_in": {
+      "code": 1,
+      "requests": [
+        "/authored.html",
+        "/fixture.css"
+      ],
+      "reason": "zig-styled-browser: UnsupportedAtRule"
+    },
+    "unsupported_shaping": {
+      "code": 1,
+      "requests": [
+        "/authored.html",
+        "/fixture.css"
+      ],
+      "reason": "zig-styled-browser: UnsupportedFontFamilyMetrics"
+    },
+    "unapproved_author_descriptor": {
+      "code": 1,
+      "requests": [
+        "/authored.html",
+        "/fixture.css"
+      ],
+      "reason": "zig-styled-browser: UnsupportedAtRule"
+    },
+    "malformed_pin": {
+      "code": 1,
+      "requests": [],
+      "reason": "zig-styled-browser: ResourceIdentityMismatch"
+    },
+    "missing_author_rule": {
+      "code": 0,
+      "requests": [
+        "/authored.html",
+        "/fixture.css"
+      ],
+      "sha256": "ca46fcffe3ca874d4de2f232269b2a091adeb4498efaa4f981bf0a1eb36c9c2b",
+      "svg_sha256": "3389f5c66c308fb9a83746bcf5e4cc09633007f39446fdd208d2e8c5d31adacc",
+      "typography": "trusted-capture-ascii-single-scalar-unhinted/1",
+      "glyphs": [
+        {
+          "face": 7,
+          "scalar": 72,
+          "x": 0.0,
+          "y": 31.0
+        },
+        {
+          "face": 7,
+          "scalar": 72,
+          "x": 0.0,
+          "y": 71.0
+        },
+        {
+          "face": 8,
+          "scalar": 72,
+          "x": 0.0,
+          "y": 111.0
+        }
+      ]
+    },
+    "locally_unavailable_fallback": {
+      "code": 0,
+      "requests": [
+        "/authored.html",
+        "/fixture.css"
+      ],
+      "sha256": "2a51f2f686a708e7fb6ffd0da47e7f644dcadba88f245ee2831f294bba9aca32",
+      "svg_sha256": "999adf42961fa938652acbabb6c628c1c4a66136a3ad90cf8615033ace28f16b",
+      "typography": "trusted-capture-ascii-single-scalar-unhinted/1",
+      "glyphs": [
+        {
+          "face": 6,
+          "scalar": 72,
+          "x": 0.0,
+          "y": 31.0
+        },
+        {
+          "face": 6,
+          "scalar": 72,
+          "x": 0.0,
+          "y": 71.0
+        },
+        {
+          "face": 8,
+          "scalar": 72,
+          "x": 0.0,
+          "y": 111.0
+        }
+      ]
+    },
+    "missing_local_attestation": {
+      "code": 1,
+      "requests": [
+        "/authored.html",
+        "/fixture.css"
+      ],
+      "reason": "zig-styled-browser: UnsupportedAtRule"
+    },
+    "altered_local_metrics": {
+      "code": 1,
+      "requests": [
+        "/authored.html",
+        "/fixture.css"
+      ],
+      "reason": "zig-styled-browser: UnsupportedAtRule"
+    },
+    "unknown_local": {
+      "code": 1,
+      "requests": [
+        "/authored.html",
+        "/fixture.css"
+      ],
+      "reason": "zig-styled-browser: UnsupportedAtRule"
+    },
+    "wrong_attestation": {
+      "code": 1,
+      "requests": [],
+      "reason": "zig-styled-browser: UnprovedCaptureLocalFontAvailability"
+    },
+    "italic_paint_not_claimed": {
+      "code": 1,
+      "requests": [
+        "/authored.html",
+        "/fixture.css"
+      ],
+      "reason": "zig-styled-browser: UncertifiedStylesheet"
+    }
+  }
+}

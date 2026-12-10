@@ -1,0 +1,6 @@
+/css/css-grid/grid-definition/grid-auto-fit-collapsed-gutters-001.html
+/css/css-grid/grid-definition/grid-auto-fit-collapsed-rows-001.html
+/css/css-grid/grid-definition/grid-auto-fit-empty-repeat-range-001.html
+/css/css-grid/grid-definition/grid-auto-fit-fewer-items-than-tracks-001.html
+/css/css-grid/grid-definition/grid-auto-fit-implicit-and-spanning-001.html
+/css/css-grid/grid-definition/grid-auto-fit-intrinsic-collapsed-001.html

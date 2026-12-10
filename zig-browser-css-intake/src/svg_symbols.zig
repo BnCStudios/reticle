@@ -9,6 +9,10 @@ pub const max_path_bytes = 4096;
 pub const AttributeReader = struct {
     ptr: *const anyopaque,
     get: *const fn (*const anyopaque, usize) []const cascade.Attribute,
+    proof: ?*const fn (*const anyopaque, usize, ?usize) bool = null,
+    fn paints(self: AttributeReader, i: usize, cloned_under_use: ?usize) bool {
+        return if (self.proof) |proof| proof(self.ptr, i, cloned_under_use) else true;
+    }
     fn attrs(self: AttributeReader, i: usize) []const cascade.Attribute {
         return self.get(self.ptr, i);
     }
@@ -266,11 +270,12 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
         if (node.kind != .element) return error.UnsupportedSvgTopology;
         if (keyword(node.value, "path")) {
             if (saw_use) return error.UnsupportedSvgTopology;
-            try picture.push(try pathPrimitive(doc, reader, i, paint, color));
+            try picture.push(try pathPrimitive(doc, reader, i, paint, color, null));
             continue;
         }
         if (!keyword(node.value, "use") or saw_use or picture.count != 0) return error.UnsupportedSvgTopology;
         saw_use = true;
+        if (!reader.paints(i, null)) return error.UnprovenSvgPrimitiveStyle;
         var use_style = paint;
         var href: ?[]const u8 = null;
         var xlink: ?[]const u8 = null;
@@ -288,6 +293,7 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
         if (local.len < 2 or local[0] != '#' or !localName(local[1..])) return error.UnsupportedSvgReference;
         const target = (try unlinkOtherIds(doc, reader, local[1..])) orelse continue;
         if (!keyword(doc.nodes[target].value, "symbol")) return error.UnsupportedSvgReference;
+        if (!reader.paints(target, i)) return error.UnprovenSvgPrimitiveStyle;
         const defs = doc.nodes[target].parent orelse return error.UnsupportedSvgTopology;
         if (!keyword(doc.nodes[defs].value, "svg")) return error.UnsupportedSvgTopology;
         var symbol_view_box: ?Band = null;
@@ -303,14 +309,15 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
             if (shape.parent != @as(u16, @intCast(target))) continue;
             if (shape.kind == .text and onlySpace(shape.value)) continue;
             if (shape.kind != .element or !keyword(shape.value, "path")) return error.UnsupportedSvgTopology;
-            try picture.push(try pathPrimitive(doc, reader, j, use_style, color));
+            try picture.push(try pathPrimitive(doc, reader, j, use_style, color, i));
         }
     }
     return picture;
 }
 
-fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inherited: ShapeStyle, color: cascade.Color) !Path {
+fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inherited: ShapeStyle, color: cascade.Color, cloned_under_use: ?usize) !Path {
     if (index + 1 < doc.nodes.len and doc.nodes[index + 1].parent == @as(u16, @intCast(index))) return error.UnsupportedSvgTopology;
+    if (!reader.paints(index, cloned_under_use)) return error.UnprovenSvgPrimitiveStyle;
     var style = inherited;
     var geometry: ?[]const u8 = null;
     for (reader.attrs(index)) |attr| {

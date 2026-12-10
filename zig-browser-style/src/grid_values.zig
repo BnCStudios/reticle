@@ -25,7 +25,7 @@ pub const Flow = enum {
         return if (axis orelse false) (if (dense) .column_dense else .column) else (if (dense) .row_dense else .row);
     }
 };
-pub const AutoRepeat = struct { start: u8, len: u8 };
+pub const AutoRepeat = struct { start: u8, len: u8, collapse: bool = false };
 pub const Track = struct {
     unit: enum { px64, percent },
     minimum: u32,
@@ -33,6 +33,7 @@ pub const Track = struct {
     flex: ?u32 = null,
     minimum_is_auto: bool = false,
     auto_track: bool = false,
+    maximum: ?u32 = null,
 };
 pub const List = struct {
     tracks: [8]Track = undefined,
@@ -90,15 +91,16 @@ pub const List = struct {
                 const comma = std.mem.indexOfScalar(u8, args, ',') orelse return error.UnsupportedValue;
                 const first = std.mem.trim(u8, args[0..comma], space);
                 const list = try parseTracks(std.mem.trim(u8, args[comma + 1 ..], space), false);
+                const auto_fit = std.ascii.eqlIgnoreCase(first, "auto-fit");
                 const auto_fill = std.ascii.eqlIgnoreCase(first, "auto-fill");
-                const count = if (auto_fill) concrete: {
+                const count = if (auto_fill or auto_fit) concrete: {
                     if (out.auto_repeat != null) return error.UnsupportedValue;
                     for (list.tracks[0..list.len]) |item| {
                         // Resolve only a definite pattern in this profile.
-                        if (item.auto_track or item.unit != .px64 or item.flex != null or item.minimum < 64)
+                        if (item.unit != .px64 or item.minimum_is_auto or item.minimum < 64)
                             return error.UnsupportedValue;
                     }
-                    out.auto_repeat = .{ .start = out.len, .len = list.len };
+                    out.auto_repeat = .{ .start = out.len, .len = list.len, .collapse = auto_fit };
                     break :concrete 1;
                 } else try Line.positive(first);
                 if (@as(usize, count) * list.len > out.tracks.len - out.len)
@@ -206,12 +208,16 @@ fn track(value: []const u8) Error!Track {
         else
             try fixed(minimum);
         const flex = std.mem.trim(u8, args[comma + 1 ..], space);
+        if (std.ascii.eqlIgnoreCase(flex, "auto") and !t.minimum_is_auto and t.unit == .px64) {
+            t.auto_track = true;
+            return t;
+        }
         if (!std.ascii.endsWithIgnoreCase(flex, "fr")) {
             const maximum = try fixed(flex);
-            // Equal or inverted definite same-unit limits collapse as
-            // specified; other finite tracks require a growth-limit phase.
-            if (t.minimum_is_auto or maximum.unit != t.unit or maximum.minimum > t.minimum)
-                return error.UnsupportedValue;
+            if (t.minimum_is_auto or maximum.unit != t.unit) return error.UnsupportedValue;
+            // Equal or inverted bounds collapse to the minimum. A
+            // genuine higher cap survives to the maximize-tracks phase.
+            t.maximum = if (maximum.minimum > t.minimum) maximum.minimum else null;
             return t;
         }
         t.flex = try number(flex[0 .. flex.len - 2], 1_000_000, 1_000_000_000);

@@ -33,7 +33,9 @@ fn excludedByAll(name: []const u8) bool {
     return custom(name) or token(name, "direction unicode-bidi") != null;
 }
 fn known(name: []const u8) bool {
-    return same(name, "all") or css.specifiedValue(name, "initial") == .valid;
+    if (same(name, "all") or mixed(name) != null or css.specifiedValue(name, "initial") == .valid) return true;
+    for (mixed_shorthands) |group| if (hasMember(group.members, name)) return true;
+    return false;
 }
 fn normalizedName(raw: []const u8, out: *[max_name]u8) Fault![]const u8 {
     if (raw.len > max_name or !std.unicode.utf8ValidateSlice(raw)) return error.Unsupported;
@@ -55,6 +57,7 @@ const Entry = struct {
     name_len: usize = 0,
     value: V.Serial,
     important: bool,
+    implicit_initial: bool = false,
 
     fn init(property: []const u8, value: V.Serial, important: bool) Entry {
         var e: Entry = .{ .value = value, .important = important, .name_len = property.len };
@@ -87,6 +90,71 @@ fn shorthand(name: []const u8) ?Family {
 }
 fn familyMember(f: Family, name: []const u8) bool {
     for (f.members) |n| if (same(n, name)) return true;
+    return false;
+}
+
+// These shorthands have heterogeneous components. CSS-wide values can
+// expand without guessing the ordinary value grammar of a constituent.
+const Mixed = struct { name: []const u8, members: []const []const u8 };
+const mixed_shorthands = [_]Mixed{
+    .{ .name = "border", .members = &.{
+        "border-top-width",    "border-right-width", "border-bottom-width", "border-left-width",
+        "border-top-style",    "border-right-style", "border-bottom-style", "border-left-style",
+        "border-top-color",    "border-right-color", "border-bottom-color", "border-left-color",
+        "border-image-source", "border-image-slice", "border-image-width",  "border-image-outset",
+        "border-image-repeat",
+    } },
+    .{ .name = "background", .members = &.{
+        "background-image",      "background-position-x", "background-position-y", "background-size",  "background-repeat",
+        "background-attachment", "background-origin",     "background-clip",       "background-color",
+    } },
+    .{ .name = "font", .members = &.{
+        "font-style",              "font-variant-ligatures", "font-variant-caps",       "font-variant-alternates", "font-variant-numeric",
+        "font-variant-east-asian", "font-variant-position",  "font-variant-emoji",      "font-weight",             "font-stretch",
+        "font-size",               "line-height",            "font-family",             "font-size-adjust",        "font-feature-settings",
+        "font-kerning",            "font-language-override", "font-variation-settings", "font-optical-sizing",     "font-palette",
+    } },
+    .{ .name = "border-top", .members = &.{ "border-top-width", "border-top-style", "border-top-color" } },
+    .{ .name = "border-right", .members = &.{ "border-right-width", "border-right-style", "border-right-color" } },
+    .{ .name = "border-bottom", .members = &.{ "border-bottom-width", "border-bottom-style", "border-bottom-color" } },
+    .{ .name = "border-left", .members = &.{ "border-left-width", "border-left-style", "border-left-color" } },
+    .{ .name = "outline", .members = &.{ "outline-width", "outline-style", "outline-color" } },
+    .{ .name = "list-style", .members = &.{ "list-style-position", "list-style-image", "list-style-type" } },
+    .{ .name = "border-radius", .members = &.{ "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius" } },
+    .{ .name = "background-position", .members = &.{ "background-position-x", "background-position-y" } },
+    .{ .name = "border-image", .members = &.{ "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat" } },
+    .{ .name = "flex", .members = &.{ "flex-grow", "flex-shrink", "flex-basis" } },
+    .{ .name = "flex-flow", .members = &.{ "flex-direction", "flex-wrap" } },
+    .{ .name = "container", .members = &.{ "container-name", "container-type" } },
+};
+fn mixed(name: []const u8) ?Mixed {
+    for (mixed_shorthands) |group| if (same(name, group.name)) return group;
+    return null;
+}
+fn hasMember(names: []const []const u8, name: []const u8) bool {
+    for (names) |member| if (same(member, name)) return true;
+    return false;
+}
+
+const LogicalKind = enum { physical, logical };
+const LogicalGroup = struct { category: u8, kind: LogicalKind };
+fn logicalGroup(name: []const u8) ?LogicalGroup {
+    for (families) |f| if (f.group <= 3 and familyMember(f, name)) {
+        return .{ .category = f.group, .kind = if (f.members.len == 4) .physical else .logical };
+    };
+    return null;
+}
+fn sameLogicalSide(a: LogicalGroup, b: LogicalGroup) bool {
+    return a.category != b.category or a.kind == b.kind;
+}
+fn moveAfterCollision(s: *const Block, name: []const u8, index: usize) bool {
+    if (s.lookup("all")) |slot| {
+        if (slot > index and !excludedByAll(name)) return true;
+    }
+    const g = logicalGroup(name) orelse return false;
+    for (s.entries[index + 1 .. s.len]) |*other| {
+        if (logicalGroup(other.name())) |h| if (!sameLogicalSide(g, h)) return true;
+    }
     return false;
 }
 
@@ -150,6 +218,43 @@ const Scan = struct {
     }
 };
 
+fn skipTrivia(raw: []const u8, start: usize) Fault!usize {
+    var i = start;
+    while (i < raw.len) {
+        if (std.mem.indexOfScalar(u8, ws, raw[i]) != null) {
+            i += 1;
+        } else if (std.mem.startsWith(u8, raw[i..], "/*")) {
+            const n = std.mem.indexOf(u8, raw[i + 2 ..], "*/") orelse return error.Invalid;
+            i += n + 4;
+        } else break;
+    }
+    return i;
+}
+
+fn declarationName(raw: []const u8, out: *[max_name]u8) Fault![]const u8 {
+    const first = try skipTrivia(raw, 0);
+    var i = first;
+    while (i < raw.len and std.mem.indexOfScalar(u8, ws, raw[i]) == null and !std.mem.startsWith(u8, raw[i..], "/*")) : (i += 1) {}
+    if (try skipTrivia(raw, i) != raw.len) return error.Invalid;
+    return normalizedName(raw[first..i], out);
+}
+
+fn declarationPriority(raw: []const u8) bool {
+    const first = skipTrivia(raw, 0) catch return false;
+    const key = "important";
+    if (!std.ascii.startsWithIgnoreCase(raw[first..], key)) return false;
+    const last = skipTrivia(raw, first + key.len) catch return false;
+    return last == raw.len;
+}
+
+fn skipAtRule(stream: *Scan, start: usize) Fault!usize {
+    stream.i = start;
+    const end = (try stream.next("{;")) orelse return stream.raw.len;
+    if (stream.raw[end] == ';') return end + 1;
+    const close = (try stream.next("}")) orelse return stream.raw.len;
+    return close + 1;
+}
+
 fn sizeFamily(f: Family, value: []const u8) Fault![4]V.Serial {
     var t = @import("visual_values.zig").Tokens{ .raw = value };
     var slots: [4]V.Serial = undefined;
@@ -166,6 +271,31 @@ fn sizeFamily(f: Family, value: []const u8) Fault![4]V.Serial {
     return slots;
 }
 
+const border_default = [_][]const u8{ "medium", "none", "currentcolor" };
+fn isBorderSide(name: []const u8) bool {
+    return token(name, "border-top border-right border-bottom border-left") != null;
+}
+fn serial(text: []const u8) V.Serial {
+    return V.one(text) catch unreachable; // bounded internal CSS keywords
+}
+fn accepted(name: []const u8, raw: []const u8) Fault!V.Serial {
+    return switch (css.specifiedValue(name, raw)) {
+        .valid => |v| v,
+        .invalid => error.Invalid,
+        .unsupported => error.Unsupported,
+    };
+}
+fn addPart(out: *V.Serial, part: []const u8, delimiter: []const u8) Fault!void {
+    if (out.len != 0) out.add(delimiter) catch return error.Unsupported;
+    out.add(part) catch return error.Unsupported;
+}
+fn compactQuad(slices: [4][]const u8) Fault!V.Serial {
+    const n: usize = if (!equal(slices[1], slices[3])) 4 else if (!equal(slices[0], slices[2])) 3 else if (!equal(slices[0], slices[1])) 2 else 1;
+    var out: V.Serial = .{};
+    for (slices[0..n]) |s| try addPart(&out, s, " ");
+    return out;
+}
+
 pub const Block = struct {
     entries: [max_entries]Entry = undefined,
     len: usize = 0,
@@ -179,13 +309,18 @@ pub const Block = struct {
         self.len -= 1;
     }
     fn put(self: *Block, name: []const u8, value: V.Serial, important: bool, source: Source) Fault!void {
+        return self.putComponent(name, value, important, source, false);
+    }
+    fn putComponent(self: *Block, name: []const u8, value: V.Serial, important: bool, source: Source, implicit: bool) Fault!void {
+        var entry = Entry.init(name, value, important);
+        entry.implicit_initial = implicit;
         const found = self.lookup(name);
         if (found) |i| {
             if (source == .css_text) {
                 if (self.entries[i].important and !important) return;
                 self.erase(i);
-            } else if (!same(name, "all")) {
-                self.entries[i] = Entry.init(name, value, important);
+            } else if (!same(name, "all") and !moveAfterCollision(self, name, i)) {
+                self.entries[i] = entry;
                 return;
             } else self.erase(i);
         }
@@ -202,13 +337,21 @@ pub const Block = struct {
             if (self.lookup("all")) |i| if (self.entries[i].important) return;
         }
         if (self.len == self.entries.len) return error.Unsupported;
-        self.entries[self.len] = Entry.init(name, value, important);
+        self.entries[self.len] = entry;
         self.len += 1;
     }
 
     fn putOne(self: *Block, name: []const u8, raw: []const u8, important: bool, source: Source) Fault!void {
         var lexical: Scan = .{ .raw = raw };
         if (try lexical.next(";!") != null) return error.Invalid;
+        if (mixed(name)) |group| {
+            if (token(raw, wide)) |keyword| {
+                const v = V.one(keyword) catch return error.Unsupported;
+                for (group.members) |member| try self.put(member, v, important, source);
+                return;
+            }
+            if (try self.putOrdinaryMixed(group, raw, important, source)) return;
+        }
         const value = if (same(name, "all")) blk: {
             break :blk V.one(token(raw, wide) orelse return error.Invalid) catch return error.Unsupported;
         } else if (custom(name)) blk: {
@@ -221,7 +364,135 @@ pub const Block = struct {
         if (shorthand(name)) |f| {
             const parts = try sizeFamily(f, value.slice());
             for (f.members, parts[0..f.members.len]) |member, part| try self.put(member, part, important, source);
+        } else if (mixed(name)) |group| {
+            try self.putMixed(group, value, important, source);
         } else try self.put(name, value, important, source);
+    }
+
+    fn putOrdinaryMixed(self: *Block, group: Mixed, raw: []const u8, important: bool, source: Source) Fault!bool {
+        const name = group.name;
+        if (raw.len == 0) return error.Invalid;
+        if (same(name, "border-image") and same(raw, "none")) {
+            for (group.members, [_][]const u8{ "none", "100%", "1", "0", "stretch" }) |member, v|
+                try self.put(member, serial(v), important, source);
+            return true;
+        }
+        if (same(name, "background")) {
+            // Single-layer color/image shorthands have genuinely implicit
+            // initial resets when their components are omitted.
+            const image = same(raw, "none");
+            const supplied = if (image) serial("none") else accepted("background-color", raw) catch |err| {
+                if (std.mem.indexOfAny(u8, raw, ",/ ") != null or std.mem.indexOfScalar(u8, raw, '(') != null) return error.Unsupported;
+                return err;
+            };
+            for (group.members, 0..) |member, i| {
+                const supplied_component = if (image) i == 0 else i == group.members.len - 1;
+                try self.putComponent(member, if (supplied_component) supplied else serial("initial"), important, source, !supplied_component);
+            }
+            return true;
+        }
+        if (same(name, "border-radius")) {
+            const v = try accepted(name, raw);
+            var split: Scan = .{ .raw = v.slice() };
+            const slash = try split.next("/");
+            const f: Family = .{ .name = name, .members = group.members, .group = 0 };
+            const horizontal = try sizeFamily(f, trim(v.slice()[0 .. slash orelse v.len]));
+            const vertical = if (slash) |idx| try sizeFamily(f, trim(v.slice()[idx + 1 ..])) else horizontal;
+            for (group.members, horizontal, vertical) |member, h, vert| {
+                var pair = h;
+                if (!equal(h.slice(), vert.slice())) try addPart(&pair, vert.slice(), " ");
+                try self.put(member, pair, important, source);
+            }
+            return true;
+        }
+        if (same(name, "list-style")) {
+            // The declared order can differ from the serialized order.
+            // A lone none selects marker type; a second none can set image.
+            var pos: ?V.Serial = null;
+            var image: ?V.Serial = null;
+            var style: ?V.Serial = null;
+            var nones: usize = 0;
+            var pieces = @import("visual_values.zig").Tokens{ .raw = raw };
+            while (pieces.next() catch return error.Unsupported) |piece| {
+                if (same(piece, "none")) {
+                    nones += 1;
+                } else if (pos == null and token(piece, "inside outside") != null) {
+                    pos = try accepted("list-style-position", piece);
+                } else if (V.listMarkerImage(piece, null)) |v| {
+                    if (image != null) return error.Invalid;
+                    image = v;
+                } else |_| {
+                    if (style != null) return error.Invalid;
+                    style = try accepted("list-style-type", piece);
+                }
+            }
+            if (nones > 0 and style == null) {
+                style = serial("none");
+                nones -= 1;
+            }
+            if (nones > 0 and image == null) {
+                image = serial("none");
+                nones -= 1;
+            }
+            if (nones != 0 or (pos == null and image == null and style == null)) return error.Invalid;
+            for (group.members, [_]?V.Serial{ pos, image, style }) |member, val|
+                try self.putComponent(member, val orelse serial("initial"), important, source, val == null);
+            return true;
+        }
+        if (same(name, "border") or same(name, "outline") or isBorderSide(name)) {
+            const is_outline = same(name, "outline");
+            const w = if (is_outline) "outline-width" else "border-top-width";
+            const t = if (is_outline) "outline-style" else "border-top-style";
+            const c = if (is_outline) "outline-color" else "border-top-color";
+            var parts: [3]?V.Serial = @splat(null);
+            var scanner = @import("visual_values.zig").Tokens{ .raw = raw };
+            while (scanner.next() catch return error.Unsupported) |piece| {
+                const idx, const val = if (accepted(t, piece)) |v| .{ @as(usize, 1), v } else |_| if (accepted(w, piece)) |v| .{ @as(usize, 0), v } else |_| .{ @as(usize, 2), try accepted(c, piece) };
+                if (parts[idx] != null or token(val.slice(), wide) != null) return error.Invalid;
+                parts[idx] = val;
+            }
+            if (parts[0] == null and parts[1] == null and parts[2] == null) return error.Invalid;
+            if (same(name, "border")) {
+                for (group.members[0..12], 0..) |member, i|
+                    try self.put(member, parts[i / 4] orelse serial(border_default[i / 4]), important, source);
+                for (group.members[12..17], [_][]const u8{ "none", "100%", "1", "0", "stretch" }) |member, v|
+                    try self.put(member, serial(v), important, source);
+            } else {
+                for (group.members, parts, border_default) |member, val, fallback| {
+                    const implicit = is_outline and val == null;
+                    try self.putComponent(member, val orelse serial(if (implicit) "initial" else fallback), important, source, implicit);
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    fn putMixed(self: *Block, group: Mixed, value: V.Serial, important: bool, source: Source) Fault!void {
+        const name = group.name;
+        if (same(name, "flex-flow")) {
+            var p = @import("visual_values.zig").Tokens{ .raw = value.slice() };
+            var direction: []const u8 = "row";
+            var wrapping: []const u8 = "nowrap";
+            while (p.next() catch return error.Unsupported) |part| {
+                if (token(part, "row row-reverse column column-reverse")) |t| direction = t else if (token(part, "nowrap wrap wrap-reverse")) |t| wrapping = t else return error.Unsupported;
+            }
+            try self.put("flex-direction", V.one(direction) catch return error.Unsupported, important, source);
+            try self.put("flex-wrap", V.one(wrapping) catch return error.Unsupported, important, source);
+            return;
+        }
+        if (same(name, "container")) {
+            // CSSOM's canonical container shorthand separates the type with
+            // a top-level slash. An escaped slash still belongs to a name.
+            var scan: Scan = .{ .raw = value.slice() };
+            const slash = try scan.next("/");
+            const name_list = trim(value.slice()[0 .. slash orelse value.len]);
+            const type_list = if (slash) |at| trim(value.slice()[at + 1 ..]) else "normal";
+            try self.put("container-name", V.one(name_list) catch return error.Unsupported, important, source);
+            try self.put("container-type", V.one(type_list) catch return error.Unsupported, important, source);
+            return;
+        }
+        return error.Unsupported;
     }
 
     pub fn set(self: *Block, name_raw: []const u8, raw: []const u8, priority: []const u8) Fault!void {
@@ -246,31 +517,56 @@ pub const Block = struct {
         var stream: Scan = .{ .raw = raw };
         var at: usize = 0;
         while (at < raw.len) {
+            const start = skipTrivia(raw, at) catch break;
+            if (start == raw.len) break;
+            if (raw[start] == '@') {
+                // A top-level at-rule in a declaration list is consumed and
+                // ignored as one complete token stream. A qualified block
+                // under an invalid declaration does not get this recovery.
+                at = skipAtRule(&stream, start) catch |failure| switch (failure) {
+                    error.Invalid => break,
+                    else => return failure,
+                };
+                stream.i = at;
+                continue;
+            }
+            stream.i = start;
             const delimiter = stream.next(";") catch |failure| switch (failure) {
                 error.Invalid => break,
                 else => return failure,
             };
             const end = delimiter orelse raw.len;
-            const line = trim(raw[at..end]);
+            const line = trim(raw[start..end]);
             at = if (delimiter == null) raw.len else end + 1;
             var header: Scan = .{ .raw = line };
             const marker = (try header.next(":")) orelse continue;
             var name_buf: [max_name]u8 = undefined;
-            const name = normalizedName(trim(line[0..marker]), &name_buf) catch |failure| switch (failure) {
+            const name = declarationName(line[0..marker], &name_buf) catch |failure| switch (failure) {
                 error.Invalid => continue,
                 else => return failure,
             };
             const value = trim(line[marker + 1 ..]);
             var tail: Scan = .{ .raw = value };
             const bang = try tail.next("!");
-            const important = if (bang) |idx| same(trim(value[idx + 1 ..]), "important") else false;
+            const important = if (bang) |idx| declarationPriority(value[idx + 1 ..]) else false;
             if (bang != null and !important) continue;
             next.putOne(name, trim(value[0 .. bang orelse value.len]), important, .css_text) catch |failure| switch (failure) {
                 error.Invalid => continue,
                 else => return failure,
             };
         }
-        self.* = next;
+        // Chromium's parsed declaration list visits the surviving normal
+        // entries first, then important, preserving order inside each bucket.
+        // Direct setProperty writes retain their existing mutation order.
+        var ordered: Block = .{};
+        for ([_]bool{ false, true }) |priority| {
+            for (next.entries[0..next.len]) |e| {
+                if (e.important != priority) continue;
+                ordered.entries[ordered.len] = e;
+                ordered.len += 1;
+            }
+        }
+        self.* = ordered;
     }
 
     fn selected(self: *const Block, name: []const u8, allow_all: bool) ?*const Entry {
@@ -300,6 +596,39 @@ pub const Block = struct {
             }
             return .{ .value = base.value, .important = base.important };
         }
+        if (mixed(name)) |group| {
+            const first = self.selected(group.members[0], allow_all) orelse return .{};
+            if (!first.implicit_initial and token(first.value.slice(), wide) != null) {
+                for (group.members[1..]) |member| {
+                    const e = self.selected(member, allow_all) orelse return .{};
+                    if (e.implicit_initial or e.important != first.important or !equal(e.value.slice(), first.value.slice())) return .{};
+                }
+                return .{ .value = first.value, .important = first.important };
+            }
+            if (same(name, "container") or same(name, "flex-flow")) {
+                const second = self.selected(group.members[1], allow_all) orelse return .{};
+                if (first.important != second.important or token(second.value.slice(), wide) != null) return .{};
+                var pair_text = first.value;
+                if (same(name, "container")) {
+                    if (!same(second.value.slice(), "normal")) {
+                        pair_text.add(" / ") catch return error.Unsupported;
+                        pair_text.add(second.value.slice()) catch return error.Unsupported;
+                    }
+                } else {
+                    var value: V.Serial = .{};
+                    if (!same(first.value.slice(), "row") or same(second.value.slice(), "nowrap")) {
+                        value.add(first.value.slice()) catch return error.Unsupported;
+                    }
+                    if (!same(second.value.slice(), "nowrap")) {
+                        if (value.len != 0) value.add(" ") catch return error.Unsupported;
+                        value.add(second.value.slice()) catch return error.Unsupported;
+                    }
+                    pair_text = value;
+                }
+                return .{ .value = pair_text, .important = first.important };
+            }
+            return self.mixedView(group, allow_all);
+        }
         if (shorthand(name)) |f| {
             var vals: [4]*const Entry = undefined;
             for (f.members, 0..) |member, i| vals[i] = self.selected(member, allow_all) orelse return .{};
@@ -326,6 +655,60 @@ pub const Block = struct {
         return .{ .value = selected_entry.value, .important = selected_entry.important };
     }
 
+    fn mixedView(self: *const Block, group: Mixed, allow_all: bool) Fault!View {
+        var vals: [24]*const Entry = undefined;
+        for (group.members, 0..) |member, i| vals[i] = self.selected(member, allow_all) orelse return .{};
+        const important = vals[0].important;
+        for (vals[0..group.members.len]) |val| {
+            if (val.important != important or (!val.implicit_initial and token(val.value.slice(), wide) != null)) return .{};
+        }
+        const name = group.name;
+        var result: V.Serial = .{};
+        if (same(name, "background")) {
+            for (vals[0..group.members.len], 0..) |v, i| {
+                if (v.implicit_initial) continue;
+                if (i != 0 and i != group.members.len - 1) return .{};
+                try addPart(&result, v.value.slice(), " ");
+            }
+        } else if (same(name, "border-image")) {
+            for (vals[0..5], [_][]const u8{ "none", "100%", "1", "0", "stretch" }) |v, d| if (!equal(v.value.slice(), d)) return .{};
+            result = serial("none");
+        } else if (same(name, "list-style")) {
+            for (vals[0..3]) |v| if (!v.implicit_initial) try addPart(&result, v.value.slice(), " ");
+        } else if (same(name, "border") or isBorderSide(name)) {
+            const full = same(name, "border");
+            if (full) {
+                for (0..3) |i| {
+                    for (1..4) |j| if (!equal(vals[i * 4].value.slice(), vals[i * 4 + j].value.slice())) return .{};
+                }
+                for (vals[12..17], [_][]const u8{ "none", "100%", "1", "0", "stretch" }) |v, d| if (!equal(v.value.slice(), d)) return .{};
+            }
+            for (border_default, 0..) |d, i| {
+                const v = vals[i * @as(usize, if (full) 4 else 1)].value.slice();
+                if (!same(v, d)) try addPart(&result, v, " ");
+            }
+        } else if (same(name, "outline")) {
+            for ([_]usize{ 2, 1, 0 }) |i| if (!vals[i].implicit_initial) try addPart(&result, vals[i].value.slice(), " ");
+        } else if (same(name, "border-radius")) {
+            var a: [4][]const u8 = undefined;
+            var b: [4][]const u8 = undefined;
+            var same_axes = true;
+            for (vals[0..4], 0..) |v, i| {
+                var tokens = @import("visual_values.zig").Tokens{ .raw = v.value.slice() };
+                a[i] = (tokens.next() catch return error.Unsupported) orelse return error.Invalid;
+                b[i] = (tokens.next() catch return error.Unsupported) orelse a[i];
+                if ((tokens.next() catch return error.Unsupported) != null) return error.Unsupported;
+                if (!equal(a[i], b[i])) same_axes = false;
+            }
+            result = try compactQuad(a);
+            if (!same_axes) {
+                const second = try compactQuad(b);
+                try addPart(&result, second.slice(), " / ");
+            }
+        } else return .{};
+        return .{ .value = result, .important = important };
+    }
+
     pub fn get(self: *const Block, raw: []const u8) Fault!View {
         var bytes: [max_name]u8 = undefined;
         const name = normalizedName(raw, &bytes) catch |failure| if (failure == error.Invalid) return .{} else return failure;
@@ -345,7 +728,8 @@ pub const Block = struct {
         while (i < self.len) {
             const e = &self.entries[i];
             const owns = equal(e.name(), name) or same(name, "all") and !excludedByAll(e.name()) or
-                (if (group) |f| familyMember(f, e.name()) else false);
+                (if (group) |f| familyMember(f, e.name()) else false) or
+                (if (mixed(name)) |f| hasMember(f.members, e.name()) else false);
             if (owns) self.erase(i) else i += 1;
         }
         return prior.value;
@@ -359,6 +743,28 @@ pub const Block = struct {
         var seen: [max_entries]bool = @splat(false);
         outer: for (self.entries[0..self.len], 0..) |*e, i| {
             if (seen[i] or !e.important and self.lookup("all") != null and !same(e.name(), "all") and !excludedByAll(e.name())) continue;
+            for (mixed_shorthands) |m| {
+                if (!hasMember(m.members, e.name())) continue;
+                const value = try self.view(m.name, false);
+                if (value.value.len == 0) continue;
+                var first: usize = self.len;
+                var ok = true;
+                for (m.members) |member| {
+                    const slot = self.lookup(member) orelse {
+                        ok = false;
+                        break;
+                    };
+                    if (seen[slot]) {
+                        ok = false;
+                        break;
+                    }
+                    first = @min(first, slot);
+                }
+                if (!ok or first != i) continue;
+                for (m.members) |member| seen[self.lookup(member).?] = true;
+                try declaration(out, &at, m.name, value.value.slice(), value.important);
+                continue :outer;
+            }
             for (families) |f| {
                 if (!familyMember(f, e.name())) continue;
                 const serialized = try self.view(f.name, false);
@@ -435,4 +841,54 @@ test "shorthand cssText cannot move across a different logical group" {
     try s.setText("margin:10px; margin-inline:10px; margin-block:10px; margin-inline-end:10px; margin-bottom:10px");
     const want = "margin-top: 10px; margin-right: 10px; margin-left: 10px; margin-inline-start: 10px; margin-block: 10px; margin-inline-end: 10px; margin-bottom: 10px;";
     try std.testing.expectEqualStrings(want, try s.serialize(&out));
+}
+
+test "inline equal-value setters relocate only physical or logical peers that could overlap" {
+    var s: Block = .{};
+    try s.setText("padding-top:0; padding-right:1px; padding-bottom:2px; padding-left:3px; padding-block-start:4px; padding-block-end:5px; padding-inline-start:6px; padding-inline-end:7px");
+    try s.set("padding-top", "0px", "");
+    try std.testing.expectEqualStrings("padding-right", s.item(0));
+    try std.testing.expectEqualStrings("padding-inline-end", s.item(6));
+    try std.testing.expectEqualStrings("padding-top", s.item(7));
+    try s.set("padding", "0px 1px 2px 3px", "");
+    try std.testing.expectEqualStrings("padding-block-start", s.item(0));
+    try std.testing.expectEqualStrings("padding-top", s.item(4));
+    try std.testing.expectEqualStrings("padding-left", s.item(7));
+}
+
+test "heterogeneous CSS-wide shorthands reset and remove their actual constituent slots" {
+    var s: Block = .{};
+    try s.set("border", "initial", "important");
+    try std.testing.expectEqualStrings("initial", (try s.get("border-top-color")).value.slice());
+    try std.testing.expect((try s.get("border-image-slice")).important);
+    try s.set("border-top", "inherit", "");
+    try std.testing.expectEqualStrings("", (try s.get("border")).value.slice());
+    try std.testing.expectEqualStrings("inherit", (try s.get("border-top")).value.slice());
+    _ = try s.remove("border");
+    try std.testing.expectEqual(@as(usize, 0), s.len);
+    try s.set("container", "Card/inline-size", "");
+    try std.testing.expectEqualStrings("Card", (try s.get("container-name")).value.slice());
+    try std.testing.expectEqualStrings("Card / inline-size", (try s.get("container")).value.slice());
+    try s.set("flex-flow", "column wrap", "");
+    try std.testing.expectEqualStrings("wrap", (try s.get("flex-wrap")).value.slice());
+}
+
+test "ordinary mixed declarations retain typed components and implicit reset provenance" {
+    var s: Block = .{};
+    try s.setText("border:1px solid red;background:blue;outline:blue dotted 2px;list-style:inside circle;border-radius:1px 2px / 3px 4px");
+    var out: [1024]u8 = undefined;
+    try std.testing.expectEqualStrings("border: 1px solid red; background: blue; outline: blue dotted 2px; list-style: inside circle; border-radius: 1px 2px / 3px 4px;", try s.serialize(&out));
+    try std.testing.expectEqualStrings("initial", (try s.get("background-image")).value.slice());
+    try std.testing.expectEqualStrings("2px 4px", (try s.get("border-top-right-radius")).value.slice());
+    try s.set("border-top-color", "green", "");
+    try std.testing.expectEqualStrings("", (try s.get("border")).value.slice());
+    try std.testing.expectEqualStrings("green red red", (try s.get("border-color")).value.slice());
+}
+
+test "cssText recovery consumes whole at-rules but not following declarations" {
+    var s: Block = .{};
+    try s.setText("/* prefix */ color /* trivia */ : green ! /* prio */ important ; @media (width:16px) {a { color: red;}} width:5px; &.bad { width:0; } width:6px; color:red;");
+    try std.testing.expectEqualStrings("green", (try s.get("color")).value.slice());
+    try std.testing.expect((try s.get("color")).important);
+    try std.testing.expectEqualStrings("5px", (try s.get("width")).value.slice());
 }

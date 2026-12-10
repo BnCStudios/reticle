@@ -1,0 +1,199 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "9780054ef723617125eb7d7cc33927e348c0542fb434028fa5dfa7427c338102",
+  "negative": [
+    {
+      "name": "without-opt-in",
+      "refusal": "UnsupportedAtRule",
+      "requests": [
+        "/css/screens/main.html"
+      ]
+    },
+    {
+      "name": "unlisted-path",
+      "refusal": "UnlistedCaptureStylesheet",
+      "requests": [
+        "/css/screens/main.html"
+      ]
+    },
+    {
+      "name": "external-origin-is-not-resource-authority",
+      "refusal": "StylesheetOriginMismatch",
+      "requests": [
+        "/css/screens/main.html"
+      ]
+    },
+    {
+      "name": "cycle",
+      "refusal": "StylesheetImportCycle",
+      "requests": [
+        "/css/screens/main.html",
+        "/css/screens/a.css",
+        "/css/screens/b.css",
+        "/css/screens/a.css"
+      ]
+    },
+    {
+      "name": "unproved-layer-import",
+      "refusal": "UnsupportedStylesheetImportQualifier",
+      "requests": [
+        "/css/screens/main.html"
+      ]
+    },
+    {
+      "name": "late-import",
+      "refusal": "UnsupportedAtRule",
+      "requests": [
+        "/css/screens/main.html"
+      ]
+    }
+  ],
+  "positive": [
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/shell.css",
+        "/css/common/base.css",
+        "/css/common/layers/ink.css"
+      ],
+      "name": "identity-and-nesting",
+      "native_requests": [
+        "/css/screens/main.html",
+        "/css/screens/shell.css",
+        "/css/common/base.css",
+        "/css/common/layers/ink.css"
+      ],
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/shell.css",
+        "/css/common/base.css",
+        "/css/common/layers/ink.css"
+      ],
+      "name": "descendant-order",
+      "native_requests": [
+        "/css/screens/main.html",
+        "/css/screens/shell.css",
+        "/css/common/base.css",
+        "/css/common/layers/ink.css"
+      ],
+      "rgb_sha256": "abe93cf8d3b6118807647ec5e48ef8fb2fd91e816162ad6f12f5506f8152258e"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/shell.css",
+        "/css/common/base.css",
+        "/css/common/layers/ink.css"
+      ],
+      "name": "document-order",
+      "native_requests": [
+        "/css/screens/main.html",
+        "/css/screens/shell.css",
+        "/css/common/base.css",
+        "/css/common/layers/ink.css"
+      ],
+      "rgb_sha256": "446a9070061aa42c3226c5b8923442009328f0b43a3eb14f73ef6ca321766e91"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css"
+      ],
+      "name": "inline-relative",
+      "native_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css"
+      ],
+      "rgb_sha256": "117b5af698c0281bfdcff675a88f346633cdedae7caab76a7883f61ffb309645"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css",
+        "/css/screens/last.css"
+      ],
+      "name": "inline-string-and-url-order",
+      "native_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css",
+        "/css/screens/last.css"
+      ],
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css"
+      ],
+      "name": "matching-media",
+      "native_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css"
+      ],
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css"
+      ],
+      "name": "nonmatching-is-not-cascade",
+      "native_requests": [
+        "/css/screens/main.html"
+      ],
+      "rgb_sha256": "cfa0503e20ca55c84a9d53fba90bcca9313a1fdf17c85a6b784971bcbcaf84b0"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css"
+      ],
+      "name": "import-supports-true",
+      "native_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css"
+      ],
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html"
+      ],
+      "name": "import-supports-false-grammar",
+      "native_requests": [
+        "/css/screens/main.html"
+      ],
+      "rgb_sha256": "cfa0503e20ca55c84a9d53fba90bcca9313a1fdf17c85a6b784971bcbcaf84b0"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css"
+      ],
+      "name": "commented-media-with-absolute-units",
+      "native_requests": [
+        "/css/screens/main.html",
+        "/css/screens/local.css"
+      ],
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be"
+    },
+    {
+      "chromium_requests": [
+        "/css/screens/main.html",
+        "/css/screens/a.css",
+        "/css/screens/b.css"
+      ],
+      "name": "duplicate-occurrence-source-order",
+      "native_requests": [
+        "/css/screens/main.html",
+        "/css/screens/a.css",
+        "/css/screens/b.css",
+        "/css/screens/a.css"
+      ],
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be"
+    }
+  ]
+}

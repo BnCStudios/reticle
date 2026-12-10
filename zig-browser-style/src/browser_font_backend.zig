@@ -6,6 +6,138 @@ const metrics = @import("sfnt_metrics.zig");
 const latin = @import("latin_runs.zig");
 const weight_match = @import("font_weight_match.zig");
 const outline = @import("sfnt_outline.zig");
+const capture = @import("capture_font_registry.zig");
+pub const CapturedFonts = struct {
+    pub const max_faces = capture.max_faces;
+    pub const max_compressed = capture.max_compressed;
+    pub const max_sfnt = capture.max_sfnt;
+    pub const Pin = capture.Pin;
+    pub const Captured = capture.Captured;
+    pub const Style = capture.Style;
+    const unavailable_aliases = [_][]const u8{ "headline-fallback", "text-fallback" };
+    const absence_oracle_sha = "622a3a201e5fb9d3e2863e9968bcda82c4665315b68650358e3925c9ef0bc117";
+    const first_id: u32 = 6;
+
+    const Rule = struct { bytes: [384]u8 = undefined, len: u16 = 0 };
+    registry: capture.Registry,
+    rules: [max_faces]Rule = @splat(.{}),
+    active: [max_faces]bool = @splat(false),
+    unavailable_active: [unavailable_aliases.len]bool = @splat(false),
+    prove_helvetica_absent: bool = false,
+
+    pub fn init(allocator: std.mem.Allocator) CapturedFonts {
+        return .{ .registry = capture.Registry.init(allocator) };
+    }
+
+    pub fn deinit(self: *CapturedFonts) void {
+        self.registry.deinit();
+    }
+
+    pub fn pin(self: *CapturedFonts, family: []const u8, weight: u16, style: Style, resource: Pin, source: Captured) !void {
+        for (unavailable_aliases) |alias| if (std.ascii.eqlIgnoreCase(family, alias)) return error.InvalidCaptureFontFamily;
+        if (self.registry.len == max_faces) return error.FaceLimit;
+        var rule: Rule = .{};
+        const descriptor = try std.fmt.bufPrint(&rule.bytes, "font-display:swap;font-family:{s};font-style:{s};font-weight:{d};src:url(\"{s}\") format(\"woff2\")", .{ family, @tagName(style), weight, resource.path });
+        rule.len = @intCast(descriptor.len);
+        const id = try self.registry.register(.{
+            .family = family,
+            .weight = weight,
+            .style = style,
+            .ranges = &.{.{ .first = 32, .last = 126 }},
+        }, resource, source);
+        self.rules[@backingInt(id)] = rule;
+    }
+
+    /// This is not ambient local-font discovery. The caller opts into the
+    /// named archived Linux Chromium reference only, with its independently
+    /// measured unavailable result. No other OS, local source or variant
+    /// can reuse this reference-specific proof.
+    pub fn approveLocalAbsence(self: *CapturedFonts, origin: []const u8, family: []const u8, oracle_sha: []const u8) !void {
+        if (!std.mem.eql(u8, origin, "https://www.mozilla.org") or
+            !std.mem.eql(u8, family, "Helvetica Neue") or
+            !std.mem.eql(u8, oracle_sha, absence_oracle_sha))
+            return error.UnprovedCaptureLocalFontAvailability;
+        self.prove_helvetica_absent = true;
+    }
+
+    pub fn unavailableCount(self: *const CapturedFonts) usize {
+        var count: usize = 0;
+        for (self.unavailable_active) |hit| count += @intFromBool(hit);
+        return count;
+    }
+
+    pub fn activeCount(self: *const CapturedFonts) usize {
+        var count: usize = 0;
+        for (self.active[0..self.registry.len]) |used| count += @intFromBool(used);
+        return count;
+    }
+
+    pub fn sink(self: *CapturedFonts) intake.CaptureFaceSink {
+        @memset(&self.active, false);
+        @memset(&self.unavailable_active, false);
+        return .{ .ctx = self, .enroll = enroll };
+    }
+
+    fn enroll(ctx: *anyopaque, rule: []const u8) bool {
+        const self: *CapturedFonts = @ptrCast(@alignCast(ctx));
+        if (self.prove_helvetica_absent) {
+            inline for (unavailable_aliases, 0..) |alias, i| {
+                const descriptor = "ascent-override:84%;descent-override:36%;font-family:" ++ alias ++ ";line-gap-override:0%;size-adjust:98%;src:local(\"Helvetica Neue\")";
+                if (std.mem.eql(u8, std.mem.trim(u8, rule, " \r\n\t"), descriptor)) {
+                    if (self.unavailable_active[i]) return false;
+                    self.unavailable_active[i] = true;
+                    return true;
+                }
+            }
+        }
+        for (self.rules[0..self.registry.len], 0..) |wanted, i| {
+            if (std.mem.eql(u8, std.mem.trim(u8, rule, " \r\n\t"), wanted.bytes[0..wanted.len])) {
+                if (self.active[i]) return false;
+                self.active[i] = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    fn select(self: *const CapturedFonts, req: intake.FontRequest) ?u32 {
+        // No general shaping or synthesis is asserted. One non-space
+        // ASCII scalar per text run avoids contextual substitution and
+        // pair kerning. The fallback list cannot mask an unknown face.
+        if (req.text.len != 1 or req.text[0] <= ' ' or req.text[0] > '~' or req.weight < 1 or req.weight > 1000)
+            return null;
+        const stack = req.family orelse return null;
+        const family = family: {
+            var i: usize = 0;
+            while (stack.at(i)) |member| : (i += 1) {
+                const wanted = switch (member) {
+                    .name => |name| name,
+                    else => return null,
+                };
+                var unavailable = false;
+                for (unavailable_aliases, 0..) |alias, j| {
+                    if (self.unavailable_active[j] and std.ascii.eqlIgnoreCase(wanted, alias)) {
+                        unavailable = true;
+                        break;
+                    }
+                }
+                if (!unavailable) break :family wanted;
+            }
+            return null;
+        };
+        const id = self.registry.resolveActive(family, .normal, req.weight, req.text[0], &self.active) orelse return null;
+        if (req.weight >= 600 and (self.registry.weightAt(id) orelse return null) < 600) return null;
+        const raw = @backingInt(id);
+        return if (self.active[raw]) first_id + raw else null;
+    }
+
+    fn nativeFace(self: *const CapturedFonts, id: u32) ?*const capture.StaticFace {
+        if (id < first_id or id >= first_id + max_faces) return null;
+        const raw: u8 = @intCast(id - first_id);
+        if (!self.active[raw]) return null;
+        return self.registry.faceAt(@fromBackingInt(raw));
+    }
+};
 
 pub const Segment = outline.Segment;
 pub const Point = outline.Point;
@@ -17,7 +149,7 @@ const ahem_sha = "b719ecb31c5b21fc573c03f6421c74ac63c271a5a3ff841e34f9705fb94b84
 pub const ahem_face_id: u32 = 3;
 pub const punctuation_math_id: u32 = 4;
 pub const punctuation_symbols_id: u32 = 5;
-pub const max_face_id: u32 = punctuation_symbols_id;
+pub const max_face_id: u32 = CapturedFonts.first_id + CapturedFonts.max_faces - 1;
 const punctuation_symbols_sha = "876598db5f1e3bef2bc77c4d94c5b0d5d2c1620be4878a06f18fb5434e331688";
 
 const RegisteredPunctuation = struct {
@@ -26,12 +158,12 @@ const RegisteredPunctuation = struct {
 
     fn parse(bytes: []const u8) !RegisteredPunctuation {
         // Recognize exactly two authorized font byte identities, never an ambient fallback.
-        if (Face.parse(bytes, punctuation_math_sha)) |face| {
+        if (parseFace(bytes, punctuation_math_sha)) |face| {
             return .{ .face = face, .id = punctuation_math_id };
         } else |err| {
             if (err != error.TrustedFontIdentityMismatch) return err;
         }
-        return .{ .face = try Face.parse(bytes, punctuation_symbols_sha), .id = punctuation_symbols_id };
+        return .{ .face = try parseFace(bytes, punctuation_symbols_sha), .id = punctuation_symbols_id };
     }
 
     fn supports(self: RegisteredPunctuation, cp: u21) bool {
@@ -43,25 +175,18 @@ const RegisteredPunctuation = struct {
 };
 const punctuation_math_sha = "8242bd1e55368b27e32455260754cf9aa58f3ad7ea80664b66c21f1b09910d6c";
 
-pub const Face = struct {
-    metrics: metrics.Font,
-    outlines: outline.OutlineFont,
+pub const Face = capture.StaticFace;
 
-    fn parse(bytes: []const u8, expected: []const u8) !Face {
-        var raw: [32]u8 = undefined;
-        Sha256.hash(bytes, &raw, .{});
-        const digest = std.fmt.bytesToHex(raw, .lower);
-        if (!std.mem.eql(u8, &digest, expected)) return error.TrustedFontIdentityMismatch;
-        const font = try metrics.Font.parse(bytes);
-        if (font.ascent <= 0 or font.descent > 0 or font.line_gap < 0)
-            return error.UnsupportedFaceMetrics;
-        return .{ .metrics = font, .outlines = try outline.OutlineFont.parse(bytes) };
-    }
-
-    pub fn glyph(self: *const Face, byte: u8) !u16 {
-        return self.metrics.glyphForCodepoint(byte) orelse error.MissingTrustedGlyph;
-    }
-};
+fn parseFace(bytes: []const u8, expected: []const u8) !Face {
+    var raw: [32]u8 = undefined;
+    Sha256.hash(bytes, &raw, .{});
+    const digest = std.fmt.bytesToHex(raw, .lower);
+    if (!std.mem.eql(u8, &digest, expected)) return error.TrustedFontIdentityMismatch;
+    const font = try metrics.Font.parse(bytes);
+    if (font.ascent <= 0 or font.descent > 0 or font.line_gap < 0)
+        return error.UnsupportedFaceMetrics;
+    return .{ .metrics = font, .outlines = try outline.OutlineFont.parse(bytes) };
+}
 
 pub const max_latin_clusters = 256;
 pub const LatinPlacement = struct {
@@ -95,7 +220,8 @@ pub const LatinResolution = union(enum) {
 };
 
 pub const FontSet = struct {
-    regular: Face,
+    regular: ?Face,
+    captured: ?*CapturedFonts = null,
     bold: ?Face,
     ahem: ?Face = null,
     punctuation_fallback: ?RegisteredPunctuation = null,
@@ -112,16 +238,25 @@ pub const FontSet = struct {
 
     pub fn initWithFallback(regular: []const u8, bold: ?[]const u8, ahem: ?[]const u8, punctuation_fallback: ?[]const u8) !FontSet {
         return .{
-            .regular = try Face.parse(regular, regular_sha),
-            .bold = if (bold) |b| try Face.parse(b, bold_sha) else null,
-            .ahem = if (ahem) |a| try Face.parse(a, ahem_sha) else null,
+            .regular = try parseFace(regular, regular_sha),
+            .bold = if (bold) |b| try parseFace(b, bold_sha) else null,
+            .ahem = if (ahem) |a| try parseFace(a, ahem_sha) else null,
             .punctuation_fallback = if (punctuation_fallback) |f| try RegisteredPunctuation.parse(f) else null,
         };
     }
 
+    pub fn withCaptured(faces: *CapturedFonts) FontSet {
+        return .{ .regular = null, .bold = null, .captured = faces };
+    }
+
+    pub fn captureSink(self: *const FontSet) ?intake.CaptureFaceSink {
+        return if (self.captured) |faces| faces.sink() else null;
+    }
+
     pub fn faceAt(self: *const FontSet, id: u32) ?*const Face {
+        if (self.captured) |faces| return faces.nativeFace(id);
         return switch (id) {
-            1 => &self.regular,
+            1 => if (self.regular) |*regular| regular else null,
             2 => if (self.bold) |*b| b else null,
             ahem_face_id => if (self.ahem) |*a| a else null,
             punctuation_math_id, punctuation_symbols_id => if (self.punctuation_fallback) |*f| (if (f.id == id) &f.face else null) else null,
@@ -136,6 +271,7 @@ pub const FontSet = struct {
     pub fn resolveLatinRun(self: *const FontSet, req: intake.FontRequest, out: []LatinPlacement) LatinResolution {
         if (!std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96)
             return .unsupported_face;
+        if (self.captured != null) return .unsupported_face;
         const id = registeredFace(req, self.bold != null, self.ahem != null) orelse return .unsupported_face;
         const face = self.faceAt(id) orelse unreachable;
         var raw: [max_latin_clusters]latin.Cluster = undefined;
@@ -319,7 +455,7 @@ pub const FontSet = struct {
         if (!std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96) return null;
         // FontSet only authorizes these supplied identities. Weight matching
         // must not manufacture a Medium face or rewrite the computed weight.
-        const id = registeredFace(req, self.bold != null, self.ahem != null) orelse return null;
+        const id = if (self.captured) |fonts| fonts.select(req) orelse return null else registeredFace(req, self.bold != null, self.ahem != null) orelse return null;
         const face = self.faceAt(id) orelse unreachable;
 
         const font = face.metrics;

@@ -20,7 +20,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -40,9 +40,16 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var document_path: ?[]const u8 = null;
     var http_html_bytes = false;
     var capture_origin: ?transport.CaptureOrigin = null;
+    var capture_origin_raw: ?[]const u8 = null;
+    const Absence = struct { family: []const u8, evidence_sha: []const u8 };
+    var capture_absence: ?Absence = null;
+    const FontArgs = struct { family: []const u8, weight: u16, style: paint.CapturedFonts.Style, route: []const u8, woff_sha: [32]u8, sfnt_sha: [32]u8, woff_file: []const u8, sfnt_file: []const u8 };
+    var font_args: [paint.CapturedFonts.max_faces]FontArgs = undefined;
+    var font_count: usize = 0;
     var capture_routes: [paint.max_expanded_captured_linked_stylesheets][]const u8 = undefined;
     var capture_route_count: usize = 0;
     var expanded_capture_css_budget = false;
+    var capture_css_imports = false;
     var foreign_sheets: [paint.max_expanded_captured_linked_stylesheets]transport.ForeignStylesheet = undefined;
     var foreign_count: usize = 0;
     var motion: ?paint.MotionPreference = null;
@@ -86,9 +93,26 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--http-html-bytes") and !http_html_bytes) {
             http_html_bytes = true;
             i += 1;
+        } else if (std.mem.eql(u8, args[i], "--capture-css-imports") and !capture_css_imports) {
+            capture_css_imports = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--capture-origin") and capture_origin == null and i + 1 < args.len) {
             capture_origin = try transport.CaptureOrigin.parse(args[i + 1]);
+            capture_origin_raw = args[i + 1];
             i += 2;
+        } else if (std.mem.eql(u8, args[i], "--capture-unavailable-local-font") and capture_absence == null and i + 2 < args.len) {
+            capture_absence = .{ .family = args[i + 1], .evidence_sha = args[i + 2] };
+            i += 3;
+        } else if ((std.mem.eql(u8, args[i], "--capture-font-face") or std.mem.eql(u8, args[i], "--capture-font-face-italic")) and i + 7 < args.len) {
+            if (font_count == font_args.len) return error.FaceLimit;
+            var woff_sha: [32]u8 = undefined;
+            var sfnt_sha: [32]u8 = undefined;
+            _ = std.fmt.hexToBytes(&woff_sha, args[i + 4]) catch return error.InvalidCaptureFontDigest;
+            _ = std.fmt.hexToBytes(&sfnt_sha, args[i + 5]) catch return error.InvalidCaptureFontDigest;
+            if (args[i + 4].len != 64 or args[i + 5].len != 64) return error.InvalidCaptureFontDigest;
+            font_args[font_count] = .{ .family = args[i + 1], .weight = try number(u16, args[i + 2], error.InvalidCaptureFontWeight), .style = if (std.mem.endsWith(u8, args[i], "-italic")) .italic else .normal, .route = args[i + 3], .woff_sha = woff_sha, .sfnt_sha = sfnt_sha, .woff_file = args[i + 6], .sfnt_file = args[i + 7] };
+            font_count += 1;
+            i += 8;
         } else if (std.mem.eql(u8, args[i], "--expand-captured-css-budget") and !expanded_capture_css_budget) {
             expanded_capture_css_budget = true;
             i += 1;
@@ -194,6 +218,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const from_stdin = std.mem.eql(u8, args[1], "snapshot");
     const captured_recovery = recover_static_html and !from_stdin and http_html_bytes and capture_origin != null and
         document_path != null and capture_route_count != 0 and foreign_count == 0 and !expanded_capture_css_budget;
+    if (capture_css_imports and !captured_recovery) return error.InvalidViewportArgument;
     if (http_html_bytes and (from_stdin or !certify_static or
         use_scripted_view or use_stable_view or local_journey or count != 0 or use_static_xhtml))
         return error.InvalidViewportArgument;
@@ -226,6 +251,28 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     if (ahem_css != null and (!std.mem.eql(u8, args[1], "snapshot") or !certify_static or
         !standards_body_flow or fixed_first_frame or font_regular == null))
         return error.InvalidViewportArgument;
+    if (font_count != 0 and (from_stdin or capture_origin == null or !certify_static or !fixed_first_frame or !standards_body_flow or
+        capture_route_count == 0 or font_regular != null or font_bold != null or ahem_css != null or font_punctuation_fallback != null or
+        foreign_count != 0 or local_journey or use_static_xhtml or recover_static_html or container_first_frame))
+        return error.InvalidViewportArgument;
+    if (capture_absence != null and font_count == 0) return error.InvalidViewportArgument;
+    var captured_fonts = paint.CapturedFonts.init(init.gpa);
+    defer captured_fonts.deinit();
+    if (capture_absence) |proof| try captured_fonts.approveLocalAbsence(capture_origin_raw orelse return error.InvalidViewportArgument, proof.family, proof.evidence_sha);
+    for (font_args[0..font_count]) |entry| {
+        const origin = capture_origin_raw orelse unreachable;
+        const woff = try std.Io.Dir.cwd().readFileAlloc(init.io, entry.woff_file, init.gpa, .limited(paint.CapturedFonts.max_compressed));
+        defer init.gpa.free(woff);
+        const sfnt = try std.Io.Dir.cwd().readFileAlloc(init.io, entry.sfnt_file, init.gpa, .limited(paint.CapturedFonts.max_sfnt));
+        defer init.gpa.free(sfnt);
+        try captured_fonts.pin(entry.family, entry.weight, entry.style, .{ .origin = origin, .path = entry.route, .woff2_sha256 = entry.woff_sha, .sfnt_sha256 = entry.sfnt_sha }, .{
+            .origin = origin,
+            .path = entry.route,
+            .raw_woff2 = woff,
+            .host_decoded_sfnt = sfnt,
+        });
+    }
+
     // The profile binds host-provided, content-verified local faces before
     // opening the document. No HTML, CSS or HTTP response can select a path.
     const regular_bytes = if (font_regular) |file| try std.Io.Dir.cwd().readFileAlloc(init.io, file, init.gpa, .limited(4 * 1024 * 1024)) else null;
@@ -239,7 +286,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const ahem = if (css_bytes) |bytes| try paint.AhemRegistration.init(bytes, ahem_bytes.?) else null;
     const punctuation_bytes = if (font_punctuation_fallback) |file| try std.Io.Dir.cwd().readFileAlloc(init.io, file, init.gpa, .limited(4 * 1024 * 1024)) else null;
     defer if (punctuation_bytes) |bytes| init.gpa.free(bytes);
-    const fonts = if (regular_bytes) |bytes| try paint.TrustedFonts.initWithFallback(bytes, bold_bytes, ahem_bytes, punctuation_bytes) else null;
+    const fonts = if (font_count != 0) paint.TrustedFonts.withCaptured(&captured_fonts) else if (regular_bytes) |bytes| try paint.TrustedFonts.initWithFallback(bytes, bold_bytes, ahem_bytes, punctuation_bytes) else null;
     var owned: []u8 = undefined;
     const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
     if (port == null and document_path != null) return error.InvalidViewportArgument;
@@ -312,6 +359,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         .ctx = &assets,
         .load = LocalStylesheets.load,
         .load_anonymous_capture = if (foreign_count != 0) LocalStylesheets.loadForeign else null,
+        .load_recovered_import = if (capture_css_imports) LocalStylesheets.loadImport else null,
     } else null;
     if (use_stable_view) {
         var page = try stable.Page.initWithStyles(init.gpa, html, loader);
@@ -346,6 +394,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {
+                if (font_count != 0) diagnostics.print("CSS capture fonts enrolled: {d} of {d} host-pinned faces before refusal\n", .{ captured_fonts.activeCount(), font_count }) catch {};
+                if (capture_absence != null) diagnostics.print("CSS known unavailable local aliases recorded: {d}\n", .{captured_fonts.unavailableCount()}) catch {};
                 if (receipt.blocked) |block| {
                     diagnostics.print("CSS admission refused: normalized rule {d}, byte {d}: {s}\n", .{ block.rule.index, block.rule.offset, block.reason }) catch {};
                 } else {
@@ -353,6 +403,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 }
                 if (receipt.rules_examined != 0) {
                     diagnostics.print("CSS admission progress: {d} rules admitted ({d} exact compact), {d} proven absent; {d} of {d} projected custom declarations retained\n", .{ receipt.rules_admitted, receipt.exact_compact_rules, receipt.rules_proven_absent, receipt.custom_declarations_retained, receipt.custom_declarations_examined }) catch {};
+                }
+                if (receipt.selector_type_branches_proven_absent != 0) {
+                    diagnostics.print("CSS absent type-selector branches: {d}\n", .{receipt.selector_type_branches_proven_absent}) catch {};
                 }
                 if (receipt.selector_branches_pruned_for_initial_pointer != 0) {
                     diagnostics.print("CSS initial pointer proof: {d} selector branches pruned in admitted groups\n", .{receipt.selector_branches_pruned_for_initial_pointer}) catch {};
@@ -505,6 +558,20 @@ const LocalStylesheets = struct {
         const self: *LocalStylesheets = @ptrCast(@alignCast(ctx));
         for (self.foreign_sheets) |sheet| {
             if (try sheet.matches(href)) return sheet.fetch(self.io, self.port, try self.buffer(remaining));
+        }
+        return error.UnlistedCaptureStylesheet;
+    }
+
+    fn loadImport(ctx: *anyopaque, base: ?[]const u8, href: []const u8, remaining: usize) anyerror!paint.ImportSheet {
+        const self: *LocalStylesheets = @ptrCast(@alignCast(ctx));
+        const origin = self.capture_origin orelse return error.InvalidCaptureOrigin;
+        const scratch = try self.buffer(remaining);
+        var storage: [513]u8 = undefined;
+        const path = try transport.capturedRecoveredStylesheetPath(base orelse self.document_path, origin, href, &storage);
+        for (self.capture_routes) |allowed| {
+            if (std.mem.eql(u8, path, allowed)) {
+                return .{ .path = allowed, .body = try transport.fetchStylesheetAt(self.io, self.port, "/", allowed, scratch) };
+            }
         }
         return error.UnlistedCaptureStylesheet;
     }

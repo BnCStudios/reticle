@@ -1,0 +1,92 @@
+{
+  "atomic_controls": {
+    "bounded-cap": {
+      "refusal": "AttributeLimit",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "legacy-cap": {
+      "refusal": "AttributeLimit",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "legacy-syntax": {
+      "refusal": "UnsupportedAttributeSyntax",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "non-type-union": {
+      "refusal": "SelectorLimit",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "old-wide-union": {
+      "refusal": "SelectorLimit",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "opt-out-cap": {
+      "refusal": "AttributeLimit",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "ordinary-wide-union": {
+      "refusal": "SelectorLimit",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    }
+  },
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "exact_cases": {
+    "at-4096": {
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "both": {
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "equals": {
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "larger-budget": {
+      "rgb_sha256": "9ea41f4f96e664a3dad1c45af6217a6cb58321c010611c065f9a2f311afcf0be",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    },
+    "wide-type-union": {
+      "rgb_sha256": "7a4675bcf2df0aacd16c183e20638c6f637a37e346e92fbc3a3252c89ff7371a",
+      "routes": [
+        "/css/screens/main.html",
+        "/styles.css"
+      ]
+    }
+  },
+  "renderer_sha256": "9780054ef723617125eb7d7cc33927e348c0542fb434028fa5dfa7427c338102"
+}

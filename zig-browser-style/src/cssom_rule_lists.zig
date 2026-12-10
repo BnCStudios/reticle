@@ -41,6 +41,26 @@ fn findBlockEnd(src: []const u8, start: usize) Fault!usize {
     return error.Invalid;
 }
 
+fn findBlockStart(src: []const u8) Fault!usize {
+    var quote: u8 = 0;
+    var i: usize = 0;
+    while (i < src.len) : (i += 1) {
+        const byte = src[i];
+        if (byte == '\\') {
+            i += 1;
+            if (i == src.len) return error.Invalid;
+        } else if (quote != 0) {
+            if (byte == quote) quote = 0;
+        } else if (byte == '"' or byte == '\'') {
+            quote = byte;
+        } else if (std.mem.startsWith(u8, src[i..], "/*")) {
+            const len = std.mem.indexOf(u8, src[i + 2 ..], "*/") orelse return error.Invalid;
+            i += len + 3;
+        } else if (byte == '{') return i;
+    }
+    return error.Invalid;
+}
+
 pub const Frame = struct {
     keys: T.Keyframes,
     style_bytes: [768]u8 = undefined,
@@ -54,7 +74,7 @@ pub const Frame = struct {
 
     fn parse(src: []const u8, consumed: *usize) Fault!Frame {
         if (src.len > max_input) return error.Unsupported;
-        const start = std.mem.indexOfScalar(u8, src, '{') orelse return error.Invalid;
+        const start = try findBlockStart(src);
         const end = try findBlockEnd(src, start);
         var out: Frame = .{ .keys = try T.Keyframes.parse(src[0..start]) };
         var style: D.Block = .{};
@@ -72,6 +92,35 @@ pub const Frame = struct {
         out.style_len = (try style.serialize(&out.style_bytes)).len;
         consumed.* = end + 1;
         return out;
+    }
+
+    pub fn getStyle(self: *const Frame, name: []const u8, out: []u8) Fault![]const u8 {
+        var style: D.Block = .{};
+        try style.setText(self.style_bytes[0..self.style_len]);
+        const value = (try style.get(name)).value;
+        var at: usize = 0;
+        try write(out, &at, value.slice());
+        return out[0..at];
+    }
+
+    pub fn setStyle(self: *Frame, name: []const u8, raw: []const u8) Fault!void {
+        var style: D.Block = .{};
+        try style.setText(self.style_bytes[0..self.style_len]);
+        try style.set(name, raw, "");
+        try self.commitStyle(&style);
+    }
+
+    pub fn putForwardsStyle(self: *Frame, raw: []const u8) Fault!void {
+        var style: D.Block = .{};
+        try style.setText(raw);
+        try self.commitStyle(&style);
+    }
+
+    fn commitStyle(self: *Frame, block: *const D.Block) Fault!void {
+        var bytes: [self.style_bytes.len]u8 = undefined;
+        const text = try block.serialize(&bytes);
+        @memcpy(self.style_bytes[0..text.len], text);
+        self.style_len = text.len;
     }
 
     pub fn cssText(self: *const Frame, out: []u8) Fault![]const u8 {
@@ -102,7 +151,7 @@ pub const Frames = struct {
         if (src.len > max_input) return error.Unsupported;
         if (src.len < 12 or !std.ascii.startsWithIgnoreCase(src, "@keyframes")) return error.Invalid;
         if (std.mem.indexOfScalar(u8, ws, src[10]) == null) return error.Invalid;
-        const start = std.mem.indexOfScalar(u8, src, '{') orelse return error.Invalid;
+        const start = try findBlockStart(src);
         const end = try findBlockEnd(src, start);
         if (trim(src[end + 1 ..]).len != 0) return error.Invalid;
         var out: Frames = .{ .id = id, .sheet = sheet };
@@ -147,6 +196,10 @@ pub const Frames = struct {
     }
 
     pub fn get(self: *const Frames, id: Handle) ?*const Frame {
+        return if (id < self.used) &self.body[id] else null;
+    }
+
+    pub fn getMutable(self: *Frames, id: Handle) ?*Frame {
         return if (id < self.used) &self.body[id] else null;
     }
 
@@ -210,4 +263,52 @@ test "append consumes exactly one frame and a removed handle stays detached" {
     try std.testing.expect(!f.get(later).?.attached() and f.get(start).?.attached());
     var out: [256]u8 = undefined;
     try std.testing.expectEqualStrings("0% { opacity: 0.25; }", try f.get(later).?.cssText(&out));
+}
+
+/// Partition stylesheets without treating braces inside string names or
+/// declarations as top-level delimiters. This API indexes both @keyframes
+/// and ordinary style rule blocks; other at-rule families stay unsupported.
+pub const Sheet = struct {
+    const Styles = struct { first: usize, last: usize };
+    blocks: [24]Styles = undefined,
+    len: usize = 0,
+    text: []const u8,
+
+    pub fn parse(raw: []const u8) Fault!Sheet {
+        if (raw.len > max_input) return error.Unsupported;
+        var out: Sheet = .{ .text = raw };
+        var start: usize = 0;
+        while (start < raw.len) {
+            while (start < raw.len and std.mem.indexOfScalar(u8, ws, raw[start]) != null) start += 1;
+            if (start == raw.len) break;
+            if (out.len == out.blocks.len) return error.Unsupported;
+            const prelude_end = start + try findBlockStart(raw[start..]);
+            if (raw[start] == '@' and !std.ascii.startsWithIgnoreCase(raw[start..prelude_end], "@keyframes")) return error.Unsupported;
+            const block_end = try findBlockEnd(raw, prelude_end);
+            out.blocks[out.len] = .{ .first = start, .last = block_end + 1 };
+            out.len += 1;
+            start = block_end + 1;
+        }
+        return out;
+    }
+
+    pub fn keyframes(self: *const Sheet, index: usize) Fault!?Frames {
+        if (index >= self.len) return null;
+        const item = self.blocks[index];
+        const src = self.text[item.first..item.last];
+        if (!std.ascii.startsWithIgnoreCase(src, "@keyframes")) return null;
+        return try Frames.parse(src, @intCast(index + 1), 23);
+    }
+};
+
+test "keyframe sheet ordinal counts style rules and quoted keyframe names, keeping child mutation local" {
+    const sheet = try Sheet.parse("div { color: red; } @keyframes \"part { name\" { from {width:10px} to {width:100%} }");
+    try std.testing.expect((try sheet.keyframes(0)) == null);
+    var frames = (try sheet.keyframes(1)).?;
+    try std.testing.expectEqualStrings("part { name", frames.getName());
+    try frames.getMutable(frames.at(0).?).?.putForwardsStyle("margin-left:50%; width:25%");
+    try frames.getMutable(frames.at(1).?).?.setStyle("width", "75%");
+    var out: [1024]u8 = undefined;
+    try std.testing.expectEqualStrings("25%", try frames.get(frames.at(0).?).?.getStyle("width", &out));
+    try std.testing.expectEqualStrings("75%", try frames.get(frames.at(1).?).?.getStyle("width", &out));
 }

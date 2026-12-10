@@ -16,11 +16,13 @@ pub const Length = union(enum) {
 
 pub const Track = union(enum) {
     fixed: Length,
+    bounded: struct { minimum: Length, maximum: Length },
     /// An authored auto minimum must be resolved by the item's formatting
     /// context before the geometry-only track sizing pass.
     flex: struct { minimum: Length, factor: u32, minimum_is_auto: bool = false },
     intrinsic: void,
     auto: void,
+    auto_above: u32, // a definite pixel minimum, in the subpixel lattice
 };
 
 pub const Alignment = enum { start, end, center, space_between, space_around, space_evenly };
@@ -42,7 +44,17 @@ pub const Options = struct {
 /// Positions are canonical zero-based explicit track starts, not raw CSS
 /// grid-line tokens. The caller resolves negative lines and line names first
 /// or rejects their input.
+pub const Line = union(enum) { auto, positive: u8, from_end: u8, span: u8 };
+pub const AuthoredLines = struct {
+    row_start: Line = .auto,
+    row_end: Line = .auto,
+    column_start: Line = .auto,
+    column_end: Line = .auto,
+};
 pub const Item = struct {
+    // Keep CSS lines unresolved until automatic repetition and the
+    // original explicit-grid line count have been measured.
+    authored: ?AuthoredLines = null,
     row_start: ?usize = null,
     column_start: ?usize = null,
     row_span: usize = 1,
@@ -134,12 +146,23 @@ fn axes(axis: Axis) Error!AxisResult {
     var result: AxisResult = .{ .extent = 0 };
     var factors: [max_tracks]u32 = @splat(0);
     var frozen: [max_tracks]bool = @splat(true);
+    var growth: [max_tracks]u32 = @splat(0);
+    var any_bounded = false;
+    var any_flex = false;
     var base_sum: u32 = @intCast(gaps);
     var fixed_sum: u32 = base_sum;
     for (axis.tracks, 0..) |track, i| {
         const size = switch (track) {
             .fixed => |value| try resolve(value, axis.available),
+            .bounded => |caps| blk: {
+                const minimum = try resolve(caps.minimum, axis.available);
+                const maximum = try resolve(caps.maximum, axis.available);
+                growth[i] = maximum -| minimum;
+                any_bounded = any_bounded or growth[i] != 0;
+                break :blk minimum;
+            },
             .flex => |flex| blk: {
+                any_flex = true;
                 if (flex.minimum_is_auto) return error.UnsupportedIntrinsicTrack;
                 if (axis.available == null) return error.UnsupportedIndefiniteTrack;
                 if (flex.factor > max_factor) return error.InvalidFactor;
@@ -147,11 +170,46 @@ fn axes(axis: Axis) Error!AxisResult {
                 factors[i] = flex.factor;
                 break :blk try resolve(flex.minimum, axis.available);
             },
-            .intrinsic, .auto => return error.UnsupportedIntrinsicTrack,
+            .intrinsic, .auto, .auto_above => return error.UnsupportedIntrinsicTrack,
         };
         if (frozen[i]) fixed_sum = try sum(fixed_sum, size);
         base_sum = try sum(base_sum, size);
         result.slots[i] = .{ .offset = 0, .size = size };
+    }
+    if (any_bounded) {
+        // Finite caps maximize before flexible distribution. Their
+        // interaction is unproved here, rather than allocating free space
+        // twice or treating growth caps as original fixed track sizes.
+        if (any_flex) return error.UnsupportedIntrinsicTrack;
+        if (axis.available) |available| {
+            var remaining = available -| base_sum;
+            while (remaining != 0) {
+                var expandable: u32 = 0;
+                for (growth[0..axis.tracks.len]) |room| if (room != 0) {
+                    expandable += 1;
+                };
+                if (expandable == 0) break;
+                const share = remaining / expandable;
+                var hit_limit = false;
+                for (growth[0..axis.tracks.len], result.slots[0..axis.tracks.len]) |*room, *slot| {
+                    if (room.* == 0 or room.* > share) continue;
+                    slot.size = try sum(slot.size, room.*);
+                    remaining -= room.*;
+                    room.* = 0;
+                    hit_limit = true;
+                }
+                if (hit_limit) continue;
+                if (remaining % expandable != 0) return error.UnsupportedFractionalTrack;
+                for (growth[0..axis.tracks.len], result.slots[0..axis.tracks.len]) |room, *slot| if (room != 0) {
+                    slot.size = try sum(slot.size, share);
+                };
+                break;
+            }
+        } else {
+            for (growth[0..axis.tracks.len], result.slots[0..axis.tracks.len]) |room, *slot| {
+                slot.size = try sum(slot.size, room);
+            }
+        }
     }
     if (axis.available) |available| {
         // If bases and gaps already consume available size, CSS Grid uses
@@ -208,6 +266,7 @@ fn mask(column: usize, span: usize) u64 {
 }
 
 fn validate(item: Item, rows: usize, columns: usize) Error!void {
+    if (item.authored != null) return error.UnsupportedPlacementMode;
     if (item.row_span == 0 or item.column_span == 0) return error.InvalidSpan;
     if (item.row_span > rows or item.column_span > columns) return error.ImplicitTrackRequired;
     if (item.row_start) |r| if (r > rows - item.row_span) return error.ImplicitTrackRequired;
@@ -253,6 +312,7 @@ pub fn locateGrowing(explicit_rows: usize, explicit_columns: usize, items: []con
     var occupied: Occupancy = @splat(0);
     var result: Placement = undefined;
     for (items, 0..) |source, i| {
+        if (source.authored != null) return error.UnsupportedPlacementMode;
         const item = if (column_mode) transpose(source) else source;
         try validate(item, row_cap, col_cap);
         if (item.row_start) |row| {

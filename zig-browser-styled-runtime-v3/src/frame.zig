@@ -20,7 +20,9 @@ pub const ColorPreference = intake.ColorPreference;
 pub const Preferences = intake.Preferences;
 pub const CharacterReference = intake.CharacterReference;
 pub const StylesheetLoader = intake.StylesheetLoader;
+pub const ImportSheet = intake.ImportSheet;
 pub const TrustedFonts = native_text.FontSet;
+pub const CapturedFonts = native_text.CapturedFonts;
 pub const AhemRegistration = intake.AhemRegistration;
 pub const default_options: layout.Options = .{ .width = 450, .height = 240, .outer = 16, .padding = 8, .cell_width = 10, .line_height = 18 };
 const paper = [4]f32{ 0.96, 0.97, 0.98, 1 };
@@ -66,6 +68,7 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
         if (prefs.body_geometry != .standards_block_fixture or receipt == null)
             return error.UncertifiedTrustedFontProfile;
         prefs.text_metrics = registered.provider();
+        prefs.capture_faces = registered.captureSink();
     }
     const page = try allocator.create(intake.Frame);
     defer allocator.destroy(page);
@@ -126,10 +129,11 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         const item = page.boxes[box_index];
         const box = item.geometry;
         if (box.continuations) |sequence| {
+            if (item.hidden_box_paint) return error.UnsupportedVisibilityScope;
             // This admitted paint carrier is decoration-free solid color.
             // All physical slices belong to one non-actionable source node.
             if (box.actionable or box.line_count != 0 or item.control or item.opacity != 1 or
-                item.border_width != 0 or item.border_edges != null)
+                item.border_width != 0 or item.border_edges != null or item.outline != null)
                 return error.InconsistentLayout;
             const fill = if (item.background_color) |color| colorOf(color) else continue;
             decorated = decorated or fill[3] != 1;
@@ -145,13 +149,13 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             }
             continue;
         }
-        if (box.visible == null and !box.visible_text_overflow) continue;
+        if (box.visible == null and !box.visible_text_overflow and item.outline == null) continue;
         const label = page.label(box.id) orelse return error.InconsistentLayout;
         const rect: layout.Rect = box.visible orelse .{ .x = 0, .y = 0, .width = 0, .height = 0 };
-        const hit_y = if (box.visible_precise) |v| (v.y_64 + 63) / 64 else rect.y;
+        const hit_y = if (item.intrinsic_overlay) rect.y + rect.height / 2 else if (box.visible_precise) |v| (v.y_64 + 63) / 64 else rect.y;
         const has_hit_y = if (box.visible_precise) |v| @as(u64, hit_y) * 64 < @as(u64, v.y_64) + v.height_64 else true;
-        if (box.actionable and has_hit_y) {
-            if (page.hit(rect.x, hit_y) != box.id) return error.InconsistentHit;
+        if (box.visible != null and box.actionable and has_hit_y) {
+            if (page.hit(if (item.intrinsic_overlay) rect.x + rect.width / 2 else rect.x, hit_y) != box.id) return error.InconsistentHit;
             const identity = if (identities) |resolver| resolver.lookup(resolver.state, item.source_node) else null;
             if (identities == null or identity != null) {
                 actions[action_count] = .{ .id = box.id, .name = page.actionName(box_index, label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .href = page.navigationHref(box_index) };
@@ -169,11 +173,11 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         if (item.inset_shadow != null and (!cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or box.continuations != null))
             return error.UnsupportedInsetShadowScope;
         decorated = decorated or box.visible_precise != null;
-        if (box.visible != null and (!cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
+        if (!item.hidden_box_paint and box.visible != null and (!cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
             if (control or box.actionable) return error.UnsupportedCornerPaintScope;
             const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y);
             decorated = decorated or painted_corners;
-        } else if (box.visible != null) {
+        } else if (!item.hidden_box_paint and box.visible != null) {
             if (item.background_color) |rgb| {
                 decorated = decorated or rgb.a != 255;
                 try instances.pushVerticalRect(rect, box.visible_precise, colorOf(rgb), box.id);
@@ -227,22 +231,32 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             }
         }
         if (page.svg_graphics[box_index]) |graphic| if (graphic.count != 0) {
-            if (box.visible == null or box.horizontal != null or box.continuations != null or box.actionable)
+            if (item.hidden_box_paint) return error.UnsupportedVisibilityScope;
+            if (box.visible == null or (box.horizontal != null and !item.intrinsic_overlay) or box.continuations != null or box.actionable)
                 return error.UnsupportedSvgGeometry;
             try addEvent(&events, allocator, instances.count, .{ .svg = .{
                 .graphic = graphic,
                 .page = page,
                 .rect = box.rect,
+                .horizontal = box.horizontal,
                 .vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect),
                 .scroll_y = options.scroll_y,
             } });
             decorated = true;
         };
         if (item.column_rule) |rule| {
-            if (box.column_decoration) |columns| {
+            if (item.hidden_box_paint) return error.UnsupportedVisibilityScope;
+            const legacy = if (box.column_decoration) |one| [1]layout.ColumnDecoration{one} else undefined;
+            const bands: []const layout.ColumnDecoration = if (box.column_bands) |*sets|
+                sets.items[0..sets.len]
+            else if (box.column_decoration != null)
+                &legacy
+            else
+                &.{};
+            for (bands) |columns| {
                 const vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
                 const unit = layout.subpixels_per_px;
-                const y = @as(i64, vertical.y_64) + @as(i64, columns.content_top) * unit - @as(i64, options.scroll_y) * unit;
+                const y = @as(i64, vertical.y_64) + @as(i64, columns.content_top) * unit + columns.set_offset_64 - @as(i64, options.scroll_y) * unit;
                 const top = @max(0, y);
                 const bottom = @min(y + columns.height_64, @as(i64, options.height) * unit);
                 if (top < bottom and columns.occupied > 1) {
@@ -265,7 +279,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             const top = @as(i64, line.rect.y) - @as(i64, options.scroll_y);
             if (top >= options.height or top + line.rect.height <= 0) continue;
             const line_text = label[line.byte_start..line.byte_end];
-            if (item.underline) {
+            if (item.underline and !item.hidden_box_paint) {
                 const font = line.font orelse return error.UnboundTextDecoration;
                 const registered = fonts orelse return error.UnboundTextDecoration;
                 const underline_color = item.underline_color orelse item.color orelse return error.UnsupportedTextDecorationColor;
@@ -326,6 +340,12 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 });
             }
         }
+        if (item.outline) |outline| {
+            if (!cascade.PaintRadius.squareAll(item.radii) or box.horizontal != null or item.control)
+                return error.UnsupportedOutlinePaint;
+            try paintOutline(&events, allocator, instances.count, box, outline, options.scroll_y);
+            decorated = true;
+        }
         if (item.opacity != 1)
             try addEvent(&events, allocator, instances.count, .close_group);
     }
@@ -384,7 +404,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         .generation = generation,
         .viewport = .{ .width = options.width, .height = options.height },
         .body_geometry = page.body_geometry,
-        .typography = @as(?[]const u8, if (drew_canonical_ahem) "trusted-ahem-canonical-cluster-unhinted/1" else if (drew_punctuation_fallback) |face_id| (if (face_id == native_text.punctuation_symbols_id) "trusted-noto-symbols2-punctuation-fallback-unhinted/1" else "trusted-noto-math-punctuation-fallback-unhinted/1") else if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
+        .typography = @as(?[]const u8, if (fonts != null and fonts.?.captured != null) "trusted-capture-ascii-single-scalar-unhinted/1" else if (drew_canonical_ahem) "trusted-ahem-canonical-cluster-unhinted/1" else if (drew_punctuation_fallback) |face_id| (if (face_id == native_text.punctuation_symbols_id) "trusted-noto-symbols2-punctuation-fallback-unhinted/1" else "trusted-noto-math-punctuation-fallback-unhinted/1") else if (drew_direct_punctuation) "trusted-noto-ltr-punctuation-unhinted/1" else if (drew_latin) "trusted-noto-latin-unhinted/1" else if (fonts != null) "trusted-noto-ascii-unhinted/1" else null),
         .compositing = @as(?[]const u8, if (decorated) "ordered-border-and-leaf-opacity/1" else null),
         .actions = actions[0..action_count],
         .certificate = certificate,
@@ -410,6 +430,7 @@ const SvgPaint = struct {
     page: *const intake.Frame,
     rect: layout.Rect,
     vertical: layout.VerticalGeometry,
+    horizontal: ?layout.HorizontalGeometry = null,
     scroll_y: u32,
 };
 const PaintMaterial = union(enum) {
@@ -645,6 +666,49 @@ fn polygon(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, ind
         try addEvent(events, allocator, index, .{ .border = .{ .points = points, .color = edge.color } });
 }
 
+const OutlineRect = struct {
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+
+    fn out(self: OutlineRect, amount: i64) OutlineRect {
+        return .{ .x0 = self.x0 - amount, .y0 = self.y0 - amount, .x1 = self.x1 + amount, .y1 = self.y1 + amount };
+    }
+};
+
+fn outlineRing(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, inner: OutlineRect, edge: PaintEdge) !void {
+    const outer = inner.out(@as(i64, edge.width) * 64);
+    // Place non-overlapping edge bands, with no diagonal seam.
+    try polygon(events, allocator, index, edge, .{ .{ .x = outer.x0, .y = outer.y0 }, .{ .x = outer.x1, .y = outer.y0 }, .{ .x = outer.x1, .y = inner.y0 }, .{ .x = outer.x0, .y = inner.y0 } });
+    try polygon(events, allocator, index, edge, .{ .{ .x = outer.x0, .y = inner.y1 }, .{ .x = outer.x1, .y = inner.y1 }, .{ .x = outer.x1, .y = outer.y1 }, .{ .x = outer.x0, .y = outer.y1 } });
+    try polygon(events, allocator, index, edge, .{ .{ .x = outer.x0, .y = inner.y0 }, .{ .x = inner.x0, .y = inner.y0 }, .{ .x = inner.x0, .y = inner.y1 }, .{ .x = outer.x0, .y = inner.y1 } });
+    try polygon(events, allocator, index, edge, .{ .{ .x = inner.x1, .y = inner.y0 }, .{ .x = outer.x1, .y = inner.y0 }, .{ .x = outer.x1, .y = inner.y1 }, .{ .x = inner.x1, .y = inner.y1 } });
+}
+
+fn paintOutline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: layout.Box, paint: intake.OutlinePaint, scroll: u32) !void {
+    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+    const x: i64 = @as(i64, box.rect.x) * 64;
+    const y: i64 = @as(i64, v.y_64) - @as(i64, scroll) * 64;
+    if (@mod(y, 64) != 0 or @mod(v.height_64, 64) != 0) return error.UnsupportedOutlinePaint;
+    const rect: OutlineRect = .{ .x0 = x, .y0 = y, .x1 = x + @as(i64, box.rect.width) * 64, .y1 = y + v.height_64 };
+    const offset = @as(i64, paint.offset) * 64;
+    // Ink can cover the inset border box, but a very negative offset never
+    // inverts its contour. Clamp independently along each physical axis.
+    const ox = @max(offset, -@divFloor(rect.x1 - rect.x0, 2));
+    const oy = @max(offset, -@divFloor(rect.y1 - rect.y0, 2));
+    const at: OutlineRect = .{ .x0 = rect.x0 - ox, .x1 = rect.x1 + ox, .y0 = rect.y0 - oy, .y1 = rect.y1 + oy };
+    if (@mod(ox, 64) != 0 or @mod(oy, 64) != 0) return error.UnsupportedOutlinePaint;
+    const color = colorOf(paint.color);
+    if (paint.stroke == .double and paint.width >= 3) {
+        const band = (paint.width + 1) / 3;
+        try outlineRing(events, allocator, index, at, .{ .width = band, .color = color });
+        try outlineRing(events, allocator, index, at.out(@as(i64, paint.width - band) * 64), .{ .width = band, .color = color });
+    } else {
+        try outlineRing(events, allocator, index, at, .{ .width = paint.width, .color = color });
+    }
+}
+
 fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: layout.Rect, precise: ?layout.VerticalGeometry, scroll: u32, edges: [4]PaintEdge) !void {
     const y_64: i64 = if (precise) |v| v.y_64 else @as(i64, box.y) * 64;
     const height_64: i64 = if (precise) |v| v.height_64 else @as(i64, box.height) * 64;
@@ -771,12 +835,29 @@ fn outlinedKey(glyph: OutlinePlacement) u32 {
     return glyph.face_id * 65_536 + glyph.glyph_id.?;
 }
 
+fn snapOverlayEdge(value: u32) u32 {
+    const unit = layout.subpixels_per_px;
+    return ((value + unit / 2) / unit) * unit;
+}
+
 fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
     const v = svg.graphic.view_box;
-    try w.print("<svg data-kind=\"svg-path-viewport\" x=\"{d}\" y=\"", .{svg.rect.x});
-    try writePoint64(w, @as(i64, svg.vertical.y_64) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
-    try w.print("\" width=\"{d}\" height=\"", .{svg.rect.width});
-    try writePoint64(w, svg.vertical.height_64);
+    try w.writeAll("<svg data-kind=\"svg-path-viewport\" x=\"");
+    try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
+    try w.writeAll("\" y=\"");
+    const py = if (svg.horizontal != null) snapOverlayEdge(svg.vertical.y_64) else svg.vertical.y_64;
+    const ph = if (svg.horizontal != null) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
+    try writePoint64(w, @as(i64, py) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
+    try w.writeAll("\" width=\"");
+    try writePoint64(w, svg.rect.width * layout.subpixels_per_px);
+    try w.writeAll("\" height=\"");
+    try writePoint64(w, ph);
+    if (svg.horizontal) |exact| {
+        try w.writeAll("\" data-layout-x=\"");
+        try writePoint64(w, exact.x_px64);
+        try w.writeAll("\" data-layout-y=\"");
+        try writePoint64(w, @as(i64, svg.vertical.y_64) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
+    }
     try w.print("\" viewBox=\"{d:.8} {d:.8} {d:.8} {d:.8}\" overflow=\"hidden\">\n", .{ v.x, v.y, v.width, v.height });
     for (svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count]) |path| {
         if (path.fill.a == 0) continue;

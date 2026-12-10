@@ -20,6 +20,9 @@ pub const Index = struct {
     containsExactAttribute: ?*const fn (*const anyopaque, []const u8, []const u8) bool = null,
     /// Only a stateless first frame whose host guarantees no pointer target.
     initial_pointer_outside: bool = false,
+    /// Exact linked static capture only. Prunes a bare HTML type branch
+    /// only when its complete existing type witness proves absence.
+    prune_wide_type_lists: bool = false,
     initial_press_absent: bool = false,
     matchesBoundedChain: ?*const fn (*const anyopaque, BoundedChain) bool = null,
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
