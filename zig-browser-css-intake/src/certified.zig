@@ -120,7 +120,9 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
     if (selector_profile != .chromium_158_linux_headless_stock) {
         index.stock_chromium_datetime_hosts_absent = false;
         index.stock_chromium_inner_spin_hosts_absent = false;
+        index.stock_chromium_details_marker_hosts_absent = false;
         index.stock_html_type_search_absent = false;
+        index.stock_fixed_capture_attached_search_decoration = false;
         index.stock_html_type_color_absent = false;
         index.stock_html_type_file_absent = false;
         index.stock_html_type_range_absent = false;

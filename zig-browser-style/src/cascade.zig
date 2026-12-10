@@ -74,6 +74,23 @@ pub const Visibility = enum { visible, hidden, collapse };
 pub const BoxShadow = union(enum) {
     none,
     inset: struct { spread: u32, x: i32 = 0, y: i32 = 0, color: Color },
+    exterior: struct {
+        x: font.Length,
+        y: font.Length,
+        blur: font.Length,
+        color: Color,
+
+        fn resolve(item: @This(), em: f64, rem: f64) ParseError!@This() {
+            var out = item;
+            inline for (.{ "x", "y", "blur" }) |name| {
+                const n = @field(item, name).resolve(em, rem);
+                if (!std.math.isFinite(n) or @abs(n) > 32768 or n != @trunc(n))
+                    return error.UncertifiedComputedValue;
+                @field(out, name) = .{ .magnitude = n, .unit = .px };
+            }
+            return out;
+        }
+    },
 };
 const Visual = @import("visual_values.zig");
 pub const BorderSide = Visual.Side;
@@ -1100,6 +1117,9 @@ pub const Program = struct {
         inline for (corner_fields) |field| if (@field(out, field)) |pair| {
             @field(out, field) = try pair.computed(font_px, root_font_px);
         };
+        if (out.box_shadow) |shadow| if (shadow == .exterior) {
+            out.box_shadow = .{ .exterior = try shadow.exterior.resolve(font_px, root_font_px) };
+        };
         if (out.transform) |t| out.transform = try t.withFont(font_px, root_font_px);
         if (out.translate) |t| out.translate = try t.withFont(font_px, root_font_px);
         // CSS Overflow Level 3 editor's draft: visible becomes auto
@@ -1851,11 +1871,34 @@ pub fn transitionSeconds(raw: []const u8) bool {
     return std.math.isFinite(n) and n >= 0 and n <= 60;
 }
 
-fn insetBoxShadow(value: []const u8) ParseError!BoxShadow {
+fn exteriorShadowLength(value: []const u8) ParseError!font.Length {
+    const n = font.parse(value) orelse return error.UnsupportedValue;
+    if (n.unit == .percent) return error.UnsupportedValue;
+    return n;
+}
+
+fn boxShadow(value: []const u8) ParseError!BoxShadow {
     if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
     var tokens: Visual.Tokens = .{ .raw = value };
-    if (!std.ascii.eqlIgnoreCase((try tokens.next()) orelse return error.UnsupportedValue, "inset"))
-        return error.UnsupportedValue;
+    const first = (try tokens.next()) orelse return error.UnsupportedValue;
+    if (!std.ascii.eqlIgnoreCase(first, "inset")) {
+        const x = try exteriorShadowLength(first);
+        const y = try exteriorShadowLength((try tokens.next()) orelse return error.UnsupportedValue);
+        const blur = try exteriorShadowLength((try tokens.next()) orelse return error.UnsupportedValue);
+        if (blur.magnitude < 0) return error.UnsupportedValue;
+        var color_text = (try tokens.next()) orelse return error.UnsupportedValue;
+        if (font.parse(color_text)) |spread| {
+            if (spread.unit == .percent or spread.magnitude != 0) return error.UnsupportedValue;
+            color_text = (try tokens.next()) orelse return error.UnsupportedValue;
+        }
+        if ((try tokens.next()) != null) return error.UnsupportedValue;
+        if (!(std.ascii.eqlIgnoreCase(color_text, "black") or std.ascii.eqlIgnoreCase(color_text, "transparent") or
+            std.ascii.startsWithIgnoreCase(color_text, "rgb(") or std.ascii.startsWithIgnoreCase(color_text, "rgba(")))
+            return error.UnsupportedValue;
+        const solid = ColorCSSOM.paintSolidBackground(color_text, .{}) orelse return error.UnsupportedValue;
+        if (solid[0] != 0 or solid[1] != 0 or solid[2] != 0) return error.UnsupportedValue;
+        return .{ .exterior = .{ .x = x, .y = y, .blur = blur, .color = .{ .r = 0, .g = 0, .b = 0, .a = solid[3] } } };
+    }
     const x = try signedPixels((try tokens.next()) orelse return error.UnsupportedValue);
     const y = try signedPixels((try tokens.next()) orelse return error.UnsupportedValue);
     var token = (try tokens.next()) orelse return error.UnsupportedValue;
@@ -2323,7 +2366,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Grid.Line => try Grid.Line.parse(value),
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
-        BoxShadow => try insetBoxShadow(value),
+        BoxShadow => try boxShadow(value),
         Outline.Length => try Outline.Length.parse(value, comptime std.mem.eql(u8, field, "outline_offset")),
         Outline.Stroke => Outline.Stroke.parse(value) orelse error.InvalidSyntax,
         Visibility => keyword(value, Visibility, &.{ .{ "visible", .visible }, .{ "hidden", .hidden }, .{ "collapse", .collapse } }) catch error.InvalidSyntax,
@@ -2774,7 +2817,7 @@ const BorderCascade = struct {
                     .system => |system| .{ .rgb = systemRgb(system, scheme) },
                 },
             };
-            if (edge.style != .solid) continue;
+            if (edge.style == .none or edge.style == .hidden) continue;
             const width = try borderWinner(values[@backingInt(BorderPart.width)], earlier[@backingInt(BorderPart.width)], resolver);
             edge.width = switch (width) {
                 .initial, .revert, .revert_layer => 3,
@@ -5054,7 +5097,7 @@ test "borders keep contextual color and style certainty separate from legacy sym
 }
 
 test "border unsupported styles and subpixel geometry are never silently painted" {
-    for ([_][]const u8{ "dashed", "dotted", "double", "inset", "groove" }) |keyword_value| {
+    for ([_][]const u8{ "dashed", "dotted" }) |keyword_value| {
         var buffer: [64]u8 = undefined;
         const declaration = try std.fmt.bufPrint(&buffer, "border:1px {s}", .{keyword_value});
         try std.testing.expectError(error.UnsupportedValue, checkInline(declaration));
@@ -5063,6 +5106,17 @@ test "border unsupported styles and subpixel geometry are never silently painted
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.compute(.{ .tag = "hr" }));
     try std.testing.expect(supportsDeclaration("border-top:var(--w, 1px) solid"));
     try std.testing.expect(!supportsDeclaration("border-image:red"));
+}
+
+test "painted double and bevel sides keep independent styles and used widths" {
+    const sheet = try parse("section {border-style: double groove ridge inset; border-width: 7px 5px 4px 2px} p{border-bottom:6px outset; border-left:7px hidden}");
+    const section = try sheet.compute(.{ .tag = "section" });
+    for ([_]BorderStyle{ .double, .groove, .ridge, .inset }, [_]u32{ 7, 5, 4, 2 }, std.enums.values(BorderSide)) |stroke, width, side| {
+        try std.testing.expectEqual(BorderEdge{ .width = width, .style = stroke }, section.borders.?.get(side));
+    }
+    const paragraph = try sheet.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(BorderEdge{ .width = 6, .style = .outset }, paragraph.borders.?.get(.bottom));
+    try std.testing.expectEqual(BorderEdge{ .style = .hidden }, paragraph.borders.?.get(.left));
 }
 
 test "opacity clamps CSS numbers and percentages and is not inherited by default" {

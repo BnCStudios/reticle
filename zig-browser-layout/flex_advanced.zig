@@ -18,6 +18,7 @@ pub const Settings = struct {
     cross_reverse: bool = false,
     justify: ContentAlign = .start,
     align_content: ContentAlign = .stretch,
+    allow_visible_main_overflow: bool = false,
     align_items: legacy.Align = .stretch,
 };
 
@@ -56,7 +57,7 @@ fn fixed(n: f64) Error!u32 {
     return @intFromFloat(@max(0, @round(n)));
 }
 
-fn lineSizes(items: []const Item, order: []const usize, axis: u32, gap_px: u32, output: *[max]u32) Error!u32 {
+fn lineSizes(items: []const Item, order: []const usize, axis: u32, gap_px: u32, allow_visible_main_overflow: bool, output: *[max]u32) Error!u32 {
     var targets: [max]f64 = undefined;
     var frozen: [max]bool = @splat(false);
     var hypothetical_total: u64 = @as(u64, gap_px) * (order.len - 1);
@@ -120,7 +121,8 @@ fn lineSizes(items: []const Item, order: []const usize, axis: u32, gap_px: u32, 
         output[j] = try fixed(targets[i]);
         occupied += output[j];
     }
-    if (occupied > axis) return error.UnsupportedFlexOverflow;
+    if (occupied > axis and !allow_visible_main_overflow) return error.UnsupportedFlexOverflow;
+    if (occupied > 33554432) return error.FlexLimit;
     return @intCast(occupied);
 }
 
@@ -182,7 +184,7 @@ pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, co
             if (settings.wrap and hi != lo and next > main) break;
             hypothesized = next;
         }
-        const occupied = try lineSizes(items, ordered[lo..hi], main, settings.main_gap, &measured);
+        const occupied = try lineSizes(items, ordered[lo..hi], main, settings.main_gap, settings.allow_visible_main_overflow and !settings.wrap and !settings.reverse and settings.justify == .start, &measured);
         for (ordered[lo..hi]) |index| {
             const item = items[index];
             const cross_i = try measureCross(context, index, measured[index], item.cross);
@@ -213,7 +215,7 @@ pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, co
     for (lines[0..used_lines], 0..) |line, l| {
         const extra = if (cross_stretch) 0 else offset(settings.align_content, free_cross, used_lines, l);
         const cross_line = @as(f64, @floatFromInt(line.cross)) + each_cross;
-        const free = main - line.main;
+        const free = main -| line.main;
         var cursor: f64 = 0;
         for (ordered[line.lo..line.hi], 0..) |index, i| {
             const item = items[index];

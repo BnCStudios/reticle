@@ -1,0 +1,655 @@
+{
+  "schema": 1,
+  "url": "https://capture.example/quotation.html",
+  "scope": "Authored fixed-capture controls only; no live q, table formatting or general image styling claimed.",
+  "identical_vendor_control_svg_sha256": "20bb562c1902e7f8f5562993dfc47863ed5d6df59b5b0ad990ad220f992ad677",
+  "baseline_sha256": "9780054ef723617125eb7d7cc33927e348c0542fb434028fa5dfa7427c338102",
+  "candidate_sha256": "e1fb68d2f872867ce3c09988c3b7973c7b9828636c637a0c5bffcdd59fe5702e",
+  "cases": [
+    {
+      "key": "no_quote",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rendered",
+        "svg_sha256": "20bb562c1902e7f8f5562993dfc47863ed5d6df59b5b0ad990ad220f992ad677",
+        "rules_absent": 1
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "quoted_visible",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "3acc0c0b8a98251ac9dd8a5e9768ac455111d8505de244887e3a21f17c56ca99",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 1,
+          "quotes": "none",
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "comment_quote_candidate",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "raw_text_quote_candidate",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "long_prefix_quote_candidate",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "no_table",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rendered",
+        "svg_sha256": "20bb562c1902e7f8f5562993dfc47863ed5d6df59b5b0ad990ad220f992ad677",
+        "rules_absent": 1
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "table_present",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "1eee07cbfd997518e8fa32a87a8f75f8facc6acc71391a2fb04653ab1abb5443",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 1,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "comment_table_candidate",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "obsolete_interpolation_keyword",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rendered",
+        "svg_sha256": "20bb562c1902e7f8f5562993dfc47863ed5d6df59b5b0ad990ad220f992ad677",
+        "rules_absent": 0
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "unknown_interpolation_keyword",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "standard_image_rendering",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "no_marker_host",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rendered",
+        "svg_sha256": "20bb562c1902e7f8f5562993dfc47863ed5d6df59b5b0ad990ad220f992ad677",
+        "rules_absent": 1
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "author_summary_marker_host",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "be00b0f6a60b409c1dac206211023c7fd07182e6b65aa8c1e49c4e49837c14b8",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "details_ua_marker_host",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "ddbbd75509dc8702d7a508e7f609ea74b839eb2d12d5783ff93c5e4993fdcafc",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "comment_marker_candidate",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "stock_smoothing_spelling",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rendered",
+        "svg_sha256": "20bb562c1902e7f8f5562993dfc47863ed5d6df59b5b0ad990ad220f992ad677",
+        "rules_absent": 0
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "unproved_smoothing_spelling",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedProperty\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "long_capture_no_search_type",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedValue\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rendered",
+        "svg_sha256": "20bb562c1902e7f8f5562993dfc47863ed5d6df59b5b0ad990ad220f992ad677",
+        "rules_absent": 1
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "long_capture_late_search_type",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedValue\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedValue\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 1,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "long_capture_unresolved_search_type",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedValue\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedValue\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 1,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "long_capture_no_attached_search_host",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rendered",
+        "svg_sha256": "20bb562c1902e7f8f5562993dfc47863ed5d6df59b5b0ad990ad220f992ad677",
+        "rules_absent": 1
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "0b551d481adee769f689e979ad212e030d0f96cf66cdebd8b56f996265aea853",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 0,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    },
+    {
+      "key": "long_capture_late_attached_search_host",
+      "baseline": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "candidate": {
+        "status": "rejected",
+        "reason": "CSS admission refused: normalized rule 1, byte 0: UnsupportedSelector\nCSS admission progress: 0 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n"
+      },
+      "chromium": {
+        "requests": [
+          "/quotation.html",
+          "/quotation.css"
+        ],
+        "blocked_requests": [],
+        "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "png_sha256": "a46cb6a2b6024f25883e1867cd67dbaee16a75b5d94820519b6e9c1a98b5ee1d",
+        "scripts_enabled": false,
+        "network_mode": "offline",
+        "observations": {
+          "q": 0,
+          "quotes": null,
+          "table": 0,
+          "search": 1,
+          "green": "rgb(0, 128, 0)"
+        }
+      }
+    }
+  ]
+}

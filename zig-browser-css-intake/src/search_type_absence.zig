@@ -3,6 +3,7 @@
 const std = @import("std");
 const ws = " \t\r\n\x0c";
 const max_source = 64 * 1024;
+const max_fixed_capture_source = 128 * 1024;
 const max_candidates = 2048;
 
 fn space(c: u8) bool {
@@ -48,7 +49,14 @@ pub fn definitelyAbsent(source: []const u8) bool {
 }
 
 pub fn definitelyAbsentForControl(source: []const u8, wanted: ControlType) bool {
-    if (source.len == 0 or source.len > max_source or !std.unicode.utf8ValidateSlice(source) or
+    return definitelyAbsentWithBudget(source, wanted, false);
+}
+
+/// The same raw reader and candidate ceiling, with the broader input cost
+/// explicitly authorized only by the fixed, captured host profile.
+pub fn definitelyAbsentWithBudget(source: []const u8, wanted: ControlType, fixed_capture: bool) bool {
+    const limit: usize = if (fixed_capture) max_fixed_capture_source else max_source;
+    if (source.len == 0 or source.len > limit or !std.unicode.utf8ValidateSlice(source) or
         std.mem.indexOfScalar(u8, source, 0) != null or
         std.ascii.findIgnoreCase(source, "shadowroot") != null or
         std.ascii.findIgnoreCase(source, "<isindex") != null) return false;
@@ -83,4 +91,21 @@ test "color and file absence retain live or ambiguous authored types" {
         try std.testing.expect(!definitelyAbsentForControl("<input type=text type=" ++ @tagName(kind) ++ ">", kind));
         try std.testing.expect(!definitelyAbsentForControl("<input type='&#102;ile'>", kind));
     }
+}
+
+test "fixed capture scanner retains late or encoded candidate values in larger documents" {
+    const a = std.testing.allocator;
+    const owned = try a.alloc(u8, max_fixed_capture_source + 1);
+    defer a.free(owned);
+    @memset(owned, ' ');
+    const term = "<input type=text>";
+    @memcpy(owned[0..term.len], term);
+    const over_legacy = owned[0 .. max_source + 32];
+    try std.testing.expect(!definitelyAbsentForControl(over_legacy, .search));
+    try std.testing.expect(definitelyAbsentWithBudget(over_legacy, .search, true));
+    try std.testing.expect(definitelyAbsentWithBudget(owned[0..max_fixed_capture_source], .search, true));
+    try std.testing.expect(!definitelyAbsentWithBudget(owned, .search, true));
+    const late = "<input type='se&#97;rch'>";
+    @memcpy(over_legacy[over_legacy.len - late.len ..], late);
+    try std.testing.expect(!definitelyAbsentWithBudget(over_legacy, .search, true));
 }

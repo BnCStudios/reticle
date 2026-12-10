@@ -1,0 +1,5 @@
+1/4 flex_advanced.test.first baselines share line cross extent and never leak across wrapped lines...OK
+2/4 flex_row.test.row wrapping aligns definite sizes and stretches only auto cross sizes...OK
+3/4 flex_row.test.space-between and cross center are deterministic and errors leave slots untouched...OK
+4/4 flex_row.test.empty definite height and bounded multi-line align-content preserve cross size...OK
+All 4 tests passed.

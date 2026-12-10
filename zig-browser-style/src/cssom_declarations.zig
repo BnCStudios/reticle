@@ -296,6 +296,76 @@ fn compactQuad(slices: [4][]const u8) Fault!V.Serial {
     return out;
 }
 
+// Single-layer CSSOM background transaction. Source image tokens are inert:
+// they are parsed/serialized, never resolved or loaded here.
+fn parseBackground(raw: []const u8) Fault![9]?V.Serial {
+    var out: [9]?V.Serial = @splat(null);
+    if (same(raw, "none")) {
+        out[0] = serial("none");
+        return out;
+    }
+    if (accepted("background-color", raw)) |color| {
+        out[8] = color;
+        return out;
+    } else |_| {}
+    var scan: Scan = .{ .raw = raw };
+    if (try scan.next(",") != null) return error.Unsupported;
+    scan = .{ .raw = raw };
+    const slash = try scan.next("/");
+    var tokens: @import("visual_values.zig").Tokens = .{ .raw = raw[0 .. slash orelse raw.len] };
+    var position: V.Serial = .{};
+    var started_position = false;
+    var ended_position = false;
+    while (tokens.next() catch return error.Unsupported) |part| {
+        if (same(part, "none") or std.ascii.startsWithIgnoreCase(part, "linear-gradient(") or
+            std.ascii.startsWithIgnoreCase(part, "radial-gradient(") or std.ascii.startsWithIgnoreCase(part, "conic-gradient(") or
+            std.ascii.startsWithIgnoreCase(part, "url("))
+        {
+            if (out[0] != null) return error.Invalid;
+            if (std.ascii.startsWithIgnoreCase(part, "url(")) {
+                if (part.len <= 5 or part[part.len - 1] != ')') return error.Invalid;
+                const arg = trim(part[4 .. part.len - 1]);
+                if (arg.len == 0 or std.mem.indexOfAny(u8, arg, "\"'() \t\n\r") != null) return error.Unsupported;
+                for (arg) |byte| if (byte < 0x20 or byte == 0x7f or byte == 0x5c) return error.Unsupported;
+                var url = serial("url(\"");
+                url.add(arg) catch return error.Unsupported;
+                url.add("\")") catch return error.Unsupported;
+                out[0] = url;
+            } else out[0] = try accepted("background-image", part);
+            ended_position = started_position;
+        } else if (token(part, "repeat repeat-x repeat-y no-repeat space round") != null) {
+            if (out[4] != null) return error.Unsupported;
+            out[4] = try accepted("background-repeat", part);
+            ended_position = started_position;
+        } else if (accepted("background-color", part)) |color| {
+            if (out[8] != null) return error.Invalid;
+            out[8] = color;
+            ended_position = started_position;
+        } else |_| {
+            if (ended_position) return error.Unsupported;
+            started_position = true;
+            try addPart(&position, part, " ");
+        }
+    }
+    if (position.len != 0) {
+        const axes = try V.splitBackgroundPosition(position.slice());
+        out[1], out[2] = .{ axes[0], axes[1] };
+    }
+    if (slash) |at| {
+        if (position.len == 0) return error.Invalid;
+        var suffix: @import("visual_values.zig").Tokens = .{ .raw = raw[at + 1 ..] };
+        var size: V.Serial = .{};
+        while (suffix.next() catch return error.Unsupported) |component| {
+            if (token(component, "repeat repeat-x repeat-y no-repeat space round") != null) {
+                if (out[4] != null) return error.Unsupported;
+                out[4] = try accepted("background-repeat", component);
+            } else if (out[4] == null) try addPart(&size, component, " ") else return error.Unsupported;
+        }
+        out[3] = try accepted("background-size", size.slice());
+    }
+    return out;
+}
+
 pub const Block = struct {
     entries: [max_entries]Entry = undefined,
     len: usize = 0,
@@ -352,6 +422,10 @@ pub const Block = struct {
             }
             if (try self.putOrdinaryMixed(group, raw, important, source)) return;
         }
+        if (same(name, "background-image")) {
+            try self.put(name, try V.specifiedBackgroundImages(raw), important, source);
+            return;
+        }
         const value = if (same(name, "all")) blk: {
             break :blk V.one(token(raw, wide) orelse return error.Invalid) catch return error.Unsupported;
         } else if (custom(name)) blk: {
@@ -377,18 +451,15 @@ pub const Block = struct {
                 try self.put(member, serial(v), important, source);
             return true;
         }
+        if (same(name, "background-position")) {
+            const xy = try V.splitBackgroundPosition(raw);
+            for (group.members, xy) |member, value| try self.put(member, value, important, source);
+            return true;
+        }
         if (same(name, "background")) {
-            // Single-layer color/image shorthands have genuinely implicit
-            // initial resets when their components are omitted.
-            const image = same(raw, "none");
-            const supplied = if (image) serial("none") else accepted("background-color", raw) catch |err| {
-                if (std.mem.indexOfAny(u8, raw, ",/ ") != null or std.mem.indexOfScalar(u8, raw, '(') != null) return error.Unsupported;
-                return err;
-            };
-            for (group.members, 0..) |member, i| {
-                const supplied_component = if (image) i == 0 else i == group.members.len - 1;
-                try self.putComponent(member, if (supplied_component) supplied else serial("initial"), important, source, !supplied_component);
-            }
+            const components = try parseBackground(raw);
+            for (group.members, components) |member, supplied|
+                try self.putComponent(member, supplied orelse serial("initial"), important, source, supplied == null);
             return true;
         }
         if (same(name, "border-radius")) {
@@ -664,12 +735,23 @@ pub const Block = struct {
         }
         const name = group.name;
         var result: V.Serial = .{};
-        if (same(name, "background")) {
-            for (vals[0..group.members.len], 0..) |v, i| {
-                if (v.implicit_initial) continue;
-                if (i != 0 and i != group.members.len - 1) return .{};
-                try addPart(&result, v.value.slice(), " ");
+        if (same(name, "background-position")) {
+            if (vals[0].implicit_initial or vals[1].implicit_initial) return .{};
+            result = try V.serializeBackgroundPosition(vals[0].value.slice(), vals[1].value.slice());
+        } else if (same(name, "background")) {
+            if (!vals[0].implicit_initial) try addPart(&result, vals[0].value.slice(), " ");
+            if (!vals[1].implicit_initial or !vals[2].implicit_initial or !vals[3].implicit_initial) {
+                const x = if (vals[1].implicit_initial) "0%" else vals[1].value.slice();
+                const y = if (vals[2].implicit_initial) "0%" else vals[2].value.slice();
+                const pair = (try V.joinBackgroundPosition(x, y)) orelse return .{};
+                if (std.mem.indexOfScalar(u8, pair.slice(), ',') != null) return .{};
+                try addPart(&result, pair.slice(), " ");
+                if (!vals[3].implicit_initial) {
+                    result.add(" / ") catch return error.Unsupported;
+                    result.add(vals[3].value.slice()) catch return error.Unsupported;
+                }
             }
+            for (vals[4..group.members.len]) |v| if (!v.implicit_initial) try addPart(&result, v.value.slice(), " ");
         } else if (same(name, "border-image")) {
             for (vals[0..5], [_][]const u8{ "none", "100%", "1", "0", "stretch" }) |v, d| if (!equal(v.value.slice(), d)) return .{};
             result = serial("none");
@@ -707,6 +789,27 @@ pub const Block = struct {
             }
         } else return .{};
         return .{ .value = result, .important = important };
+    }
+
+    /// Resolve position within a single proven declaration block. Inherit and
+    /// layer rollback cannot be resolved without a parent/cascade snapshot.
+    pub fn computeBackgroundPosition(self: *const Block, context: V.LengthContext) Fault!V.Serial {
+        var sides: [2][]const u8 = undefined;
+        for ([_][]const u8{ "background-position-x", "background-position-y" }, &sides) |name, *side| {
+            if (self.selected(name, true)) |entry| {
+                const raw = entry.value.slice();
+                if (entry.implicit_initial or token(raw, "initial unset") != null) {
+                    side.* = "0%";
+                } else if (token(raw, wide) != null) return error.Unsupported else side.* = raw;
+            } else side.* = "0%";
+        }
+        const count: usize = if (self.selected("background-image", true)) |image| blk: {
+            const raw = image.value.slice();
+            if (image.implicit_initial or token(raw, "initial unset") != null) break :blk 1;
+            if (token(raw, wide) != null) return error.Unsupported;
+            break :blk try V.backgroundImageLayerCount(raw);
+        } else 1;
+        return V.computeBackgroundAxes(sides[0], sides[1], count, context);
     }
 
     pub fn get(self: *const Block, raw: []const u8) Fault!View {
@@ -891,4 +994,28 @@ test "cssText recovery consumes whole at-rules but not following declarations" {
     try std.testing.expectEqualStrings("green", (try s.get("color")).value.slice());
     try std.testing.expect((try s.get("color")).important);
     try std.testing.expectEqualStrings("5px", (try s.get("width")).value.slice());
+}
+
+test "background positions preserve axis slots and roll back invalid mutation" {
+    var b: Block = .{};
+    try b.setText("background-image:none, none; background-position:right 2rem top 20%, 12px bottom");
+    try std.testing.expectEqualStrings("right 2rem, 12px", (try b.get("background-position-x")).value.slice());
+    try std.testing.expectEqualStrings("top 20%, bottom", (try b.get("background-position-y")).value.slice());
+    try b.set("background-position", "left right top", "");
+    try std.testing.expectEqualStrings("right 2rem top 20%, 12px bottom", (try b.get("background-position")).value.slice());
+    try std.testing.expectEqualStrings("calc(100% - 32px) 20%, 12px 100%", (try b.computeBackgroundPosition(.{})).slice());
+    try b.set("background-position-y", "top 10px", "important");
+    try std.testing.expectEqualStrings("", (try b.get("background-position")).value.slice());
+    try std.testing.expectEqualStrings("calc(100% - 32px) 10px, 12px 10px", (try b.computeBackgroundPosition(.{})).slice());
+}
+
+test "background shorthand writes isolated components and resolves mixed reset axes" {
+    var b: Block = .{};
+    try b.setText("background:linear-gradient(red, blue) bottom right / 20px 30% repeat-x; background-position-x: 8px");
+    try std.testing.expectEqualStrings("8px bottom", (try b.get("background-position")).value.slice());
+    try std.testing.expectEqualStrings("8px 100%", (try b.computeBackgroundPosition(.{})).slice());
+    try std.testing.expectEqualStrings("20px 30%", (try b.get("background-size")).value.slice());
+    try b.setText("background: red; background-position-y: 80%");
+    try std.testing.expectEqualStrings("", (try b.get("background-position")).value.slice());
+    try std.testing.expectEqualStrings("0% 80%", (try b.computeBackgroundPosition(.{})).slice());
 }

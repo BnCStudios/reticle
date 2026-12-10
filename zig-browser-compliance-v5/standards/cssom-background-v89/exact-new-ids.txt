@@ -1,0 +1,8 @@
+/css/cssom/serialize-whitespace.html
+/css/cssom/style-background-position-longhands.html
+/css/cssom/style-background-position.html
+/css/cssom/style-background-repeat.html
+/css/cssom/style-background-shorthand-overwrite.html
+/css/cssom/style-backgroundcolor-oklch.html
+/css/cssom/style-backgroundimage-lineargradient.html
+/css/cssom/style-color.html

@@ -1,0 +1,265 @@
+{
+  "authored": {
+    "column-border-box-padding": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedAspectRatio\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAspectRatio",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "179ec207a17ea97ec2d3a2ee6087dc4ff6c7ff9e5affea2e9b924fcad11293b3",
+        "snapshot_sha256": "fbdfe12d755bdcdb60b77ebff93a610c97e23cbcc85c23022cd084d861c2583f",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            50
+          ]
+        ],
+        "rgb_sha256": "179ec207a17ea97ec2d3a2ee6087dc4ff6c7ff9e5affea2e9b924fcad11293b3",
+        "tracks": [
+          "200px",
+          "50px"
+        ]
+      },
+      "html_sha256": "7bfb9853b7d84b7fd7a0224dcf1647d6e4239676d5093e9b97bb36a3f62cea7c"
+    },
+    "column-content-box-padding": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedAspectRatio\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAspectRatio",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "d53381b882b20497386b9d2194d1e1746d571ba48034b9adf77e7488c18d098d",
+        "snapshot_sha256": "e01cf968db00f13e6ac4248288922ee04040529cd486387bfb3f73e8c3d5c846",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            60
+          ]
+        ],
+        "rgb_sha256": "d53381b882b20497386b9d2194d1e1746d571ba48034b9adf77e7488c18d098d",
+        "tracks": [
+          "200px",
+          "60px"
+        ]
+      },
+      "html_sha256": "822acb414c970c8f0dcbc5058e7c2c1af8ac4221feaff5c88af16085c57cf020"
+    },
+    "column-minimum-from-definite-stretched-cross": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedAspectRatio\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAspectRatio",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "snapshot_sha256": "3413cf34278d7f39204a5765c7fb96db24decad098282afae83cbcfda3343120",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            100
+          ]
+        ],
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "tracks": [
+          "100px",
+          "20px"
+        ]
+      },
+      "html_sha256": "cb1c16be9ad6069df481184e4719c6632a23c02b55d97ee6fb664eb3629773de"
+    },
+    "explicit-percentage-row-cross": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedAspectRatio\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAspectRatio",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "snapshot_sha256": "f3feecefe3a178b4416ff64150bf70b21bf1c7b6445e08e1aea88aeabcb9b710",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            100
+          ]
+        ],
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "tracks": [
+          "20px",
+          "100px"
+        ]
+      },
+      "html_sha256": "185e09c24c304dd737ff13070d86198a6cd2e6fd18ccbd50ca6f29d62df3d540"
+    },
+    "row-minimum-from-definite-stretched-cross": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedAspectRatio\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAspectRatio",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "snapshot_sha256": "b493e36358dd5d39acae9807485a6efe5b44255bb1246fbf9dd521a4136c373f",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            100
+          ]
+        ],
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "tracks": [
+          "20px",
+          "100px"
+        ]
+      },
+      "html_sha256": "e032edf6d3a2eb1d78f80fcec92d8eb4806445a1e4b73a93d6d71d6723104610"
+    },
+    "row-natural-cross-after-grow": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedAspectRatio\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAspectRatio",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "3018daa16e762a901f2bc359f057c68047df4307e139102c8719f2c4554768e8",
+        "snapshot_sha256": "93e83c5628685488d031ca3b2ec365867bc702e74e62c2e9e2bcebb782b85100",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            150,
+            100
+          ]
+        ],
+        "rgb_sha256": "3018daa16e762a901f2bc359f057c68047df4307e139102c8719f2c4554768e8",
+        "tracks": [
+          "150px",
+          "100px"
+        ]
+      },
+      "html_sha256": "97d4d4c2788d552255edc51e66c51b0dbfcd91930b1976ab969732c2ed37af35"
+    },
+    "row-ratio-derived-cross-clamped-max": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedAspectRatio\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAspectRatio",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "snapshot_sha256": "1e9bdcb16e8cfb46453685b3254976ac814d55827ddbc4e6307e8f4e186365f1",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            100
+          ]
+        ],
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "tracks": [
+          "100px",
+          "100px"
+        ]
+      },
+      "html_sha256": "4308b3bf53090526872c21e32b3eeadd75d17baf49e8ed52414be87fba6381a5"
+    },
+    "row-visible-overhang-does-not-resize-flex-owner": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedAspectRatio\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAspectRatio",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "49d3048240baced17409eb53ac8e58fe45192637814c3f8f8ad71323f3b4b48d",
+        "snapshot_sha256": "de88bc4f3f0b2c92a49ee19cfa533e9f684f682b44cb3835b3997536ad74e1c9",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            100
+          ],
+          [
+            0,
+            100,
+            20,
+            20
+          ]
+        ],
+        "rgb_sha256": "49d3048240baced17409eb53ac8e58fe45192637814c3f8f8ad71323f3b4b48d",
+        "tracks": [
+          "20px",
+          "100px"
+        ]
+      },
+      "html_sha256": "e05ce3cd1aba078aef4ef2f3f49bbfe691ec75a945c068b5db26aa2847029211"
+    }
+  },
+  "dimensions": [
+    420,
+    260
+  ],
+  "negative": {
+    "cannot-clip-negative-reversed-overflow": {
+      "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexOverflow",
+      "status": "refused",
+      "stdout": 0
+    },
+    "column-overhang-paints-across-following-flow-sibling": {
+      "error": "CSS admission did not certify the frame: UnsupportedFlexOverflow\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexOverflow",
+      "status": "refused",
+      "stdout": 0
+    },
+    "not-certified-wrapped-flex": {
+      "error": "CSS admission did not certify the frame: UnsupportedAspectRatio\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedAspectRatio",
+      "status": "refused",
+      "stdout": 0
+    },
+    "unproved-inline-content-in-ratio-flex-item": {
+      "error": "CSS admission did not certify the frame: UnsupportedFlexItemMetrics\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexItemMetrics",
+      "status": "refused",
+      "stdout": 0
+    }
+  },
+  "pins": {
+    "baseline": "9780054ef723617125eb7d7cc33927e348c0542fb434028fa5dfa7427c338102",
+    "candidate": "f910a0646ab38c7fdd4a2073bd60c08bb16bb6ea5117675021372a947eb9e01c",
+    "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  }
+}

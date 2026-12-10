@@ -11,6 +11,7 @@ pub const Placement = struct {
     left: ?cascade.Offset = null,
     level: ?i32 = null,
     parent: ?usize = null,
+    static_position_parent: ?usize = null,
     sticky_port: enum { visible, hidden, clip, unproved } = .visible,
     margin: [4]?cascade.MarginLength = @splat(null),
     auto_top: bool = false,

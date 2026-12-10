@@ -3530,7 +3530,7 @@ fn position2(tokens: []const []const u8) Fault![2]Serial {
     return .{ try positionTerm(tokens[0]), try positionTerm(tokens[1]) };
 }
 
-fn positionOffsets(tokens: []const []const u8, allow_short: bool) Fault!Serial {
+fn positionOffsetPair(tokens: []const []const u8, allow_short: bool) Fault![2]Serial {
     if (tokens.len != 4 and !(allow_short and tokens.len == 3)) return error.Invalid;
     var x: ?Serial = null;
     var y: ?Serial = null;
@@ -3558,8 +3558,130 @@ fn positionOffsets(tokens: []const []const u8, allow_short: bool) Fault!Serial {
         if ((x == null) == (y == null)) return error.Invalid;
         if (x == null) x = try one("center") else y = try one("center");
     }
-    var out = x orelse return error.Invalid;
-    try joinPosition(&out, y orelse return error.Invalid);
+    return .{ x orelse return error.Invalid, y orelse return error.Invalid };
+}
+
+fn positionOffsets(tokens: []const []const u8, allow_short: bool) Fault!Serial {
+    const xy = try positionOffsetPair(tokens, allow_short);
+    var out = xy[0];
+    try joinPosition(&out, xy[1]);
+    return out;
+}
+
+/// Parse paired declared background positions before serializing independent
+/// axis lists. Keeping pairs avoids ambiguity between edge-offset and x/y values.
+pub fn splitBackgroundPosition(raw: []const u8) Fault![2]Serial {
+    var remaining = std.mem.trim(u8, raw, css_space);
+    var result = [2]Serial{ .{}, .{} };
+    for (0..16) |_| {
+        const end = shapeDelimiter(remaining, ',');
+        var slots: [8][]const u8 = undefined;
+        const terms = slots[0..try tokenList(remaining[0 .. end orelse remaining.len], &slots)];
+        const xy = if (terms.len <= 2) try position2(terms) else try positionOffsetPair(terms, true);
+        for (&result, xy) |*axis, value| {
+            if (axis.len != 0) try axis.add(", ");
+            try axis.add(value.slice());
+        }
+        remaining = if (end) |i| remaining[i + 1 ..] else return result;
+    }
+    return error.Unsupported;
+}
+
+/// Join corresponding layers only; unmatched axes are valid declarations but
+/// do not serialize as this shorthand. Size/repeat matching belongs to paint.
+pub fn joinBackgroundPosition(x: []const u8, y: []const u8) Fault!?Serial {
+    var xa = CssList{ .rest = x };
+    var ya = CssList{ .rest = y };
+    var out: Serial = .{};
+    while (try xa.next()) |xs| {
+        const ys = (try ya.next()) orelse return null;
+        if (out.len != 0) try out.add(", ");
+        try out.add(xs);
+        try out.add(" ");
+        try out.add(ys);
+    }
+    if (try ya.next() != null) return null;
+    return out;
+}
+
+/// Preserve a partial layer in the declared shorthand serialization
+/// when independently written axis lists differ in cardinality.
+pub fn serializeBackgroundPosition(x: []const u8, y: []const u8) Fault!Serial {
+    var xa = CssList{ .rest = x };
+    var ya = CssList{ .rest = y };
+    var out: Serial = .{};
+    while (true) {
+        const xs = try xa.next();
+        const ys = try ya.next();
+        if (xs == null and ys == null) break;
+        if (out.len != 0) try out.add(", ");
+        if (xs) |v| try out.add(v);
+        if (ys) |v| {
+            if (xs != null) try out.add(" ");
+            try out.add(v);
+        }
+    }
+    return out;
+}
+
+/// CSSOM image roster validation is separate from fetch/paint. Each item
+/// still uses the existing typed image parser; this admits no URL access.
+pub fn specifiedBackgroundImages(raw: []const u8) Fault!Serial {
+    var list: CssList = .{ .rest = raw, .string_terms = true };
+    var out: Serial = .{};
+    var count: usize = 0;
+    while (try list.next()) |item| : (count += 1) {
+        if (count == 16) return error.Unsupported;
+        const parsed = switch (specified("background-image", item)) {
+            .valid => |v| v,
+            .invalid => return error.Invalid,
+            .unsupported => return error.Unsupported,
+        };
+        if (count != 0 and word(parsed.slice(), common_keywords) != null) return error.Invalid;
+        if (count != 0) try out.add(", ");
+        try out.add(parsed.slice());
+    }
+    if (count > 1) {
+        var first: CssList = .{ .rest = out.slice(), .string_terms = true };
+        if (word((try first.next()).?, common_keywords) != null) return error.Invalid;
+    }
+    return out;
+}
+
+pub fn backgroundImageLayerCount(serialized: []const u8) Fault!usize {
+    var list: CssList = .{ .rest = serialized, .string_terms = true };
+    var count: usize = 0;
+    while (try list.next() != null) : (count += 1) if (count == 16) return error.Unsupported;
+    return count;
+}
+
+pub fn computeBackgroundAxes(x: []const u8, y: []const u8, image_count: usize, context: LengthContext) Fault!Serial {
+    if (image_count == 0 or image_count > 16) return error.Unsupported;
+    var items: [2][16][]const u8 = undefined;
+    var count = [2]usize{ 0, 0 };
+    for ([_][]const u8{ x, y }, &items, &count) |list, *axis, *axis_count| {
+        var layers: CssList = .{ .rest = list };
+        while (try layers.next()) |part| {
+            if (axis_count.* == axis.len) return error.Unsupported;
+            axis[axis_count.*] = part;
+            axis_count.* += 1;
+        }
+        if (axis_count.* == 0) return error.Invalid;
+    }
+    var out: Serial = .{};
+    for (0..image_count) |i| {
+        if (i != 0) try out.add(", ");
+        for (items, count, 0..) |axis, axis_count, k| {
+            var slots: [8][]const u8 = undefined;
+            const terms = slots[0..try tokenList(axis[i % axis_count], &slots)];
+            // Edge offset repetition changes Chromium's computed
+            // serialization provenance. Do not guess it in this adapter.
+            if (i >= axis_count and terms.len == 2 and word(terms[0], "right bottom") != null) return error.Unsupported;
+            const used = if (terms.len == 1) try computedPositionTerm(terms[0], context) else if (terms.len == 2) try computedEdge(terms[0], terms[1], context) else return error.Invalid;
+            if (k != 0) try out.add(" ");
+            try out.add(used.slice());
+        }
+    }
     return out;
 }
 

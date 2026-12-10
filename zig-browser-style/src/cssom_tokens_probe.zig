@@ -28,6 +28,7 @@ const Request = struct {
     actions: []const MediaAction = &.{},
     decl_actions: []const DeclAction = &.{},
     serialization: bool = false,
+    position_context: ?@import("cssom_values.zig").LengthContext = null,
     index: ?usize = null,
     indexed: bool = false,
     roster: []const RosterAction = &.{},
@@ -177,10 +178,14 @@ fn eval(r: Request, text: []u8, css: []u8, units: []u16) K.MediaFault!Outcome {
                 out.item = text[0..name.len];
             } else if (r.property) |name| {
                 const val = try block.get(name);
-                if (val.value.len > text.len) return error.NoSpace;
-                @memcpy(text[0..val.value.len], val.value.slice());
-                out.text = text[0..val.value.len];
-                if (val.important) out.priority = "important";
+                const serialized = if (r.position_context) |ctx| blk: {
+                    if (!std.mem.eql(u8, name, "background-position")) return error.Unsupported;
+                    break :blk try block.computeBackgroundPosition(ctx);
+                } else val.value;
+                if (serialized.len > text.len) return error.NoSpace;
+                @memcpy(text[0..serialized.len], serialized.slice());
+                out.text = text[0..serialized.len];
+                if (val.important and r.position_context == null) out.priority = "important";
                 if (r.after_property) |after| {
                     var a: ?usize = null;
                     var b: ?usize = null;

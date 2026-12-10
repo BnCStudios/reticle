@@ -932,7 +932,7 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
         return finishAdvancedFlex(container, end, blocks, prepared, opt, true);
     }
     const extended = for (blocks[start..end], prepared[start..end]) |block, item| {
-        if (item.flex_inline != null or block.flex_sizing != null or (block.content_width == null and block.relative_width == null)) break true;
+        if (item.flex_inline != null or block.aspect_ratio != null or block.flex_sizing != null or (block.content_width == null and block.relative_width == null)) break true;
     } else row.direction != .row or row.wrap_reverse or row.align_content != null or row.alignment == .baseline;
     if (extended) return finishAdvancedFlex(container, end, blocks, prepared, opt, false);
     var items: [max_blocks]flex_rows.Item = undefined;
@@ -1018,11 +1018,39 @@ const FlexCrossMeasurement = struct {
     blocks: []const Block,
     items: []Prepared,
     opt: Options,
+    vertical: bool,
+    definite_stretch_cross: ?u32,
+    alignment: flex_rows.Align,
 
     fn used(context: @This(), index: usize, main_64: u32, previous: u32) LayoutError!u32 {
         const item = &context.items[index];
-        if (item.flex_inline == null) return previous;
         const block = context.blocks[index];
+        if (block.aspect_ratio) |ratio| {
+            const definite_cross = if (context.vertical)
+                block.content_width != null or block.relative_width != null
+            else
+                item.model.content_height != null;
+            if (definite_cross) return previous;
+            const edges = item.model.content_inset;
+            const main_inset = if (context.vertical) edges.vertical() else edges.horizontal();
+            const cross_inset = if (context.vertical) edges.horizontal() else edges.vertical();
+            if (main_64 % subpixels_per_px != 0 or main_64 / subpixels_per_px < main_inset)
+                return error.UnsupportedAspectRatio;
+            const override = (block.flex_sizing orelse FlexSizing{}).alignment_override orelse context.alignment;
+            if (override == .stretch and context.definite_stretch_cross != null) {
+                const margins = if (context.vertical) block.margin.left + block.margin.right else block.margin.top + block.margin.bottom;
+                const cross = context.definite_stretch_cross.? -| (cross_inset + @as(u32, @intCast(margins)));
+                const bounded_cross = if (context.vertical) cross else item.model.height_bounds.definite(cross).?;
+                return (bounded_cross + cross_inset) * subpixels_per_px;
+            }
+            const from = main_64 / subpixels_per_px - main_inset;
+            const used_cross = if (context.vertical)
+                try ratioTransfer(ratio, from, main_inset, cross_inset, block.box_sizing, true, .{})
+            else
+                try ratioHeight(ratio, from, edges, block.box_sizing, item.model.height_bounds);
+            return (used_cross + cross_inset) * subpixels_per_px;
+        }
+        if (item.flex_inline == null) return previous;
         const inset = item.model.content_inset.horizontal();
         if (main_64 % subpixels_per_px != 0 or main_64 / subpixels_per_px <= inset)
             return error.UnsupportedFractionalFlexGap;
@@ -1051,14 +1079,37 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         const sizing = block.flex_sizing orelse FlexSizing{};
         const inset = if (vertical) item.model.content_inset.vertical() else item.model.content_inset.horizontal();
         const specified = if (vertical) item.model.content_height else if (fractional) null else try normalWidth(block, container_model.content_width, inset);
+        const authored_cross: ?u32 = if (block.aspect_ratio == null)
+            null
+        else if (vertical)
+            try normalWidth(block, container_model.content_width, item.model.content_inset.horizontal())
+        else
+            item.model.content_height;
+        const transferred: ?u32 = if (block.aspect_ratio) |ratio| transfer: {
+            if (block.text.len != 0 or block.intrinsic_width != null or block.percent_padding.any() or
+                fractional or row.wrap or row.wrap_reverse or block.flow_parent != null or block.stretch.any() or
+                (vertical and (block.min_width != null or block.max_width != null or
+                    ((block.min_height != null or block.max_height != null) and (block.content_height != null or block.relative_height != null)))) or
+                (!vertical and authored_cross == null and block.min_height != null))
+                return error.UnsupportedAspectRatio;
+            const margin = if (vertical) block.margin.left + block.margin.right else block.margin.top + block.margin.bottom;
+            const cross_inset = if (vertical) item.model.content_inset.horizontal() else item.model.content_inset.vertical();
+            const cross = authored_cross orelse stretch_size: {
+                if ((sizing.alignment_override orelse row.alignment) != .stretch or cross_size == null)
+                    break :transfer null;
+                const size = cross_size.? -| (cross_inset + @as(u32, @intCast(margin)));
+                break :stretch_size if (vertical) size else item.model.height_bounds.definite(size).?;
+            };
+            break :transfer try ratioTransfer(ratio, cross, cross_inset, inset, block.box_sizing, !vertical, .{});
+        } else null;
         const natural_height = item.height_64 - item.model.content_inset.vertical() * subpixels_per_px;
         const auto_main = if (block.text.len == 0) @as(u32, 0) else if (vertical) (natural_height + subpixels_per_px - 1) / subpixels_per_px else item.model.content_width;
         const auto_main_64 = if (item.flex_inline) |inline_sizes| inline_sizes.max_64 else auto_main * subpixels_per_px;
         const inner_64 = switch (sizing.basis) {
             .auto => if (fractional and (block.content_width != null or block.relative_width != null or block.fractional_width != null))
                 item.model.exactWidth()
-            else if (specified) |px| px * subpixels_per_px else auto_main_64,
-            .content => auto_main_64,
+            else if (specified orelse transferred) |px| px * subpixels_per_px else auto_main_64,
+            .content => if (specified == null and transferred != null) transferred.? * subpixels_per_px else auto_main_64,
             .px => |value| (if (block.box_sizing == .border_box) value -| inset else value) * subpixels_per_px,
             .percent => |ratio| if (main_size) |size| basis: {
                 const value = try percentageWidth(ratio, size);
@@ -1067,10 +1118,16 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         };
         const max_64 = if (!vertical and block.max_width != null)
             (try widthBound(block.max_width.?, block.box_sizing, container_model.content_width, inset)) * subpixels_per_px
+        else if (vertical and block.aspect_ratio != null and item.model.height_bounds.max != null)
+            item.model.height_bounds.max.? * subpixels_per_px
         else
             max_viewport_axis * subpixels_per_px;
         const min_64 = if (!vertical and block.min_width != null)
             (try widthBound(block.min_width.?, block.box_sizing, container_model.content_width, inset)) * subpixels_per_px
+        else if (vertical and block.aspect_ratio != null and block.min_height != null)
+            item.model.height_bounds.min * subpixels_per_px
+        else if (transferred != null and block.flex_overflow != .scrollable)
+            @min(max_64, @min(specified orelse max_viewport_axis, transferred.?) * subpixels_per_px)
         else if (item.flex_inline != null and block.flex_overflow != .scrollable) minimum: {
             const inline_sizes = item.flex_inline.?;
             // CSS Flexbox §4.5: for this non-replaced/no-aspect-ratio
@@ -1078,7 +1135,10 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             const suggested = if (specified) |px| @min(inline_sizes.min_64, px * subpixels_per_px) else inline_sizes.min_64;
             break :minimum @min(suggested, max_64);
         } else @as(u32, 0);
-        const automatic_cross = if (vertical) block.content_width == null and block.relative_width == null else block.content_height == null;
+        const automatic_cross = if (block.aspect_ratio != null)
+            authored_cross == null and (!vertical or block.relative_width == null) and
+                (vertical or (block.min_height == null and block.max_height == null))
+        else if (vertical) block.content_width == null and block.relative_width == null else block.content_height == null;
         const natural_cross = if (vertical) (if (automatic_cross and block.text.len == 0) item.model.content_inset.horizontal() else item.model.content_inset.horizontal() + item.model.content_width) * subpixels_per_px else item.height_64;
         const first_baseline: ?u32 = if ((sizing.alignment_override orelse row.alignment) == .baseline) baseline: {
             if (vertical or row.wrap_reverse) return error.InvalidFlex;
@@ -1121,6 +1181,16 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         .space_around => .space_around,
         .space_evenly => .space_evenly,
     };
+    // The existing paint path can represent forward overhang for inert
+    // visible boxes; never infer scrolling, clipping or negative offsets.
+    // Column overhang cannot yet paint across later flow siblings in the
+    // correct stacking order. Keep that case atomic until it can.
+    const visible_ratio_overhang = cross_size != null and (!vertical or end == blocks.len) and
+        blocks[container].flex_overflow == .visible and
+        (for (blocks[start..end]) |block| {
+            if (block.aspect_ratio == null or block.flex_overflow != .visible or block.text.len != 0)
+                break false;
+        } else true);
     const planned = try advanced_flex.placeMeasured(inputs[0 .. end - start], .{
         .main = if (fractional) container_model.exactWidth() else if (main_size) |size| size * subpixels_per_px else null,
         .cross = if (cross_size) |size| size * subpixels_per_px else null,
@@ -1132,7 +1202,8 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         .justify = justify,
         .align_content = if (row.align_content) |value| @fromBackingInt(@intCast(@backingInt(value))) else .stretch,
         .align_items = row.alignment,
-    }, positions[0 .. end - start], FlexCrossMeasurement{ .blocks = blocks[start..end], .items = prepared[start..end], .opt = opt }, FlexCrossMeasurement.used);
+        .allow_visible_main_overflow = visible_ratio_overhang,
+    }, positions[0 .. end - start], FlexCrossMeasurement{ .blocks = blocks[start..end], .items = prepared[start..end], .opt = opt, .vertical = vertical, .alignment = row.alignment, .definite_stretch_cross = if (row.wrap) null else cross_size }, FlexCrossMeasurement.used);
     prepared[container].height_64 = (if (vertical) planned.main else planned.cross) + container_model.content_inset.vertical() * subpixels_per_px;
     for (blocks[start..end], prepared[start..end], positions[0 .. end - start]) |block, *item, slot| {
         const x_64 = if (vertical) slot.cross else slot.main;
@@ -1713,6 +1784,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             } else {
                 if (block.grid_item != null) return error.UnsupportedGridScope;
                 local.width = prepared[parent].model.content_width;
+                if (block.aspect_ratio != null) local.containing_height = prepared[parent].model.content_height;
             }
             local.outer = 0;
             local.padding = 0;
@@ -1868,7 +1940,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         };
         if (block.flex_overflow != .visible) {
             const row = if (block.flex_item) blocks[container orelse return error.InvalidFlex].flex_row else null;
-            if (row == null or (row.?.direction != .row and row.?.direction != .row_reverse))
+            if (row == null or ((row.?.direction != .row and row.?.direction != .row_reverse) and
+                (block.aspect_ratio == null or block.text.len != 0)))
                 return error.UnsupportedFlexOverflow;
             if (block.text.len != 0) {
                 // We do not draw local scrollbars or clip free glyph ink.
@@ -2900,17 +2973,17 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
     if ((!spanner_overflow and (!block.flex_item or block.text.len != 0)) and width > available or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
         ((!spanner_overflow and (!block.flex_item or block.text.len != 0)) and x + width + inset.horizontal() > opt.width))
         return error.InvalidMetrics;
-    if (((block.flex_item and block.grid_item == null) or block.flex_row != null) and (block.relative_height != null or block.min_height != null or block.max_height != null))
+    if (((block.flex_item and block.grid_item == null and block.aspect_ratio == null) or block.flex_row != null) and (block.relative_height != null or block.min_height != null or block.max_height != null))
         return error.InvalidFlex;
     if (block.content_height != null and block.relative_height != null) return error.InvalidMetrics;
     const height_bounds = try HeightBounds.resolve(block.min_height, block.max_height, opt.containing_height, block.box_sizing, inset.vertical());
     const effective_ratio = block.aspect_ratio;
-    if (effective_ratio != null and (block.kind != .text or block.flex_item or block.flex_row != null or
+    if (effective_ratio != null and (block.kind != .text or block.flex_row != null or
         block.grid_item != null or block.grid_template != null or
-        (authored == null and (block.content_height != null or block.relative_height != null or
+        (!block.flex_item and authored == null and (block.content_height != null or block.relative_height != null or
             block.min_height != null or block.max_height != null))))
         return error.UnsupportedAspectRatio;
-    const ratio_dependent = effective_ratio != null and block.content_height == null and block.relative_height == null;
+    const ratio_dependent = effective_ratio != null and !block.flex_item and block.content_height == null and block.relative_height == null;
     const authored_height = if (ratio_dependent)
         try ratioHeight(effective_ratio.?, width, inset, block.box_sizing, height_bounds)
     else if (block.relative_height) |relative|
@@ -2932,12 +3005,16 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
 /// Resolve the ratio on the authored box-sizing basis. The definite
 /// width has already been clamped. No inference runs in the reverse axis.
 fn ratioHeight(ratio: AspectRatio, width: u32, inset: Insets, sizing: BoxSizing, bounds: HeightBounds) LayoutError!u32 {
+    return ratioTransfer(ratio, width, inset.horizontal(), inset.vertical(), sizing, false, bounds);
+}
+
+fn ratioTransfer(ratio: AspectRatio, from: u32, from_inset: u32, to_inset: u32, sizing: BoxSizing, to_inline: bool, bounds: HeightBounds) LayoutError!u32 {
     if (ratio.wide == 0 or ratio.tall == 0) return error.UnsupportedAspectRatio;
     const border_basis = sizing == .border_box and !ratio.content_basis;
-    const width_basis = width + if (border_basis) inset.horizontal() else 0;
-    const denominator: u64 = ratio.wide;
-    var numerator = @as(u64, width_basis) * ratio.tall;
-    if (border_basis) numerator -|= @as(u64, inset.vertical()) * denominator;
+    const basis = from + if (border_basis) from_inset else 0;
+    const denominator: u64 = if (to_inline) ratio.tall else ratio.wide;
+    var numerator = @as(u64, basis) * if (to_inline) ratio.wide else ratio.tall;
+    if (border_basis) numerator -|= @as(u64, to_inset) * denominator;
     if (bounds.max) |max| numerator = @min(numerator, @as(u64, max) * denominator);
     numerator = @max(numerator, @as(u64, bounds.min) * denominator);
     if (numerator % denominator != 0 or numerator / denominator > max_viewport_axis)

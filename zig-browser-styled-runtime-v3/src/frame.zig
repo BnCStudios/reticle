@@ -4,6 +4,7 @@ const recovered = @import("recovered_page.zig");
 const static_xhtml = @import("static_xhtml_page.zig");
 const intake = @import("intake");
 const layout = @import("layout");
+const ExteriorShadow = @import("exterior_shadow.zig");
 const burin = @import("burin");
 const native_text = @import("trusted_text");
 const Instance = burin.instance.Instance;
@@ -149,6 +150,15 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             }
             continue;
         }
+        if (item.exterior_shadow) |shadow| if (!item.hidden_box_paint and shadow.color.a != 0) {
+            // Coverage carries its actual alpha in paint order, behind this
+            // border box but over earlier paint. No color is baked into the mask.
+            const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            if (!cascade.PaintRadius.squareAll(item.radii) or options.scroll_y != 0 or box.continuations != null or
+                box.horizontal != null or v.y_64 % 64 != 0 or v.height_64 % 64 != 0 or item.opacity != 1)
+                return error.UnsupportedExteriorShadowScope;
+            decorated = (try paintExteriorMask(&instances, box.rect, shadow, options)) or decorated;
+        };
         if (box.visible == null and !box.visible_text_overflow and item.outline == null) continue;
         const label = page.label(box.id) orelse return error.InconsistentLayout;
         const rect: layout.Rect = box.visible orelse .{ .x = 0, .y = 0, .width = 0, .height = 0 };
@@ -422,7 +432,7 @@ const OutlinePlacement = struct {
     color: [4]f32,
 };
 const PaintPoint = struct { x: i64, y: i64 };
-const PaintEdge = struct { width: u32, color: [4]f32 };
+const PaintEdge = struct { width: u32, color: [4]f32, style: cascade.BorderStyle = .solid, current_color: bool = false };
 const BorderPolygon = struct { points: [4]PaintPoint, color: [4]f32 };
 const Underline = struct { x_64: u32, y: i64, width_64: u32, thickness: u32, color: [4]f32 };
 const SvgPaint = struct {
@@ -518,6 +528,70 @@ fn addRounded(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, 
     if (!contour.nonempty()) return;
     try addEvent(events, allocator, index, .{ .rounded = .{ .outer = contour, .inner = if (hole) |p| if (p.nonempty()) p else null else null, .color = color } });
 }
+/// Mask exterior is excluded from hit testing. Equal adjacent coverage
+/// values become nonoverlapping translucent scan runs in paint order.
+fn paintExteriorMask(instances: *PaintQueue, rect: layout.Rect, shadow: @FieldType(cascade.BoxShadow, "exterior"), options: layout.Options) !bool {
+    const blur: u32 = @intFromFloat(shadow.blur.magnitude);
+    const mask = try ExteriorShadow.Mask.init(blur, rect.width, rect.height);
+    const pad = mask.pad();
+    const x: i32 = @intCast(rect.x);
+    const y: i32 = @intCast(rect.y);
+    const w: i32 = @intCast(rect.width);
+    const h: i32 = @intCast(rect.height);
+    const sx = x + @as(i32, @intFromFloat(shadow.x.magnitude));
+    const sy = y + @as(i32, @intFromFloat(shadow.y.magnitude));
+    const xmin = @max(0, sx - pad);
+    const ymin = @max(0, sy - pad);
+    const xmax = @min(@as(i32, @intCast(options.width)), sx + w + pad);
+    const ymax = @min(@as(i32, @intCast(options.height)), sy + h + pad);
+    if (w == 0 or h == 0 or xmin >= xmax or ymin >= ymax) return false;
+    if (@as(i64, xmax - xmin) * (ymax - ymin) > 128 * 1024) return error.UnsupportedExteriorBlur;
+    const Run = struct { first: i32, end: i32, alpha: u8, instance: usize };
+    var rows: [2][256]Run = undefined;
+    var last_count: usize = 0;
+    var row: usize = 0;
+    const before = instances.count;
+    var yy = ymin;
+    while (yy < ymax) : (yy += 1) {
+        var xx = xmin;
+        var start = xx;
+        var prior: u8 = 0;
+        var count: usize = 0;
+        var from: usize = 0;
+        while (xx <= xmax) : (xx += 1) {
+            const inside = xx >= x and xx < x + w and yy >= y and yy < y + h;
+            const shade = if (inside or xx == xmax) @as(u8, 0) else ExteriorShadow.maskAlpha(shadow.color.a, mask.coverage(xx - sx, yy - sy, w, h));
+            if (prior == shade) continue;
+            if (prior != 0) {
+                if (count == rows[row].len) return error.PaintLimit;
+                const previous = rows[1 - row][0..last_count];
+                while (from < previous.len and previous[from].first < start) : (from += 1) {}
+                const matched = if (from < previous.len) previous[from] else null;
+                const at = if (matched) |run| idx: {
+                    if (run.first == start and run.end == xx and run.alpha == prior) {
+                        instances.storage[run.instance].rect[3] += 1;
+                        break :idx run.instance;
+                    }
+                    break :idx instances.count;
+                } else instances.count;
+                if (at == instances.count) try instances.pushRect(.{
+                    .x = @intCast(start),
+                    .y = @intCast(yy),
+                    .width = @intCast(xx - start),
+                    .height = 1,
+                }, colorOf(.{ .r = 0, .g = 0, .b = 0, .a = prior }), 0);
+                rows[row][count] = .{ .first = start, .end = xx, .alpha = prior, .instance = at };
+                count += 1;
+            }
+            start = xx;
+            prior = shade;
+        }
+        last_count = count;
+        row = 1 - row;
+    }
+    return instances.count != before;
+}
+
 /// Difference of the padding rectangle and its offset, spread-adjusted
 /// hole. The four stripes do not overlap, even under a translucent tint.
 fn paintInsetBands(instances: *PaintQueue, id: u32, x: u32, y_64: u32, width: u32, height_64: u32, shadow: @FieldType(cascade.BoxShadow, "inset"), fill: cascade.Color, options: layout.Options) !bool {
@@ -601,6 +675,11 @@ fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Al
     var invisible_border = false;
     for (edges) |e| {
         if (e.width == 0) continue;
+        switch (e.style) {
+            .solid, .none, .hidden => {},
+            .double => if (e.width >= 3) return error.UnsupportedRoundedBorderStyle,
+            else => return error.UnsupportedRoundedBorderStyle,
+        }
         if (e.color[3] == 0) {
             invisible_border = true;
             continue;
@@ -658,7 +737,7 @@ fn writeRoundedContour(w: *std.Io.Writer, c: RoundedContour) !void {
 }
 
 fn paintEdge(edge: anytype) PaintEdge {
-    return .{ .width = edge.width, .color = if (edge.color) |rgb| colorOf(rgb) else .{ 0, 0, 0, 0 } };
+    return .{ .width = edge.width, .style = edge.style, .current_color = edge.current_color, .color = if (edge.color) |rgb| colorOf(rgb) else .{ 0, 0, 0, 0 } };
 }
 
 fn polygon(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, edge: PaintEdge, points: [4]PaintPoint) !void {
@@ -709,6 +788,31 @@ fn paintOutline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator
     }
 }
 
+fn bevelSide(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, side: usize, rect: OutlineRect, padding: OutlineRect, interface: OutlineRect, edge: PaintEdge) !void {
+    const light: [4]f32 = .{ 238.0 / 255.0, 238.0 / 255.0, 238.0 / 255.0, 1 };
+    const dark: [4]f32 = .{ 154.0 / 255.0, 154.0 / 255.0, 154.0 / 255.0, 1 };
+    const near = side == 0 or side == 3;
+    const two_tone = edge.style == .groove or edge.style == .ridge;
+    const lit = near == (edge.style == .outset or edge.style == .ridge);
+    const rim = if (lit or (two_tone and edge.width == 1)) light else dark;
+    const core = if (lit) dark else light;
+    const outside = rectangleSide(rect, side);
+    const middle = rectangleSide(if (two_tone and edge.width > 1) interface else padding, side);
+    try polygon(events, allocator, index, .{ .width = edge.width, .color = rim }, .{ outside[0], outside[1], middle[1], middle[0] });
+    if (two_tone and edge.width > 1) {
+        const inside = rectangleSide(padding, side);
+        try polygon(events, allocator, index, .{ .width = edge.width, .color = core }, .{ middle[0], middle[1], inside[1], inside[0] });
+    }
+}
+
+fn rectangleSide(rect: OutlineRect, side: usize) [2]PaintPoint {
+    const corners = [4]PaintPoint{
+        .{ .x = rect.x0, .y = rect.y0 }, .{ .x = rect.x1, .y = rect.y0 },
+        .{ .x = rect.x1, .y = rect.y1 }, .{ .x = rect.x0, .y = rect.y1 },
+    };
+    return .{ corners[side], corners[(side + 1) % 4] };
+}
+
 fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: layout.Rect, precise: ?layout.VerticalGeometry, scroll: u32, edges: [4]PaintEdge) !void {
     const y_64: i64 = if (precise) |v| v.y_64 else @as(i64, box.y) * 64;
     const height_64: i64 = if (precise) |v| v.height_64 else @as(i64, box.height) * 64;
@@ -723,6 +827,73 @@ fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.
     const r = x1 - @as(i64, edges[1].width) * 64;
     const t = y0 + @as(i64, edges[0].width) * 64;
     const b = y1 - @as(i64, edges[2].width) * 64;
+    var active: usize = 0;
+    var doubled: usize = 0;
+    var uniform = true;
+    const unit: i64 = 64;
+    for (edges) |edge| {
+        if (edge.width == 0) continue;
+        active += 1;
+        if (edge.style == .double and edge.width >= 3) doubled += 1;
+        uniform = uniform and edge.width == edges[0].width and std.meta.eql(edge.color, edges[0].color);
+    }
+    var beveled: usize = 0;
+    for (edges) |edge| if (edge.width > 0) switch (edge.style) {
+        .groove, .ridge, .inset, .outset => {
+            if (!edge.current_color and edge.color[3] != 0) return error.UnsupportedBeveledBorderColor;
+            beveled += 1;
+        },
+        else => {},
+    };
+    if (beveled != 0) {
+        if (@mod(y0, unit) != 0 or @mod(y1, unit) != 0) return error.UnsupportedBeveledBorderGeometry;
+        if (beveled != active) return error.UnsupportedBeveledBorderJoin;
+        const rect: OutlineRect = .{ .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1 };
+        const padding: OutlineRect = .{ .x0 = l, .y0 = t, .x1 = r, .y1 = b };
+        const middle: OutlineRect = .{
+            .x0 = x0 + @as(i64, (edges[3].width + 1) / 2) * unit,
+            .y0 = y0 + @as(i64, (edges[0].width + 1) / 2) * unit,
+            .x1 = x1 - @as(i64, edges[1].width / 2) * unit,
+            .y1 = y1 - @as(i64, edges[2].width / 2) * unit,
+        };
+        if (active != 1 and !(active == 4 and uniform and edges[0].style == edges[1].style and edges[0].style == edges[2].style and edges[0].style == edges[3].style)) return error.UnsupportedBeveledBorderJoin;
+        for (edges, 0..) |edge, side| if (edge.width > 0 and (edge.current_color or edge.color[3] != 0))
+            try bevelSide(events, allocator, index, side, rect, padding, middle, edge);
+        return;
+    }
+    if (doubled != 0) {
+        if (@mod(y0, unit) != 0 or @mod(y1, unit) != 0) return error.UnsupportedDoubleBorderGeometry;
+        const rect: OutlineRect = .{ .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1 };
+        if (doubled == 4 and uniform) {
+            const band = (edges[0].width + 1) / 3;
+            const stripe: PaintEdge = .{ .width = band, .color = edges[0].color };
+            try outlineRing(events, allocator, index, rect.out(-@as(i64, band) * unit), stripe);
+            try outlineRing(events, allocator, index, rect.out(-@as(i64, edges[0].width) * unit), stripe);
+            return;
+        }
+        if (active != 1) return error.UnsupportedDoubleBorderJoin;
+        for (edges, 0..) |edge, side| {
+            if (edge.width == 0) continue;
+            const full = @as(i64, edge.width) * unit;
+            const band_width = (edge.width + 1) / 3;
+            const band = @as(i64, band_width) * unit;
+            const stripe: PaintEdge = .{ .width = band_width, .color = edge.color };
+            for ([2]i64{ 0, full - band }) |gap| {
+                const piece: OutlineRect = switch (side) {
+                    0 => .{ .x0 = x0, .y0 = y0 + gap, .x1 = x1, .y1 = y0 + gap + band },
+                    1 => .{ .x0 = x1 - gap - band, .y0 = y0, .x1 = x1 - gap, .y1 = y1 },
+                    2 => .{ .x0 = x0, .y0 = y1 - gap - band, .x1 = x1, .y1 = y1 - gap },
+                    3 => .{ .x0 = x0 + gap, .y0 = y0, .x1 = x0 + gap + band, .y1 = y1 },
+                    else => unreachable,
+                };
+                try polygon(events, allocator, index, stripe, .{
+                    .{ .x = piece.x0, .y = piece.y0 }, .{ .x = piece.x1, .y = piece.y0 },
+                    .{ .x = piece.x1, .y = piece.y1 }, .{ .x = piece.x0, .y = piece.y1 },
+                });
+            }
+        }
+        return;
+    }
     // Same-color solid integral borders have no visible miter boundary.
     // Use four disjoint orthogonal bands so independent SVG antialiasing
     // cannot expose background color between diagonal side polygons.

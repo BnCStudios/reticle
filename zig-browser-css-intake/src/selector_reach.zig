@@ -29,7 +29,9 @@ pub const Index = struct {
     initial_focus_absent: bool = false,
     stock_chromium_datetime_hosts_absent: bool = false,
     stock_chromium_inner_spin_hosts_absent: bool = false,
+    stock_chromium_details_marker_hosts_absent: bool = false,
     stock_html_type_search_absent: bool = false,
+    stock_fixed_capture_attached_search_decoration: bool = false,
     stock_html_type_color_absent: bool = false,
     stock_html_type_file_absent: bool = false,
     stock_html_type_range_absent: bool = false,
@@ -86,6 +88,7 @@ pub const TypeAnchors = struct {
         ol,
         pre,
         progress,
+        q,
         samp,
         section,
         select,
@@ -95,6 +98,7 @@ pub const TypeAnchors = struct {
         sub,
         summary,
         sup,
+        table,
         textarea,
         time,
         ul,
@@ -106,6 +110,10 @@ pub const TypeAnchors = struct {
     }
 
     pub fn fromStaticHtmlWithExplicitControls(source: []const u8, control_anchors: bool) TypeAnchors {
+        return fromScopedStaticHtml(source, control_anchors, false);
+    }
+
+    pub fn fromScopedStaticHtml(source: []const u8, control_anchors: bool, explicit_closed_anchors: bool) TypeAnchors {
         // The certificate's start-of-document check disallows alternative
         // encodings/BOM. Invalid UTF-8 or NULs disable this proof altogether
         // rather than assuming tokenizer replacement behavior.
@@ -118,7 +126,13 @@ pub const TypeAnchors = struct {
             // though contemporary HTML does not synthesize an input for it.
             const legacy_input = comptime std.mem.eql(u8, field, "input");
             const scoped_control = comptime std.mem.eql(u8, field, "summary") or std.mem.eql(u8, field, "progress");
-            if (direct or (scoped_control and !control_anchors) or
+            // HTML tree construction can imply tbody and repair other table
+            // descendants, but does not introduce a table without its own
+            // opener. q also only arises from a source q opener. The fixed
+            // scope still treats all lexical hits as possible, including
+            // comments, raw text, and longer prefixed element names.
+            const scoped_explicit = comptime std.mem.eql(u8, field, "q") or std.mem.eql(u8, field, "table");
+            if (direct or (scoped_control and !control_anchors) or (scoped_explicit and !explicit_closed_anchors) or
                 (legacy_input and std.ascii.findIgnoreCase(source, "<isindex") != null))
                 result.candidates |= @as(u64, 1) << i;
         }
@@ -668,7 +682,9 @@ const Parser = struct {
                         // search-type host from the existing source proof.
                         // Position rules out another attached simple selector.
                         if (self.subject_search_type_end == name_start - 2 and
-                            std.ascii.eqlIgnoreCase(name, "-webkit-search-cancel-button"))
+                            (std.ascii.eqlIgnoreCase(name, "-webkit-search-cancel-button") or
+                                (self.index.stock_fixed_capture_attached_search_decoration and
+                                    std.ascii.eqlIgnoreCase(name, "-webkit-search-decoration"))))
                         {
                             self.skipSpace();
                             return switch (self.peek()) {
@@ -681,6 +697,19 @@ const Parser = struct {
                         // ASCII class only; all possible temporal hosts keep
                         // blocking rather than assuming the pseudo is inert.
                         const owner_prefix = self.source[start .. name_start - 2];
+                        if (self.type_anchors and self.index.stock_chromium_details_marker_hosts_absent and
+                            std.ascii.eqlIgnoreCase(owner_prefix, "summary") and
+                            std.ascii.eqlIgnoreCase(name, "-webkit-details-marker"))
+                        {
+                            // Exactly this terminal originating summary.
+                            // A details opener also blocks eligibility, to
+                            // keep any UA-generated disclosure control.
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => true,
+                                else => null,
+                            };
+                        }
                         if (self.index.stock_chromium_datetime_hosts_absent and
                             (std.ascii.eqlIgnoreCase(name, "-webkit-date-and-time-value") or std.ascii.eqlIgnoreCase(name, "-webkit-datetime-edit")) and
                             singleClassPrefix(owner_prefix))
@@ -1119,4 +1148,27 @@ test "bounded chained states need a complete topology owner and positive state p
     var incomplete = owner;
     incomplete.matchesBoundedChain = null;
     try std.testing.expect(!definitelyAbsent(grouped, incomplete));
+}
+
+test "fixed static quotations use conservative source-prefix presence only" {
+    const checker = TypeAnchors.fromScopedStaticHtml;
+    try std.testing.expect(!checker("<!doctype html><p>Quoted text &lt;q&gt;</p>", false, true).couldContain("q"));
+    try std.testing.expect(checker("<!doctype html><p>Quoted text</p>", false, false).couldContain("q"));
+    for ([_][]const u8{
+        "<!doctype html><Q>Quotation</Q>",
+        "<!doctype html><!-- <q> -->",
+        "<!doctype html><script>var literal = '<q';</script>",
+        "<!doctype html><query-card></query-card>",
+        "<!doctype html><p>\x00",
+    }) |candidate| try std.testing.expect(checker(candidate, false, true).couldContain("q"));
+}
+
+test "fixed capture table presence never infers absence of implied table descendants" {
+    const checker = TypeAnchors.fromScopedStaticHtml;
+    try std.testing.expect(!checker("<!doctype html><tr><td>Stray cell</td></tr>", false, true).couldContain("table"));
+    try std.testing.expect(checker("<!doctype html><p>No table</p>", false, false).couldContain("table"));
+    try std.testing.expect(checker("<!doctype html><TaBlE><tr><td>Table cell</td></tr></TaBlE>", false, true).couldContain("table"));
+    try std.testing.expect(checker("<!doctype html><!-- <table> -->", false, true).couldContain("table"));
+    try std.testing.expect(checker("<!doctype html><p>No tbody</p>", false, true).couldContain("tbody"));
+    try std.testing.expect(checker("<!doctype html><p>No colgroup</p>", false, true).couldContain("colgroup"));
 }

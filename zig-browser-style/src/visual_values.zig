@@ -5,7 +5,7 @@ const std = @import("std");
 const font = @import("font_length.zig");
 
 pub const Side = enum { top, right, bottom, left };
-pub const Style = enum { none, hidden, solid };
+pub const Style = enum { none, hidden, solid, double, groove, ridge, inset, outset };
 pub const Group = enum { full, width, style, color };
 pub const Property = struct {
     side: ?Side = null,
