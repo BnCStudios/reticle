@@ -44,6 +44,7 @@ pub const Receipt = struct {
     static_cursor_declarations: usize = 0,
     stock_touch_scroll_declarations: usize = 0,
     stock_gecko_appearance_declarations: usize = 0,
+    stock_gecko_selection_declarations: usize = 0,
     stock_unregistered_tab_size_declarations: usize = 0,
     initial_transition_declarations: usize = 0,
     initial_user_select_declarations: usize = 0,

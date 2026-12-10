@@ -1,0 +1,12 @@
+{
+  "renderer_sha256": "c9ce1017519b085c0a5519656b42897b663103ce03c1c1ad105030418e53763d",
+  "units": 759,
+  "retained": 2067,
+  "changed": 0,
+  "first_frames": [
+    1,
+    10
+  ],
+  "new_standards_passes": 0,
+  "retention_sha256": "18ecaf89d695b127be644a87cdce07e20c6adf64963f4468c8e8e2b1b5becee5"
+}

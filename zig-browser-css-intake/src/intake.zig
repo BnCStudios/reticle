@@ -2846,6 +2846,7 @@ const QuietMetadata = struct {
     invalid_legacy_position: usize = 0,
     unregistered_scroll_physics: usize = 0,
     unregistered_gecko_appearance: usize = 0,
+    unregistered_gecko_selection: usize = 0,
 };
 
 fn projectQuietPaintMetadataBody(body: []u8) !QuietMetadata {
@@ -2873,6 +2874,7 @@ fn projectQuietPaintMetadataBody(body: []u8) !QuietMetadata {
             switch (kind) {
                 .legacy_scroll_physics => removed.unregistered_scroll_physics += 1,
                 .legacy_gecko_appearance => removed.unregistered_gecko_appearance += 1,
+                .legacy_gecko_selection => removed.unregistered_gecko_selection += 1,
             }
         }
     }
@@ -2896,6 +2898,7 @@ fn projectQuietPaintMetadataSheet(sheet: []u8) !QuietMetadata {
         skipped.invalid_legacy_position += got.invalid_legacy_position;
         skipped.unregistered_scroll_physics += got.unregistered_scroll_physics;
         skipped.unregistered_gecko_appearance += got.unregistered_gecko_appearance;
+        skipped.unregistered_gecko_selection += got.unregistered_gecko_selection;
         rest = rest[hit.close + 1 ..];
     }
 }
@@ -3445,7 +3448,8 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (prefs.allowsProgrammaticCss(.literal_inert_metadata) and (std.ascii.findIgnoreCase(part, "transition") != null or
                 std.ascii.findIgnoreCase(part, "-webkit-sticky") != null or
                 stock_css_compat.mayContain(part, .legacy_scroll_physics) or
-                stock_css_compat.mayContain(part, .legacy_gecko_appearance)))
+                stock_css_compat.mayContain(part, .legacy_gecko_appearance) or
+                stock_css_compat.mayContain(part, .legacy_gecko_selection)))
             {
                 const removed = projectQuietPaintMetadataSheet(part) catch |err| {
                     if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
@@ -3455,6 +3459,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     trace.initial_transition_declarations += removed.transitions;
                     trace.stock_touch_scroll_declarations += removed.invalid_legacy_position + removed.unregistered_scroll_physics;
                     trace.stock_gecko_appearance_declarations += removed.unregistered_gecko_appearance;
+                    trace.stock_gecko_selection_declarations += removed.unregistered_gecko_selection;
                 }
             }
             if (prefs.noCursorPaint()) {
@@ -14668,6 +14673,21 @@ test "quiet form projection only ignores the audited Gecko literal" {
     const dropped = "none;-moz-appearance:none;appearance:none";
     const start = std.mem.indexOf(u8, source, dropped).? + "none;".len;
     const end = start + "-moz-appearance:none".len;
+    try std.testing.expectEqualStrings(source[0..start], candidate[0..start]);
+    for (candidate[start..end]) |byte| try std.testing.expectEqual(@as(u8, ' '), byte);
+    try std.testing.expectEqualStrings(source[end..], candidate[end..]);
+}
+
+
+test "quiet projection keeps live selection and aliases without assuming absent selection" {
+    const source = "p{-webkit-user-select:none;-moz-user-select:none;user-select:none}" ++
+        "p{-moz-user-select:var(--mode);-moz-user-select:none!important;-moz-user-select:auto}";
+    var candidate = source[0..].*;
+    const receipt = try projectQuietPaintMetadataSheet(&candidate);
+    try std.testing.expectEqual(@as(usize, 1), receipt.unregistered_gecko_selection);
+    try std.testing.expectEqual(@as(usize, 0), receipt.unregistered_gecko_appearance);
+    const start = std.mem.indexOf(u8, source, "-moz-user-select:none").?;
+    const end = start + "-moz-user-select:none".len;
     try std.testing.expectEqualStrings(source[0..start], candidate[0..start]);
     for (candidate[start..end]) |byte| try std.testing.expectEqual(@as(u8, ' '), byte);
     try std.testing.expectEqualStrings(source[end..], candidate[end..]);

@@ -6,6 +6,7 @@ const std = @import("std");
 pub const Kind = enum {
     legacy_scroll_physics,
     legacy_gecko_appearance,
+    legacy_gecko_selection,
 };
 
 const Declaration = struct {
@@ -17,6 +18,7 @@ const Declaration = struct {
 const audited = [_]Declaration{
     .{ .name = "-webkit-overflow-scrolling", .audited_value = "touch", .kind = .legacy_scroll_physics },
     .{ .name = "-moz-appearance", .audited_value = "none", .kind = .legacy_gecko_appearance },
+    .{ .name = "-moz-user-select", .audited_value = "none", .kind = .legacy_gecko_selection },
 };
 
 /// Takes a parsed, trimmed declaration name and literal value. Do not
@@ -44,6 +46,11 @@ test "known stock rejected declarations do not buy overflow or appearance suppor
         try std.testing.expect(classify(name, "touch") == null);
     for ([_][]const u8{ "auto", "var(--mode)", "touch !important", "touch/**/", "touch auto", "to\\75ch" }) |value|
         try std.testing.expect(classify("-webkit-overflow-scrolling", value) == null);
+    try std.testing.expectEqual(@as(?Kind, .legacy_gecko_selection), classify("-Moz-User-Select", "NONE"));
+    try std.testing.expect(classify("user-select", "none") == null);
+    try std.testing.expect(classify("-webkit-user-select", "none") == null);
+    for ([_][]const u8{ "auto", "var(--mode)", "none !important", "none/**/" }) |value|
+        try std.testing.expect(classify("-moz-user-select", value) == null);
     try std.testing.expect(mayContain("p{-WebKit-Overflow-Scrolling:touch}", .legacy_scroll_physics));
     try std.testing.expect(!mayContain("p{overflow-x:auto}", .legacy_scroll_physics));
 }
