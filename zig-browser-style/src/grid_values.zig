@@ -33,6 +33,7 @@ pub const Track = struct {
     flex: ?u32 = null,
     minimum_is_auto: bool = false,
     auto_track: bool = false,
+    min_content_track: bool = false,
     maximum: ?u32 = null,
 };
 // Bounded ASCII custom identifier. Names are copied by value, never
@@ -165,7 +166,7 @@ pub const List = struct {
                     if (out.auto_repeat != null or out.named_len != 0) return error.UnsupportedValue;
                     for (list.tracks[0..list.len]) |item| {
                         // Resolve only a definite pattern in this profile.
-                        if (item.unit != .px64 or item.minimum_is_auto or item.minimum < 64)
+                        if (item.unit != .px64 or item.minimum_is_auto or item.min_content_track or item.minimum < 64)
                             return error.UnsupportedValue;
                     }
                     out.auto_repeat = .{ .start = out.len, .len = list.len, .collapse = auto_fit };
@@ -208,7 +209,7 @@ pub const Line = union(enum) {
 
     pub fn parse(raw: []const u8) Error!Line {
         const value = std.mem.trim(u8, raw, space);
-        if (std.ascii.eqlIgnoreCase(value, "auto")) return .auto;
+    if (std.ascii.eqlIgnoreCase(value, "auto")) return .auto;
         if (std.mem.indexOfAny(u8, value, space)) |i| {
             if (!std.ascii.eqlIgnoreCase(value[0..i], "span")) return error.UnsupportedValue;
             return .{ .span = try positive(std.mem.trim(u8, value[i..], space)) };
@@ -284,6 +285,7 @@ fn fixed(value: []const u8) Error!Track {
 }
 
 fn track(value: []const u8) Error!Track {
+    if (std.ascii.eqlIgnoreCase(value, "min-content")) return .{ .unit = .px64, .minimum = 0, .min_content_track = true };
     if (std.ascii.eqlIgnoreCase(value, "auto")) return .{ .unit = .px64, .minimum = 0, .auto_track = true };
     if (value.len >= 8 and std.ascii.eqlIgnoreCase(value[0..7], "minmax(")) {
         if (value[value.len - 1] != ')') return error.UnsupportedValue;

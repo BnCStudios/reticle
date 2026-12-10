@@ -1295,7 +1295,9 @@ fn gridTracks(allocator: std.mem.Allocator, list: ?cascade.Grid.List) ![]const l
             .px64 => .{ .px_64 = input.minimum },
             .percent => .{ .percent = input.minimum },
         };
-        track.* = if (input.auto_track)
+        track.* = if (input.min_content_track)
+            .min_content
+        else if (input.auto_track)
             (if (input.minimum == 0) .auto else .{ .auto_above = input.minimum })
         else if (input.flex) |factor|
             .{ .flex = .{ .minimum = length, .factor = factor, .minimum_is_auto = input.minimum_is_auto } }
@@ -7172,6 +7174,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .grid_owner = plan.grid_owner,
             .grid_inline_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.justify_self, true) else null,
             .grid_block_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.align_self, false) else null,
+            .grid_intrinsic_row_leaf = fixed_stock_interaction and plan.grid_item != null and !nested_owner[plan_index] and
+                !plan.block and !plan.generated and plan.grid_template == null and plan.flex_row == null and plan.columns == null,
             .grid_fractional_paint_leaf = fixed_stock_interaction and plan.grid_item != null and
                 text.len == 0 and !plan.block and plan.navigation_href == null and !plan.generated and
                 plan.grid_template == null and plan.flex_row == null and plan.columns == null and

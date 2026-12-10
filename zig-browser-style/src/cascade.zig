@@ -2989,7 +2989,22 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
                 break :blk .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
             }
         } else if (comptime std.mem.eql(u8, field, "color")) blk: {
-            if (parseColor(value)) |old| break :blk old else |err| break :blk invisibleText(value, .{}) orelse return err;
+            if (parseColor(value)) |old| break :blk old else |err| {
+                // Four/eight CSS hex digits carry an exact byte alpha, unlike
+                // generic functional colors whose used-value proof is separate.
+                if ((value.len == 5 or value.len == 9) and value[0] == '#') {
+                    for (value[1..]) |digit| if (!std.ascii.isHex(digit)) return err;
+                    const n: usize = if (value.len == 5) 1 else 2;
+                    var bytes: [4]u8 = undefined;
+                    for (&bytes, 0..) |*byte, i| {
+                        const start = 1 + i * n;
+                        const parsed = std.fmt.parseInt(u8, value[start .. start + n], 16) catch unreachable;
+                        byte.* = if (n == 1) parsed * 17 else parsed;
+                    }
+                    break :blk .{ .r = bytes[0], .g = bytes[1], .b = bytes[2], .a = bytes[3] };
+                }
+                break :blk invisibleText(value, .{}) orelse return err;
+            }
         } else try parseColor(value),
         ColorScheme.Scheme, LineHeight.Computed, FontFamily.Computed, TextAlign, TextDecorationLine => unreachable,
         Grid.List => if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))

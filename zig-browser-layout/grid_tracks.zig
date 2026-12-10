@@ -15,6 +15,7 @@ pub const Length = union(enum) {
 };
 
 pub const Track = union(enum) {
+    min_content,
     fixed: Length,
     bounded: struct { minimum: Length, maximum: Length },
     /// An authored auto minimum must be resolved by the item's formatting
@@ -170,7 +171,7 @@ fn axes(axis: Axis) Error!AxisResult {
                 factors[i] = flex.factor;
                 break :blk try resolve(flex.minimum, axis.available);
             },
-            .intrinsic, .auto, .auto_above => return error.UnsupportedIntrinsicTrack,
+            .intrinsic, .auto, .auto_above, .min_content => return error.UnsupportedIntrinsicTrack,
         };
         if (frozen[i]) fixed_sum = try sum(fixed_sum, size);
         base_sum = try sum(base_sum, size);

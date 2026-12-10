@@ -474,6 +474,7 @@ pub const Block = struct {
     clip_contained_child_overflow: bool = false,
     grid_overflow_leaf: bool = false,
     grid_fractional_paint_leaf: bool = false,
+    grid_intrinsic_row_leaf: bool = false,
     allow_visible_text_overflow: bool = false,
     /// This static block subtree has no clearance, anonymous leading
     /// inline lines, positioned boxes or independent formatting context.
@@ -2272,7 +2273,93 @@ fn gridAreaInlineWidth(slots: []const grid.Slice, col: usize, span: usize) u32 {
     return last.offset - slots[col].offset + last.size;
 }
 
+/// Narrow intrinsic row solver: horizontal, definite measured item
+/// contributions and min-content/auto/fixed rows, never flex maxima.
+/// Track increases for equally spanning items are collected before any
+/// write, so source order cannot change the shared row allocation.
+fn solveMeasuredMinContentRows(tracks: []grid.Track, available: ?u32, gap: u32, stretch: bool, cells: []const grid.Cell, items: []const grid.Item, children: []const Block, columns: []const grid.Slice, opt: Options) LayoutError!void {
+    if (tracks.len == 0 or tracks.len > grid.max_tracks or children.len > grid.max_items or
+        cells.len != children.len or items.len != children.len) return error.UnsupportedGridScope;
+    const Kind = enum { fixed, min, auto };
+    var kind: [grid.max_tracks]Kind = @splat(.fixed);
+    var sizes: [grid.max_tracks]u32 = @splat(0);
+    var auto_count: u32 = 0;
+    for (tracks, 0..) |track, i| switch (track) {
+        .fixed => |v| {
+            if (v != .px_64) return error.UnsupportedGridScope;
+            sizes[i] = v.px_64;
+        },
+        .min_content => kind[i] = .min,
+        .auto => {
+            kind[i] = .auto;
+            auto_count += 1;
+        },
+        else => return error.UnsupportedGridScope,
+    };
+    var contributions: [grid.max_items]u32 = @splat(0);
+    var max_span: usize = 1;
+    for (cells, items, children, 0..) |cell, item, child, i| {
+        if (item.row_span > 4 or cell.row + item.row_span > tracks.len)
+            return error.UnsupportedGridScope;
+        const intrinsic = for (kind[cell.row .. cell.row + item.row_span]) |k| {
+            if (k != .fixed) break true;
+        } else false;
+        if (!intrinsic) continue;
+        if (child.aspect_ratio != null or child.relative_height != null or child.stretch.any() or
+            child.min_height != null or child.max_height != null or child.percent_padding.any() or
+            child.fractional_width != null or child.intrinsic_width != null or child.rtl_containing or
+            child.grid_template != null or child.flex_row != null or child.columns != null or
+            child.inline_grid_line != null or child.replaced_line != null or child.clipped_initial_indent != null or
+            child.margin.top != 0 or child.margin.bottom != 0 or
+            child.percent_margin.top != 0 or child.percent_margin.bottom != 0 or
+            (child.content_height == null and !child.grid_intrinsic_row_leaf))
+            return error.UnsupportedGridScope;
+        contributions[i] = if (child.content_height == null and child.text.len != 0)
+            try gridNaturalBlockContribution(child, gridAreaInlineWidth(columns, cell.column, item.column_span), opt)
+        else
+            try gridAutoMinimumContribution(child, false, 1);
+        if (item.row_span == 1)
+            sizes[cell.row] = @max(sizes[cell.row], contributions[i]);
+        max_span = @max(max_span, item.row_span);
+    }
+    for (2..max_span + 1) |span| {
+        var planned: [grid.max_tracks]u32 = @splat(0);
+        for (cells, items, contributions[0..children.len]) |cell, item, measured| {
+            if (item.row_span != span or measured == 0) continue;
+            var settled: u64 = @as(u64, gap) * (span - 1);
+            var eligible: u32 = 0;
+            for (sizes[cell.row .. cell.row + span], kind[cell.row .. cell.row + span]) |size, k| {
+                settled += size;
+                if (k != .fixed) eligible += 1;
+            }
+            if (eligible == 0 or settled >= measured) continue;
+            const deficit: u32 = @intCast(measured - settled);
+            if (deficit % eligible != 0) return error.UnsupportedFractionalTrack;
+            const share = deficit / eligible;
+            for (planned[cell.row .. cell.row + span], kind[cell.row .. cell.row + span]) |*inc, k| {
+                if (k != .fixed) inc.* = @max(inc.*, share);
+            }
+        }
+        for (sizes[0..tracks.len], planned[0..tracks.len]) |*size, add|
+            size.* = std.math.add(u32, size.*, add) catch return error.InputLimit;
+    }
+    if (stretch and auto_count != 0 and available != null) {
+        var used: u64 = @as(u64, gap) * (tracks.len - 1);
+        for (sizes[0..tracks.len]) |px| used += px;
+        const space: u32 = @intCast(@as(u64, available.?) -| used);
+        if (space % auto_count != 0) return error.UnsupportedFractionalTrack;
+        for (sizes[0..tracks.len], kind[0..tracks.len]) |*size, k| {
+            if (k == .auto) size.* += space / auto_count;
+        }
+    }
+    for (tracks, sizes[0..tracks.len]) |*track, size| track.* = .{ .fixed = .{ .px_64 = size } };
+}
+
 fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch: bool, cells: []const grid.Cell, items: []const grid.Item, children: []const Block, completed_inline: []const grid.Slice, opt: Options, comptime inline_axis: bool) LayoutError!void {
+    for (tracks) |track| if (track == .min_content) {
+        if (inline_axis) return error.UnsupportedGridScope;
+        return solveMeasuredMinContentRows(tracks, available, gap, stretch, cells, items, children, completed_inline, opt);
+    };
     var autos: [grid.max_tracks]bool = @splat(false);
     var count: u32 = 0;
     for (tracks, 0..) |track, i| if (track == .auto or track == .auto_above) {
@@ -5950,4 +6037,32 @@ test "compact grid's fractional paint leaf preserves all used track coordinates"
     source[3].grid_fractional_paint_leaf = false;
     try std.testing.expectError(error.UnsupportedFractionalTrack, layout(&source, opt, &boxes, &lines));
     try std.testing.expectEqualDeep(saved, boxes);
+}
+
+test "measured min-content rows aggregate same-span planned increases and do not stretch" {
+    const opt: Options = .{ .width = 240, .height = 120, .padding = 0, .outer = 0, .gap = 0, .margin_collapse = .{} };
+    const source: [5]Block = .{
+        .{ .id = 1, .text = "", .content_height = 10 },
+        .{ .id = 2, .text = "", .content_height = 16 },
+        .{ .id = 3, .text = "", .content_height = 18 },
+        .{ .id = 4, .text = "", .content_height = 48 },
+        .{ .id = 5, .text = "", .content_height = 80 },
+    };
+    const cells = [_]grid.Cell{ .{ .row = 0, .column = 0 }, .{ .row = 1, .column = 0 }, .{ .row = 2, .column = 0 }, .{ .row = 0, .column = 1 }, .{ .row = 1, .column = 2 } };
+    const items = [_]grid.Item{ .{}, .{}, .{}, .{ .row_span = 2 }, .{ .row_span = 2 } };
+    var rows: [3]grid.Track = .{ .min_content, .min_content, .auto };
+    try solveMeasuredMinContentRows(&rows, null, 4*64, true, &cells, &items, &source, &.{}, opt);
+    try std.testing.expectEqual(@as(u32,19*64), rows[0].fixed.px_64);
+    try std.testing.expectEqual(@as(u32,37*64), rows[1].fixed.px_64);
+    try std.testing.expectEqual(@as(u32,39*64), rows[2].fixed.px_64);
+    var swapped_cells = cells;
+    var swapped_source = source;
+    std.mem.swap(grid.Cell, &swapped_cells[3], &swapped_cells[4]);
+    std.mem.swap(Block, &swapped_source[3], &swapped_source[4]);
+    var reordered: [3]grid.Track = .{ .min_content, .min_content, .auto };
+    try solveMeasuredMinContentRows(&reordered, null, 4*64, true, &swapped_cells, &items, &swapped_source, &.{}, opt);
+    try std.testing.expectEqualDeep(rows,reordered);
+    var only_min: [3]grid.Track = @splat(.min_content);
+    try solveMeasuredMinContentRows(&only_min, 120*64, 4*64, true, cells[0..3], items[0..3], source[0..3], &.{}, opt);
+    try std.testing.expectEqual(@as(u32,18*64), only_min[2].fixed.px_64);
 }

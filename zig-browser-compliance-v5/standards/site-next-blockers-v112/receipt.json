@@ -1,0 +1,42 @@
+{
+  "checkpoint": 112,
+  "native_sha256": "06453e910269ea9fb6230b46834c45615ad6c69f95eb5d30788fa33cd039d72b",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "first_frames": {
+    "verified": 1,
+    "goal": 3,
+    "total": 10
+  },
+  "unit_counts": {
+    "cascade": 281,
+    "intake": 259,
+    "layout": 94
+  },
+  "historical_endpoints": 2067,
+  "historical_changes": 0,
+  "bootstrap_native": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+  "bootstrap_chromium": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+  "bootstrap_differing_pixels": [
+    45561,
+    1024000
+  ],
+  "original_refusal_rules": {
+    "https://www.mozilla.org/en-US/": 897,
+    "https://tailwindcss.com/docs/installation/using-vite": 2703,
+    "https://react.dev/": 547
+  },
+  "unchanged_coverage": {
+    "css": [
+      2818,
+      40514
+    ],
+    "test262": [
+      8673,
+      53832
+    ],
+    "html_tree": [
+      1952,
+      1973
+    ]
+  }
+}
