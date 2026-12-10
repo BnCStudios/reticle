@@ -11,12 +11,20 @@ const advance = @import("ascii_advance_run.zig");
 
 pub const Slot = advance.Slot;
 pub const limit = advance.limit;
+const react = @import("react_archive_faces.zig");
+pub const Profile = enum { tailwind, react };
 pub const Id = enum { inter_regular, inter_bold, mono_regular, mono_bold };
 pub const hashes: [4][]const u8 = .{
     "a414b48aa577ef2c62ebb135341ddeef33ee26a4f5dc9f787f93c1aab08ebb50",
     "fbe825cbfc749317f57a1433d3905aa9d3f388732fd29b8e8a36f34845e3bc3e",
     "54bf827eb99404e8f430c330ad30f063334f637eba0109b6a18d4f566a8e9dd8",
     "0d3c03d1b667192f91223660a3163325cf83132662fe4d9f7d6e596bf7a995c2",
+};
+const react_hashes = [4][]const u8{
+    "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d",
+    "e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5",
+    "5883330d94debd992952cd8f0571b225f478c2d797d3f36c7521b0a5c9bde0f2",
+    hashes[2],
 };
 pub const Face = struct { sfnt: []const u8, view: capture.StaticFace };
 pub const Error = error{ WrongReferenceFace, UnsupportedStockFontStyle, UnsupportedStockFontRun, UnprovedArchiveFontFallback };
@@ -36,6 +44,7 @@ fn bound(bytes: []const u8, expected: []const u8) bool {
 /// without any webfont bytes. Both engines must use that same closed route.
 pub const ArchiveBinding = struct {
     authenticated: bool = false,
+    profile: Profile = .tailwind,
 
     pub fn tailwind(html: []const u8, first: []const u8, second: []const u8, fonts_unserved_in_both: bool) Error!ArchiveBinding {
         if (!fonts_unserved_in_both or
@@ -45,14 +54,25 @@ pub const ArchiveBinding = struct {
             return error.UnprovedArchiveFontFallback;
         return .{ .authenticated = true };
     }
+    fn reactArchive(html: []const u8, sheet: []const u8) Error!ArchiveBinding {
+        if (!bound(html, "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e") or
+            !bound(sheet, "06357322880878857a585dd29a81d8d3d7f32875f39532d903d39557d1c96c45"))
+            return error.UnprovedArchiveFontFallback;
+        return .{ .authenticated = true, .profile = .react };
+    }
 };
 
 pub const StockFaces = struct {
     faces: [4]Face,
+    profile: Profile,
 
     pub fn init(bytes: [4][]const u8) !StockFaces {
-        var out: StockFaces = undefined;
-        for (&out.faces, bytes, hashes) |*entry, blob, expected| {
+        return initFor(.tailwind, bytes);
+    }
+
+    pub fn initFor(profile: Profile, bytes: [4][]const u8) !StockFaces {
+        var out: StockFaces = .{ .faces = undefined, .profile = profile };
+        for (&out.faces, bytes, if (profile == .react) react_hashes else hashes) |*entry, blob, expected| {
             if (!bound(blob, expected)) return error.WrongReferenceFace;
             const driver = try metrics.Font.parse(blob);
             if (driver.ascent <= 0 or driver.descent > 0 or driver.line_gap < 0)
@@ -95,6 +115,12 @@ pub const StockFaces = struct {
         };
     }
 
+    pub fn selectReact(stack: anytype, weight: u16, text: []const u8, archive: ArchiveBinding) ?Id {
+        if (!archive.authenticated or archive.profile != .react) return null;
+        const slot = react.select(stack, weight, text) orelse return null;
+        return @fromBackingInt(slot);
+    }
+
     /// Default-feature English, no tracking or font synthesis, one run.
     /// This is data for layout and outline paint, not inferred browser CSS
     /// effects. Candidate glyph runs are held if any substitution is needed.
@@ -104,7 +130,7 @@ pub const StockFaces = struct {
         const has_latin = for (text) |byte| {
             if (std.ascii.isAlphabetic(byte)) break true;
         } else false;
-        if (!has_latin) return error.UnsupportedStockFontRun;
+        if (!has_latin and self.profile != .react) return error.UnsupportedStockFontRun;
         const font = self.face(id);
         var glyphs: [limit]u16 = undefined;
         var steps: [limit]advance.Step = undefined;
@@ -145,22 +171,26 @@ const sheet_path = "/_next/static/chunks/0n9_1tq74i09x.css";
 const ws = " \t\r\n\x0c";
 pub const ArchiveFaces = struct {
     binding: ArchiveBinding = .{},
-    proven: u16 = 0,
+    proven: u64 = 0,
+    profile: Profile = .tailwind,
 
     pub fn prepare(self: *ArchiveFaces, html: []const u8, sheets: []const []const u8) bool {
-        self.* = .{};
-        if (sheets.len != 2) return false;
-        self.binding = ArchiveBinding.tailwind(html, sheets[0], sheets[1], true) catch return false;
+        self.* = .{ .profile = self.profile };
+        self.binding = switch (self.profile) {
+            .tailwind => if (sheets.len == 2) ArchiveBinding.tailwind(html, sheets[0], sheets[1], true) catch return false else return false,
+            .react => if (sheets.len == 1) ArchiveBinding.reactArchive(html, sheets[0]) catch return false else return false,
+        };
         return true;
     }
 
     pub fn admit(self: *ArchiveFaces, rule: []const u8) bool {
         if (!self.binding.authenticated or rule.len > 512) return false;
         const body = std.mem.trim(u8, rule, ws);
+        if (self.profile == .react) return self.admitReact(body);
         const id = for (invalidated_faces, 0..) |row, i| {
             if (bound(body, row.descriptor_sha)) break i;
         } else return false;
-        const bit: u16 = @as(u16, 1) << @intCast(id);
+        const bit: u64 = @as(u64, 1) << @intCast(id);
         if (self.proven & bit != 0) return false;
         var cursor = std.mem.splitScalar(u8, body, ';');
         const source = source: {
@@ -181,8 +211,22 @@ pub const ArchiveFaces = struct {
         return true;
     }
 
+    fn admitReact(self: *ArchiveFaces, body: []const u8) bool {
+        const id = for (react.descriptor_hashes, 0..) |expected_sha, i| {
+            if (bound(body, expected_sha)) break i;
+        } else return false;
+        const bit: u64 = @as(u64, 1) << @intCast(id);
+        if (self.proven & bit != 0) return false;
+        self.proven |= bit;
+        return true;
+    }
+
+    pub fn expected(self: ArchiveFaces) usize {
+        return if (self.profile == .react) react.descriptor_hashes.len else invalidated_faces.len;
+    }
+
     pub fn finished(self: ArchiveFaces) bool {
-        return self.binding.authenticated and self.proven == (1 << invalidated_faces.len) - 1;
+        return self.binding.authenticated and self.proven == ((@as(u64, 1) << @intCast(self.expected())) - 1);
     }
 };
 

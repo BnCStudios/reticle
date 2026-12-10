@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay ten frozen top-level captures, and exact complete same-origin CSS where held."""
-import argparse, importlib.util, json, os, subprocess, tempfile
+import argparse, importlib.util, json, os, re, subprocess, tempfile
+import xml.etree.ElementTree as ET
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -43,6 +44,28 @@ profile_pins={
 for files, expected in profile_pins.values():
     if files:
         assert tuple(pair.sha(f.read_bytes()) for f in files)==expected, 'stock font bytes differ from reference profile'
+def verify_generated_svg(source, view):
+    if not isinstance(source, str) or len(source) > h.MAX_SVG or "<!" in source or "<?" in source:
+        raise ValueError("UnsafeOrOversizedSvg")
+    local_fields = {"data-layout-x", "data-layout-y", "overflow"}
+    root = ET.fromstring(source)
+    for node in root.iter():
+        for key, value in node.attrib.items():
+            if key not in local_fields:
+                continue
+            if node.tag != h.NS + "svg" or node.get("data-kind") != "svg-path-viewport":
+                raise ValueError("UnexpectedViewportMetadata")
+            if key == "overflow" and value != "hidden":
+                raise ValueError("UnprovedOverflow")
+            if key != "overflow" and not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", value):
+                raise ValueError("InvalidLayoutWitness")
+    old_attrs = h.ALLOWED_ATTRS
+    try:
+        h.ALLOWED_ATTRS = old_attrs | local_fields
+        return h.verify_svg(source, view)
+    finally:
+        h.ALLOWED_ATTRS = old_attrs
+
 def native(assets,flags):
     d=pair.DOC
     opts=['--certify-static','--fixed-first-frame','--standards-body-flow','--viewport','1280','800',
@@ -64,7 +87,7 @@ def native(assets,flags):
         assert seen==list(assets) and len(buf)<=h.MAX_SNAPSHOT
         snapshot=json.loads(buf)
         assert (snapshot['viewport']['width'],snapshot['viewport']['height'])==pair.VIEW
-        h.verify_svg(snapshot['svg'],pair.VIEW)
+        verify_generated_svg(snapshot['svg'],pair.VIEW)
         svg=Path(tmp)/'frame.svg';png=Path(tmp)/'frame.png'
         svg.write_text(snapshot['svg'])
         subprocess.run(['/usr/bin/inkscape',str(svg),'--batch-process','--export-area-page','--export-type=png',

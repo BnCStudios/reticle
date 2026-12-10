@@ -24,6 +24,7 @@ pub const StylesheetLoader = intake.StylesheetLoader;
 pub const ImportSheet = intake.ImportSheet;
 pub const TrustedFonts = native_text.FontSet;
 pub const StockCapture = native_text.StockCapture;
+pub const StockProfile = native_text.StockProfile;
 pub const CapturedFonts = native_text.CapturedFonts;
 pub const AhemRegistration = intake.AhemRegistration;
 pub const default_options: layout.Options = .{ .width = 450, .height = 240, .outer = 16, .padding = 8, .cell_width = 10, .line_height = 18 };

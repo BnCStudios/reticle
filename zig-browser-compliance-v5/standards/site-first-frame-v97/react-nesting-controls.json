@@ -1,0 +1,456 @@
+{
+  "renderer_sha256": "cd79cd1de7a063389a141ced434f11df4f217d6bf346d8de509e157c43c41d22",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "controls": [
+    {
+      "name": "implicit-descendant",
+      "chromium": [
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1439,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "ea317f4605f2a65e8e5b08d3b717f96e6066bb450451599478a20118ed82a2bd",
+      "chromium_rgb_sha256": "ea317f4605f2a65e8e5b08d3b717f96e6066bb450451599478a20118ed82a2bd"
+    },
+    {
+      "name": "explicit-descendant",
+      "chromium": [
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1439,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "ea317f4605f2a65e8e5b08d3b717f96e6066bb450451599478a20118ed82a2bd",
+      "chromium_rgb_sha256": "ea317f4605f2a65e8e5b08d3b717f96e6066bb450451599478a20118ed82a2bd"
+    },
+    {
+      "name": "attached-compound",
+      "chromium": [
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1439,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "96bc668f8dcb8cd0f38218fc7be569f06b4576200c4d302967fb9fb8ef8af6a6",
+      "chromium_rgb_sha256": "96bc668f8dcb8cd0f38218fc7be569f06b4576200c4d302967fb9fb8ef8af6a6"
+    },
+    {
+      "name": "same-element",
+      "chromium": [
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1549,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "8f08a78ed1c3d95dcc4c8f60bfc7d6fa79b1181d5c88884d80a255ea79514204",
+      "chromium_rgb_sha256": "8f08a78ed1c3d95dcc4c8f60bfc7d6fa79b1181d5c88884d80a255ea79514204"
+    },
+    {
+      "name": "direct-child",
+      "chromium": [
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1439,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "96bc668f8dcb8cd0f38218fc7be569f06b4576200c4d302967fb9fb8ef8af6a6",
+      "chromium_rgb_sha256": "96bc668f8dcb8cd0f38218fc7be569f06b4576200c4d302967fb9fb8ef8af6a6"
+    },
+    {
+      "name": "source-order-before-after",
+      "chromium": [
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1549,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "04d5de2fb85f3b395a1aff51a705334538dbbf4e0799cfb659894b859f9f391b",
+      "chromium_rgb_sha256": "04d5de2fb85f3b395a1aff51a705334538dbbf4e0799cfb659894b859f9f391b"
+    },
+    {
+      "name": "nested-has-parent-specificity",
+      "chromium": [
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(204, 0, 51)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1439,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "bff279e37f0c6e6dd233a1f742ef92232b472b9a517cd3967c4bb05e13fbe7f4",
+      "chromium_rgb_sha256": "bff279e37f0c6e6dd233a1f742ef92232b472b9a517cd3967c4bb05e13fbe7f4"
+    },
+    {
+      "name": "media-group-author-order",
+      "chromium": [
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1439,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "96bc668f8dcb8cd0f38218fc7be569f06b4576200c4d302967fb9fb8ef8af6a6",
+      "chromium_rgb_sha256": "96bc668f8dcb8cd0f38218fc7be569f06b4576200c4d302967fb9fb8ef8af6a6"
+    },
+    {
+      "name": "author-layer-precedence",
+      "chromium": [
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1439,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "96bc668f8dcb8cd0f38218fc7be569f06b4576200c4d302967fb9fb8ef8af6a6",
+      "chromium_rgb_sha256": "96bc668f8dcb8cd0f38218fc7be569f06b4576200c4d302967fb9fb8ef8af6a6"
+    },
+    {
+      "name": "unmatched-parent",
+      "chromium": [
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout_bytes": 1443,
+      "different_pixels": 0,
+      "zig_rgb_sha256": "d1d6dfaa30916786246f7fe524a3c2056ae500b90996b6e39ef272fe2d076df5",
+      "chromium_rgb_sha256": "d1d6dfaa30916786246f7fe524a3c2056ae500b90996b6e39ef272fe2d076df5"
+    },
+    {
+      "name": "multiple-parents-held",
+      "chromium": [
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedNestedQualifiedRule\nzig-styled-browser: UnsupportedNestedQualifiedRule\n",
+      "stdout_bytes": 0
+    },
+    {
+      "name": "nested-group-held",
+      "chromium": [
+        [
+          40,
+          "rgb(0, 136, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedNestedQualifiedRule\nzig-styled-browser: UnsupportedNestedQualifiedRule\n",
+      "stdout_bytes": 0
+    },
+    {
+      "name": "nested-leaf-depth-held",
+      "chromium": [
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedNestedQualifiedRule\nzig-styled-browser: UnsupportedNestedQualifiedRule\n",
+      "stdout_bytes": 0
+    },
+    {
+      "name": "nesting-selector-in-middle-held",
+      "chromium": [
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ],
+        [
+          40,
+          "rgb(192, 208, 0)",
+          "",
+          ""
+        ]
+      ],
+      "requests": [
+        "/",
+        "/nesting.css"
+      ],
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedNestedQualifiedRule\nzig-styled-browser: UnsupportedNestedQualifiedRule\n",
+      "stdout_bytes": 0
+    }
+  ]
+}

@@ -234,12 +234,16 @@ pub const LatinResolution = union(enum) {
     unsupported_outline: struct { byte_start: usize, byte_end: usize, glyph_id: u16, reason: outline.OutlineError },
 };
 
+pub const StockProfile = stock_fallback.Profile;
 pub const StockCapture = struct {
     source: stock_fallback.ArchiveFaces = .{},
     host: stock_fallback.StockFaces,
 
     pub fn init(bytes: [4][]const u8) !StockCapture {
-        return .{ .host = try stock_fallback.StockFaces.init(bytes) };
+        return initFor(.tailwind, bytes);
+    }
+    pub fn initFor(profile: StockProfile, bytes: [4][]const u8) !StockCapture {
+        return .{ .source = .{ .profile = profile }, .host = try stock_fallback.StockFaces.initFor(profile, bytes) };
     }
 
     fn prepare(raw: *anyopaque, html: []const u8, sheets: []const []const u8) bool {
@@ -255,10 +259,13 @@ pub const StockCapture = struct {
         return self.source.finished();
     }
     fn sink(self: *StockCapture) intake.CaptureFaceSink {
-        self.source = .{};
+        self.source = .{ .profile = self.host.profile };
         return .{ .ctx = self, .prepare = prepare, .enroll = enroll, .complete = complete };
     }
 
+    pub fn expected(self: *const StockCapture) usize {
+        return self.source.expected();
+    }
     pub fn enrolled(self: *const StockCapture) usize {
         return @popCount(self.source.proven);
     }
@@ -417,6 +424,7 @@ pub const FontSet = struct {
             .font_zero_advance_64 = if (self.captured != null) capturedZeroAdvance else null,
             .position_ascii = if (self.captured != null) positionAscii else null,
             .position_local_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalAscii else null,
+            .position_table_ascii = if (self.captured == null and self.regular_sfnt != null) positionTableAscii else null,
             .punctuation_fallback = self.punctuation_fallback != null,
         };
     }
@@ -579,7 +587,19 @@ pub const FontSet = struct {
         return positioned_metrics;
     }
 
-    fn positionLocalAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+    fn positionLocalAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics { 
+        return positionLocalNotoBound(ctx, req, out, false);
+    }
+
+    fn positionTableAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        if (req.ligatures != .normal) return null;
+        // No break opportunity or bidi shaping must be invented for this
+        // single-token table run. Commas between digits and a lone # use ASCII.
+        for (req.text) |c| if (!std.ascii.isAlphanumeric(c) and c != ',' and c != '#') return null;
+        return positionLocalNotoBound(ctx, req, out, true);
+    }
+
+    fn positionLocalNotoBound(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph, table_run: bool) ?intake.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         if (self.captured != null) return null;
         if (req.text.len == 0 or req.text.len > ascii_run.limit or req.text.len != out.len or
@@ -590,8 +610,8 @@ pub const FontSet = struct {
             if (byte < ' ' or byte > '~') return null;
             saw_alpha = saw_alpha or std.ascii.isAlphabetic(byte);
         }
-        if (!saw_alpha) return null;
-        const metrics_for_run = resolve(ctx, req) orelse return null;
+        if (!saw_alpha and !table_run) return null;
+        var metrics_for_run = resolve(ctx, req) orelse return null;
         const sfnt = switch (metrics_for_run.face_id) {
             1 => self.regular_sfnt orelse return null,
             2 => self.bold_sfnt orelse return null,
@@ -601,7 +621,9 @@ pub const FontSet = struct {
         var glyphs: [ascii_run.limit]u16 = undefined;
         for (req.text, 0..) |byte, i| glyphs[i] = font.glyph(byte) catch return null;
         const proven = glyphs[0..out.len];
-        if (req.ligatures == .none)
+        if (!saw_alpha)
+            ascii_identity.verifyPinnedLocalNotoNeutral(sfnt, proven) catch return null
+        else if (req.ligatures == .none)
             ascii_identity.verifyWithoutOptionalLigatures(sfnt, proven, true) catch return null
         else
             ascii_identity.verifyPinnedLocalNoto(sfnt, proven) catch return null;
@@ -611,12 +633,33 @@ pub const FontSet = struct {
             .hmtx_advance = font.metrics.advanceForGlyph(g) orelse return null,
             .gpos_delta = if (i + 1 == proven.len) 0 else pairs.adjustment(g, proven[i + 1]) catch return null,
         };
+        if (!saw_alpha) {
+            const common = pair_position.PairTable.fromDefaultScriptForRun(sfnt, proven) catch return null;
+            for (steps[0..out.len - 1], 0..) |step, i| {
+                const adjustment = common.adjustment(proven[i], proven[i + 1]) catch return null;
+                if (step.gpos_delta != adjustment) return null;
+            }
+        }
         var slots: [ascii_run.limit]ascii_run.Slot = undefined;
-        _ = ascii_run.positionLocalNoto(steps[0..out.len], font.metrics.units_per_em, @intFromFloat(req.font_px), slots[0..out.len]) catch return null;
+        const cursor = ascii_run.positionLocalNoto(steps[0..out.len], font.metrics.units_per_em, @intFromFloat(req.font_px), slots[0..out.len]) catch return null;
         for (out, slots[0..out.len]) |*glyph, slot| glyph.* = .{
             .layout_advance_64 = slot.layout_advance_64,
             .draw_pen_65536 = slot.draw_pen_65536,
         };
+        if (table_run) {
+            const scale = req.font_px / @as(f64, @floatFromInt(font.metrics.units_per_em));
+            var above: u32 = 0;
+            var below: u32 = 0;
+            for (proven, slots[0..out.len]) |glyph, slot| {
+                const ink = (font.outlines.designBounds(glyph) catch return null) orelse return null;
+                const x = @as(f64, @floatFromInt(slot.draw_pen_65536)) / 1024;
+                if (x + @as(f64, @floatFromInt(ink.x_min)) * scale * 64 < 0 or
+                    x + @as(f64, @floatFromInt(ink.x_max)) * scale * 64 > @as(f64, @floatFromInt(cursor))) return null;
+                above = @max(above, @as(u32, @intFromFloat(@ceil(@max(0, @as(f64, @floatFromInt(ink.y_max)) * scale * 64)))));
+                below = @max(below, @as(u32, @intFromFloat(@ceil(@max(0, -@as(f64, @floatFromInt(ink.y_min)) * scale * 64)))));
+            }
+            metrics_for_run.ordinary_single_line_ink = .{ .above = above, .below = below };
+        }
         return metrics_for_run;
     }
 
@@ -628,7 +671,10 @@ pub const FontSet = struct {
             !std.math.isFinite(req.weight) or req.weight < 1 or req.weight > 900 or req.weight != @floor(req.weight))
             return null;
         const family = req.family orelse return null;
-        return stock_fallback.StockFaces.select(&family, @intFromFloat(req.weight), false, host.source.binding);
+        return switch (host.source.profile) {
+            .tailwind => stock_fallback.StockFaces.select(&family, @intFromFloat(req.weight), false, host.source.binding),
+            .react => stock_fallback.StockFaces.selectReact(&family, @intFromFloat(req.weight), req.text, host.source.binding),
+        };
     }
 
     fn stockFaceMetrics(self: *const FontSet, id: stock_fallback.Id, px: f64) ?intake.FaceMetrics {
@@ -649,8 +695,9 @@ pub const FontSet = struct {
     }
 
     fn resolveStock(raw: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
-        if (req.text.len != 1 or !std.ascii.isAlphabetic(req.text[0])) return null;
         const self: *const FontSet = @ptrCast(@alignCast(raw));
+        if (req.text.len != 1 or req.text[0] < ' ' or req.text[0] > '~' or
+            (self.stock.?.host.profile == .tailwind and !std.ascii.isAlphabetic(req.text[0]))) return null;
         const id = self.selectStock(req) orelse return null;
         var slots: [1]stock_fallback.Slot = undefined;
         _ = self.stock.?.host.position(id, @intFromFloat(req.font_px), req.text, &slots) catch return null;

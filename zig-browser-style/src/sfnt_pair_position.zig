@@ -97,19 +97,23 @@ pub const PairTable = struct {
     /// Only the default Latin language's horizontal kern feature.
     /// The caller must separately establish substitution/other feature scope.
     pub fn parse(gpos: []const u8) Error!PairTable {
-        return parseBound(gpos, null, false);
+        return parseBound(gpos, null, false, "latn");
     }
 
     pub fn fromSfntForRun(sfnt: []const u8, glyphs: []const u16) Error!PairTable {
-        return parseBound(try sfntTable(sfnt, "GPOS"), glyphs, false);
+        return parseBound(try sfntTable(sfnt, "GPOS"), glyphs, false, "latn");
     }
 
     /// Requires pinned stock-English glyphs proven GDEF unclassified or base.
     pub fn fromPinnedStockMarkFree(sfnt: []const u8, glyphs: []const u16) Error!PairTable {
-        return parseBound(try sfntTable(sfnt, "GPOS"), glyphs, true);
+        return parseBound(try sfntTable(sfnt, "GPOS"), glyphs, true, "latn");
     }
 
-    fn parseBound(gpos: []const u8, run: ?[]const u16, mark_free_stock: bool) Error!PairTable {
+    pub fn fromDefaultScriptForRun(sfnt: []const u8, glyphs: []const u16) Error!PairTable {
+        return parseBound(try sfntTable(sfnt, "GPOS"), glyphs, false, "DFLT");
+    }
+
+    fn parseBound(gpos: []const u8, run: ?[]const u16, mark_free_stock: bool, script: *const [4]u8) Error!PairTable {
         switch (try u32At(gpos, 0)) {
             0x00010000 => {},
             0x00010001 => if (try u32At(gpos, 10) != 0) return error.UnsupportedPairTable,
@@ -123,7 +127,7 @@ pub const PairTable = struct {
         const nl = try count16(lookups, 0, 2, 512);
         const latin = for (0..ns) |i| {
             const p = 2 + i * 6;
-            if (tagAt(scripts, p, "latn")) break try off16(scripts, p + 4);
+            if (tagAt(scripts, p, script)) break try off16(scripts, p + 4);
         } else return error.UnsupportedPairTable;
         const lang = try off16(latin, 0);
         if (try u16At(lang, 0) != 0 or try u16At(lang, 2) != 0xffff) return error.UnsupportedPairTable;

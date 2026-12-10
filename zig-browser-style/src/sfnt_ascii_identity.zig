@@ -236,7 +236,7 @@ fn verifyLookup(lookup: []const u8, run: []const u16, mark: bool, local_noto: bo
         }
     }
 }
-fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_noto: bool, disable_optional_ligatures: bool, stock: bool) Error!void {
+fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_noto: bool, disable_optional_ligatures: bool, stock: bool, script: []const u8) Error!void {
     switch (try big(data, 0)) {
         0x00010000 => {},
         0x00010001 => if (try big(data, 10) != 0) return error.UnsupportedIdentityTable,
@@ -247,7 +247,7 @@ fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_not
     const lookups = try off(data, 8);
     const latin = for (0..try len(scripts, 0, 6)) |i| {
         const j = 2 + i * 6;
-        if (eq(try tag(scripts, j), "latn")) break try off(scripts, j + 4);
+        if (eq(try tag(scripts, j), script)) break try off(scripts, j + 4);
     } else return error.UnsupportedIdentityTable;
     const languages = 1 + try len(latin, 2, 6);
     for (1..languages) |i| {
@@ -337,6 +337,13 @@ fn verifyBound(font: []const u8, run: []const u16, local_noto: bool, disable_opt
     if (version != 0x00010000 and version != 0x00010002 and version != 0x00010003) return error.UnsupportedIdentityTable;
     const classes = try off(gdef, 4);
     for (run) |g| if (g == 0 or (try covering(classes, g, true) orelse 0) > 1) return error.UnsupportedIdentityTable;
-    try verifyLayout(try table(font, "GSUB"), run, false, local_noto, disable_optional_ligatures, stock);
-    try verifyLayout(try table(font, "GPOS"), run, true, local_noto, false, stock);
+    try verifyLayout(try table(font, "GSUB"), run, false, local_noto, disable_optional_ligatures, stock, "latn");
+    try verifyLayout(try table(font, "GPOS"), run, true, local_noto, false, stock, "latn");
+}
+
+/// Complete common-script ASCII run with both permitted script resolutions.
+pub fn verifyPinnedLocalNotoNeutral(font: []const u8, run: []const u16) Error!void {
+    try verifyBound(font, run, true, false, false);
+    try verifyLayout(try table(font, "GSUB"), run, false, true, false, false, "DFLT");
+    try verifyLayout(try table(font, "GPOS"), run, true, true, false, false, "DFLT");
 }

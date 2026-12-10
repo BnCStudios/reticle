@@ -54,6 +54,7 @@ pub const TextMetricsProvider = struct {
     /// Explicit pinned local English/ASCII consumer only; must establish
     /// one complete run with default shaping features and no wrap or fallback.
     position_local_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    position_table_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     /// Whether sizing may separate the primary strut from a styled prefix.
     punctuation_fallback: bool = false,
 };
@@ -3984,11 +3985,28 @@ const RowStage = struct {
     }
 
     fn publish(stage: RowStage, target: *Frame, opt: layout.Options) !void {
-        // Keep exact used geometry through admission but do not assign a
-        // certified raster to unverified subpixel/one-pixel border wedges
-        // or CSS rounded control edges.
-        if (!cascade.PaintRadius.squareAll(stage.button_radii) or stage.caret.height < 2 * fixed_row.unit or
-            stage.caret.y % fixed_row.unit != 0) return error.UnsupportedFixedIntrinsicRaster;
+        // The eligible flex row paints the actual border triangle. Keep
+        // degenerate or fractional device rows uncertified until their
+        // wedge raster is verified rather than rounding CSS geometry away.
+        if (stage.caret.height < 2 * fixed_row.unit or stage.caret.y % fixed_row.unit != 0)
+            return error.UnsupportedFixedIntrinsicRaster;
+        const rounded = !cascade.PaintRadius.squareAll(stage.button_radii);
+        if (rounded) {
+            // This initial CSS border and opaque background describe one
+            // solid rounded shell. Share the precise author-painted control
+            // contour and hit test; do not substitute a rectangular action.
+            const edges = stage.button_edges orelse return error.UnsupportedFixedIntrinsicRaster;
+            const top = edges.top;
+            if (top.style != .solid or top.width == 0 or top.color == null or
+                stage.button_bg.a != 255 or !std.meta.eql(top.color.?, stage.button_bg) or
+                !std.meta.eql(top, edges.right) or !std.meta.eql(top, edges.bottom) or !std.meta.eql(top, edges.left))
+                return error.UnsupportedFixedIntrinsicRaster;
+            const v: layout.VerticalGeometry = .{ .y_64 = stage.box.y, .height_64 = stage.box.height };
+            const h: layout.HorizontalGeometry = .{ .x_px64 = stage.box.x, .width_px64 = stage.box.width, .content_px64 = stage.box.width };
+            const raster = v.snapRect(h.project(v).x, h.project(v).width);
+            _ = cascade.PaintRadius.resolve(stage.button_radii, @floatFromInt(raster.width), @floatFromInt(raster.height)) catch
+                return error.UnsupportedFixedIntrinsicRaster;
+        }
         const first = target.result.boxes_written;
         if (first + 3 > target.boxes.len) return error.InputLimit;
         const line = target.result.lines_written;
@@ -4011,6 +4029,8 @@ const RowStage = struct {
             .border_edges = stage.button_edges,
             .radii = stage.button_radii,
             .used_padding = stage.button_padding,
+            .control_group = if (rounded) button_id else null,
+            .control_group_scroll_y = if (rounded) opt.scroll_y else 0,
             .paint_order = stage.paint_order,
             .intrinsic_overlay = true,
         };
@@ -9033,6 +9053,8 @@ const TableText = struct {
     edge: BorderEdge,
     shadow: ?@FieldType(cascade.BoxShadow, "inset") = null,
     align_bottom: bool = false,
+    shaped: []const PositionedAsciiGlyph = &.{},
+    shaped_baseline_64: u32 = 0,
     used_height: u32 = 0,
     single_line_64: u32,
     track_rounding_64: u32 = 0,
@@ -10031,7 +10053,13 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
             unmodeled.box_shadow = null;
             var cell_typography = cs;
             if (shape.cells[c].kind == .header) {
-                if (!cs.font_weight_authored) return error.UnsupportedTableStyle;
+                if (!cs.font_weight_authored) {
+                    // UA th applies bolder relative to the row's inherited
+                    // weight. Only the proved 400-to-700 static-face branch
+                    // is admitted; author's declarations keep precedence.
+                    if (!pinned_stock or weightFor(computed[row]) != 400) return error.UnsupportedTableStyle;
+                    cell_typography.style.font_weight = 700;
+                }
                 if (!cs.text_align_authored and (cs.style.text_align orelse .start) == .start)
                     cell_typography.style.text_align = .center;
             }
@@ -10066,20 +10094,65 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
             next.used += span.len;
             const label = next.labels[span.start..][0..span.len];
             for (label) |ch| if (ch < ' ' or ch > '~') return error.UnsupportedTableStyle;
+            var shapes: []const PositionedAsciiGlyph = &.{};
+            var line_base: u32 = 0;
+            var shaped_width: u32 = 0;
             const metrics = if (label.len == 0) null else m: {
                 const result = try arena.create(layout.TextMetrics);
                 result.* = try resolveTrustedMetrics(provider, cell_typography, label, false, ahem);
-                // This table painter does not model ink crossing neighboring
-                // cell backgrounds or collapsed borders.
-                if (!result.face.tight_cell_ink or (result.line_height_64 orelse result.line_height * table_unit) < result.face.ascent_64 + result.face.descent_64)
+                if (result.face.tight_cell_ink) {
+                    if (result.advanceY() < result.face.ascent_64 + result.face.descent_64) return error.UnsupportedTableStyle;
+                    break :m result;
+                }
+                // Bounded CSS table bridge: single uninterrupted pinned
+                // local run with proven glyph confinement and no fallback.
+                if (!pinned_stock or !snap_pinned or (cell_typography.style.direction orelse .ltr) != .ltr)
                     return error.UnsupportedTableStyle;
+                var ancestor: ?usize = i;
+                while (ancestor) |k| {
+                    const element = indexes[k].element orelse return error.UnsupportedTableStyle;
+                    for (element.attributes) |attr| {
+                        if (dom.eq(attr.name, "xml:lang")) return error.UnsupportedTableStyle;
+                        if (dom.eq(attr.name, "lang") and !isAny(attr.value, &.{ "en", "en-us" }))
+                            return error.UnsupportedTableStyle;
+                    }
+                    ancestor = if (doc.nodes[k].parent) |up| @as(usize, up) else null;
+                }
+                const position = provider.position_table_ascii orelse return error.UnsupportedTableStyle;
+                const slots = try arena.alloc(PositionedAsciiGlyph, label.len);
+                const face = position(provider.ctx, .{
+                    .family = cell_typography.style.font_family,
+                    .font_px = cell_typography.font_px,
+                    .weight = weightFor(cell_typography),
+                    .text = label,
+                    .letter_spacing_px = cell_typography.style.letter_spacing orelse 0,
+                    .ligatures = cell_typography.style.font_variant_ligatures orelse .normal,
+                }, slots) orelse return error.UnsupportedTableRunShaping;
+                if (face.face_id != result.face.face_id) return error.UnsupportedTableRunShaping;
+                result.face = face;
+                const asc = @as(i64, (face.ascent_64 + table_unit / 2) / table_unit * table_unit);
+                const desc = @as(i64, (face.descent_64 + table_unit / 2) / table_unit * table_unit);
+                // Blink uses pixel-sized metrics for an integer baseline
+                // within the precise CSS strut, not round-each glyph math.
+                const base = @divFloor(asc + @divFloor(@as(i64, result.advanceY()) - asc - desc, 2), table_unit) * table_unit;
+                const ink = face.ordinary_single_line_ink orelse return error.UnsupportedTableRunShaping;
+                if (base < ink.above or base + ink.below > result.advanceY()) return error.UnsupportedTableRunShaping;
+                line_base = @intCast(base);
+                for (slots) |slot| {
+                    if (slot.layout_advance_64 == 0 or slot.draw_pen_65536 / 1024 != shaped_width)
+                        return error.UnsupportedTableRunShaping;
+                    shaped_width = try std.math.add(u32, shaped_width, slot.layout_advance_64);
+                }
+                shapes = slots;
                 break :m result;
             };
             const block: layout.Block = .{ .id = @intCast(i + 1), .text = label, .font = metrics, .padding = pad };
-            const measure: layout.InlineIntrinsic = if (metrics == null) .{ .min_64 = 0, .max_64 = 0 } else try layout.intrinsicInlineSize(block);
+            const measure: layout.InlineIntrinsic = if (metrics == null) .{ .min_64 = 0, .max_64 = 0 }
+                else if (shapes.len != 0) .{ .min_64 = shaped_width, .max_64 = shaped_width }
+                else try layout.intrinsicInlineSize(block);
             const inline_padding = (pad.left + pad.right) * table_unit;
             intrinsic[c] = .{ .min = measure.min_64 + inline_padding, .max = measure.max_64 + inline_padding };
-            cells[c] = .{ .block = block, .edge = border, .span = span, .paint = try tableOpaque(cs.style.background_color), .color = cs.style.color, .align_bottom = vertical == .bottom, .shadow = shadow, .single_line_64 = intrinsic[c].max };
+            cells[c] = .{ .block = block, .edge = border, .span = span, .paint = try tableOpaque(cs.style.background_color), .color = cs.style.color, .align_bottom = vertical == .bottom, .shadow = shadow, .single_line_64 = intrinsic[c].max, .shaped = shapes, .shaped_baseline_64 = line_base };
             c += 1;
         } else if (isAny(node.value, &.{ "thead", "tbody", "tfoot" })) {
             if (unmodeled.vertical_align) |v| if (v != .top and v != .bottom) return error.UnsupportedTableStyle;
@@ -10129,6 +10202,36 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
             const w = tracks.trackWidth(col).?;
             if (w == 0 or (w % table_unit != 0 and (!snap_pinned or w < cell.single_line_64)))
                 return error.UnsupportedTablePaintPrecision;
+            if (cell.shaped.len != 0) {
+                if (w < cell.single_line_64 or next.result.lines_written == next.lines.len) return error.UnsupportedTablePaintPrecision;
+                const face = cell.block.font.?;
+                const pad = cell.block.padding.?;
+                const line_height = face.advanceY();
+                const free = w - cell.single_line_64;
+                const offset = switch (face.alignment_last orelse face.alignment) {
+                    .left => 0,
+                    .center => free / 2,
+                    .right => free,
+                    .justify => return error.UnsupportedTablePaintPrecision,
+                };
+                const first = next.result.lines_written;
+                next.lines[first] = .{
+                    .node_id = cell.block.id, .byte_start = 0, .byte_end = cell.shaped.len,
+                    .rect = undefined,
+                    .font = .{
+                        .face_id = face.face.face_id, .font_px = face.font_px,
+                        .baseline_64 = pad.top * table_unit + cell.shaped_baseline_64,
+                        .x_64 = pad.left * table_unit + offset,
+                        .advance_64 = cell.single_line_64 - (pad.left + pad.right) * table_unit,
+                        .top_64 = pad.top * table_unit, .line_height_64 = line_height,
+                    },
+                };
+                next.result.lines_written += 1;
+                cell.box = .{ .id = cell.block.id, .rect = undefined, .first_line = first, .line_count = 1, .visible = null, .actionable = false };
+                cell.used_height = line_height + (pad.top + pad.bottom) * table_unit;
+                tallest = @max(tallest, cell.used_height);
+                continue;
+            }
             const local_width = layout.ceilPx(w);
             cell.track_rounding_64 = local_width * table_unit - w;
             const sub: layout.Options = .{ .width = local_width, .height = opt.height, .outer = 0, .padding = 0, .gap = 0 };
@@ -10174,7 +10277,7 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
             const font = &line.font.?;
             font.top_64 += dy;
             font.baseline_64 += dy;
-            if (cell.align_bottom and (font.font_px / 5 != @floor(font.font_px / 5) or
+            if (cell.shaped.len == 0 and cell.align_bottom and (font.font_px / 5 != @floor(font.font_px / 5) or
                 @mod(font.baseline_64 - cell.block.font.?.face.ascent_64, table_unit) != 0))
                 return error.UnsupportedTablePaintPrecision;
             if (cell.track_rounding_64 != 0) {
@@ -10192,6 +10295,13 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
             font.x_64 += dx;
             const v: layout.VerticalGeometry = .{ .y_64 = font.top_64, .height_64 = font.line_height_64 };
             line.rect = v.toRect(font.x_64 / table_unit, layout.ceilPx(font.x_64 % table_unit + font.advance_64));
+            if (cell.shaped.len != 0) {
+                for (cell.shaped, 0..) |slot, j| {
+                    next.glyph_origins_64[cell.span.start + j] = font.x_64 + slot.draw_pen_65536 / 1024;
+                    next.glyph_draw_sub64[cell.span.start + j] = @intCast(slot.draw_pen_65536 % 1024);
+                }
+                continue;
+            }
             var pen = font.x_64;
             for (line.byte_start..line.byte_end) |j| {
                 const glyph = cell.block.clusterAt(j) orelse return error.UnsupportedText;
@@ -10228,6 +10338,39 @@ fn testTightTableFace(ctx: *const anyopaque, request: FontRequest) ?FaceMetrics 
     var face = fixtureMetricsProvider(ctx, request) orelse return null;
     face.tight_cell_ink = true;
     return face;
+}
+
+test "pinned table resolves UA bold face only for ordinary weight and preserves author normal" {
+    const HeaderWitness = struct {
+        expected: f64,
+        observed: bool = false,
+        fn resolve(raw: *const anyopaque, request: FontRequest) ?FaceMetrics {
+            const state: *@This() = @ptrCast(@alignCast(@constCast(raw)));
+            if (!std.mem.eql(u8, request.text, "Wii") or state.expected != request.weight) return null;
+            state.observed = true;
+            var fixture = request;
+            fixture.weight = 700; // fixed test geometry after verifying the actual request
+            return testTightTableFace(&test_face_context, fixture);
+        }
+    };
+    const start = "<!doctype html><html><head><style>body{margin:0}table{border-collapse:collapse;font:400 12px/14px 'Owned Fixture'}tr{vertical-align:top}";
+    const end = "</style></head><body><table><tbody><tr><th>Wii</th></tr></tbody></table></body></html>";
+    var state: HeaderWitness = .{ .expected = 700 };
+    const prefs: Preferences = .{
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .body_geometry = .standards_block_fixture,
+        .text_metrics = .{ .ctx = &state, .resolve = HeaderWitness.resolve },
+    };
+    var trace: Certification = .{};
+    var frame: Frame = .{};
+    try buildWithPreferences(a, start ++ end, body_fixture_options, prefs, null, &trace, &frame);
+    try std.testing.expect(state.observed);
+    state = .{ .expected = 400 };
+    try buildWithPreferences(a, start ++ "th{font-weight:400}" ++ end, body_fixture_options, prefs, null, &trace, &frame);
+    try std.testing.expect(state.observed);
+    state.observed = false;
+    try std.testing.expectError(error.UnsupportedTableStyle, buildWithPreferences(a, start ++ "tr{font-weight:700}" ++ end, body_fixture_options, prefs, null, &trace, &frame));
+    try std.testing.expect(!state.observed);
 }
 
 test "standalone table commits native text and retains prior frame after unsupported spans" {

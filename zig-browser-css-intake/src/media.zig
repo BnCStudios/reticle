@@ -492,7 +492,7 @@ pub const Origins = struct {
         self.count += 1;
     }
 };
-const GroupError = Error || keyframes.Error || layer.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, UnsupportedScrollBehaviorFeatureQuery, UnsupportedStaticCursorFeatureQuery, MediaDepth, SourceLimit, UnsupportedPropertyRegistration, OutOfMemory };
+const GroupError = Error || keyframes.Error || layer.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, UnsupportedScrollBehaviorFeatureQuery, UnsupportedStaticCursorFeatureQuery, MediaDepth, SourceLimit, UnsupportedPropertyRegistration, UnsupportedNestedQualifiedRule, OutOfMemory };
 
 fn mark(source: []const u8, begin: usize, needles: []const u8) GroupError!?usize {
     var i = begin;
@@ -829,6 +829,80 @@ fn containerLeavesAbsent(source: []const u8, classes: ClassPresence, depth: usiz
     return true;
 }
 
+const nesting = @import("nesting_subset.zig");
+fn appendFlat(out: []u8, len: *usize, bytes: []const u8) GroupError!void {
+    if (bytes.len > out.len - len.*) return error.SourceLimit;
+    @memcpy(out[len.*..][0..bytes.len], bytes);
+    len.* += bytes.len;
+}
+
+fn markNormalized(ctx: LayerContext, len: usize, original: []const u8) GroupError!void {
+    if (ctx.parent) |id| try ctx.plan.mark(ctx.base + len, id);
+    if (ctx.origins) |origins| try origins.mark(original, ctx.base + len);
+}
+
+// Emit nested selector branches using the actual parent specificity. Split
+// parent declaration runs at each child so declarations after a child do
+// not acquire an earlier cascade order. Refuse methods with different
+// specificity rules (multiple parents, nested groups) and malformed tails.
+fn expandNested(parent: []const u8, body: []const u8, original: []const u8, out: []u8, len: *usize, ctx: LayerContext) GroupError!void {
+    if (!nesting.compound(parent) or body.len > 16 * 1024) return error.UnsupportedNestedQualifiedRule;
+    var rest = trim(body);
+    var declaration_base = rest;
+    var count: usize = 0;
+    while (rest.len != 0) {
+        if (std.mem.startsWith(u8, rest, "/*")) {
+            const end = std.mem.indexOfPos(u8, rest, 2, "*/") orelse return error.InvalidSyntax;
+            rest = trim(rest[end + 2 ..]);
+            continue;
+        }
+        const i = (try groupOpening(rest, false)) orelse break;
+        if (rest[i] == ';') {
+            rest = trim(rest[i + 1 ..]);
+            continue;
+        }
+        if (rest[i] != '{') return error.UnsupportedNestedQualifiedRule;
+        if (count == 32) return error.UnsupportedNestedQualifiedRule;
+        count += 1;
+        const prior = trim(declaration_base[0 .. @intFromPtr(rest.ptr) - @intFromPtr(declaration_base.ptr)]);
+        if (prior.len != 0) {
+            try markNormalized(ctx, len.*, original);
+            try appendFlat(out, len, parent);
+            try appendFlat(out, len, "{");
+            try appendFlat(out, len, prior);
+            try appendFlat(out, len, "}");
+        }
+        const end = try closing(rest, i);
+        const child_body = rest[i + 1 .. end];
+        if ((try mark(child_body, 0, "{}")) != null) return error.UnsupportedNestedQualifiedRule;
+        var children = std.mem.splitScalar(u8, trim(rest[0..i]), ',');
+        try markNormalized(ctx, len.*, rest);
+        var branches: usize = 0;
+        while (children.next()) |raw| {
+            const suffix = nesting.tail(raw) orelse return error.UnsupportedNestedQualifiedRule;
+            if (branches == 16) return error.UnsupportedNestedQualifiedRule;
+            if (branches != 0) try appendFlat(out, len, ",");
+            branches += 1;
+            try appendFlat(out, len, parent);
+            if (suffix.space_before) try appendFlat(out, len, " ");
+            try appendFlat(out, len, suffix.spelling);
+        }
+        try appendFlat(out, len, "{");
+        try appendFlat(out, len, child_body);
+        try appendFlat(out, len, "}");
+        rest = trim(rest[end + 1 ..]);
+        declaration_base = rest;
+    }
+    const tail = trim(declaration_base);
+    if (tail.len != 0) {
+        try markNormalized(ctx, len.*, original);
+        try appendFlat(out, len, parent);
+        try appendFlat(out, len, "{");
+        try appendFlat(out, len, tail);
+        try appendFlat(out, len, "}");
+    }
+}
+
 fn group(
     source: []const u8,
     width: u32,
@@ -953,6 +1027,17 @@ fn group(
             } else return error.UnsupportedAtRule;
             try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active and selected, evaluate, motion, scheme, layer_context);
         } else if (active) {
+            if (layer_context) |ctx| if (evaluate) |probe| {
+                const opts = probe.options();
+                const body = rest[open + 1 .. end];
+                if (opts.scripts_off and opts.fixed_scroll and opts.reference_runtime == .chromium_158_linux_headless_stock and
+                    (try mark(body, 0, "{}")) != null)
+                {
+                    try expandNested(trim(rest[0..open]), body, rest, out, len, ctx);
+                    rest = trim(rest[end + 1 ..]);
+                    continue;
+                }
+            };
             if (layer_context) |ctx| {
                 if (ctx.parent) |id| try ctx.plan.mark(ctx.base + len.*, id);
                 if (ctx.origins) |origins| try origins.mark(rest, ctx.base + len.*);
@@ -1436,4 +1521,23 @@ test "unimplemented stock inverted-colors remains unknown through negation or an
     try std.testing.expect(!try queryList("not (inverted-colors:none)", view, true));
     try std.testing.expect(try queryList("(inverted-colors:inverted), (min-width:1000px)", view, true));
     try std.testing.expectError(error.UnsupportedMedia, queryList("(inverted-colors:none)", .{ .width = 1280, .height = 800, .motion = .no_preference, .scheme = .light }, true));
+}
+
+test "bounded stock nesting preserves child lists and declaration runs in author order" {
+    var out: [768]u8 = undefined;
+    var storage: [16]layer.Mark = undefined;
+    var roster = layer.Plan.init(&storage);
+    const spec: FeatureProjection = .{ .reference_runtime = .chromium_158_linux_headless_stock, .scripts_off = true, .fixed_scroll = true };
+    const allow = struct {
+        fn leaf(_: []const u8) FeatureState { return .supported; }
+    }.leaf;
+    const nested = "@layer a{html.dark{color:red;table td,table th{border-color:green} &.dark{color:blue} color:yellow;}}";
+    const len = try flattenCertifiedWithLayers(nested, 1280, 800, &out, allow, .no_preference, .light, spec, &roster, 0);
+    try std.testing.expectEqualStrings("html.dark{color:red;}html.dark table td,html.dark table th{border-color:green}html.dark.dark{color:blue}html.dark{color:yellow;}", out[0..len]);
+    try std.testing.expectEqual(@as(usize, 4), roster.marked);
+    for (roster.storage[0..roster.marked]) |entry| try std.testing.expectEqual(@as(layer.Id, 0), entry.id);
+    for ([_][]const u8{ "div, aside { p { color: red } }", "div { @media(width > 300px) { color: red } }", "div { p { b { color: red } } }", "div { p, { color: red } }" }) |invalid| {
+        roster = layer.Plan.init(&storage);
+        try std.testing.expectError(error.UnsupportedNestedQualifiedRule, flattenCertifiedWithLayers(invalid, 1280, 800, &out, allow, .no_preference, .light, spec, &roster, 0));
+    }
 }
