@@ -1,6 +1,7 @@
 """Exact native archived Mozilla replay. No live requests or library output."""
 import argparse,contextlib,hashlib,http.server,json,os,re,struct,subprocess,tempfile,threading
 from pathlib import Path
+from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 p=argparse.ArgumentParser()
@@ -10,6 +11,7 @@ p.add_argument('--stock-image-report',type=Path,required=True)
 p.add_argument('--image-pins',type=Path,required=True)
 p.add_argument('--image-assets',type=Path,required=True)
 p.add_argument('--source-roster',type=Path,required=True)
+p.add_argument('--html-image',action='append',default=[], help='Explicit src found on a unique original HTML img; requires publisher body provenance.')
 p.add_argument('--native-arg',action='append',default=[])
 a=p.parse_args()
 sha=lambda b: hashlib.sha256(b).hexdigest()
@@ -31,9 +33,25 @@ stock_types={u:status for u,t,status in stock['responses'] if t=='image'}
 computed={v for x in stock['css_images'] for value in x['urls'].values() for v in re.findall(r'https://www\.mozilla\.org[^"\s)]+',value)}
 img_pins=json.loads(a.image_pins.read_bytes())
 publish_roster={row['u']:row for row in json.loads(a.source_roster.read_bytes()) if row['state']=='url-hash-matched'}
-for url in sorted(computed):
+# CSS-computed requests and real HTML src references are distinct origins
+# of evidence. Never treat a failed HTML request as a missing proven asset.
+class ExactImageSources(HTMLParser):
+ def __init__(self):
+  super().__init__(); self.sources=[]
+ def handle_starttag(self,tag,attrs):
+  if tag!='img': return
+  source=[v for k,v in attrs if k=='src']
+  if len(source)==1 and source[0] and not any(k=='srcset' for k,_ in attrs): self.sources.extend(source)
+html=ExactImageSources()
+if a.html_image:
+ html.feed(root.decode('utf-8','strict'));html.close()
+ assert len(set(a.html_image))==len(a.html_image)
+ for u in a.html_image:
+  assert html.sources.count(u)==1 and u in img_pins and u in publish_roster and img_pins[u]['mime']=='image/svg+xml'
+  assert publish_roster[u]['bytes']<=8192
+for url in sorted(computed | set(a.html_image)):
  u=urlsplit(url); assert 'https://'+u.netloc==origin and u.scheme=='https' and not u.query and not u.fragment
- code=stock_types.get(url)
+ code=200 if url in a.html_image else stock_types.get(url)
  if code==200:
   record=img_pins[url]; provenance=publish_roster[url]
   asset_name=Path(record['path']).name
@@ -109,6 +127,6 @@ with server() as (port,seen),tempfile.TemporaryDirectory(prefix='exact-mozilla-n
  else:
   snap=json.loads(data);assert (snap['viewport']['width'],snap['viewport']['height'])==viewport
   (a.out/'native.svg').write_text(snap['svg'])
- info=dict(computed_image_evidence=image_declarations,stock_png_sha256=stock["png_sha256"],binary=sha(a.native.read_bytes()),document_sha256=sha(root),css=css,exit=run.returncode,stdout=len(data),stderr=run.stderr.decode(),wire=seen)
+ info=dict(computed_image_evidence={p:x for p,x in image_declarations.items() if origin+p in computed},html_image_evidence={p:x for p,x in image_declarations.items() if origin+p in a.html_image},stock_png_sha256=stock["png_sha256"],binary=sha(a.native.read_bytes()),document_sha256=sha(root),css=css,exit=run.returncode,stdout=len(data),stderr=run.stderr.decode(),wire=seen)
  (a.out/'report.json').write_text(json.dumps(info,indent=2)+'\n')
  print(info['stderr'])

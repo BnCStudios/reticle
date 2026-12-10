@@ -1,0 +1,446 @@
+{
+  "native_sha256": "0c39a691db59dd2085db6ebbb59a9668918228e9347126b1fa145a2b71c0d648",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cases": [
+    {
+      "name": "original-area-arrangement",
+      "exit": 0,
+      "stderr": "",
+      "stock": {
+        "rows": "12px 18px 20px",
+        "after": 58,
+        "items": [
+          [
+            0,
+            0,
+            32,
+            12
+          ],
+          [
+            34,
+            0,
+            40,
+            12
+          ],
+          [
+            0,
+            38,
+            188,
+            20
+          ],
+          [
+            76,
+            0,
+            112,
+            12
+          ],
+          [
+            0,
+            16,
+            188,
+            18
+          ]
+        ]
+      },
+      "native_boxes": [
+        [
+          0.0,
+          0.0,
+          32.0,
+          12.0
+        ],
+        [
+          34.0,
+          0.0,
+          40.0,
+          12.0
+        ],
+        [
+          0.0,
+          38.0,
+          188.0,
+          20.0
+        ],
+        [
+          76.0,
+          0.0,
+          112.0,
+          12.0
+        ],
+        [
+          0.0,
+          16.0,
+          188.0,
+          18.0
+        ]
+      ],
+      "whole_boxes": true,
+      "exact_boxes": 6,
+      "whole_rgb": true
+    },
+    {
+      "name": "exact-case-and-null-area",
+      "exit": 0,
+      "stderr": "",
+      "stock": {
+        "rows": "12px 18px",
+        "after": 34,
+        "items": [
+          [
+            76,
+            0,
+            50,
+            34
+          ],
+          [
+            0,
+            0,
+            32,
+            34
+          ]
+        ]
+      },
+      "native_boxes": [
+        [
+          76.0,
+          0.0,
+          50.0,
+          34.0
+        ],
+        [
+          0.0,
+          0.0,
+          32.0,
+          34.0
+        ]
+      ],
+      "whole_boxes": true,
+      "exact_boxes": 3,
+      "whole_rgb": true
+    },
+    {
+      "name": "explicit-generated-name-competition",
+      "exit": 0,
+      "stderr": "",
+      "stock": {
+        "rows": "15px",
+        "after": 15,
+        "items": [
+          [
+            0,
+            0,
+            74,
+            15
+          ]
+        ]
+      },
+      "native_boxes": [
+        [
+          0.0,
+          0.0,
+          74.0,
+          15.0
+        ]
+      ],
+      "whole_boxes": true,
+      "exact_boxes": 2,
+      "whole_rgb": true
+    },
+    {
+      "name": "line-suffix-and-explicit-overrides",
+      "exit": 0,
+      "stderr": "",
+      "stock": {
+        "rows": "18px 19px",
+        "after": 41,
+        "items": [
+          [
+            0,
+            0,
+            96,
+            18
+          ],
+          [
+            0,
+            22,
+            42,
+            19
+          ]
+        ]
+      },
+      "native_boxes": [
+        [
+          0.0,
+          0.0,
+          96.0,
+          18.0
+        ],
+        [
+          0.0,
+          22.0,
+          42.0,
+          19.0
+        ]
+      ],
+      "whole_boxes": true,
+      "exact_boxes": 3,
+      "whole_rgb": true
+    },
+    {
+      "name": "named-area-adds-auto-sized-tracks",
+      "exit": 0,
+      "stderr": "",
+      "stock": {
+        "rows": "18px 19px",
+        "after": 41,
+        "items": [
+          [
+            44,
+            0,
+            37,
+            18
+          ],
+          [
+            0,
+            22,
+            81,
+            19
+          ]
+        ]
+      },
+      "native_boxes": [
+        [
+          44.0,
+          0.0,
+          37.0,
+          18.0
+        ],
+        [
+          0.0,
+          22.0,
+          81.0,
+          19.0
+        ]
+      ],
+      "whole_boxes": true,
+      "exact_boxes": 3,
+      "whole_rgb": true
+    },
+    {
+      "name": "negative-lines-count-area-defined-extent",
+      "exit": 0,
+      "stderr": "",
+      "stock": {
+        "rows": "18px 20px",
+        "after": 42,
+        "items": [
+          [
+            78,
+            22,
+            32,
+            20
+          ],
+          [
+            0,
+            0,
+            76,
+            42
+          ]
+        ]
+      },
+      "native_boxes": [
+        [
+          78.0,
+          22.0,
+          32.0,
+          20.0
+        ],
+        [
+          0.0,
+          0.0,
+          76.0,
+          42.0
+        ]
+      ],
+      "whole_boxes": true,
+      "exact_boxes": 3,
+      "whole_rgb": true
+    },
+    {
+      "name": "intrinsic-min-content-stays-non-stretch",
+      "exit": 0,
+      "stderr": "",
+      "stock": {
+        "rows": "11px 75px",
+        "after": 90,
+        "items": [
+          [
+            0,
+            0,
+            32,
+            11
+          ],
+          [
+            0,
+            15,
+            74,
+            17
+          ]
+        ]
+      },
+      "native_boxes": [
+        [
+          0.0,
+          0.0,
+          32.0,
+          11.0
+        ],
+        [
+          0.0,
+          15.0,
+          74.0,
+          17.0
+        ]
+      ],
+      "whole_boxes": true,
+      "exact_boxes": 3,
+      "whole_rgb": true
+    },
+    {
+      "name": "ordinary-grid-template-resets-areas",
+      "exit": 0,
+      "stderr": "",
+      "stock": {
+        "rows": "14px",
+        "after": 14,
+        "items": [
+          [
+            0,
+            0,
+            27,
+            14
+          ]
+        ]
+      },
+      "native_boxes": [
+        [
+          0.0,
+          0.0,
+          27.0,
+          14.0
+        ]
+      ],
+      "whole_boxes": true,
+      "exact_boxes": 2,
+      "whole_rgb": true
+    },
+    {
+      "name": "nonrectangle-held",
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 4, byte 117: UnsupportedValue\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stock": {
+        "rows": "18px 19px 0px 0px",
+        "after": 49,
+        "items": [
+          [
+            170,
+            49,
+            70,
+            0
+          ]
+        ]
+      },
+      "atomic_hold": true
+    },
+    {
+      "name": "inconsistent-width-held",
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 4, byte 117: UnsupportedValue\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stock": {
+        "rows": "18px 19px 0px 0px",
+        "after": 49,
+        "items": [
+          [
+            170,
+            49,
+            70,
+            0
+          ]
+        ]
+      },
+      "atomic_hold": true
+    },
+    {
+      "name": "unknown-area-held",
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope\n",
+      "stock": {
+        "rows": "18px 19px 0px 0px",
+        "after": 49,
+        "items": [
+          [
+            170,
+            49,
+            70,
+            0
+          ]
+        ]
+      },
+      "atomic_hold": true
+    },
+    {
+      "name": "variable-string-lifetime-held",
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 4, byte 117: UnsupportedValue\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stock": {
+        "rows": "18px 19px",
+        "after": 41,
+        "items": [
+          [
+            0,
+            0,
+            96,
+            18
+          ]
+        ]
+      },
+      "atomic_hold": true
+    },
+    {
+      "name": "multi-pattern-forward-offset-held",
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope\n",
+      "stock": {
+        "rows": "18px 19px",
+        "after": 41,
+        "items": [
+          [
+            24,
+            0,
+            42,
+            18
+          ]
+        ]
+      },
+      "atomic_hold": true
+    },
+    {
+      "name": "auto-repeat-named-extent-held",
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 5 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope\n",
+      "stock": {
+        "rows": "18px",
+        "after": 18,
+        "items": [
+          [
+            22,
+            0,
+            20,
+            18
+          ]
+        ]
+      },
+      "atomic_hold": true
+    }
+  ]
+}

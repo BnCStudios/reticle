@@ -57,6 +57,132 @@ pub const Name = struct {
     }
 };
 
+/// Borrow only the stable authored source string, never variable scratch.
+pub const Areas = struct {
+    raw: []const u8 = "",
+    rows: u8 = 0,
+    columns: u8 = 0,
+
+    const max_side = 8;
+    const Cells = struct { names: [max_side]?[]const u8 = @splat(null), len: usize = 0 };
+
+    fn row(input: *[]const u8) Error!?Cells {
+        const raw = std.mem.trimStart(u8, input.*, space);
+        if (raw.len == 0) return null;
+        const quote = raw[0];
+        if (quote != '\'' and quote != '"') return error.UnsupportedValue;
+        const end = std.mem.indexOfScalarPos(u8, raw, 1, quote) orelse return error.UnsupportedValue;
+        const content = raw[1..end];
+        input.* = raw[end + 1 ..];
+        var cells: Cells = .{};
+        var i: usize = 0;
+        while (i < content.len) {
+            const c = content[i];
+            if (std.mem.indexOfScalar(u8, space, c) != null) {
+                if (c != ' ' and c != '\t') return error.UnsupportedValue;
+                i += 1;
+                continue;
+            }
+            if (cells.len == max_side) return error.UnsupportedValue;
+            const start = i;
+            if (c == '.') {
+                while (i < content.len and content[i] == '.') i += 1;
+            } else {
+                while (i < content.len and (std.ascii.isAlphanumeric(content[i]) or
+                    content[i] == '-' or content[i] == '_')) i += 1;
+                if (i == start) return error.UnsupportedValue;
+                const token = content[start..i];
+                _ = try Name.parse(token);
+                cells.names[cells.len] = token;
+            }
+            cells.len += 1;
+        }
+        if (cells.len == 0) return error.UnsupportedValue;
+        return cells;
+    }
+
+    pub fn parse(value: []const u8) Error!Areas {
+        const text = std.mem.trim(u8, value, space);
+        if (std.ascii.eqlIgnoreCase(text, "none")) return .{};
+        if (text.len == 0 or text.len > 2048) return error.UnsupportedValue;
+        var rest = text;
+        var matrix: [max_side]Cells = undefined;
+        var height: usize = 0;
+        var width: usize = 0;
+        while (try row(&rest)) |cells| {
+            if (height == max_side or (height != 0 and cells.len != width)) return error.UnsupportedValue;
+            matrix[height] = cells;
+            height += 1;
+            width = cells.len;
+        }
+        if (height == 0) return error.UnsupportedValue;
+        for (0..height) |y| for (0..width) |x| {
+            const token = matrix[y].names[x] orelse continue;
+            var down = y;
+            var right = x;
+            var count: usize = 0;
+            var ox = x;
+            var oy = y;
+            for (0..height) |j| for (0..width) |i| {
+                if (matrix[j].names[i]) |n| if (std.mem.eql(u8, n, token)) {
+                    ox = @min(ox, i);
+                    oy = @min(oy, j);
+                    right = @max(right, i);
+                    down = @max(down, j);
+                    count += 1;
+                };
+            };
+            if ((down - oy + 1) * (right - ox + 1) != count) return error.UnsupportedValue;
+        };
+        return .{ .raw = text, .rows = @intCast(height), .columns = @intCast(width) };
+    }
+
+    fn edge(self: Areas, name: []const u8, inline_axis: bool, start: bool) ?u8 {
+        if (name.len == 0) return null;
+        var rest = self.raw;
+        var low: usize = max_side;
+        var high: usize = 0;
+        for (0..self.rows) |y| {
+            const cells = (row(&rest) catch unreachable) orelse unreachable;
+            for (cells.names[0..cells.len], 0..) |maybe, x| if (maybe) |n| {
+                if (std.mem.eql(u8, name, n)) {
+                    const coordinate = if (inline_axis) x else y;
+                    low = @min(low, coordinate);
+                    high = @max(high, coordinate);
+                }
+            };
+        }
+        if (low == max_side) return null;
+        return @intCast(if (start) low + 1 else high + 2);
+    }
+
+    fn first(a: ?u8, b: ?u8) ?u8 {
+        return if (a) |x| if (b) |y| @min(x, y) else x else b;
+    }
+
+    /// Bare names prefer the suffixed area-like line. Explicit and implicit
+    /// names with identical spelling are searched in grid line order.
+    pub fn resolve(self: Areas, lines: ?List, name: Name, inline_axis: bool, from_start: bool) ?u8 {
+        const suffix = if (from_start) "-start" else "-end";
+        const word = name.slice();
+        var inferred = self.edge(word, inline_axis, from_start);
+        if (lines) |track_list| for (track_list.names[0..track_list.named_len]) |entry| {
+            const name_with_edge = entry.name.slice();
+            if (name_with_edge.len == word.len + suffix.len and std.mem.startsWith(u8, name_with_edge, word) and
+                std.mem.eql(u8, name_with_edge[word.len..], suffix)) inferred = first(inferred, entry.line);
+        };
+        if (inferred != null) return inferred;
+        inline for (.{ "-start", "-end" }, 0..) |edge_suffix, i| {
+            if (std.mem.endsWith(u8, word, edge_suffix))
+                inferred = first(inferred, self.edge(word[0 .. word.len - edge_suffix.len], inline_axis, i == 0));
+        }
+        if (lines) |track_list| for (track_list.names[0..track_list.named_len]) |entry| {
+            if (std.mem.eql(u8, entry.name.slice(), word)) inferred = first(inferred, entry.line);
+        };
+        return inferred;
+    }
+};
+
 pub const List = struct {
     tracks: [8]Track = undefined,
     len: u8 = 0,
@@ -392,4 +518,21 @@ test "large fixed repeats preserve full track identity without inflating rule st
     try std.testing.expectEqual(@as(?u32, 2_000_000), mixed.trackAt(9).flex);
     for ([_][]const u8{ "repeat(33,1fr)", "repeat(12,1fr) auto", "[x] repeat(12,1fr)", "10px repeat(12,1fr)" }) |raw|
         try std.testing.expectError(error.UnsupportedValue, List.parse(raw));
+}
+
+test "named template tracks preserve rectangle shape, exact case, null runs and implicit explicit edge ordering" {
+    const map = try Areas.parse("\"thumb type cat cat\" 'preview preview preview preview' \"author author author author\"");
+    try std.testing.expectEqual(3, map.rows);
+    try std.testing.expectEqual(4, map.columns);
+    try std.testing.expectEqual(@as(?u8, 3), map.resolve(null, (try Line.parse("cat")).named, true, true));
+    try std.testing.expectEqual(@as(?u8, 5), map.resolve(null, (try Line.parse("cat")).named, true, false));
+    try std.testing.expectEqual(@as(?u8, 3), map.resolve(null, (try Line.parse("preview-end")).named, false, true));
+    try std.testing.expectEqual(@as(?u8, null), map.resolve(null, (try Line.parse("CAT")).named, true, true));
+    try std.testing.expectEqual(@as(?u8, 1), map.resolve(try List.parse("[cat-start] 20px 30px 40px 50px"), (try Line.parse("cat")).named, true, true));
+    const empty = try Areas.parse("\"a...B\"");
+    try std.testing.expectEqual(3, empty.columns);
+    try std.testing.expectEqual(@as(?u8, 3), empty.resolve(null, (try Line.parse("B")).named, true, true));
+    try std.testing.expectEqual(0, (try Areas.parse("none")).rows);
+    for ([_][]const u8{ "\"\"", "\"a a\" \"a b\"", "\"a . a\"", "\"a b\" \"c\"", "\"a/b\"", "\"one two three four five six seven eight nine\"", "\"a\\\\62\"" }) |raw|
+        try std.testing.expectError(error.UnsupportedValue, Areas.parse(raw));
 }

@@ -230,7 +230,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         }
         if (css_profile.archiveEscapes()) {
             var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
-            if (cascade.archiveRequiredWhereClass(selector, &decoded)) |class| {
+            if (cascade.archiveRequiredSingleLogicalClass(selector, &decoded)) |class| {
                 if (!index.contains(index.ctx, .class, class)) {
                     recordAbsent(receipt, trace, selector, index, false, false);
                     continue;
@@ -464,6 +464,35 @@ test "long escaped single-class proof omits only certified absent selectors" {
     receipt = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
         allocator, allocator, selector ++ ",p{unknown-proof-field:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
+    ));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "archive single positive is-branch must prove absence and cannot drop a live or alternative class" {
+    const raw = ":is(.p\\.a>*){margin-bottom:5cqw}";
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "p.a"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var receipt: Receipt = .{};
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const projected = try projectLayeredWithOffsets(a, a, raw ++ "p{color:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("p{color:red}", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    present = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, raw, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    present = false;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
+        a, a, ":is(.p\\.a>*,p){margin-bottom:5cqw}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
     ));
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
 }

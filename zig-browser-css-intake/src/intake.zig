@@ -1339,6 +1339,16 @@ fn gridContentAlignment(value: cascade.JustifyContent, inline_axis: bool) !layou
     };
 }
 
+fn gridAreaTrackExtent(allocator: std.mem.Allocator, explicit: []const layout.grid.Track, auto_tracks: []const layout.grid.Track, extent: u8) ![]const layout.grid.Track {
+    if (explicit.len >= extent) return explicit;
+    if (extent > layout.grid.max_tracks or auto_tracks.len > 1) return error.UnsupportedGridScope;
+    const expanded = try allocator.alloc(layout.grid.Track, extent);
+    @memcpy(expanded[0..explicit.len], explicit);
+    for (expanded[explicit.len..], 0..) |*track, i|
+        track.* = if (auto_tracks.len == 0) .auto else auto_tracks[i % auto_tracks.len];
+    return expanded;
+}
+
 fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, static_visible: bool) !layout.GridTemplate {
     if (style.align_items != null and style.align_items != .normal and style.align_items != .stretch and style.align_items != .center)
         return error.UnsupportedGridScope;
@@ -1346,13 +1356,21 @@ fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, static_vi
     const subgrid_columns = style.grid_template_columns != null and style.grid_template_columns.?.subgrid;
     const justify = style.justify_content orelse .normal;
     const align_content = style.align_content orelse .normal;
+    const areas = style.grid_template_areas orelse cascade.Grid.Areas{};
+    if (areas.rows != 0 and ((style.grid_template_columns != null and style.grid_template_columns.?.auto_repeat != null) or
+        (style.grid_template_rows != null and style.grid_template_rows.?.auto_repeat != null)))
+        return error.UnsupportedGridScope;
+    const explicit_columns = try gridTracks(allocator, style.grid_template_columns);
+    const explicit_rows = try gridTracks(allocator, style.grid_template_rows);
+    const auto_rows = try gridTracks(allocator, style.grid_auto_rows);
+    const auto_columns = try gridTracks(allocator, style.grid_auto_columns);
     return .{
         .subgrid_columns = subgrid_columns,
         .subgrid_column_gap = if (subgrid_columns and style.column_gap != null and style.column_gap.? == .px) style.column_gap.?.px else null,
-        .columns = try gridTracks(allocator, style.grid_template_columns),
-        .rows = try gridTracks(allocator, style.grid_template_rows),
-        .auto_rows = try gridTracks(allocator, style.grid_auto_rows),
-        .auto_columns = try gridTracks(allocator, style.grid_auto_columns),
+        .columns = if (subgrid_columns) explicit_columns else try gridAreaTrackExtent(allocator, explicit_columns, auto_columns, areas.columns),
+        .rows = try gridAreaTrackExtent(allocator, explicit_rows, auto_rows, areas.rows),
+        .auto_rows = auto_rows,
+        .auto_columns = auto_columns,
         .row_repeat = if (style.grid_template_rows) |r| if (r.auto_repeat) |range| .{ .start = range.start, .len = range.len, .collapse = range.collapse } else null else null,
         .column_repeat = if (style.grid_template_columns) |c| if (c.auto_repeat) |range| .{ .start = range.start, .len = range.len, .collapse = range.collapse } else null else null,
         .mode = switch (style.grid_auto_flow orelse .row) {
@@ -1375,13 +1393,21 @@ fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, static_vi
     };
 }
 
-fn gridAuthoredLine(source: ?cascade.Grid.Line, parent: ?cascade.Grid.List, startward: bool) !layout.grid.Line {
+fn gridAuthoredLine(source: ?cascade.Grid.Line, parent: ?cascade.Grid.List, areas: ?cascade.Grid.Areas, inline_axis: bool, startward: bool) !layout.grid.Line {
     return switch (source orelse .auto) {
         .auto => .auto,
         .line => |n| .{ .positive = n },
         .from_end => |n| .{ .from_end = n },
         .span => |n| .{ .span = n },
-        .named => |name| .{ .positive = (parent orelse return error.UnsupportedGridScope).resolveName(name, startward) orelse return error.UnsupportedGridScope },
+        .named => |name| name: {
+            if (areas) |specified| if (specified.rows != 0) {
+                // Subgrid names also depend on the inherited parent span,
+                // which is not established by this mapped child style.
+                if (parent != null and parent.?.subgrid) return error.UnsupportedGridScope;
+                break :name .{ .positive = specified.resolve(parent, name, inline_axis, startward) orelse return error.UnsupportedGridScope };
+            };
+            break :name .{ .positive = (parent orelse return error.UnsupportedGridScope).resolveName(name, startward) orelse return error.UnsupportedGridScope };
+        },
     };
 }
 
@@ -1400,10 +1426,10 @@ fn mapGridItem(style: cascade.Style, container: cascade.Style) !layout.grid.Item
     _ = try gridSelfAlignment(style.align_self, false);
     _ = try gridSelfAlignment(style.justify_self, true);
     return .{ .authored = .{
-        .row_start = try gridAuthoredLine(style.grid_row_start, container.grid_template_rows, true),
-        .row_end = try gridAuthoredLine(style.grid_row_end, container.grid_template_rows, false),
-        .column_start = try gridAuthoredLine(style.grid_column_start, container.grid_template_columns, true),
-        .column_end = try gridAuthoredLine(style.grid_column_end, container.grid_template_columns, false),
+        .row_start = try gridAuthoredLine(style.grid_row_start, container.grid_template_rows, container.grid_template_areas, false, true),
+        .row_end = try gridAuthoredLine(style.grid_row_end, container.grid_template_rows, container.grid_template_areas, false, false),
+        .column_start = try gridAuthoredLine(style.grid_column_start, container.grid_template_columns, container.grid_template_areas, true, true),
+        .column_end = try gridAuthoredLine(style.grid_column_end, container.grid_template_columns, container.grid_template_areas, true, false),
     } };
 }
 
@@ -4513,6 +4539,7 @@ fn solitaryInlineGrid(doc: dom.Document, indexes: []const NodeInfo, at: usize, s
 
 fn simpleInlineGridStyle(style: cascade.Style) bool {
     return style.grid_template_columns == null and style.grid_template_rows == null and
+        (style.grid_template_areas == null or style.grid_template_areas.?.rows == 0) and
         style.grid_auto_columns == null and style.grid_auto_rows == null and style.grid_auto_flow == null and
         style.row_gap == null and style.column_gap == null and style.justify_content == null and
         style.align_items == null and style.align_content == null and

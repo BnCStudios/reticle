@@ -14,7 +14,7 @@ pub const Result = struct {
 const Error = error{UnsupportedBackgroundSvg};
 const Attribute = struct { name: []const u8, value: []const u8 };
 const Tag = struct {
-    attrs: [8]Attribute = undefined,
+    attrs: [12]Attribute = undefined,
     len: usize = 0,
     self_closing: bool = false,
     pub fn attr(t: *const Tag, name: []const u8) ?[]const u8 {
@@ -27,7 +27,7 @@ fn isSpace(c: u8) bool {
     return std.mem.indexOfScalar(u8, B.ws, c) != null;
 }
 fn isName(c: u8) bool {
-    return std.ascii.isAlphabetic(c) or c == '-';
+    return std.ascii.isAlphabetic(c) or c == '-' or c == ':';
 }
 fn readTag(rest: *[]const u8, name: []const u8) Error!Tag {
     const raw = B.trim(rest.*);
@@ -122,12 +122,82 @@ fn readSvg(encoded: []const u8, scratch: []u8) !Intrinsic {
 
 pub const ExpectedDimensions = struct { width: f64, height: f64 };
 
+const ClassFill = struct { name: []const u8, fill: svg.Paint };
+
+fn localClass(name: []const u8) bool {
+    if (name.len == 0 or name.len > 64 or !(std.ascii.isAlphabetic(name[0]) or name[0] == '_')) return false;
+    for (name) |c| if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-') return false;
+    return true;
+}
+
+/// Parse only a leading list of equally specific, simple .class selectors.
+/// Nothing read here is re-emitted as CSS/XML; only typed path paint survives.
+fn hostedClassFills(raw: *[]const u8, fills: *[8]ClassFill) ![]const ClassFill {
+    raw.* = B.trim(raw.*);
+    if (!std.mem.startsWith(u8, raw.*, "<style>")) return fills[0..0];
+    const start = raw.*["<style>".len..];
+    const end = std.mem.indexOf(u8, start, "</style>") orelse return error.UnsupportedBackgroundSvg;
+    raw.* = start[end + "</style>".len ..];
+    var css = B.trim(start[0..end]);
+    var n: usize = 0;
+    while (css.len != 0) {
+        if (n == fills.len or css[0] != '.') return error.UnsupportedBackgroundSvg;
+        const brace = std.mem.indexOfScalar(u8, css, '{') orelse return error.UnsupportedBackgroundSvg;
+        if (brace < 2) return error.UnsupportedBackgroundSvg;
+        const name = B.trim(css[1..brace]);
+        if (!localClass(name)) return error.UnsupportedBackgroundSvg;
+        const tail = css[brace + 1 ..];
+        const close = std.mem.indexOfScalar(u8, tail, '}') orelse return error.UnsupportedBackgroundSvg;
+        const declaration = B.trim(tail[0..close]);
+        const colon = std.mem.indexOfScalar(u8, declaration, ':') orelse return error.UnsupportedBackgroundSvg;
+        if (!std.mem.eql(u8, B.trim(declaration[0..colon]), "fill")) return error.UnsupportedBackgroundSvg;
+        var color = B.trim(declaration[colon + 1 ..]);
+        if (std.mem.endsWith(u8, color, ";")) color = B.trim(color[0 .. color.len - 1]);
+        // Only literal SVG colors; no contextual colors, escapes, CSS-wide
+        // substitution, or importance cascade in the closed subset.
+        if (!std.ascii.eqlIgnoreCase(color, "none")) {
+            if (color.len != 4 and color.len != 7) return error.UnsupportedBackgroundSvg;
+            if (color[0] != '#') return error.UnsupportedBackgroundSvg;
+            for (color[1..]) |byte| _ = std.fmt.charToDigit(byte, 16) catch return error.UnsupportedBackgroundSvg;
+        }
+        fills[n] = .{ .name = name, .fill = try svg.optionalPaint(color) };
+        n += 1;
+        css = B.trim(tail[close + 1 ..]);
+    }
+    return fills[0..n];
+}
+
+/// Export metadata is inert in this filter-free, leaf-path-only XML subset.
+fn verifyHostedMetadata(name: []const u8, value: []const u8) !void {
+    if (std.mem.eql(u8, name, "xml:space")) {
+        if (std.mem.eql(u8, value, "default") or std.mem.eql(u8, value, "preserve")) return;
+    } else if (std.mem.eql(u8, name, "id")) {
+        if (localClass(value)) return;
+    } else if (std.mem.eql(u8, name, "version")) {
+        if (std.mem.eql(u8, value, "1.0") or std.mem.eql(u8, value, "1.1")) return;
+    } else if (std.mem.eql(u8, name, "x") or std.mem.eql(u8, name, "y")) {
+        if (std.mem.eql(u8, value, "0")) return;
+    } else if (std.mem.eql(u8, name, "style")) {
+        const prefix = "enable-background:";
+        if (std.mem.startsWith(u8, value, prefix)) {
+            var declaration = B.trim(value[prefix.len..]);
+            if (std.mem.endsWith(u8, declaration, ";")) declaration = B.trim(declaration[0 .. declaration.len - 1]);
+            if (std.mem.eql(u8, declaration, "new") or std.mem.eql(u8, declaration, "accumulate")) return;
+            if (std.mem.startsWith(u8, declaration, "new ")) {
+                _ = try svg.viewBox(declaration["new ".len..]);
+                return;
+            }
+        }
+    }
+    return error.UnsupportedBackgroundSvg;
+}
+
 /// Parse already authenticated raw bytes. Deliberately excludes external
-/// references, styles/scripts, transforms, strokes, groups, masks and clips.
+/// references, arbitrary styles/scripts, transforms, strokes, groups, masks and clips.
 /// Namespace, explicit attributes and a finite path grammar are all checked.
 pub fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsic {
     if (bytes.len == 0 or bytes.len > 8192) return error.UnsupportedBackgroundSvg;
-    for (bytes) |c| if ((c < 0x20 and !isSpace(c)) or c > 0x7e) return error.UnsupportedBackgroundSvg;
+    for (bytes) |c| if ((c < 0x20 and (c != ' ' and c != '\t' and c != '\n' and c != '\r')) or c > 0x7e) return error.UnsupportedBackgroundSvg;
     var raw = bytes;
     const host = try readTag(&raw, "svg");
     if (host.self_closing or !std.mem.eql(u8, host.attr("xmlns") orelse "", "http://www.w3.org/2000/svg"))
@@ -136,7 +206,7 @@ pub fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsi
         const allowed = for ([_][]const u8{ "xmlns", "viewBox", "width", "height", "fill" }) |name| {
             if (std.mem.eql(u8, attr.name, name)) break true;
         } else false;
-        if (!allowed) return error.UnsupportedBackgroundSvg;
+        if (!allowed) try verifyHostedMetadata(attr.name, attr.value);
     }
     const vb = try svg.viewBox(host.attr("viewBox") orelse return error.UnsupportedBackgroundSvg);
     const w = host.attr("width");
@@ -153,6 +223,8 @@ pub fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsi
         .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
     if (default_paint == .current_color) return error.UnsupportedBackgroundSvg;
     var picture: svg.Picture = .{ .view_box = vb };
+    var fills: [8]ClassFill = undefined;
+    const stylesheet = try hostedClassFills(&raw, &fills);
     var paths_seen: usize = 0;
     while (!std.mem.eql(u8, B.trim(raw), "</svg>")) {
         if (paths_seen == picture.paths.len) return error.UnsupportedBackgroundSvg;
@@ -165,12 +237,22 @@ pub fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsi
         }
         for (path.attrs[0..path.len]) |attr| {
             if (!std.mem.eql(u8, attr.name, "d") and !std.mem.eql(u8, attr.name, "fill") and
-                !std.mem.eql(u8, attr.name, "fill-rule"))
+                !std.mem.eql(u8, attr.name, "fill-rule") and !std.mem.eql(u8, attr.name, "class"))
                 return error.UnsupportedBackgroundSvg;
         }
         const data = path.attr("d") orelse return error.UnsupportedBackgroundSvg;
         try svg.validatePath(data);
-        const paint = if (path.attr("fill")) |v| try svg.optionalPaint(v) else default_paint;
+        var paint = if (path.attr("fill")) |v| try svg.optionalPaint(v) else default_paint;
+        if (path.attr("class")) |classes| {
+            var tokens = std.mem.tokenizeAny(u8, classes, " \n\t\r");
+            while (tokens.next()) |class| if (!localClass(class)) return error.UnsupportedBackgroundSvg;
+            for (stylesheet) |entry| {
+                tokens.reset();
+                while (tokens.next()) |class| {
+                    if (std.mem.eql(u8, class, entry.name)) paint = entry.fill;
+                }
+            }
+        }
         const rule: svg.Rule = if (path.attr("fill-rule")) |v| rule: {
             if (std.mem.eql(u8, v, "nonzero")) break :rule .nonzero;
             if (std.mem.eql(u8, v, "evenodd")) break :rule .evenodd;

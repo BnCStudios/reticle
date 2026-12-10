@@ -345,6 +345,7 @@ pub const Style = struct {
     display: ?Display = null,
     grid_template_columns: ?Grid.List = null,
     grid_template_rows: ?Grid.List = null,
+    grid_template_areas: ?Grid.Areas = null,
     grid_auto_columns: ?Grid.List = null,
     grid_auto_rows: ?Grid.List = null,
     grid_auto_flow: ?Grid.Flow = null,
@@ -1798,15 +1799,18 @@ fn decodeClassProofToken(ident_bytes: []const u8, buffer: []u8) ?[]const u8 {
     return buffer[0..n];
 }
 
-/// Whole selector consisting of one :where() with exactly one parsed
-/// complex branch. A positive top-level class in that branch is necessary.
-pub fn archiveRequiredWhereClass(source: []const u8, decoded: []u8) ?[]const u8 {
-    if (source.len == 0 or source.len > max_selector_bytes or !std.ascii.startsWithIgnoreCase(source, ":where(")) return null;
+/// Whole selector consisting of one positive :where() or :is() with
+/// exactly one parsed complex branch. A top-level class in that branch
+/// is necessary. Never infer absence from a forgiven alternative.
+pub fn archiveRequiredSingleLogicalClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    if (source.len == 0 or source.len > max_selector_bytes or
+        (!std.ascii.startsWithIgnoreCase(source, ":where(") and !std.ascii.startsWithIgnoreCase(source, ":is("))) return null;
     var i: usize = 0;
     var generated: ?GeneratedTarget = null;
     const whole = parseCompoundDepth(source, &i, .start, &generated, .{ .escaped_classes = true }) catch return null;
     if (i != source.len or generated != null or whole.tag != null or whole.id != null or whole.class_count != 0 or
-        whole.tests_count != 1 or whole.tests[0] != .logical or whole.tests[0].logical.kind != .where) return null;
+        whole.tests_count != 1 or whole.tests[0] != .logical or
+        (whole.tests[0].logical.kind != .where and whole.tests[0].logical.kind != .any)) return null;
     const args = whole.tests[0].logical.args;
     var parts: [max_selector_parts]Compound = undefined;
     i = 0;
@@ -2822,7 +2826,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?Height) return if (std.mem.eql(u8, field, "max_height")) .none else .auto;
     if (comptime @FieldType(Style, field) == ?ListStyle) return .disc;
     if (comptime @FieldType(Style, field) == ?ListStylePosition) return .outside;
-    if (comptime @FieldType(Style, field) == ?Grid.List) return .{};
+    if (comptime @FieldType(Style, field) == ?Grid.List or @FieldType(Style, field) == ?Grid.Areas) return .{};
     if (comptime @FieldType(Style, field) == ?Grid.Flow) return .row;
     if (comptime @FieldType(Style, field) == ?MarginLength) return .{ .px = 0 };
     if (comptime std.mem.eql(u8, field, "font_size")) return font.initial_px;
@@ -3059,6 +3063,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             try Grid.List.autoTracks(value)
         else
             try Grid.List.parse(value),
+        Grid.Areas => try Grid.Areas.parse(value),
         Grid.Flow => if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) .row else try Grid.Flow.parse(value),
         Grid.Line => try Grid.Line.parse(value),
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
@@ -4276,6 +4281,14 @@ fn placeSelfPair(raw: []const u8) ParseError![2]AlignSelf {
 
 // Keep property-specialized parser scratch in its own bounded call frame.
 noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
+    if (comptime @FieldType(Style, field) == ?Grid.Areas) {
+        // A deferred variable expansion would not have stable rule lifetime.
+        if (deferred) return error.UnsupportedValue;
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, Grid.Areas{}, important);
+    }
+
     if (comptime std.mem.eql(u8, field, "cursor")) {
         if (deferred) return error.UnsupportedValue;
         return switch (CursorValue.parse(value) catch return error.UnsupportedValue) {
@@ -5255,6 +5268,8 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
             const none = std.ascii.eqlIgnoreCase(value, "none");
             const slash = if (wide or none) null else std.mem.indexOfScalar(u8, value, '/') orelse return error.UnsupportedValue;
+            try putLonghand(&declarations, "grid_template_areas", comptime fieldIndex("grid_template_areas"),
+                if (wide) value else "none", false, important);
             inline for (.{ "grid_template_rows", "grid_template_columns" }, 0..) |field, axis| {
                 const index = comptime fieldIndex(field);
                 if (wide) try putLonghand(&declarations, field, index, value, false, important) else {
@@ -8342,9 +8357,9 @@ test "captured complex where keeps escaped names, direct parent, negated last-ch
     try std.testing.expectEqual(Width{ .px = 13 }, (try program.computeWithContext(leaf, &.{.{ .tag = "div", .classes = &.{"a,b"} }}, null)).width.?);
     try std.testing.expectError(error.UnsupportedSelector, parse(css));
     var decoded: [128]u8 = undefined;
-    try std.testing.expectEqualStrings("sp.5", archiveRequiredWhereClass(":where(.sp\\.5>:not(:last-child))", &decoded).?);
-    try std.testing.expect(archiveRequiredWhereClass(":where(.sp\\.5, .other)", &decoded) == null);
-    try std.testing.expect(archiveRequiredWhereClass(":where(:not(.sp\\.5))", &decoded) == null);
+    try std.testing.expectEqualStrings("sp.5", archiveRequiredSingleLogicalClass(":where(.sp\\.5>:not(:last-child))", &decoded).?);
+    try std.testing.expect(archiveRequiredSingleLogicalClass(":where(.sp\\.5, .other)", &decoded) == null);
+    try std.testing.expect(archiveRequiredSingleLogicalClass(":where(:not(.sp\\.5))", &decoded) == null);
 }
 pub const BoxDecorationBreak = enum { slice, clone };
 pub const TextBoxTrim = enum { none, start, end, both };
@@ -8481,4 +8496,18 @@ test "closed archive-only initial transition bindings preserve ordinary declarat
     try std.testing.expectEqual(@as(?f64, 0.25), (try compiled.compute(.{ .tag = "p" })).opacity);
     try std.testing.expectError(error.UnsupportedProperty, parseInto(source, .archive_certified_linked, compiled));
     try std.testing.expectError(error.UnsupportedValue, parseInto("p{transition-duration:var(--dur,env(foo))}", .archive_initial_certified_linked, compiled));
+}
+
+test "positive single is-child wildcard admits exact class absence only" {
+    var out: [128]u8 = undefined;
+    const css = ":is(.\\*\\:mb-\\[5cqw\\]>*)";
+    try std.testing.expectEqualStrings("*:mb-[5cqw]", archiveRequiredSingleLogicalClass(css, &out).?);
+    for ([_][]const u8{ css ++ ",span", ":is(.a>*,span)", ":is(.a),span", ":is(:not(.a)>*)", ":not(.a>*)", ":is(> .a)", ":is(.a>>*)" }) |selector|
+        try std.testing.expect(archiveRequiredSingleLogicalClass(selector, &out) == null);
+    var program: Program = undefined;
+    try parseInto(css ++ "{margin-bottom:12px}", .archive_certified_linked, &program);
+    const live = Element{ .tag = "div", .classes = &.{"*:mb-[5cqw]"} };
+    const child = Element{ .tag = "span" };
+    try std.testing.expect((try program.computeWithContext(child, &.{live}, null)).margin_bottom != null);
+    try std.testing.expect((try program.computeWithContext(child, &.{}, null)).margin_bottom == null);
 }
