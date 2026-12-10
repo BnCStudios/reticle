@@ -6671,6 +6671,15 @@ pub fn parseExactInitialArchiveCapture(source: []const u8, program: *Program, ar
     program.sparse_invalid_registration_defaults = true;
 }
 
+/// Allocate exactly the already measured linked syntax. The managed
+/// one-shot caller owns receipt provenance; this never changes linked
+/// selectors/declarations policy or enables archive-only property behavior.
+pub fn parseMeasuredQuietLinkedCapture(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, measured: ExactArchiveCapacity) (ParseError || error{OutOfMemory})!void {
+    if (source.len > max_linked_source) return error.SourceLimit;
+    try measured.validate();
+    try parseCaptureWithCapacity(source, program, arena, marks, .linked, measured, true);
+}
+
 fn parseCaptureWithBudget(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: bool) (ParseError || error{OutOfMemory})!void {
     if (!profile.certifiedLinked() or source.len > max_linked_source) return error.SourceLimit;
     try parseCaptureWithCapacity(source, program, arena, marks, profile, .{
@@ -9879,4 +9888,19 @@ test "archive input proofs separate escaped required focus-visible activation an
     try std.testing.expect(!archiveAllArmsRequireInput(".a:focus-visible", .active));
     try std.testing.expectError(error.UnsupportedSelector, parse(".a:focus-visible{color:red}"));
     try std.testing.expectError(error.UnsupportedSelector, parse(".a:active{color:red}"));
+}
+
+
+test "measured quiet linked capacity preserves exact counts and portable declarations" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const program = try allocator.create(Program);
+    const body = "main>p,main>div{color:red}";
+    const exact: ExactArchiveCapacity = .{ .rules = 1, .selectors = 2, .compounds = 4 };
+    try parseMeasuredQuietLinkedCapture(body, program, allocator, null, exact);
+    try std.testing.expectEqual(@as(usize, 4), program.parts_count);
+    try std.testing.expect(!program.sparse_invalid_registration_defaults);
+    try std.testing.expectError(error.InvalidSyntax, parseMeasuredQuietLinkedCapture(body, program, allocator, null, .{ .rules = 1, .selectors = 2, .compounds = 5 }));
+    try std.testing.expectError(error.SelectorLimit, parseMeasuredQuietLinkedCapture(body, program, allocator, null, .{ .rules = 1, .selectors = 2, .compounds = 3 }));
 }

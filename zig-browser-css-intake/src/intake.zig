@@ -5907,8 +5907,23 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         trace.exact_archive_capacity = capacity;
         break :sized capacity;
     } else null;
+    const exact_quiet_linked = if (!wide_capture_lists and loader != null and attrs == null and candidate == null and
+        prefs.allowsProgrammaticCss(.immutable_html) and prefs.reference_runtime == .chromium_158_linux_headless_stock and
+        prefs.scroll_behavior == .static_fixed_offset and !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
+        receipt != null) sized: {
+        const trace = receipt.?;
+        const capacity: cascade.ExactArchiveCapacity = .{
+            .rules = trace.rules_admitted,
+            .selectors = trace.retained_selectors,
+            .compounds = trace.retained_compounds,
+        };
+        trace.exact_archive_capacity = capacity;
+        break :sized capacity;
+    } else null;
     if (candidate) |compiled|
         try cascade.parseCompactLayeredInto(compiler_source, .container_inline, sheet, proof_storage.allocator(), compiled.layer_marks)
+    else if (exact_quiet_linked) |capacity|
+        try cascade.parseMeasuredQuietLinkedCapture(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, capacity)
     else if (exact_initial_archive) |capacity|
         try cascade.parseExactInitialArchiveCapture(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, capacity)
     else if (measured_capture_rules)

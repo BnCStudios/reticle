@@ -1,0 +1,49 @@
+{
+  "renderer_sha256": "6c917ddded94bb71a89199d3ca928ae04797cf45632200a12a84dacf67e106f0",
+  "cases": [
+    {
+      "offset_y": 0,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: UnsupportedPlaceholderScope\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: UnsupportedPlaceholderScope"
+    },
+    {
+      "offset_y": 160,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: UnsupportedPlaceholderScope\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: UnsupportedPlaceholderScope"
+    },
+    {
+      "offset_y": 228,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: UnsupportedPlaceholderScope\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: UnsupportedPlaceholderScope"
+    },
+    {
+      "offset_y": 229,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: UnsupportedPlaceholderScope\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: UnsupportedPlaceholderScope"
+    }
+  ]
+}

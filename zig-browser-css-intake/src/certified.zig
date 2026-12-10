@@ -282,8 +282,8 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             }
         }
         if (css_profile.archiveEscapes() and index.initial_pointer_outside and
-            (cascade.archivePositiveHoverFor(selector, escaped) or cascade.archiveRequiredNestedHover(selector) or
-                cascade.archiveRequiredFileButtonHostHover(selector)))
+            ((if (escaped) cascade.archiveAllArmsRequireInput(selector, .hover) else cascade.archivePositiveHoverFor(selector, false)) or
+                cascade.archiveRequiredNestedHover(selector) or cascade.archiveRequiredFileButtonHostHover(selector)))
         {
             receipt.rules_proven_absent += 1;
             receipt.rules_requiring_initial_pointer_absence += 1;
@@ -1250,4 +1250,36 @@ test "certificate counts only retained selector grammar and verifies compiler di
         .selectors = receipt.retained_selectors,
         .compounds = receipt.retained_compounds,
     });
+}
+
+test "typed escaped hover lists require positive input in every arm" {
+    const Present = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = Present.contains, .initial_pointer_outside = true };
+    const pair = ".group:hover .group-hover\\:rotate-1,.group:hover .group-hover\\:translate-x-\\[8px\\]{transform:rotate(1deg)}";
+    const retained = "p{color:blue}";
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var r: Receipt = .{};
+    try std.testing.expectEqualStrings(retained, try projectLayeredWithOffsets(
+        a, a, pair ++ retained, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+    ));
+    try std.testing.expectEqual(@as(usize, 1), r.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 1), r.rules_requiring_initial_pointer_absence);
+    try std.testing.expectEqual(@as(usize, 0), r.rules_requiring_initial_press_absence);
+    try std.testing.expectEqual(@as(usize, 0), r.rules_requiring_initial_focus_absence);
+    r = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
+        a, a, ".group:hover .group-hover\\:rotate-1,p{transform:rotate(1deg)}", &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+    ));
+    idx.initial_pointer_outside = false;
+    r = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
+        a, a, pair, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
+    ));
 }
