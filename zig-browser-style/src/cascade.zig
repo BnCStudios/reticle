@@ -77,7 +77,7 @@ pub const ParseError = error{
 pub const Float = enum { none, left, right };
 pub const Clear = enum { none, left, right, both };
 
-pub const Display = enum { block, inline_box, inline_block, none, flex, inline_flex, grid, inline_grid, flow_root };
+pub const Display = enum { block, inline_box, inline_block, none, flex, inline_flex, grid, inline_grid, flow_root, contents };
 pub const Grid = @import("grid_values.zig");
 const Flex = @import("flex_values.zig");
 pub const FlexDirection = Flex.Direction;
@@ -1063,6 +1063,11 @@ pub fn checkInline(raw: []const u8) ParseError!void {
     _ = try parseDeclarations(raw);
 }
 
+pub fn checkCertifiedCaptureInline(raw: []const u8, archive: bool) ParseError!void {
+    var custom: [max_declarations]vars.Input = undefined;
+    _ = try parseDeclarationsWithStorageFor(raw, if (archive) &custom else null, false, max_compact_ordinary_declarations, false, false, true);
+}
+
 pub fn checkArchiveInline(raw: []const u8) ParseError!void {
     var custom: [max_declarations]vars.Input = undefined;
     _ = try parseDeclarationsWithStorage(raw, &custom, false, max_compact_ordinary_declarations, false, false);
@@ -1136,6 +1141,7 @@ pub const Program = struct {
     offline_images: ?StaticBackground.OfflineImages = null,
     initial_keyframes: ?InitialKeyframeSampler = null,
     layer_aware: bool = false,
+    checked_capture_values: bool = false,
     rules: [max_rules]Rule = undefined,
     count: usize = 0,
     selectors: [max_program_selectors]Selector = undefined,
@@ -1324,7 +1330,9 @@ pub const Program = struct {
             for (ancestors) |ancestor| try ancestor.validate();
             if (raw.len > max_source) return error.SourceLimit;
             var fixed_custom: [max_declarations]vars.Input = undefined;
-            const declarations = if (element.archive_attribute_budget)
+            const declarations = if (self.checked_capture_values)
+                try parseDeclarationsWithStorageFor(raw, if (element.archive_attribute_budget) &fixed_custom else null, false, max_compact_ordinary_declarations, false, false, true)
+            else if (element.archive_attribute_budget)
                 try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false, false)
             else
                 try parseDeclarations(raw);
@@ -5917,6 +5925,26 @@ noinline fn sampleInitialAnimation(raw: []const u8, sampler: InitialKeyframeSamp
 }
 
 fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool) ParseError!Declarations {
+    return parseDeclarationsWithStorageFor(body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, false);
+}
+
+fn provablyInvalidCaptureDeclaration(name: []const u8, value: []const u8) bool {
+    // Apply normal CSS declaration recovery only when the independent
+    // specified-CSSOM grammar can prove invalidity for one literal ident.
+    // Quoted tags, functions, escapes and engine prefixes keep the
+    // ordinary native supported/unsupported checks.
+    if (value.len == 0 or value.len > 48 or !std.ascii.isAlphabetic(value[0])) return false;
+    for (value[1..]) |c| if (!std.ascii.isAlphanumeric(c) and c != '-' and c != '_') return false;
+    const font_tag = std.ascii.eqlIgnoreCase(name, "font-feature-settings");
+    const width_limit = std.ascii.eqlIgnoreCase(name, "min-width") or std.ascii.eqlIgnoreCase(name, "max-width");
+    if (!font_tag and !width_limit) return false;
+    // CSS Sizing 4's contain keyword is meaningful even if this reference
+    // CSSOM/used-value subsystem cannot implement it yet.
+    if (width_limit and std.ascii.eqlIgnoreCase(value, "contain")) return false;
+    return cssom_values.specified(name, value) == .invalid;
+}
+
+fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, checked_capture_values: bool) ParseError!Declarations {
     // Compile-time work for the fixed property table; runtime declaration caps are unchanged.
     @setEvalBranchQuota(24000);
     var declarations: Declarations = .{};
@@ -6540,6 +6568,13 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             }
             continue;
         }
+        if (checked_capture_values and provablyInvalidCaptureDeclaration(name, value))
+            continue;
+        if (std.ascii.eqlIgnoreCase(name, "display") and std.ascii.eqlIgnoreCase(value, "contents")) {
+            if (!checked_capture_values) return error.UnsupportedValue;
+            declarations.put("display", comptime fieldIndex("display"), .contents, important);
+            continue;
+        }
         var matched = false;
         inline for (style_fields, 0..) |field, index| {
             const css_name = comptime cssName(field);
@@ -6555,10 +6590,10 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
 }
 
 fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!Declarations {
-    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations, false, false);
+    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations, false, false, false);
 }
 
-fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool) (ParseError || error{OutOfMemory})!Declarations {
+fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, checked_capture_values: bool) (ParseError || error{OutOfMemory})!Declarations {
     var entries: DeclarationEntries = .{ .rest = body };
     var custom_count: usize = 0;
     var ordinary_count: usize = 0;
@@ -6578,7 +6613,7 @@ fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, conta
     }
     const storage = try arena.alloc(vars.Input, custom_count);
     errdefer arena.free(storage);
-    return parseDeclarationsWithStorage(body, storage, containers, ordinary_limit, standard_adjust, first_frame_transitions);
+    return parseDeclarationsWithStorageFor(body, storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, checked_capture_values);
 }
 
 fn betweenRules(source: []const u8) ParseError![]const u8 {
@@ -6885,6 +6920,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     const byte_limit: usize = if (profile == .linked or profile.certifiedLinked()) max_linked_source else max_source;
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
+    program.checked_capture_values = profile.certifiedLinked();
     program.border_device_snap_1x = false;
     program.generated_after_inline_margin_64 = false;
     program.has_generated = false;
@@ -6914,8 +6950,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const body = rest[open + 1 .. close];
         const containers = profile == .container_inline or profile == .container_certified_linked;
         const ordinary_limit: usize = if (profile.certifiedLinked()) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
-        const declarations = parseDeclarationsWithStorage(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive()) catch |err| switch (err) {
-            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive()) else return err,
+        const declarations = parseDeclarationsWithStorageFor(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.checked_capture_values) catch |err| switch (err) {
+            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.checked_capture_values) else return err,
             else => return err,
         };
         var selected_layer: ?u5 = null;
@@ -10177,4 +10213,16 @@ test "direct SVG fill regards only bounded authored literal physical zero box re
         const sheet = try parse(try std.fmt.bufPrint(&buf,"path{{{s}}}",.{value}));
         try std.testing.expectEqual(Program.PrimitiveFillProof.unproven,sheet.svgPrimitiveFillProof(e,&.{},true));
     }
+}
+
+test "fixed capture recovers confirmed invalid identifiers without ignoring real font tags or sizing gaps" {
+    try checkCertifiedCaptureInline("font-feature-settings:tnum;min-width:full;max-width:bogus", false);
+    try std.testing.expectError(error.UnsupportedValue, checkInline("font-feature-settings:tnum"));
+    try std.testing.expectError(error.UnsupportedValue, checkCertifiedCaptureInline("font-feature-settings:'abce'", false));
+    try std.testing.expectError(error.UnsupportedValue, checkCertifiedCaptureInline("max-width:contain", false));
+    try std.testing.expect(!provablyInvalidCaptureDeclaration("font-feature-settings", "normal"));
+    try std.testing.expect(!provablyInvalidCaptureDeclaration("min-width", "inherit"));
+    try std.testing.expect(!provablyInvalidCaptureDeclaration("min-width", "max-content"));
+    try std.testing.expect(!provablyInvalidCaptureDeclaration("max-width", "-webkit-fill-available"));
+    try std.testing.expect(!provablyInvalidCaptureDeclaration("min-width", "calc(10px)"));
 }

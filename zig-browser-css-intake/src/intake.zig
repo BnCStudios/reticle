@@ -355,6 +355,8 @@ pub const BodyPaint = struct {
 
 pub const BackdropLedger = @import("ordered_backdrop_stage.zig").Ledger(cascade.BackdropFilter);
 
+pub const CardDecoration = struct { owner: u16, graphic: SvgGraphic, rect: layout.Rect };
+
 /// Owns normalized text and geometry. No allocation or source slice survives build.
 pub const Frame = struct {
     backdrops: BackdropLedger = .{},
@@ -374,6 +376,8 @@ pub const Frame = struct {
     svg_path_count: u8 = 0,
     svg_graphics: [layout.max_blocks]?SvgGraphic = @splat(null),
     background_svgs: [layout.max_blocks]?SvgBackground = @splat(null),
+    card_decorations: [32]CardDecoration = undefined,
+    card_decoration_count: u8 = 0,
     text_color_runs: [max_text_color_runs]TextColorRun = undefined,
     text_color_run_count: usize = 0,
     certification: ?Certification = null,
@@ -1167,6 +1171,25 @@ fn impliedShell(doc: dom.Document) ImpliedShell {
     return shell;
 }
 
+fn boxlessCaptureStyle(style: cascade.Style) bool {
+    // There is no principal box or stacking/containing-block effect in
+    // this subset. Retain already-computed inherited values for children,
+    // including the cascade's custom properties (owned by Computed).
+    var noninherited = style;
+    noninherited.display = null;
+    noninherited.color = null;
+    noninherited.color_scheme = null;
+    noninherited.direction = null;
+    noninherited.white_space = null;
+    noninherited.font_size = null;
+    noninherited.font_weight = null;
+    noninherited.font_family = null;
+    noninherited.line_height = null;
+    noninherited.text_align = null;
+    noninherited.text_transform = null;
+    return std.meta.eql(noninherited, cascade.Style{});
+}
+
 const State = struct {
     computed: cascade.Computed = .{},
     owner: ?usize = null,
@@ -1178,6 +1201,7 @@ const State = struct {
     latin_title_case: bool = true,
     english_default_latin: bool = false,
     hidden: bool = false,
+    boxless: bool = false,
     paint_clipped: bool = false,
     /// Descendants remain indexed for selectors, but a closed single select's
     /// option labels do not generate normal document-flow fragments.
@@ -1583,6 +1607,35 @@ fn measuredAtomicStrut(metrics: layout.TextMetrics) !inline_block_line.Strut {
     return .{ .above = @intCast(baseline), .below = used_y - @as(u32, @intCast(baseline)) };
 }
 
+const CardPseudo = struct {
+    side: layout.OwnedGridCard.Side,
+    inset: u32,
+    width: u32,
+    style: cascade.Style,
+
+    fn admit(style: cascade.Style, side: layout.OwnedGridCard.Side) !CardPseudo {
+        if (style.position != .absolute or style.display != .block or style.content != .empty or
+            style.width == null or style.width.? != .px or style.width.?.px == 0 or style.width.?.px > 128 or
+            (style.height != null and style.height.? != .auto) or style.box_sizing == .border_box and hasPhysicalBorder(style) or
+            style.top == null or style.top.? != .px or style.top.?.px != 0 or
+            style.bottom == null or style.bottom.? != .px or style.bottom.?.px != 0 or
+            style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+            style.z_index != null or style.hasCornerPaint() or hasPhysicalBorder(style) or
+            !zeroIntrinsicPadding(style) or !zeroFixedAnchorMargins(style) or style.background_color != null or
+            (style.background_attachment orelse .scroll) != .scroll or
+            (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible)
+            return error.UnsupportedOwnedGridCard;
+        var ordinary = style;
+        ordinary.background_image = null;
+        if (!fixedSubtreeStyle(ordinary)) return error.UnsupportedOwnedGridCard;
+        const near = if (side == .left) style.left else style.right;
+        const far = if (side == .left) style.right else style.left;
+        if (near == null or near.? != .px or near.?.px < 0 or near.?.px > 128 or !isAutoPositionInset(far))
+            return error.UnsupportedOwnedGridCard;
+        return .{ .side = side, .inset = @intCast(near.?.px), .width = style.width.?.px, .style = style };
+    }
+};
+
 const Plan = struct {
     inline_bands_anchor: ?u16 = null,
     owned_positioned_inline_band: bool = false,
@@ -1646,6 +1699,8 @@ const Plan = struct {
     solitary_inline_grid: bool = false,
     blockified_grid_text: bool = false,
     owned_marker_free_list: bool = false,
+    owned_grid_card_role: layout.OwnedGridCard.Role = .none,
+    card_pseudos: ?*const [2]CardPseudo = null,
     blockified_legacy_inline_atomic: bool = false,
     grid_item_at_start: bool = false,
     clipped_initial_indent: ?i32 = null,
@@ -6525,6 +6580,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             generated_scope_count -= 1;
         }
         var state: State = if (node.parent) |p| states[p] else fragment_state;
+        // Combine two different topologies without changing selector,
+        // event or inherited-style parentage. Only a proved boxless state
+        // can be skipped when finding the surrounding layout owner.
+        var box_parent = node.parent;
+        while (box_parent) |p| {
+            if (!states[p].boxless) break;
+            box_parent = doc.nodes[p].parent;
+        }
+        const box_direct_body = if (box_parent) |parent| body_index == @as(usize, parent) else body_index == null;
+        state.boxless = false;
         if (state.select_subtree) {
             state.select_label = null;
             states[i] = state;
@@ -6601,6 +6666,33 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 var generated: GeneratedBoxes = .{};
                 var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |sizing| sizing else null);
+                if (computed.style.display == .contents) {
+                    if (!fixed_stock_interaction or !standards_body or !sheet.checked_capture_values or attrs != null or
+                        prefs.navigation_links or grid_item or node_attrs.hidden or !dom.eq(tag, "div") or body_index == null or
+                        !isDescendant(doc, i, body_index.?) or generated.active() or generated.first_letter != null or
+                        !boxlessCaptureStyle(computed.style))
+                        return error.UnsupportedContentsScope;
+                    for (element.attributes) |attribute| {
+                        // Keep ordinary selector metadata. Any focus,
+                        // accessibility, link or event behavior is held.
+                        if (!isAny(attribute.name, &.{ "class", "id", "style", "lang" }))
+                            return error.UnsupportedContentsScope;
+                    }
+                    for (doc.nodes[i + 1 ..]) |child| {
+                        if (child.parent != null and child.parent.? == i and child.kind == .text and dom.trim(child.value).len != 0 and flex_item)
+                            return error.UnsupportedContentsScope;
+                    }
+                    state.boxless = true;
+                    state.flex_parent = flex_item;
+                    state.admitted_flex_parent = admitted_flex_owner;
+                    state.computed = computed;
+                    state.color = computed.style.color orelse state.color;
+                    state.computed.style.color = state.color;
+                    state.ws = computed.style.white_space orelse state.ws;
+                    state.computed.style.white_space = state.ws;
+                    states[i] = state;
+                    continue;
+                }
                 if (computed.style.backdrop_filter) |filter| if (filter != .none and computed.style.display != .none) {
                     // Keep the authored effect and record its source owner.
                     // Descendant containing-block and cross-context paint
@@ -7411,7 +7503,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             generated.active() or generated.first_letter != null or generated_scope_count != 0)
                             break :stack false;
                         const row = admitted_flex_owner orelse break :stack false;
-                        if (!plans[row].owned_intrinsic_inner or node.parent == null or plans[row].id != node.parent.? + 1)
+                        if (!plans[row].owned_intrinsic_inner or box_parent == null or plans[row].id != box_parent.? + 1)
                             break :stack false;
                         const z = style.z_index orelse break :stack false;
                         if (z != .level or z.level <= 0 or !staticFlexStackStyle(style))
@@ -7623,6 +7715,38 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         states[i] = state;
                         continue;
                     }
+                    const card_owner: ?usize = owned: {
+                        if (!fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or prefs.navigation_links or
+                            !is_grid or position != .relative or !flatFlexStackPosition(style) or !staticFlexStackStyle(style) or
+                            !stickyViewportVisible(style) or !dom.eq(tag, "a") or node_attrs.href == null or node_attrs.duplicate_href or
+                            flex_item or grid_item or state.within_flex_item or is_float or clear or is_flow_root or
+                            opacity != 1 or button or style.hasCornerPaint() or style.z_index != null or style.box_shadow != null or
+                            style.text_decoration_line != .none or overflow_x != .visible or overflow_y != .visible or
+                            style.width != null or style.height != null or style.min_width != null or style.max_width != null or
+                            style.min_height != null or style.max_height != null or style.aspect_ratio != null or
+                            !marginIsNegative(style.margin_left) or !std.meta.eql(style.margin_left, style.margin_right) or
+                            style.margin_left.? != .px or style.margin_left.?.px < -128 or
+                            (style.margin_top != null and (style.margin_top.? != .px or style.margin_top.?.px > 0 or style.margin_top.?.px < -4)) or
+                            (style.margin_bottom != null and !cascade.MarginLength.isZero(style.margin_bottom.?)) or
+                            percentagePaddingFor(style).any() or generated.first_letter != null or generated_scope_count != 0 or
+                            (generated.before == null) != (generated.after == null))
+                            break :owned null;
+                        const owner = state.owner orelse break :owned null;
+                        const list = plans[owner].flow_parent orelse break :owned null;
+                        const parent = node.parent orelse break :owned null;
+                        if (!dom.eq(doc.nodes[parent].value, "li") or plans[owner].id != parent + 1 or plans[owner].style.list_style != .none or
+                            !plans[list].owned_marker_free_list or plans[owner].generated or plans[owner].flex_item or
+                            plans[owner].owned_grid_card_role != .none or plans[owner].style.z_index != null)
+                            break :owned null;
+                        break :owned owner;
+                    };
+                    const card_pseudos: ?*const [2]CardPseudo = if (card_owner != null and generated.before != null) pseudos: {
+                        const pair = try variable_storage.allocator().create([2]CardPseudo);
+                        pair.* = .{ try CardPseudo.admit(generated.before.?, .left), try CardPseudo.admit(generated.after.?, .right) };
+                        generated.before = null;
+                        generated.after = null;
+                        break :pseudos pair;
+                    } else null;
                     const zero_offset_relative_grid = is_grid and !flex_item and !grid_item and !state.within_flex_item and
                         fixed_stock_interaction and standards_body and position == .relative and flatFlexStackPosition(style) and
                         staticFlexStackStyle(style) and stickyViewportVisible(style) and !hiddenVisibility(style) and
@@ -7641,7 +7765,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (absolute_clipped_control) style.display = .block;
                         if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or flex_item or (is_flex and !sticky_flex_host and !zero_offset_relative_grid) or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
-                            (!absolute_clipped_control and !absolute_svg_leaf and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
+                            (!absolute_clipped_control and !absolute_svg_leaf and card_owner == null and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
                             return error.UnsupportedPositionScope;
                         if (position == .absolute and !isDirectBodyChild(doc, i, body_index)) {
                             const anchor = state.positioned_parent;
@@ -7662,6 +7786,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                     break;
                                 }
                                 if (prior == body_index) break;
+                                if (states[prior].boxless) continue;
                                 const wrapper = states[prior].computed.style;
                                 if ((!normalBlockTag(doc.nodes[prior].value) and !dom.eq(doc.nodes[prior].value, "p")) or
                                     (wrapper.position orelse .static) != .static or
@@ -7679,7 +7804,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 // immediate normal-flow parent, not converted
                                 // to a default offset on a distant ancestor.
                                 const immediate = state.owner orelse return error.UnsupportedPositionStaticInset;
-                                if (node.parent == null or plans[immediate].id != node.parent.? + 1)
+                                if (box_parent == null or plans[immediate].id != box_parent.? + 1)
                                     return error.UnsupportedPositionStaticInset;
                                 if (anchor != immediate) static_position_parent = immediate;
                                 if (anchor == immediate and receipt != null and container_stage == null and
@@ -7715,6 +7840,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (position.outOfFlow() and style.display == .inline_box) style.display = .block;
                     }
                     const grid_holder: ?usize = holder: {
+                        if (card_owner) |owner| break :holder owner;
                         if (!is_grid or !standards_body or (position != .static and !zero_offset_relative_grid) or flex_item or state.within_flex_item or
                             grid_item or is_float or clear or generated.active()) break :holder null;
                         const owner = state.owner orelse break :holder null;
@@ -7954,7 +8080,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                         (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and !grid_replaced_host and !nested_column_subgrid and !nested_flex_item and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and card_owner == null and !grid_replaced_host and !nested_column_subgrid and !nested_flex_item and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -8363,7 +8489,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         !prefs.navigation_links and flex_item and !grid_item and position == .static and
                         !generated.active() and generated.first_letter == null and generated_scope_count == 0 and
                         (if (admitted_flex_owner) |owner|
-                            plans[owner].flex_row != null and node.parent != null and plans[owner].id == node.parent.? + 1
+                            plans[owner].flex_row != null and box_parent != null and plans[owner].id == box_parent.? + 1
                         else false) and
                         inertLegacyFlexLeaf(doc, i, indexes[i].element.?.attributes, style);
                     const blockified_inline_block = style.display == .inline_block and
@@ -8429,12 +8555,19 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (is_flex) {
                         anonymous_body = null;
                         if (unproved_direction) return error.UnsupportedTextDirection;
-                        if (nested_flex_holder == null and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
+                        if (nested_flex_holder == null and card_owner == null and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
                             return error.UnsupportedFlexContainer;
                         const owner = try addPlan(plans, &count, i, state, false, style);
                         if (is_grid) {
                             plans[owner].grid_template = try mapGridTemplate(variable_storage.allocator(), style, standards_body and receipt != null and position == .static);
                             plans[owner].flow_parent = grid_holder;
+                            if (card_owner) |carrier| {
+                                const list = plans[carrier].flow_parent.?;
+                                plans[list].owned_grid_card_role = .list;
+                                plans[carrier].owned_grid_card_role = .carrier;
+                                plans[owner].owned_grid_card_role = .card;
+                                plans[owner].card_pseudos = card_pseudos;
+                            }
                             plans[owner].owned_zero_offset_grid = zero_offset_relative_grid;
                             if (zero_offset_relative_grid) {
                                 plans[owner].grid_template.?.pinned_equal_flex_rounding = true;
@@ -8613,16 +8746,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     } else if (body_fallback or button or horizontal_rule or flex_item or href != null or position != .static or terminal_block_height_64 != null or isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) or
                         nested_parent != null or
                         (trusted and standards_body and state.owner == null and !generated.active() and
-                            isDirectBodyChild(doc, i, body_index) and normalBlockTag(tag) and style.display == null and hasOnlyInlineChildren(doc, i)) or
+                            box_direct_body and normalBlockTag(tag) and style.display == null and hasOnlyInlineChildren(doc, i)) or
                         (standards_body and state.owner == null and !generated.active() and
-                            isDirectBodyChild(doc, i, body_index) and normalBlockTag(tag) and
+                            box_direct_body and normalBlockTag(tag) and
                             (style.display == null or style.display == .block) and hasOrdinaryBlockChildren(doc, i)) or
                         (state.owner == null and ((trusted and standards_body and style.display == .block) or (hasBoxStyle(style) and
                             (style.display == .block or (standards_body and normalBlockTag(tag)) or isAny(tag, &.{ "div", "section", "article", "main", "header", "footer" }))))))
                     {
-                        if ((position == .relative or position == .sticky) and !isDirectBodyChild(doc, i, body_index) and nested_parent == null)
+                        if ((position == .relative or position == .sticky) and !box_direct_body and nested_parent == null)
                             return error.UnsupportedPositionContainingBlock;
-                        if (isDirectBodyChild(doc, i, body_index)) {
+                        if (box_direct_body) {
                             // In-flow inline controls and out-of-flow boxes
                             // need a richer inline fragment/paint model before
                             // they can share an anonymous text line.
@@ -8637,11 +8770,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedGeneratedBox;
-                        if (requiresHeightFlow(style) and !grid_item and !flex_ratio and nested_parent == null and !position.outOfFlow() and !isDirectBodyChild(doc, i, body_index))
+                        if (requiresHeightFlow(style) and !grid_item and !flex_ratio and nested_parent == null and !position.outOfFlow() and !box_direct_body)
                             return error.UnsupportedHeightScope;
-                        if (complexMargin(style) and !flex_auto_margin and !flex_auto_block and nested_parent == null and !position.outOfFlow() and !isDirectBodyChild(doc, i, body_index))
+                        if (complexMargin(style) and !flex_auto_margin and !flex_auto_block and nested_parent == null and !position.outOfFlow() and !box_direct_body)
                             return error.UnsupportedMarginContainingBlock;
-                        if (standards_body and ((hasVerticalMargin(style) and !flex_item and !position.outOfFlow() and ((nested_parent == null and !isDirectBodyChild(doc, i, body_index)) or
+                        if (standards_body and ((hasVerticalMargin(style) and !flex_item and !position.outOfFlow() and ((nested_parent == null and !box_direct_body) or
                             (button and style.display != .block))) or
                             (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and
                                 (style.margin_top == null or style.margin_bottom == null))))
@@ -9507,6 +9640,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .grid_template = plan.grid_template,
             .grid_item = plan.grid_item,
             .grid_owner = plan.grid_owner,
+            .owned_grid_card_role = plan.owned_grid_card_role,
             .grid_replaced_flex = if (plan.grid_replaced_svg) |svg| svg.fit else null,
             .grid_inline_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.justify_self, true) else null,
             .grid_block_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.align_self, false) else null,
@@ -10408,6 +10542,53 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         };
         if (resolved_background) |effect| {
             next.background_svgs[i] = .{ .svg = .{ .graphic = try next.internSvg(&effect.picture), .rect = effect.rect } };
+        }
+        if (plan.card_pseudos) |pair| {
+            const x = if (box.horizontal) |h| h.x_px64 else box.rect.x * 64;
+            const width = if (box.horizontal) |h| h.width_px64 else box.rect.width * 64;
+            const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+            const source_rect: layout.OwnedGridCard.Rect = .{ .x = x, .y = v.y_64, .width = width, .height = v.height_64 };
+            const edges = if (plan.border_edges) |e| e.widths() else positioned.uniformInsets(plan.style.border_width orelse 0);
+            const physical: layout.OwnedGridCard.Insets = .{ .top = edges.top * 64, .right = edges.right * 64, .bottom = edges.bottom * 64, .left = edges.left * 64 };
+            for (pair) |piece| {
+                const target = try layout.OwnedGridCard.pseudoViewport(source_rect, physical, piece.side, piece.inset * 64, piece.width * 64);
+                if (!hasBackgroundImage(piece.style)) continue;
+                // Do not reorder overlapping child effects. A generated
+                // image is only projectable onto a disjoint lane here.
+                for (plans[i + 1 .. count], i + 1 ..) |child, child_i| {
+                    if (child.grid_owner != i) continue;
+                    const child_box = geometry[child_i];
+                    if (child.generated or child_box.actionable or child.style.background_color != null or hasBackgroundImage(child.style) or
+                        child.style.box_shadow != null or child_box.continuations != null or child_box.visible_text_overflow or
+                        child.border_edges != null or hasPhysicalBorder(child.style) or child.svg_picture != null or child.grid_template != null or
+                        child.flex_row != null or child.orthogonal_overlay != null)
+                        return error.UnsupportedOwnedGridCard;
+                    const h = child_box.horizontal orelse layout.HorizontalGeometry{ .x_px64 = child_box.rect.x * 64, .width_px64 = child_box.rect.width * 64, .content_px64 = child_box.rect.width * 64 };
+                    const lv = child_box.precise orelse layout.VerticalGeometry.fromRect(child_box.rect);
+                    // Splitting a decorated text cell across paint phases
+                    // needs its glyph-ink witness (including overhang), not
+                    // merely a padding-box exclusion.
+                    const leaf_left = h.x_px64;
+                    const leaf_end = h.x_px64 + h.width_px64;
+                    if (child_box.line_count != 0 and target.x < leaf_end and target.x + target.width > leaf_left and
+                        target.y < lv.y_64 + lv.height_64 and target.y + target.height > lv.y_64)
+                        return error.UnsupportedOwnedGridCard;
+                }
+                // Existing proved background raster path uses integral
+                // rectangles. The CSS positioning box remains exact above;
+                // mixed fractional origin projection is another proof.
+                if (target.x % 64 != 0 or target.y % 64 != 0 or target.width % 64 != 0 or target.height % 64 != 0)
+                    return error.UnsupportedOwnedGridCard;
+                const pseudo_rect: layout.Rect = .{ .x = target.x / 64, .y = target.y / 64, .width = target.width / 64, .height = target.height / 64 };
+                const pseudo: layout.Box = .{ .id = box.id, .rect = pseudo_rect, .visible = pseudo_rect, .first_line = 0, .line_count = 0, .actionable = false };
+                const rendered = if (piece.style.background_image.?.hosted_svg) |bytes|
+                    try static_svg_background.realizeHosted(piece.style, pseudo, .{}, plan.paint_font_px, plan.paint_root_font_px, bytes, null)
+                else
+                    (try static_svg_background.realize(piece.style, pseudo, .{}, plan.paint_font_px, plan.paint_root_font_px, plan.color, &bg_svg_bytes)) orelse return error.UnsupportedOwnedGridCard;
+                if (next.card_decoration_count >= next.card_decorations.len) return error.InputLimit;
+                next.card_decorations[next.card_decoration_count] = .{ .owner = @intCast(i), .graphic = try next.internSvg(&rendered.picture), .rect = rendered.rect };
+                next.card_decoration_count += 1;
+            }
         }
         const orthogonal_overlay: ?OrthogonalOverlay = if (plan.orthogonal_overlay) |paint| overlay: {
             if (box.continuations != null or box.actionable or box.line_count != 0 or box.horizontal != null)

@@ -509,6 +509,18 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             });
             decorated = decorated or stripe.count != 0;
         }
+        for (page.card_decorations[0..page.card_decoration_count]) |paint| {
+            if (paint.owner != box_index) continue;
+            if (item.hidden_box_paint or box.actionable or box.continuations != null) return error.UnsupportedSvgGeometry;
+            try addEvent(&events, allocator, instances.count, .{ .svg = .{
+                .graphic = paint.graphic,
+                .page = page,
+                .rect = paint.rect,
+                .vertical = layout.VerticalGeometry.fromRect(paint.rect),
+                .scroll_y = options.scroll_y,
+            } });
+            decorated = true;
+        }
         if (item.orthogonal_overlay) |paint| {
             if (item.hidden_box_paint) return error.UnsupportedClipPathGeometry;
             try addEvent(&events, allocator, instances.count, .{ .orthogonal_overlay = .{ .geometry = paint, .id = box.id, .scroll = options.scroll_y } });

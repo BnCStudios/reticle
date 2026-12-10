@@ -219,7 +219,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             return error.UncertifiedStylesheet;
         }
     }
-    for (style_attributes) |raw| (if (css_profile.archiveEscapes()) cascade.checkArchiveInline(raw) else cascade.checkInline(raw)) catch |err| {
+    for (style_attributes) |raw| (if (css_profile.certifiedLinked()) cascade.checkCertifiedCaptureInline(raw, css_profile.archiveEscapes()) else cascade.checkInline(raw)) catch |err| {
         receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
         return error.UncertifiedStylesheet;
     };

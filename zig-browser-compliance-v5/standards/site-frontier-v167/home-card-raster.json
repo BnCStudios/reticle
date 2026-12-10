@@ -1,0 +1,18 @@
+{
+  "card-320": {
+    "differing_pixels": 0,
+    "bounds": null
+  },
+  "card-640": {
+    "differing_pixels": 0,
+    "bounds": null
+  },
+  "narrow-edges": {
+    "differing_pixels": 0,
+    "bounds": null
+  },
+  "no-pseudos": {
+    "differing_pixels": 0,
+    "bounds": null
+  }
+}

@@ -5,6 +5,7 @@ pub const AutoTable = @import("auto_table.zig");
 pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
+pub const OwnedGridCard = @import("owned_grid_card.zig");
 pub const GridReplacedFlex = @import("grid_replaced_flex.zig").Fit;
 const subgrid_scene = @import("grid_subgrid_scene.zig");
 pub const GridItemAlignment = enum { stretch, start, center, end };
@@ -511,6 +512,7 @@ pub const Block = struct {
     /// Transaction-internal compact replay; never supplied by intake.
     grid_flow_contents: []const Block = &.{},
     grid_replaced_flex: ?GridReplacedFlex = null,
+    owned_grid_card_role: OwnedGridCard.Role = .none,
     grid_intrinsic_row_leaf: bool = false,
     allow_visible_text_overflow: bool = false,
     /// This static block subtree has no clearance, anonymous leading
@@ -857,6 +859,7 @@ pub const LayoutError = error{
     InputLimit,
     BufferCapacity,
     UnsupportedGridScope,
+    UnsupportedOwnedGridCard,
     UnsupportedTextIndent,
     UnsupportedMulticolScope,
     UnsupportedFloatScope,
@@ -3140,7 +3143,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             if (parent >= i or (blocks[parent].intrinsic_width != null and !prepared[parent].fit_content_children) or block.flex_item or
                 blocks[parent].flex_row != null or blocks[parent].grid_template != null or blocks[parent].flex_item or
                 blocks[parent].kind != .text or blocks[parent].text.len != 0 or
-                (block.margin.top < 0 and !block.allow_nested_leading_margin) or block.margin.bottom < 0 or
+                (block.margin.top < 0 and !block.allow_nested_leading_margin and block.owned_grid_card_role != .card) or block.margin.bottom < 0 or
                 opt.margin_collapse == null)
                 return error.UnsupportedNestedFlow;
             if (prepared[parent].columns) |geometry| {
@@ -3312,8 +3315,21 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             .left = try resolveMarginPercentage(block.margin.left, percent.left, basis),
         };
         if (block.flow_parent != null and (block.margin.bottom < 0 or
-            (block.margin.top < 0 and !block.allow_nested_leading_margin)))
+            (block.margin.top < 0 and !block.allow_nested_leading_margin and block.owned_grid_card_role != .card)))
             return error.UnsupportedNestedFlow;
+        if (block.owned_grid_card_role == .card) {
+            const owner = block.flow_parent orelse return error.UnsupportedOwnedGridCard;
+            if (blocks[owner].owned_grid_card_role != .carrier or block.grid_template == null or
+                local.outer != 0 or block.margin.left >= 0 or block.margin.left != block.margin.right or
+                block.margin.left < -128 or block.margin.top > 0 or block.margin.top < -4 or block.margin.bottom != 0 or
+                block.content_width != null or block.relative_width != null or block.fractional_width != null or
+                block.intrinsic_width != null or block.min_width != null or block.max_width != null or
+                block.content_height != null or block.relative_height != null or block.min_height != null or block.max_height != null or
+                block.floating != null or block.clear_float != .none or block.rtl_containing or block.flow_root or
+                block.flex_item or block.text.len != 0 or block.kind != .text or block.aspect_ratio != null or
+                block.percent_padding.any() or !std.meta.eql(block.auto_margin, AutoMargins{}) or !std.meta.eql(block.percent_margin, Margins{}))
+                return error.UnsupportedOwnedGridCard;
+        }
         const parent_grid_template = if (grid_area != null) blocks[container.?].grid_template else null;
         const grid_inline: GridItemAlignment = if (parent_grid_template) |template|
             block.grid_inline_self orelse (if (template.justify_items_at_center) .center else if (template.justify_items_at_start) .start else .stretch)
@@ -3727,7 +3743,16 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             // Its formatting-context coordinates were assigned together
             // with the carrier, before any caller-owned output is changed.
         } else if (item.parent orelse block.flow_parent) |parent| {
-            item.x += prepared[parent].x;
+            if (block.owned_grid_card_role == .card) {
+                if (prepared[parent].inline_offset_px64 != 0) return error.UnsupportedOwnedGridCard;
+                const extent = try OwnedGridCard.inlineEdges(prepared[parent].x * subpixels_per_px,
+                    prepared[parent].model.exactWidth(), @as(u32, @intCast(-block.margin.left)) * subpixels_per_px, opt.width * subpixels_per_px);
+                if (extent.width != item.model.exactWidth() + item.model.content_inset.horizontal() * subpixels_per_px)
+                    return error.UnsupportedOwnedGridCard;
+                item.x = extent.x / subpixels_per_px;
+            } else {
+                item.x += prepared[parent].x;
+            }
             if (blocks[parent].capped_nested_row) {
                 const residual = @as(u32, item.inline_offset_px64) + prepared[parent].inline_offset_px64;
                 item.x += residual / subpixels_per_px;
@@ -4019,6 +4044,41 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             continue;
         }
         const inset = owner.model.content_inset;
+        if (blocks[p].owned_grid_card_role == .carrier) {
+            const carrier = blocks[p];
+            const list = carrier.flow_parent orelse return error.UnsupportedOwnedGridCard;
+            if (blocks[list].owned_grid_card_role != .list or carrier.grid_template != null or carrier.flex_row != null or
+                carrier.floating != null or carrier.flow_root or carrier.text.len != 0 or carrier.kind != .text or
+                carrier.content_height != null or carrier.relative_height != null or owner.model.height_bounds.min != 0 or
+                owner.model.height_bounds.max != null or inset.bottom != 0 or inset.horizontal() != 0 or
+                !std.meta.eql(carrier.padding orelse Insets{}, Insets{}) or !std.meta.eql(carrier.margin, Margins{}) or
+                !std.meta.eql(carrier.percent_margin, Margins{}) or !std.meta.eql(carrier.auto_margin, AutoMargins{}))
+                return error.UnsupportedOwnedGridCard;
+            var sole: ?usize = null;
+            for (blocks[p + 1 ..], p + 1..) |child, i| {
+                if (child.flow_parent != p) continue;
+                if (sole != null or child.owned_grid_card_role != .card) return error.UnsupportedOwnedGridCard;
+                sole = i;
+            }
+            const child_slot = sole orelse return error.UnsupportedOwnedGridCard;
+            const child = &prepared[child_slot];
+            const used = try OwnedGridCard.cardFlow(inset.top * subpixels_per_px,
+                @as(u32, @intCast(-child.used_margin.top)) * subpixels_per_px, child.height_64);
+            child.y_64 = used.y;
+            owner.height_64 = used.height;
+            owner.used_before = (MarginStrut{}).include(@divExact(used.collapsed_before, @as(i32, subpixels_per_px)));
+            owner.propagated_before = used.collapsed_before != 0;
+            continue;
+        }
+        if (blocks[p].owned_grid_card_role == .list) {
+            if (blocks[p].grid_template != null or blocks[p].flex_row != null or blocks[p].floating != null or
+                blocks[p].flow_root or blocks[p].text.len != 0 or blocks[p].kind != .text)
+                return error.UnsupportedOwnedGridCard;
+            for (blocks[p + 1 ..]) |child| {
+                if (child.flow_parent == p and child.owned_grid_card_role != .carrier)
+                    return error.UnsupportedOwnedGridCard;
+            }
+        }
         var local = opt;
         const flow_root = blocks[p].flow_root;
         if (blocks[p].floating != null) return error.UnsupportedFloatScope;
@@ -4058,9 +4118,14 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
             if (in_flow and i >= flow.leading_count and child.y_64 < previous_end and
                 (child.propagated_before or child.used_before.negative != 0))
             {
-                if (!overlap_scope or child.propagated_before or floating.count != 0)
-                    return error.UnsupportedNestedFlow;
-                empty_overlap = true;
+                const ordered_cards = blocks[p].owned_grid_card_role == .list and block.owned_grid_card_role == .carrier and
+                    child.used_before.positive == 0 and child.used_before.negative >= -4 and
+                    previous_end - child.y_64 <= 4 * subpixels_per_px and child.height_64 >= 4 * subpixels_per_px and floating.count == 0;
+                if (!ordered_cards) {
+                    if (!overlap_scope or child.propagated_before or floating.count != 0)
+                        return error.UnsupportedNestedFlow;
+                    empty_overlap = true;
+                }
             }
             // The nested flex host's model is already in parent-border
             // space; each leaf still uses the actual row content box.
@@ -4860,7 +4925,8 @@ fn modelForBlock(opt: Options, block: Block, child_minimum: u32, child_intrinsic
             available_signed - width
         else
             try block.auto_margin.leftOffset(available_signed - width);
-    if (x < 0) return error.InvalidMetrics;
+    const is_owned_card = block.owned_grid_card_role == .card;
+    if (x < 0 and !is_owned_card) return error.InvalidMetrics;
     // An explicit full-width spanner can itself overflow the multicol
     // inline axis. Its actual width is not truncated to either area. The
     // source scope proved a visible ordinary box with no auto margins.
@@ -4868,7 +4934,7 @@ fn modelForBlock(opt: Options, block: Block, child_minimum: u32, child_intrinsic
         !block.auto_margin.left and !block.auto_margin.right and !block.rtl_containing and
         block.min_width == null and block.max_width == null;
     if ((!spanner_overflow and (!block.flex_item or block.text.len != 0)) and width > available or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
-        ((!spanner_overflow and (!block.flex_item or block.text.len != 0)) and x + width + inset.horizontal() > opt.width))
+        ((!spanner_overflow and (!block.flex_item or block.text.len != 0)) and x + width + inset.horizontal() > @as(i64, opt.width) - if (is_owned_card) block.margin.right else @as(i64, 0)))
         return error.InvalidMetrics;
     if (((block.flex_item and block.grid_item == null and block.aspect_ratio == null) or block.flex_row != null) and (block.relative_height != null or block.min_height != null or block.max_height != null))
         return error.InvalidFlex;
@@ -4889,7 +4955,9 @@ fn modelForBlock(opt: Options, block: Block, child_minimum: u32, child_intrinsic
     else
         try innerSize(block.content_height, block.box_sizing, inset.vertical());
     return .{
-        .x = @intCast(x),
+        // Owned card origins stay relative to their carrier until the
+        // carrier's actual document x is known and range-checked.
+        .x = @intCast(@max(0, x)),
         .content_inset = inset,
         .content_width = width,
         .content_height = height_bounds.definite(authored_height),
@@ -6958,5 +7026,30 @@ test "Grid-owned replaced flex auto margin and stretch use the solved area" {
     const before = boxes;
     blocks[1].grid_block_self = .center;
     try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
+    try std.testing.expectEqualDeep(before, boxes);
+}
+
+test "owned Grid card layout advances ordinary siblings with exact 2px collapsed overlap" {
+    const row = [_]grid.Track{.{ .fixed = .{ .px_64 = 12 * 64 } }};
+    const columns = [_]grid.Track{.{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale } }};
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .padding = .{ .top = 1, .left = 24, .right = 24 } },
+        .{ .id = 2, .text = "", .flow_parent = 0, .owned_grid_card_role = .list, .margin = .{ .top = 3 } },
+        .{ .id = 3, .text = "", .flow_parent = 1, .owned_grid_card_role = .carrier, .border_edges = .{ .top = 2 } },
+        .{ .id = 4, .text = "", .flow_parent = 2, .owned_grid_card_role = .card, .grid_template = .{ .columns = &columns, .rows = &row }, .margin = .{ .top = -2, .left = -24, .right = -24 } },
+        .{ .id = 5, .text = "", .flow_parent = 1, .owned_grid_card_role = .carrier },
+        .{ .id = 6, .text = "", .flow_parent = 4, .owned_grid_card_role = .card, .grid_template = .{ .columns = &columns, .rows = &row }, .margin = .{ .top = -2, .left = -24, .right = -24 } },
+        .{ .id = 7, .text = "", .content_height = 5 },
+    };
+    const opts: Options = .{ .width = 120, .height = 80, .gap = 0, .outer = 0, .padding = 0, .margin_collapse = .{ .before = true, .after = true } };
+    var boxes: [blocks.len]Box = undefined;
+    _ = try layout(&blocks, opts, &boxes, &.{});
+    try std.testing.expectEqual(Rect{ .x = 0, .y = 4, .width = 120, .height = 12 }, boxes[3].rect);
+    try std.testing.expectEqual(Rect{ .x = 0, .y = 14, .width = 120, .height = 12 }, boxes[5].rect);
+    try std.testing.expectEqual(@as(u32, 26), boxes[6].rect.y);
+    const before = boxes;
+    blocks[3].margin.left = -25;
+    blocks[3].margin.right = -25;
+    try std.testing.expectError(error.UnsupportedOwnedGridCard, layout(&blocks, opts, &boxes, &.{}));
     try std.testing.expectEqualDeep(before, boxes);
 }

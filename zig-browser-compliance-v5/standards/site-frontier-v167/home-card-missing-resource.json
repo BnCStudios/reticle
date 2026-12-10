@@ -1,0 +1,122 @@
+{
+  "pinned-404": {
+    "chromium": {
+      "main0": [
+        0,
+        0,
+        20480,
+        7680
+      ],
+      "upper": [
+        1536,
+        0,
+        17408,
+        1280
+      ],
+      "ul2": [
+        1536,
+        2048,
+        17408,
+        3968
+      ],
+      "li3": [
+        1536,
+        2048,
+        17408,
+        2048
+      ],
+      "a4": [
+        0,
+        2048,
+        20480,
+        2048
+      ],
+      "li5": [
+        1536,
+        3968,
+        17408,
+        2048
+      ],
+      "a6": [
+        0,
+        3968,
+        20480,
+        2048
+      ],
+      "end": [
+        1536,
+        7040,
+        17408,
+        640
+      ]
+    },
+    "png_sha256": "d849786177279269d2fa8a3f75a4075ce349372f8220c880bf1df28da63d5955",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 2629,
+    "actions": 0,
+    "media_svg": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"286\" y=\"44\" width=\"8\" height=\"8\" viewBox=\"0.00000000 0.00000000 8.00000000 8.00000000\" overflow=\"hidden\"",
+      "<svg data-kind=\"svg-path-viewport\" x=\"286\" y=\"74\" width=\"8\" height=\"8\" viewBox=\"0.00000000 0.00000000 8.00000000 8.00000000\" overflow=\"hidden\""
+    ],
+    "marker_native": [
+      "<rect x=\"24.000\" y=\"110.000\" width=\"272.000\" height=\"10.000\" fill=\"#ff0000\"/"
+    ]
+  },
+  "not-404": {
+    "chromium": {
+      "main0": [
+        0,
+        0,
+        20480,
+        7680
+      ],
+      "upper": [
+        1536,
+        0,
+        17408,
+        1280
+      ],
+      "ul2": [
+        1536,
+        2048,
+        17408,
+        3968
+      ],
+      "li3": [
+        1536,
+        2048,
+        17408,
+        2048
+      ],
+      "a4": [
+        0,
+        2048,
+        20480,
+        2048
+      ],
+      "li5": [
+        1536,
+        3968,
+        17408,
+        2048
+      ],
+      "a6": [
+        0,
+        3968,
+        20480,
+        2048
+      ],
+      "end": [
+        1536,
+        7040,
+        17408,
+        640
+      ]
+    },
+    "png_sha256": "d849786177279269d2fa8a3f75a4075ce349372f8220c880bf1df28da63d5955",
+    "native_return": 1,
+    "native_err": "CSS admission did not certify the frame: UnprovedBackgroundImageOutcome\nzig-styled-browser: UnprovedBackgroundImageOutcome\n",
+    "native_stdout_bytes": 0
+  }
+}
