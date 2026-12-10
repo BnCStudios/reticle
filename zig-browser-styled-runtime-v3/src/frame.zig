@@ -328,6 +328,13 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 }
             }
         }
+        if (item.inline_bands) |stripe| {
+            if (item.hidden_box_paint) return error.UnsupportedInlineBandScope;
+            for (stripe.items[0..stripe.count]) |part| try addEvent(&events, allocator, instances.count, .{
+                .inline_band = .{ .paint = part, .scroll = options.scroll_y },
+            });
+            decorated = decorated or stripe.count != 0;
+        }
         if (item.orthogonal_overlay) |paint| {
             if (item.hidden_box_paint) return error.UnsupportedClipPathGeometry;
             try addEvent(&events, allocator, instances.count, .{ .orthogonal_overlay = .{ .geometry = paint, .id = box.id, .scroll = options.scroll_y } });
@@ -499,6 +506,7 @@ const SvgPaint = struct {
     scroll_y: u32,
 };
 const PaintMaterial = union(enum) {
+    inline_band: struct { paint: cascade.StaticBackground.HorizontalBands.Paint, scroll: u32 },
     orthogonal_overlay: struct { geometry: intake.OrthogonalOverlay, id: u32, scroll: u32 },
     svg: SvgPaint,
     glyph: OutlinePlacement,
@@ -1175,10 +1183,21 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
     }
     try w.print("\" viewBox=\"{d:.8} {d:.8} {d:.8} {d:.8}\" overflow=\"hidden\">\n", .{ v.x, v.y, v.width, v.height });
     for (svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count]) |path| {
-        if (path.fill.a == 0) continue;
-        const color = colorOf(path.fill);
-        try w.print("<path fill=\"#{s}\" fill-rule=\"{s}\"", .{ colorHex(color), @tagName(path.rule) });
-        try writeFillAlpha(w, color[3]);
+        if (path.fill.a == 0 and path.stroke == null) continue;
+        if (path.fill.a == 0) {
+            try w.writeAll("<path fill=\"none\"");
+        } else {
+            const color = colorOf(path.fill);
+            try w.print("<path fill=\"#{s}\" fill-rule=\"{s}\"", .{ colorHex(color), @tagName(path.rule) });
+            try writeFillAlpha(w, color[3]);
+        }
+        if (path.stroke) |stroke| {
+            const stroke_color = colorOf(stroke.ink);
+            try w.print(" stroke=\"#{s}\" stroke-width=\"{d:.8}\" stroke-linecap=\"{s}\" stroke-linejoin=\"{s}\"", .{
+                colorHex(stroke_color), stroke.width, @tagName(stroke.cap), @tagName(stroke.join),
+            });
+            if (stroke.ink.a != 255) try w.print(" stroke-opacity=\"{d:.8}\"", .{stroke_color[3]});
+        }
         try w.writeAll(" d=\"");
         // Strict SVG command, punctuation and numeric grammar has already
         // validated the owned token stream. No markup enters this branch.
@@ -1255,6 +1274,17 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("/>\n");
                 },
                 .svg => |svg| try writeSvgGraphic(w, svg),
+                .inline_band => |stripe| {
+                    const stripe_paint = stripe.paint;
+                    const color: cascade.Color = .{ .r = stripe_paint.color[0], .g = stripe_paint.color[1], .b = stripe_paint.color[2], .a = stripe_paint.color[3] };
+                    const left = @floor(stripe_paint.rect.x + 0.5);
+                    const right = @floor(stripe_paint.rect.x + stripe_paint.rect.w + 0.5);
+                    const top = @floor(stripe_paint.rect.y + 0.5);
+                    const bottom = @floor(stripe_paint.rect.y + stripe_paint.rect.h + 0.5);
+                    try w.print("<rect data-kind=\"inline-hard-band\" x=\"{d:.8}\" y=\"{d:.8}\" width=\"{d:.8}\" height=\"{d:.8}\" fill=\"#{s}\"/>\n", .{
+                        left, top - @as(f64, @floatFromInt(stripe.scroll)), right-left, bottom-top, colorHex(colorOf(color)),
+                    });
+                },
                 .orthogonal_overlay => |paint| {
                     const r = paint.geometry.rect;
                     const x = @divFloor(@as(i64, r.x) + 32, 64);

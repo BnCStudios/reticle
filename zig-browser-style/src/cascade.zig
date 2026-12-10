@@ -15,6 +15,7 @@ pub fn specifiedValue(property: []const u8, raw: []const u8) cssom_values.Answer
     };
 }
 pub const StaticBackground = @import("static_background.zig");
+pub const parseFontNumber = font.number;
 pub const Columns = @import("multicol_values.zig");
 const font = @import("font_length.zig");
 pub const fixedFontViewport = font.Viewport.fixed;
@@ -198,6 +199,17 @@ pub const Filter = enum { none };
 
 pub const Translate = @import("translate_values.zig");
 pub const SvgFill = union(enum) { none, current_color, rgb: Color };
+pub const SvgStrokeWidth = struct {
+    scalar: f64,
+
+    pub fn parse(raw: []const u8) ParseError!SvgStrokeWidth {
+        const value = trim(raw);
+        const digits = if (std.ascii.endsWithIgnoreCase(value, "px")) value[0 .. value.len - 2] else value;
+        const scalar = font.number(digits) orelse return error.UnsupportedValue;
+        if (scalar < 0 or scalar > 128) return error.UnsupportedValue;
+        return .{ .scalar = scalar };
+    }
+};
 pub const Clip = enum { auto, empty_rect };
 pub const OrthogonalClip = @import("orthogonal_clip.zig");
 pub const ClipPath = union(enum) { none, empty_border_box, polygon: OrthogonalClip.Shape };
@@ -291,6 +303,8 @@ pub const Style = struct {
     clip: ?Clip = null,
     clip_path: ?ClipPath = null,
     fill: ?SvgFill = null,
+    stroke: ?SvgFill = null,
+    stroke_width: ?SvgStrokeWidth = null,
     border_top_left_radius: ?PaintRadius.Pair = null,
     border_top_right_radius: ?PaintRadius.Pair = null,
     border_bottom_right_radius: ?PaintRadius.Pair = null,
@@ -366,6 +380,7 @@ pub const Style = struct {
     overflow_wrap: ?OverflowWrap = null,
     text_wrap_style: ?TextWrapStyle = null,
     text_box_trim: ?TextBoxTrim = null,
+    box_decoration_break: ?BoxDecorationBreak = null,
     text_box_edge: ?TextBoxEdge = null,
     // Renderer only tracks whether a winning animation name could run.
     // Non-participating display:none boxes need no timeline or keyframe evaluation.
@@ -1159,7 +1174,15 @@ pub const Program = struct {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
-        var out: Style = .{ .fill = parent.style.fill, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .cursor = parent.style.cursor, .list_style = parent.style.list_style, .list_style_position = parent.style.list_style_position, .visibility = parent.style.visibility };
+        var out: Style = .{ .fill = parent.style.fill, .stroke = parent.style.stroke, .stroke_width = parent.style.stroke_width, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .cursor = parent.style.cursor, .list_style = parent.style.list_style, .list_style_position = parent.style.list_style_position, .visibility = parent.style.visibility };
+        if (target == null and element.nameEqual(element.tag, "svg")) {
+            for (element.attributes) |attr| {
+                if (std.mem.eql(u8, attr.name, "stroke"))
+                    out.stroke = try parseLonghand("stroke", attr.value)
+                else if (std.mem.eql(u8, attr.name, "stroke-width"))
+                    out.stroke_width = try SvgStrokeWidth.parse(attr.value);
+            }
+        }
         var priorities: [field_count]Importance = @splat(.{});
         var pending: [field_count]?Deferred = @splat(null);
         var text_color_inherits = false;
@@ -2559,6 +2582,7 @@ fn canonicalProperty(name: []const u8) []const u8 {
     if (std.ascii.eqlIgnoreCase(name, "-webkit-appearance")) return "appearance";
     if (std.ascii.eqlIgnoreCase(name, "-webkit-box-sizing")) return "box-sizing";
     if (std.ascii.eqlIgnoreCase(name, "-webkit-background-size")) return "background-size";
+    if (std.ascii.eqlIgnoreCase(name, "-webkit-box-decoration-break")) return "box-decoration-break";
     return name;
 }
 
@@ -2733,11 +2757,13 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?Clip) return .auto;
     if (comptime @FieldType(Style, field) == ?ClipPath) return .none;
     if (comptime @FieldType(Style, field) == ?Isolation) return .auto;
-    if (comptime @FieldType(Style, field) == ?SvgFill) return .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
+    if (comptime @FieldType(Style, field) == ?SvgFill) return if (std.mem.eql(u8, field, "stroke")) .none else .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
+    if (comptime @FieldType(Style, field) == ?SvgStrokeWidth) return .{ .scalar = 1 };
     if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
     if (comptime std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style")) return .auto;
     if (comptime std.mem.eql(u8, field, "text_box_trim")) return .none;
+    if (comptime std.mem.eql(u8, field, "box_decoration_break")) return .slice;
     if (comptime std.mem.eql(u8, field, "text_box_edge")) return .{};
     if (comptime std.mem.eql(u8, field, "text_overflow")) return .clip;
     if (comptime std.mem.eql(u8, field, "text_indent")) return 0;
@@ -2792,6 +2818,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
     if (comptime std.mem.eql(u8, field, "text_box_trim")) return textBoxTrim(value);
     if (comptime std.mem.eql(u8, field, "text_box_edge")) return textBoxEdge(value);
+    if (comptime std.mem.eql(u8, field, "box_decoration_break")) return keyword(value, BoxDecorationBreak, &.{ .{ "slice", .slice }, .{ "clone", .clone } });
     if (comptime std.mem.eql(u8, field, "text_indent")) return signedPixels(value);
     if (comptime @FieldType(Style, field) == ?ClipPath) {
         if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
@@ -2897,6 +2924,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
         BackgroundAttachment => try keyword(value, BackgroundAttachment, &.{ .{ "scroll", .scroll }, .{ "fixed", .fixed }, .{ "local", .local } }),
         Overflow => try overflowValue(value),
+        SvgStrokeWidth => try SvgStrokeWidth.parse(value),
         SvgFill => blk: {
             if (std.ascii.eqlIgnoreCase(value, "none")) break :blk .none;
             if (std.ascii.eqlIgnoreCase(value, "currentcolor")) break :blk .current_color;
@@ -3855,7 +3883,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "stroke") or std.mem.eql(u8, field, "stroke_width") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -3872,6 +3900,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
     };
+    if (comptime @FieldType(Style, field) == ?StaticBackground.Decl) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return @field(parent.style, field);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return null;
+        return StaticBackground.ownedHorizontalDeclaration(comptime cssName(field), value) catch return error.UncertifiedComputedValue;
+    }
     if (std.ascii.eqlIgnoreCase(value, "inherit")) {
         if (comptime std.mem.eql(u8, field, "appearance")) return error.UncertifiedComputedValue;
         if (color_inherits) |flag| flag.* = true;
@@ -4164,13 +4197,25 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
                 if (std.ascii.startsWithIgnoreCase(value, "repeating-linear-gradient("))
                     return declarations.putDeferred(field, index, .{ .repeating_background = value }, important);
             }
-            return error.UnsupportedValue;
+            const supported = if (comptime std.mem.eql(u8, field, "background_image"))
+                std.ascii.startsWithIgnoreCase(value, "linear-gradient(to right,")
+            else if (comptime std.mem.eql(u8, field, "background_position"))
+                std.ascii.startsWithIgnoreCase(value, "left ")
+            else false;
+            if (!supported) return error.UnsupportedValue;
+            return declarations.putDeferred(field, index, .{ .variable = value }, important);
         }
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putDeferred(field, index, .background_reset, important);
         const recipe = StaticBackground.declaration(comptime cssName(field), value) catch return error.UnsupportedValue;
         return declarations.put(field, index, recipe, important);
+    }
+    if (comptime std.mem.eql(u8, field, "stroke") or std.mem.eql(u8, field, "stroke_width")) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial"))
+            return declarations.put(field, index, initialLonghand(field).?, important);
     }
     if (deferred) {
         if (comptime @FieldType(Style, field) == ?Visibility) return error.UnsupportedValue;
@@ -8121,6 +8166,7 @@ test "captured complex where keeps escaped names, direct parent, negated last-ch
     try std.testing.expect(archiveRequiredWhereClass(":where(.sp\\.5, .other)", &decoded) == null);
     try std.testing.expect(archiveRequiredWhereClass(":where(:not(.sp\\.5))", &decoded) == null);
 }
+pub const BoxDecorationBreak = enum { slice, clone };
 pub const TextBoxTrim = enum { none, start, end, both };
 pub const TextBoxEdge = struct {
     over: enum { text, cap } = .text,
@@ -8182,4 +8228,21 @@ test "logical border priority follows same-rule source and separate inherited ph
     const child = try sheet.computeWithParent(.{ .tag = "div", .classes = &.{"child"} }, &.{}, null, parent);
     try std.testing.expectEqual(@as(u32, 7), child.borders.?.edges[3].width);
     try std.testing.expectEqual(@as(u32, 3), child.borders.?.edges[1].width);
+}
+
+test "SVG stroke declaration beats presentation but presentation beats inheritance" {
+    const src = ".owner{stroke:blue;stroke-width:4px}.override{stroke:currentcolor;stroke-width:2}";
+    const sheet = try parse(src);
+    const parent = try sheet.compute(.{ .tag = "div", .classes = &.{"owner"} });
+    var glyph: Element = .{ .tag = "svg", .attributes = &.{
+        .{ .name = "stroke", .value = "red" }, .{ .name = "stroke-width", .value = "1.5" },
+    } };
+    const plain = try sheet.computeWithParent(glyph, &.{}, null, parent);
+    try std.testing.expectEqualDeep(SvgFill{ .rgb = .{ .r = 255, .g = 0, .b = 0 } }, plain.stroke.?);
+    try std.testing.expectEqual(@as(f64, 1.5), plain.stroke_width.?.scalar);
+    glyph.classes = &.{"override"};
+    const authored = try sheet.computeWithParent(glyph, &.{}, null, parent);
+    try std.testing.expectEqual(SvgFill.current_color, authored.stroke.?);
+    try std.testing.expectEqual(@as(f64, 2), authored.stroke_width.?.scalar);
+    try std.testing.expectError(error.UnsupportedValue, parse("svg{stroke:url(#retained)}"));
 }

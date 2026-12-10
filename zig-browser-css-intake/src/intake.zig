@@ -178,6 +178,7 @@ const OrthogonalOverlayPlan = struct {
 };
 
 pub const StyledBox = struct {
+    inline_bands: ?cascade.StaticBackground.HorizontalBands.PaintList = null,
     orthogonal_overlay: ?OrthogonalOverlay = null,
     geometry: layout.Box,
     color: ?cascade.Color,
@@ -226,6 +227,7 @@ pub const SvgPath = struct {
     slice: HrefSpan,
     fill: cascade.Color,
     rule: svg_shapes.Rule,
+    stroke: ?svg_shapes.Stroke = null,
 };
 pub const SvgGraphic = struct {
     view_box: SvgViewport,
@@ -363,6 +365,7 @@ pub const Frame = struct {
             self.svg_paths[self.svg_path_count] = .{
                 .slice = .{ .start = @intCast(self.svg_bytes_used), .len = @intCast(primitive.data.len) },
                 .fill = primitive.paint,
+                .stroke = primitive.stroke,
                 .rule = primitive.rule,
             };
             @memcpy(self.svg_bytes[self.svg_bytes_used..][0..primitive.data.len], primitive.data);
@@ -1060,6 +1063,7 @@ const State = struct {
 };
 
 const Plan = struct {
+    inline_bands_anchor: ?u16 = null,
     orthogonal_overlay: ?OrthogonalOverlayPlan = null,
     flow_parent: ?usize = null,
     id: u32,
@@ -1217,6 +1221,32 @@ fn polygonOverlayCandidate(before: cascade.Style, host: cascade.Style, allow: bo
         (rest.overflow_y orelse .visible) != .visible) return error.UnsupportedClipPathGeometry;
 
     return .{ .shape = before.clip_path.?.polygon, .color = color, .top = top, .height = height };
+}
+
+fn solePlainInlineAnchor(doc: dom.Document, parent: usize, anchor: usize) bool {
+    if (anchor + 1 >= doc.nodes.len or doc.nodes[anchor + 1].kind != .text or
+        doc.nodes[anchor + 1].parent != @as(u16, @intCast(anchor))) return false;
+    const mark = @as(u16, @intCast(parent));
+    if (!dom.eq(doc.nodes[parent].value, "p") or doc.nodes[anchor].parent != mark or
+        dom.trim(doc.nodes[anchor + 1].value).len == 0) return false;
+    for (doc.nodes[parent + 1 ..], parent + 1..) |child, n| {
+        const actual = child.parent orelse break;
+        if (actual < mark) break;
+        if (actual == mark and n != anchor and !(child.kind == .text and dom.trim(child.value).len == 0)) return false;
+        if (actual == anchor and n != anchor + 1) return false;
+    }
+    return true;
+}
+
+fn bandBackgroundSize(raw: []const u8) ![2]f64 {
+    var tokens = std.mem.tokenizeAny(u8, raw, " \t\r\n\x0c");
+    const first = tokens.next() orelse return error.UnsupportedInlineBandScope;
+    const second = tokens.next() orelse return error.UnsupportedInlineBandScope;
+    if (tokens.next() != null or first.len < 2 or first[first.len - 1] != '%' or
+        second.len < 3 or !std.ascii.endsWithIgnoreCase(second, "px")) return error.UnsupportedInlineBandScope;
+    const width = cascade.parseFontNumber(first[0 .. first.len - 1]) orelse return error.UnsupportedInlineBandScope;
+    const height = cascade.parseFontNumber(second[0 .. second.len - 2]) orelse return error.UnsupportedInlineBandScope;
+    return .{ width / 100, height };
 }
 
 fn isDescendant(doc: dom.Document, index: usize, ancestor: usize) bool {
@@ -4210,9 +4240,15 @@ fn attachSvgPicture(allocator: std.mem.Allocator, doc: dom.Document, indexes: []
             if (dom.eq(attr.name, "fill")) break :paint try svg_shapes.optionalPaint(attr.value);
         break :paint .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
     };
+    const stroke: svg_shapes.Paint = switch (style.stroke orelse .none) {
+        .none => .none,
+        .current_color => .current_color,
+        .rgb => |rgb| .{ .rgb = rgb },
+    };
+    const stroke_width = if (style.stroke_width) |value| value.scalar else 1;
     const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet };
     const result = try allocator.create(svg_shapes.Picture);
-    result.* = try svg_shapes.extract(doc, .{ .ptr = &reader_state, .get = SvgAttributes.read, .proof = SvgAttributes.known }, i, inherited, style.color orelse initial_color orelse .{ .r = 0, .g = 0, .b = 0 }, .{ .x = 0, .y = 0, .width = @floatFromInt(style.width.?.px), .height = @floatFromInt(fixedHeight(style.height).?) });
+    result.* = try svg_shapes.extract(doc, .{ .ptr = &reader_state, .get = SvgAttributes.read, .proof = SvgAttributes.known }, i, inherited, stroke, stroke_width, style.color orelse initial_color orelse .{ .r = 0, .g = 0, .b = 0 }, .{ .x = 0, .y = 0, .width = @floatFromInt(style.width.?.px), .height = @floatFromInt(fixedHeight(style.height).?) });
     return result;
 }
 
@@ -6240,8 +6276,33 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                     if (select and !closed_select) return error.UnsupportedClosedSelectScope;
                     if (isAny(tag, &.{ "input", "img", "video", "audio", "table" })) return error.UnsupportedElement;
+                    const typed_bands = if (style.background_image) |image| image.horizontal == .image else false;
+                    var inline_bands_anchor = false;
+                    if (typed_bands or style.box_decoration_break == .clone) {
+                        const owner = state.owner orelse return error.UnsupportedInlineBandScope;
+                        if (!typed_bands or style.box_decoration_break != .clone or !trusted or !fixed_stock_interaction or
+                            !fixed_capture_attributes or !standards_body or receipt == null or prefs.navigation_links or
+                            !dom.eq(tag, "a") or node_attrs.href == null or node_attrs.duplicate_href or generated.active() or
+                            generated.first_letter != null or flex_item or style.display != .inline_box or position != .static or
+                            style.color == null or style.text_decoration_line != .none or style.background_color != null or
+                            hasPhysicalBorder(style) or style.hasCornerPaint() or
+                            !std.meta.eql(paddingFor(style, 0) orelse layout.Insets{}, layout.Insets{}) or percentagePaddingFor(style).any() or
+                            style.box_shadow != null or style.outline_style != null or (style.opacity orelse 1) != 1 or
+                            hasTranslation(style) or hiddenVisibility(style) or style.width != null or style.height != null or
+                            plans[owner].inline_bands_anchor != null or plans[owner].first_letter != null or plans[owner].generated or
+                            plans[owner].block or plans[owner].anonymous_body or plans[owner].id == 0 or
+                            !solePlainInlineAnchor(doc, plans[owner].id - 1, i)) return error.UnsupportedInlineBandScope;
+                        const repeat_mode = style.background_repeat orelse return error.UnsupportedInlineBandScope;
+                        const size = style.background_size orelse return error.UnsupportedInlineBandScope;
+                        const pos = style.background_position orelse return error.UnsupportedInlineBandScope;
+                        if (!std.ascii.eqlIgnoreCase(repeat_mode.raw, "no-repeat")) return error.UnsupportedInlineBandScope;
+                        _ = try bandBackgroundSize(size.raw);
+                        if (pos.horizontal != .position) _ = cascade.StaticBackground.HorizontalBands.parsePosition(pos.raw) catch return error.UnsupportedInlineBandScope;
+                        plans[owner].inline_bands_anchor = @intCast(i);
+                        inline_bands_anchor = true;
+                    }
                     if (style.display == .inline_block or
-                        (style.display == .inline_box and !(direct_body_inline and !hasBoxStyle(style))))
+                        (style.display == .inline_box and !inline_bands_anchor and !(direct_body_inline and !hasBoxStyle(style))))
                         return error.UnsupportedDisplay;
                     if (style.color_scheme != null and button and indexes[i].element.?.disabled)
                         return error.UnsupportedThemedDisabledButton;
@@ -6344,7 +6405,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const passive_anchor = fixed_stock_interaction and !prefs.navigation_links and dom.eq(tag, "a") and
                         node_attrs.href != null and !node_attrs.duplicate_href and !generated.active() and
                         (style.text_decoration_line == .none or only_inline_svg != null) and style.color != null and
-                        (flex_item or style.display == .block);
+                        (flex_item or style.display == .block or inline_bands_anchor);
                     if (local_anchor and node_attrs.href != null) {
                         if (node_attrs.duplicate_href) return error.DuplicateAnchorHref;
                         if (state.owner != null or (!flex_item and (style.display != .block or !isDirectBodyChild(doc, i, body_index))) or
@@ -6572,6 +6633,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTextDecorationScope;
                     } else if (opacity != 1) {
                         return error.UnsupportedOpacityGroup;
+                    } else if (inline_bands_anchor) {
+                        const owner = state.owner.?;
+                        const before = ownerComputed(plans[owner], states, if (body_index) |b| states[b] else fragment_state);
+                        try compatibleTextRun(before, computed);
+                        if (weightFor(before) != weightFor(computed) or before.style.direction == .rtl or computed.style.direction == .rtl)
+                            return error.UnsupportedInlineBandScope;
                     } else if (hasBoxStyle(style)) {
                         return error.UnsupportedDimensionTarget;
                     } else if (state.owner) |owner_index| {
@@ -6905,7 +6972,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     doc.nodes[source_index + 1].parent == @as(u16, @intCast(source_index)) and
                     doc.nodes[source_index + 1].kind == .text and
                     (source_index + 2 >= doc.nodes.len or doc.nodes[source_index + 2].parent != @as(u16, @intCast(source_index)));
-                if (bounded_scope and (plan.closed_select or direct_leaf)) {
+                if (bounded_scope and (plan.closed_select or direct_leaf or plan.inline_bands_anchor != null)) {
                     const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
                     const font_metrics = position(provider.ctx, .{
                         .family = strut.style.font_family,
@@ -7795,7 +7862,37 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
             break :overlay .{ .clip = try paint.shape.resolve(r), .rect = r, .color = paint.color };
         } else null;
+        const inline_bands: ?cascade.StaticBackground.HorizontalBands.PaintList = if (plan.inline_bands_anchor) |anchor_source| bands: {
+            if (box.line_count != 1 or box.continuations != null or box.visible_text_overflow or box.actionable or plan.first_letter != null)
+                return error.UnsupportedInlineBandScope;
+            const line = next.lines[box.first_line];
+            const glyph = line.font orelse return error.UnsupportedInlineBandScope;
+            if (line.byte_start != 0 or line.byte_end != block.text.len or block.inline_metric_runs.len != 0 or positioned_runs[i] == null)
+                return error.UnsupportedInlineBandScope;
+            const face = (block.font orelse return error.UnsupportedInlineBandScope).face;
+            const above = (face.ascent_64 + 32) / 64;
+            const below = (face.descent_64 + 32) / 64;
+            const inline_box: cascade.StaticBackground.HorizontalBands.Rect = .{
+                .x = @as(f64, @floatFromInt(glyph.x_64)) / 64,
+                .y = @as(f64, @floatFromInt(glyph.baseline_64)) / 64 - @as(f64, @floatFromInt(above)),
+                .w = @as(f64, @floatFromInt(glyph.advance_64)) / 64,
+                .h = @floatFromInt(above + below),
+            };
+            const recipe = states[anchor_source].computed.style;
+            const pos = recipe.background_position.?;
+            const xy = if (pos.horizontal == .position) pos.horizontal.position else
+                cascade.StaticBackground.HorizontalBands.parsePosition(pos.raw) catch return error.UnsupportedInlineBandScope;
+            const size = try bandBackgroundSize(recipe.background_size.?.raw);
+            const placed = cascade.StaticBackground.HorizontalBands.place(recipe.background_image.?.horizontal.image, xy, inline_box, size[0], size[1]) catch return error.UnsupportedInlineBandScope;
+            // Certified paint is a whole uniform tile intersection, or no
+            // paint. Internal antialiased mixed stop boundaries need a
+            // separate raster witness before admission.
+            if (placed.count != 0 and (placed.count != 1 or placed.items[0].rect.x != inline_box.x or
+                placed.items[0].rect.w != inline_box.w)) return error.UnsupportedInlineBandScope;
+            break :bands placed;
+        } else null;
         next.boxes[i] = .{
+            .inline_bands = inline_bands,
             .orthogonal_overlay = orthogonal_overlay,
             .geometry = if (plan.style.pointer_events == .none or hiddenVisibility(plan.style)) noPointerAction(box) else box,
             .color = plan.color,

@@ -40,11 +40,21 @@ pub const Paint = union(enum) {
     }
 };
 
+pub const Cap = enum { butt, round, square };
+pub const Join = enum { miter, round, bevel };
+pub const Stroke = struct {
+    ink: cascade.Color,
+    width: f64,
+    cap: Cap,
+    join: Join,
+};
+
 pub const Path = struct {
     /// Numeric, grammar-checked path data only. XML markup is never carried.
     data: []const u8,
     rule: Rule,
     paint: cascade.Color,
+    stroke: ?Stroke = null,
 };
 
 pub const Picture = struct {
@@ -229,9 +239,29 @@ fn unlinkOtherIds(doc: dom.Document, reader: AttributeReader, id: []const u8) !?
 const ShapeStyle = struct {
     inherited_fill: Paint,
     inherited_rule: Rule,
+    inherited_stroke: Paint = .none,
+    inherited_width: f64 = 1,
+    inherited_cap: Cap = .butt,
+    inherited_join: Join = .miter,
 };
 
 fn attributeStyle(attr: cascade.Attribute, into: *ShapeStyle) !bool {
+    if (keyword(attr.name, "stroke")) {
+        into.inherited_stroke = try optionalPaint(attr.value);
+        return true;
+    }
+    if (keyword(attr.name, "stroke-width")) {
+        into.inherited_width = (try cascade.SvgStrokeWidth.parse(attr.value)).scalar;
+        return true;
+    }
+    if (keyword(attr.name, "stroke-linecap")) {
+        into.inherited_cap = std.meta.stringToEnum(Cap, attr.value) orelse return error.UnsupportedSvgAttribute;
+        return true;
+    }
+    if (keyword(attr.name, "stroke-linejoin")) {
+        into.inherited_join = std.meta.stringToEnum(Join, attr.value) orelse return error.UnsupportedSvgAttribute;
+        return true;
+    }
     if (keyword(attr.name, "fill")) {
         into.inherited_fill = try optionalPaint(attr.value);
         return true;
@@ -246,7 +276,7 @@ fn attributeStyle(attr: cascade.Attribute, into: *ShapeStyle) !bool {
 /// Resolve only an ordinary SVG host with immediate path children or one
 /// local symbol use. No external references, filters, paint servers, style
 /// attributes on the shape nodes, scripts, strings, raw markup, or actions.
-pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Paint, color: cascade.Color, implicit: Band) !Picture {
+pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Paint, stroke: Paint, stroke_width: f64, color: cascade.Color, implicit: Band) !Picture {
     var paint: ShapeStyle = .{ .inherited_fill = fill, .inherited_rule = .nonzero };
     var bounds = implicit;
     for (reader.attrs(host)) |attr| {
@@ -266,6 +296,8 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
     // Author/computed host CSS already won over presentation attributes.
     // Use and path presentation inheritance can now override the host.
     paint.inherited_fill = fill;
+    paint.inherited_stroke = stroke;
+    paint.inherited_width = stroke_width;
     var picture: Picture = .{ .view_box = bounds };
     var saw_use = false;
     for (doc.nodes[host + 1 ..], host + 1..) |node, i| {
@@ -338,19 +370,22 @@ fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
         if (keyword(attr.name, "d")) {
             if (geometry != null) return error.UnsupportedSvgAttribute;
             geometry = attr.value;
-        } else if (keyword(attr.name, "stroke-width")) {
-            // Stroke itself remains unsupported and fails admission from
-            // CSS or any presentation ancestor. A bare scalar stroke-width
-            // on an unstroked path does not paint.
-            const raw = std.mem.trim(u8, attr.value, " \t\r\n");
-            var at: usize = 0;
-            const width = try numeric(raw, &at);
-            if (at != raw.len or width < 0) return error.UnsupportedSvgAttribute;
         } else if (!(try attributeStyle(attr, &style))) return error.UnsupportedSvgAttribute;
     }
     const d = geometry orelse return error.UnsupportedSvgPath;
     try validatePath(d);
-    return .{ .data = d, .rule = style.inherited_rule, .paint = style.inherited_fill.resolve(color) };
+    const stroke_ink = style.inherited_stroke.resolve(color);
+    return .{
+        .data = d,
+        .rule = style.inherited_rule,
+        .paint = style.inherited_fill.resolve(color),
+        .stroke = if (stroke_ink.a != 0 and style.inherited_width > 0) .{
+            .ink = stroke_ink,
+            .width = style.inherited_width,
+            .cap = style.inherited_cap,
+            .join = style.inherited_join,
+        } else null,
+    };
 }
 
 test "packed numeric SVG commands include arc flags and repeated moves; no raw markup" {

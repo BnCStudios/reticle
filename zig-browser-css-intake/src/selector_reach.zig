@@ -1130,7 +1130,16 @@ const Parser = struct {
         }
         const hover = ":hover";
         if (!std.ascii.endsWithIgnoreCase(selector, hover)) return false;
-        var prefix: Parser = .{ .source = selector[0 .. selector.len - hover.len], .index = self.index };
+        var host = selector[0 .. selector.len - hover.len];
+        if (self.index.stock_archived_interaction_attachment) {
+            // Link matching is deliberately not inferred. Hover alone is
+            // an independently false conjunct for the initial pointer.
+            if (std.ascii.endsWithIgnoreCase(host, ":any-link"))
+                host = host[0 .. host.len - ":any-link".len]
+            else if (std.ascii.endsWithIgnoreCase(host, ":link"))
+                host = host[0 .. host.len - ":link".len];
+        }
+        var prefix: Parser = .{ .source = host, .index = self.index };
         if (prefix.peek() == '*') {
             prefix.pos += 1;
         } else if (nameStart(prefix.peek()) or prefix.peek() == '-') {
