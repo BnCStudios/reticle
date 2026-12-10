@@ -4,10 +4,13 @@ pub const AutoTable = @import("auto_table.zig");
 pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
+const subgrid_scene = @import("grid_subgrid_scene.zig");
 pub const GridTemplate = struct {
     pub const Repeat = struct { start: usize, len: usize, collapse: bool = false };
     columns: []const grid.Track,
     rows: []const grid.Track,
+    subgrid_columns: bool = false,
+    subgrid_column_gap: ?u32 = null,
     auto_columns: []const grid.Track = &.{},
     auto_rows: []const grid.Track = &.{},
     column_repeat: ?Repeat = null,
@@ -411,6 +414,7 @@ pub const Block = struct {
     flex_flow_height_64: ?u32 = null,
     grid_template: ?GridTemplate = null,
     grid_item: ?grid.Item = null,
+    grid_owner: ?usize = null,
     columns: ?multicol.Columns = null,
     floating: ?floats.Side = null,
     flow_root: bool = false,
@@ -962,6 +966,124 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
     return preflight;
 }
 
+const subgrid_default_row = [_]grid.Track{.auto};
+
+fn subgridEmptyMeasure(ctx: *const anyopaque, _: u32) ?u32 {
+    const block: *const Block = @ptrCast(@alignCast(ctx));
+    const height = block.content_height orelse return 0;
+    return std.math.mul(u32, height, subpixels_per_px) catch null;
+}
+
+fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!Result {
+    // Until general nested flow is wired into this scheduler, this is one
+    // lexical body-root grid forest. Every descendant is an actual grid item.
+    if (blocks.len == 0 or blocks.len > 64 or opt.width == 0 or opt.width > max_viewport_axis or
+        opt.height == 0 or opt.height > max_viewport_axis or opt.outer != 0 or opt.padding != 0 or
+        opt.gap != 0 or opt.scroll_y > max_document_height)
+        return error.UnsupportedGridScope;
+    const authored_root = blocks[0].grid_template orelse return error.UnsupportedGridScope;
+    if (authored_root.subgrid_columns or blocks[0].grid_owner != null or blocks[0].flex_item)
+        return error.UnsupportedGridScope;
+    const root_width = blocks[0].content_width orelse opt.width;
+    if (root_width == 0 or root_width > opt.width) return error.UnsupportedGridScope;
+    var nodes: [64]subgrid_scene.Node = undefined;
+    for (blocks, 0..) |*block, i| {
+        if (block.kind != .text or block.text.len != 0 or block.font != null or
+            block.flow_parent != null or block.floating != null or block.clear_float != .none or
+            block.flex_row != null or block.columns != null or block.flow_root or block.relative_width != null or
+            block.relative_height != null or block.max_height != null or
+            (i != 0 and block.min_height != null) or block.min_width != null or block.max_width != null or
+            block.fractional_width != null or block.intrinsic_width != null or block.aspect_ratio != null or block.stretch.any() or
+            block.padding != null and (block.padding.?.horizontal() != 0 or block.padding.?.vertical() != 0) or
+            block.percent_padding.any() or block.border_width != 0 or block.border_edges != null or
+            block.margin.left != 0 or block.margin.right != 0 or block.margin.top != 0 or block.margin.bottom != 0 or
+            block.auto_margin.left or block.auto_margin.right or block.percent_margin.left != 0 or
+            block.percent_margin.right != 0 or (i != 0 and block.content_width != null) or block.rtl_containing or
+            block.inline_grid_line != null or block.fit_auto_scroll or block.flex_overflow != .visible)
+            return error.UnsupportedGridScope;
+        if (block.id == 0 or block.disabled or
+            (block.content_height orelse 0) > max_document_height) return error.InvalidNode;
+        for (blocks[0..i]) |old| if (old.id == block.id) return error.DuplicateNode;
+        var placement: grid.Item = .{};
+        if (i != 0) {
+            const owner = block.grid_owner orelse return error.UnsupportedGridScope;
+            if (owner >= i or !block.flex_item) return error.UnsupportedGridScope;
+            const template = blocks[owner].grid_template orelse return error.UnsupportedGridScope;
+            const input = block.grid_item orelse return error.UnsupportedGridScope;
+            if (input.authored) |lines| {
+                // Positive lines and forward spans are all this first path
+                // can resolve before obtaining the inherited line count.
+                const axes = [_]grid.Line{ lines.row_start, lines.row_end, lines.column_start, lines.column_end };
+                for (axes) |line| if (line == .from_end) return error.UnsupportedGridScope;
+                const rows = resolveGridAxis(lines.row_start, lines.row_end, template.rows.len);
+                const cols = resolveGridAxis(lines.column_start, lines.column_end, template.columns.len);
+                if ((rows.start orelse 0) < 0 or (cols.start orelse 0) < 0) return error.UnsupportedGridScope;
+                placement = .{
+                    .row_start = if (rows.start) |n| @intCast(n) else null,
+                    .column_start = if (cols.start) |n| @intCast(n) else null,
+                    .row_span = rows.span,
+                    .column_span = cols.span,
+                };
+            } else placement = input;
+        }
+        nodes[i] = .{ .parent = block.grid_owner, .placement = placement, .content = if (block.grid_template) |template| upper: {
+            if (block.content_height != null or template.column_repeat != null or template.row_repeat != null or
+                template.column_gap > max_viewport_axis or template.row_gap > max_viewport_axis or
+                (template.subgrid_column_gap orelse 0) > max_viewport_axis or template.auto_columns.len != 0 or template.auto_rows.len != 0 or template.mode != .row_sparse or
+                template.align_columns != .start or template.align_rows != .start or
+                template.justify_items_at_start)
+                return error.UnsupportedGridScope;
+            break :upper .{ .container = .{
+                .columns = if (template.subgrid_columns) .subgrid else .{ .independent = template.columns },
+                .rows = if (template.rows.len != 0) template.rows else &subgrid_default_row,
+                .column_gap = if (template.subgrid_columns) (if (template.subgrid_column_gap) |gap| gap * subpixels_per_px else null) else template.column_gap * subpixels_per_px,
+                .row_gap = template.row_gap * subpixels_per_px,
+            } };
+        } else .{ .leaf = .{ .ctx = block, .measure = subgridEmptyMeasure } } };
+    }
+    var rects: [64]grid.Rect = undefined;
+    const measured = subgrid_scene.format(nodes[0..blocks.len], root_width * subpixels_per_px, rects[0..blocks.len]) catch return error.UnsupportedGridScope;
+    if (measured.height > max_document_height * subpixels_per_px) return error.InputLimit;
+    if (blocks[0].min_height) |minimum| if (minimum != .px or minimum.px > max_document_height or
+        minimum.px * subpixels_per_px > measured.height)
+        return error.UnsupportedGridScope;
+    for (rects[0..blocks.len], blocks, 0..) |rect, block, i| {
+        // Explicit heights occupy their block-start edge rather than being
+        // silently stretched. Sibling area overlap is outside this proof.
+        for (rects[0..i], blocks[0..i]) |previous, old| {
+            if (old.grid_owner == block.grid_owner and @as(u64, rect.x) < @as(u64, previous.x) + previous.width and
+                @as(u64, previous.x) < @as(u64, rect.x) + rect.width and
+                @as(u64, rect.y) < @as(u64, previous.y) + previous.height and
+                @as(u64, previous.y) < @as(u64, rect.y) + rect.height)
+                return error.UnsupportedGridScope;
+        }
+    }
+    for (rects[0..blocks.len], blocks, prepared[0..blocks.len]) |rect, block, *out| {
+        const delta: u6 = @intCast(rect.x % subpixels_per_px);
+        // The line compositor is not invoked on this empty leaf path, but
+        // retain the geometry lattice for raster coverage and hit bounds.
+        out.* = .{
+            .model = .{
+                .content_inset = .{},
+                .content_width = rect.width / subpixels_per_px,
+                .inline_px64 = if (rect.width % subpixels_per_px != 0) rect.width else null,
+                .content_height = block.content_height,
+            },
+            .parent = block.grid_owner,
+            .x = rect.x / subpixels_per_px,
+            .inline_offset_px64 = delta,
+            .y_64 = rect.y,
+            .height_64 = if (block.content_height) |height| height * subpixels_per_px else rect.height,
+        };
+    }
+    return .{
+        .boxes_written = blocks.len,
+        .lines_written = 0,
+        .document_height = ceilPx(measured.height),
+        .document_height_64 = if (measured.height % subpixels_per_px != 0) measured.height else null,
+    };
+}
+
 /// The linear flex solver expects immediate row items to be contiguous.
 /// Keep that projection for the outer pass, while separately measuring each
 /// item's ordinary formatting context at its *used* inline width. Rebind
@@ -969,6 +1091,8 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
 /// width. Output slots remain in DOM preorder throughout publication.
 fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, witnesses: bool) LayoutError!Result {
     if (blocks.len > max_blocks) return error.InputLimit;
+    for (blocks) |block| if (block.grid_template != null and block.grid_template.?.subgrid_columns)
+        return prepareColumnSubgridScene(blocks, opt, prepared);
     var outer_slot: [max_blocks]?usize = @splat(null);
     var owners: [max_blocks]?usize = @splat(null);
     var has_descendants = false;

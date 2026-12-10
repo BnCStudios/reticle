@@ -110,6 +110,116 @@ fn rootImage(raw: []const u8) ?[]const u8 {
     return if (rootResourcePath(path)) path else null;
 }
 
+pub const HostedShorthand = struct {
+    color: []const u8,
+    image: []const u8,
+    position: ?[]const u8,
+    repeat: ?[]const u8,
+    size: ?[]const u8,
+};
+
+/// One layer, optional independent solid color, root-relative URL, up to
+/// two adjacent position tokens, optional slash size, and terminal repeat. Every
+/// slice is from the original stylesheet and the URL still needs its
+/// separately authenticated offline status at computed-value time.
+pub fn hostedShorthand(raw: []const u8) Fault!?HostedShorthand {
+    if (raw.len > 4096) return error.UnsupportedBackgroundImage;
+    if (std.ascii.findIgnoreCase(raw, "url(") == null) return null;
+    const slash = try sizeSlash(raw);
+    const before = raw[0 .. slash orelse raw.len];
+    var tokens: @import("visual_values.zig").Tokens = .{ .raw = before };
+    const first_token = (tokens.next() catch return error.UnsupportedBackgroundImage) orelse return null;
+    var color: []const u8 = "transparent";
+    const image = if (rootImage(first_token) != null)
+        first_token
+    else next: {
+        const second = (tokens.next() catch return error.UnsupportedBackgroundImage) orelse return null;
+        if (rootImage(second) == null) return null;
+        if (Color.specified(first_token) != .valid or Color.paintSolidBackground(first_token, .{}) == null)
+            return error.UnsupportedBackgroundImage;
+        color = first_token;
+        break :next second;
+    };
+    var start: usize = 0;
+    var end: usize = 0;
+    var count: usize = 0;
+    var repeat: ?[]const u8 = null;
+    while (tokens.next() catch return error.UnsupportedBackgroundImage) |part| {
+        if (repeat != null) return error.UnsupportedBackgroundImage;
+        if (eq(part, "no-repeat") or eq(part, "repeat")) {
+            repeat = part;
+            continue;
+        }
+        if (count == 2) return error.UnsupportedBackgroundImage;
+        const offset = @intFromPtr(part.ptr) - @intFromPtr(raw.ptr);
+        if (count == 0) start = offset;
+        end = offset + part.len;
+        count += 1;
+    }
+    const position = if (end == 0) null else raw[start..end];
+    if (position) |pos| _ = try declaration("background-position", pos);
+    var size: ?[]const u8 = null;
+    if (slash) |at| {
+        if (position == null or repeat != null) return error.UnsupportedBackgroundImage;
+        const after = raw[at + 1 ..];
+        var parts: @import("visual_values.zig").Tokens = .{ .raw = after };
+        const w = (parts.next() catch return error.UnsupportedBackgroundImage) orelse return error.UnsupportedBackgroundImage;
+        if (repeatToken(w)) return error.UnsupportedBackgroundImage;
+        var last_size = w;
+        if (parts.next() catch return error.UnsupportedBackgroundImage) |h| {
+            if (repeatToken(h)) {
+                repeat = h;
+            } else {
+                last_size = h;
+                if (parts.next() catch return error.UnsupportedBackgroundImage) |r| {
+                    if (!repeatToken(r)) return error.UnsupportedBackgroundImage;
+                    repeat = r;
+                }
+            }
+        }
+        if ((parts.next() catch return error.UnsupportedBackgroundImage) != null) return error.UnsupportedBackgroundImage;
+        const size_end = @intFromPtr(last_size.ptr) - @intFromPtr(w.ptr) + last_size.len;
+        size = w.ptr[0..size_end];
+        _ = try declaration("background-size", size.?);
+    }
+    return .{ .color = color, .image = image, .position = position, .repeat = repeat, .size = size };
+}
+
+fn repeatToken(token: []const u8) bool {
+    return eq(token, "repeat") or eq(token, "no-repeat");
+}
+
+/// Only slash at top level separates the two property components. URL
+/// slashes and modern color alpha don't affect the shorthand grammar.
+fn sizeSlash(raw: []const u8) Fault!?usize {
+    var quote: u8 = 0;
+    var depth: usize = 0;
+    var slash: ?usize = null;
+    for (raw, 0..) |ch, at| {
+        if (ch == '\\' or ch == 0) return error.UnsupportedBackgroundImage;
+        if (quote != 0) {
+            if (quote == ch) quote = 0;
+            continue;
+        }
+        switch (ch) {
+            '\'', '"' => quote = ch,
+            '(' => depth += 1,
+            ')' => {
+                if (depth == 0) return error.UnsupportedBackgroundImage;
+                depth -= 1;
+            },
+            '/' => if (depth == 0) {
+                if (at + 1 < raw.len and raw[at + 1] == '*') return error.UnsupportedBackgroundImage;
+                if (slash != null) return error.UnsupportedBackgroundImage;
+                slash = at;
+            },
+            else => {},
+        }
+    }
+    if (quote != 0 or depth != 0) return error.UnsupportedBackgroundImage;
+    return slash;
+}
+
 /// Missing image is not CSS 'none': the winning URL remains inspectable,
 /// but paints no image in this particular authenticated capture.
 pub fn paints(decl: Decl) bool {
@@ -229,4 +339,16 @@ test "hard-stop pair keeps typed directions and full authored gradient, not an u
     try std.testing.expect(paint.external_root == null and paint.unavailable == null and paints(paint));
     try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "linear-gradient(45deg,transparent 40%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)"));
     try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(45deg,transparent 50%,currentColor 50%)"));
+}
+test "single external background shorthand keeps image position slash sizing and repeat" {
+    const actual = (try hostedShorthand("#fff url(\"/images/icon.svg\") 50%/20px 20px no-repeat")).?;
+    try std.testing.expectEqualStrings("#fff", actual.color);
+    try std.testing.expectEqualStrings("url(\"/images/icon.svg\")", actual.image);
+    try std.testing.expectEqualStrings("50%", actual.position.?);
+    try std.testing.expectEqualStrings("20px 20px", actual.size.?);
+    try std.testing.expectEqualStrings("no-repeat", actual.repeat.?);
+    const auto = (try hostedShorthand("rgb(255 0 0 / 1) url(/images/icon.svg) center / auto")).?;
+    try std.testing.expectEqualStrings("auto", auto.size.?);
+    for ([_][]const u8{"url(/images/icon.svg)/20px", "url(/images/icon.svg) center/20px/20px", "url(/images/icon.svg) center/-20px", "url(/images/icon.svg) center / no-repeat", "url(/images/icon.svg) center/20px,none"}) |raw|
+        try std.testing.expectError(error.UnsupportedBackgroundImage, hostedShorthand(raw));
 }

@@ -1061,6 +1061,7 @@ const Plan = struct {
     flex_row: ?layout.FlexRow = null,
     grid_template: ?layout.GridTemplate = null,
     grid_item: ?layout.grid.Item = null,
+    grid_owner: ?usize = null,
     columns: ?layout.multicol.Columns = null,
     flex_item: bool = false,
     admitted_flex_owner: ?usize = null,
@@ -1243,9 +1244,13 @@ fn gridContentAlignment(value: cascade.JustifyContent, inline_axis: bool) !layou
 fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, static_visible: bool) !layout.GridTemplate {
     if (style.align_items != null and style.align_items != .normal and style.align_items != .stretch)
         return error.UnsupportedGridScope;
+    if (style.grid_template_rows != null and style.grid_template_rows.?.subgrid) return error.UnsupportedGridScope;
+    const subgrid_columns = style.grid_template_columns != null and style.grid_template_columns.?.subgrid;
     const justify = style.justify_content orelse .normal;
     const align_content = style.align_content orelse .normal;
     return .{
+        .subgrid_columns = subgrid_columns,
+        .subgrid_column_gap = if (subgrid_columns and style.column_gap != null and style.column_gap.? == .px) style.column_gap.?.px else null,
         .columns = try gridTracks(allocator, style.grid_template_columns),
         .rows = try gridTracks(allocator, style.grid_template_rows),
         .auto_rows = try gridTracks(allocator, style.grid_auto_rows),
@@ -2157,6 +2162,7 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
             std.ascii.findIgnoreCase(sheet, "-moz-osx-font-smoothing") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-box-sizing") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-tab-size") == null and
+            std.ascii.findIgnoreCase(sheet, "-webkit-tap-highlight-color") == null and
             std.ascii.findIgnoreCase(sheet, "-o-tab-size") == null and
             std.ascii.findIgnoreCase(sheet, "-webkit-font-smoothing") == null))) return .{};
     var rules = sheet;
@@ -2179,6 +2185,18 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
             const key = std.mem.trim(u8, raw[0..colon], css_spaces);
             const value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
             const legacy_position = if (std.ascii.eqlIgnoreCase(key, "position")) try ignoredStockPosition(value) else false;
+            if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-webkit-tap-highlight-color") and
+                std.ascii.eqlIgnoreCase(value, "rgba(0,0,0,0)"))
+            {
+                // Exact computed-color equivalent in this fixed stock
+                // capture. Preserve the declaration slot/source length and
+                // leave every nontransparent touch color fail-closed.
+                const at = @intFromPtr(value.ptr) - @intFromPtr(raw.ptr);
+                const token = raw[at .. at + value.len];
+                @memset(token, ' ');
+                @memcpy(token[0.."transparent".len], "transparent");
+                continue;
+            }
             if (std.ascii.eqlIgnoreCase(key, "-webkit-overflow-scrolling")) {
                 if (!std.ascii.eqlIgnoreCase(value, "touch")) continue;
                 count.touch_scroll += 1;
@@ -4774,11 +4792,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 std.ascii.findIgnoreCase(source, "<summary") == null and std.ascii.findIgnoreCase(source, "<details") == null,
             .stock_chromium_inner_spin_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
-                datetime_hosts.definitelyNoInnerSpinHosts(source),
+                (datetime_hosts.definitelyNoInnerSpinHosts(source) or
+                    (authenticated_archive and fixed_stock_interaction and datetime_hosts.definitelyNoArchivedSpinHosts(source))),
+            .stock_fixed_archive_spin_parts = authenticated_archive and fixed_stock_interaction,
             .stock_fixed_capture_terminal_ua_parts = fixed_capture_attributes and fixed_stock_interaction,
             .stock_html_type_search_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
-                @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .search, fixed_capture_attributes and fixed_stock_interaction),
+                (@import("search_type_absence.zig").definitelyAbsentWithBudget(source, .search, fixed_capture_attributes and fixed_stock_interaction) or
+                    (authenticated_archive and fixed_stock_interaction and @import("search_type_absence.zig").definitelyAbsentInAuthenticatedArchive(source, .search))),
             .stock_html_type_color_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .color, fixed_capture_attributes and fixed_stock_interaction),
@@ -4787,7 +4808,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .stock_html_type_file_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 (@import("search_type_absence.zig").definitelyAbsentWithBudget(source, .file, fixed_capture_attributes and fixed_stock_interaction) or
-                    (authenticated_archive and @import("search_type_absence.zig").noInputOpenerInArchive(source))),
+                    (authenticated_archive and (@import("search_type_absence.zig").noInputOpenerInArchive(source) or
+                        (fixed_stock_interaction and @import("search_type_absence.zig").definitelyAbsentInAuthenticatedArchive(source, .file))))),
             .stock_html_type_range_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .range, fixed_capture_attributes and fixed_stock_interaction),
@@ -5914,8 +5936,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const owner = plans[admitted_flex_owner orelse break :intrinsic_row false];
                         break :intrinsic_row owner.primary_flex_row and node.parent != null and owner.id == node.parent.? + 1;
                     };
+                    const nested_column_subgrid = is_grid and flex_item and grid_parent != null and
+                        standards_body and receipt != null and position == .static and !generated.active() and opacity == 1 and
+                        !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
+                        (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and !nested_flex_item and !max_content_toolbar and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and !nested_column_subgrid and !nested_flex_item and !max_content_toolbar and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -6100,6 +6126,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (is_grid) {
                             plans[owner].grid_template = try mapGridTemplate(variable_storage.allocator(), style, standards_body and receipt != null and position == .static);
                             plans[owner].flow_parent = grid_holder;
+                            if (nested_column_subgrid) {
+                                const parent = grid_parent.?;
+                                if (node.parent == null or plans[parent].id != node.parent.? + 1 or plans[parent].grid_template == null)
+                                    return error.UnsupportedGridScope;
+                                plans[owner].flex_item = true;
+                                plans[owner].grid_owner = parent;
+                                plans[owner].grid_item = try mapGridItem(style, plans[parent].style);
+                            }
                             state.owner = null;
                             state.grid_parent = owner;
                         } else {
@@ -6366,6 +6400,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (grid_parent) |parent| {
                             if (plans[parent].grid_template == null) return error.UnsupportedGridScope;
                             plans[state.owner.?].grid_item = try mapGridItem(style, plans[parent].style);
+                            plans[state.owner.?].grid_owner = parent;
                             plans[state.owner.?].grid_item_at_start = plans[parent].grid_template.?.justify_items_at_start;
                         }
                         plans[state.owner.?].navigation_href = href;
@@ -6854,6 +6889,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .flex_main_scrollable = plan.flex_main_scrollable,
             .grid_template = plan.grid_template,
             .grid_item = plan.grid_item,
+            .grid_owner = plan.grid_owner,
             .grid_overflow_leaf = plan.grid_item != null and !plan.block and plan.navigation_href == null and !plan.generated and
                 (plan.style.opacity orelse 1) == 1 and plan.style.box_shadow == null and
                 (plan.style.background_color == null or plan.style.background_color.?.a == 255) and

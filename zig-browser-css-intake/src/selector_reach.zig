@@ -31,6 +31,7 @@ pub const Index = struct {
     initial_focus_absent: bool = false,
     stock_chromium_datetime_hosts_absent: bool = false,
     stock_chromium_inner_spin_hosts_absent: bool = false,
+    stock_fixed_archive_spin_parts: bool = false,
     stock_chromium_details_marker_hosts_absent: bool = false,
     stock_html_type_search_absent: bool = false,
     archive_input_hosts_absent: bool = false,
@@ -552,6 +553,26 @@ fn scrollbarPart(raw: []const u8) bool {
     return false;
 }
 
+fn scrollbarState(raw: []const u8) bool {
+    for ([_][]const u8{ "active", "hover", "focus", "focus-within" }) |name|
+        if (std.ascii.eqlIgnoreCase(raw, name)) return true;
+    return false;
+}
+
+const ScrollbarOwner = struct {
+    class: []const u8,
+    has_state: bool,
+};
+
+fn scrollbarOwner(raw: []const u8, part: []const u8) ?ScrollbarOwner {
+    if (std.mem.indexOfScalar(u8, raw, ':')) |at| {
+        if (!std.ascii.eqlIgnoreCase(part, "-webkit-scrollbar-thumb") or
+            !singleClassPrefix(raw[0..at]) or !scrollbarState(raw[at + 1 ..])) return null;
+        return .{ .class = raw[1..at], .has_state = true };
+    }
+    return if (singleClassPrefix(raw)) .{ .class = raw[1..], .has_state = false } else null;
+}
+
 fn searchClass(raw: []const u8) ?[]const u8 {
     const bare = if (std.ascii.startsWithIgnoreCase(raw, "input.")) raw["input".len..] else raw;
     return if (singleClassPrefix(bare)) bare[1..] else null;
@@ -925,12 +946,20 @@ const Parser = struct {
                         // originating element's own scrollbar. A simple
                         // positive attached class stays required. Do not
                         // infer a present element lacks a scrollbar.
-                        if (self.index.stock_fixed_capture_terminal_ua_parts and scrollbarPart(name) and singleClassPrefix(owner_prefix)) {
-                            self.skipSpace();
-                            return switch (self.peek()) {
-                                0, ',' => self.anchorAbsent(.class, owner_prefix[1..]),
-                                else => null,
-                            };
+                        if (self.index.stock_fixed_capture_terminal_ua_parts and scrollbarPart(name)) {
+                            if (scrollbarOwner(owner_prefix, name)) |owner| {
+                                if (self.peek() == ':') {
+                                    if (owner.has_state or !std.ascii.eqlIgnoreCase(name, "-webkit-scrollbar-thumb")) return null;
+                                    self.pos += 1;
+                                    const state = self.ident() orelse return null;
+                                    if (!std.ascii.eqlIgnoreCase(state, "hover") and !std.ascii.eqlIgnoreCase(state, "active")) return null;
+                                }
+                                self.skipSpace();
+                                return switch (self.peek()) {
+                                    0, ',' => self.anchorAbsent(.class, owner.class),
+                                    else => null,
+                                };
+                            }
                         }
                         if (self.type_anchors and self.index.stock_chromium_details_marker_hosts_absent and
                             std.ascii.eqlIgnoreCase(owner_prefix, "summary") and
@@ -995,7 +1024,9 @@ const Parser = struct {
                         }
                         if (name_start == start + 2 and
                             ((self.index.stock_chromium_datetime_hosts_absent and datetime_hosts.knownDatetimePart(name)) or
-                                (self.index.stock_chromium_inner_spin_hosts_absent and std.ascii.eqlIgnoreCase(name, "-webkit-inner-spin-button")) or
+                                (self.index.stock_chromium_inner_spin_hosts_absent and
+                                    (std.ascii.eqlIgnoreCase(name, "-webkit-inner-spin-button") or
+                                        (self.index.stock_fixed_archive_spin_parts and std.ascii.eqlIgnoreCase(name, "-webkit-outer-spin-button")))) or
                                 (self.index.stock_html_type_search_absent and std.ascii.eqlIgnoreCase(name, "-webkit-search-decoration")) or
                                 (self.index.stock_html_type_color_absent and std.ascii.eqlIgnoreCase(name, "-webkit-color-swatch-wrapper")) or
                                 (self.index.stock_html_type_file_absent and
@@ -1776,7 +1807,7 @@ test "bounded terminal WebKit parts require authentic positive hosts" {
     for ([_][]const u8{
         ".candidate::-webkit-hypothetical-part",
         ".candidate::-webkit-search-cancel-button:hover",
-        ".candidate::-webkit-scrollbar-thumb:hover",
+        ".candidate::-webkit-scrollbar-thumb:checked",
         ".candidate::-webkit-scrollbar, .live",
         "input.candidate::-webkit-search-cancel-button,.live::-webkit-search-cancel-button",
         ":not(.candidate)::-webkit-search-cancel-button",
@@ -1810,4 +1841,49 @@ test "initial press branch projection keeps genuine history selectors and specif
     try std.testing.expect(projectInitialInteractionListFor(group, &out, 8, Fixture.supported, true, true, false, true) == null);
     for ([_][]const u8{ ".menu .item:not(:active) .label", ".menu .item:active + .label", ".menu .item:active::before .label", ".a .b .c:active .d" }) |invalid|
         try std.testing.expect(projectInitialInteractionListFor(invalid, &out, 8, Fixture.supported, true, true, true, true) == null);
+}
+
+test "outer spin list requires archive policy and the same verified absent host" {
+    const Context = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const ctx: bool = false;
+    var witness: Index = .{ .ctx = &ctx, .contains = Context.contains, .stock_chromium_inner_spin_hosts_absent = true };
+    const pair = "::-webkit-inner-spin-button,::-webkit-outer-spin-button";
+    try std.testing.expect(definitelyAbsent("::-webkit-inner-spin-button", witness));
+    try std.testing.expect(!definitelyAbsent(pair, witness));
+    witness.stock_fixed_archive_spin_parts = true;
+    try std.testing.expect(definitelyAbsent(pair, witness));
+    try std.testing.expect(!definitelyAbsent("::-webkit-inner-spin-button,::-webkit-outer-spin-button, input", witness));
+    witness.stock_chromium_inner_spin_hosts_absent = false;
+    try std.testing.expect(!definitelyAbsent(pair, witness));
+}
+
+
+test "positive scrollbar thumb states never remove a possible originating class" {
+    const Oracle = struct {
+        fn contains(raw: *const anyopaque, kind: Kind, value: []const u8) bool {
+            const live: *const bool = @ptrCast(@alignCast(raw));
+            return kind != .class or !std.mem.eql(u8, value, "scroll") or live.*;
+        }
+    };
+    var live = false;
+    const proof: Index = .{ .ctx = &live, .contains = Oracle.contains,
+        .stock_fixed_capture_terminal_ua_parts = true };
+    const grouped = "html .scroll:active::-webkit-scrollbar-thumb,html .scroll:focus-within::-webkit-scrollbar-thumb,html .scroll:focus::-webkit-scrollbar-thumb,html .scroll:hover::-webkit-scrollbar-thumb";
+    const after = "html.dark .scroll::-webkit-scrollbar-thumb:active,html.dark .scroll::-webkit-scrollbar-thumb:hover";
+    try std.testing.expect(definitelyAbsent(grouped, proof));
+    try std.testing.expect(definitelyAbsent(after, proof));
+    for ([_][]const u8{
+        ".scroll:focus::-webkit-scrollbar-thumb:hover",
+        ":not(.scroll)::-webkit-scrollbar-thumb",
+        ".scroll::-webkit-scrollbar-thumb:focus",
+        ".scroll::-webkit-scrollbar:active",
+        ".scroll:checked::-webkit-scrollbar-thumb",
+    }) |raw| try std.testing.expect(!definitelyAbsent(raw, proof));
+    live = true;
+    try std.testing.expect(!definitelyAbsent(grouped, proof));
+    try std.testing.expect(!definitelyAbsent(after, proof));
 }

@@ -59,6 +59,7 @@ pub const Name = struct {
 pub const List = struct {
     tracks: [8]Track = undefined,
     len: u8 = 0,
+    subgrid: bool = false,
     auto_repeat: ?AutoRepeat = null,
     names: [8]struct { line: u8 = 0, name: Name = .{} } = @splat(.{}),
     named_len: u8 = 0,
@@ -81,6 +82,7 @@ pub const List = struct {
     pub fn parse(raw: []const u8) Error!List {
         const text = std.mem.trim(u8, raw, space);
         if (std.ascii.eqlIgnoreCase(text, "none")) return .{};
+        if (std.ascii.eqlIgnoreCase(text, "subgrid")) return .{ .subgrid = true };
         return parseTracks(text, true);
     }
 

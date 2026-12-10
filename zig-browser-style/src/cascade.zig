@@ -799,7 +799,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -2515,6 +2515,7 @@ fn canonicalProperty(name: []const u8) []const u8 {
     if (std.ascii.eqlIgnoreCase(name, "grid-column-gap")) return "column-gap";
     if (std.ascii.eqlIgnoreCase(name, "-webkit-appearance")) return "appearance";
     if (std.ascii.eqlIgnoreCase(name, "-webkit-box-sizing")) return "box-sizing";
+    if (std.ascii.eqlIgnoreCase(name, "-webkit-background-size")) return "background-size";
     return name;
 }
 
@@ -3726,7 +3727,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
-        .variable, .flex_flow, .gap_shorthand, .columns_shorthand, .column_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand, .padding_shorthand, .margin_shorthand, .list_shorthand => |raw| raw,
+        .variable, .flex_flow, .gap_shorthand, .place_content, .columns_shorthand, .column_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand, .padding_shorthand, .margin_shorthand, .list_shorthand => |raw| raw,
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
@@ -3847,6 +3848,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime std.mem.eql(u8, field, "flex_shrink")) return result.shrink;
         unreachable;
     }
+    if (deferred == .place_content) {
+        if (comptime @FieldType(Style, field) != ?JustifyContent) unreachable;
+        const pair = placeContentPair(value) catch return error.UncertifiedComputedValue;
+        return pair[if (comptime std.mem.eql(u8, field, "align_content")) 0 else 1];
+    }
     if (deferred == .flex_flow) {
         if (comptime !std.mem.eql(u8, field, "flex_direction") and !std.mem.eql(u8, field, "flex_wrap")) unreachable;
         const result = Flex.flow(value) catch return error.UncertifiedComputedValue;
@@ -3962,6 +3968,19 @@ pub fn systemRgb(system: SystemColor, palette: ColorScheme.Scheme) Color {
 fn widthReset(comptime field: []const u8, raw: []const u8) bool {
     const initial = if (comptime std.mem.eql(u8, field, "max_width")) "none" else "auto";
     return std.ascii.eqlIgnoreCase(raw, initial) or std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset");
+}
+
+/// The first component always belongs to the block axis. Positional
+/// overflow and baseline keywords require additional used-value behavior.
+fn placeContentPair(raw: []const u8) ParseError![2]JustifyContent {
+    var tokens: Visual.Tokens = .{ .raw = raw };
+    const block = (try tokens.next()) orelse return error.UnsupportedValue;
+    const inline_value = (try tokens.next()) orelse block;
+    if (try tokens.next() != null) return error.UnsupportedValue;
+    const alignment = Flex.word(JustifyContent, block) orelse return error.UnsupportedValue;
+    if (alignment == .left or alignment == .right) return error.UnsupportedValue;
+    const justify = Flex.word(JustifyContent, inline_value) orelse return error.UnsupportedValue;
+    return .{ alignment, justify };
 }
 
 fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
@@ -4914,6 +4933,20 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             }
             continue;
         }
+        if (std.ascii.eqlIgnoreCase(name, "place-content")) {
+            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+            const pair = if (deferred or wide) null else try placeContentPair(value);
+            inline for (.{ "align_content", "justify_content" }, 0..) |field, axis| {
+                const index = comptime fieldIndex(field);
+                if (deferred)
+                    declarations.putDeferred(field, index, .{ .place_content = value }, important)
+                else if (pair) |values|
+                    declarations.put(field, index, values[axis], important)
+                else
+                    try putLonghand(&declarations, field, index, value, false, important);
+            }
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "flex")) {
             inline for (.{ "flex_grow", "flex_shrink", "flex_basis" }) |field| {
                 const index = comptime fieldIndex(field);
@@ -4969,12 +5002,25 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "background")) {
+            const hosted = if (!deferred and standard_adjust)
+                StaticBackground.hostedShorthand(value) catch return error.UnsupportedValue
+            else
+                null;
             const clip_index = comptime fieldIndex("background_clip");
             if (inherits) declarations.putInherit("background_clip", clip_index, important) else declarations.put("background_clip", clip_index, BackgroundClip.border_box, important);
 
             inline for (.{ "background_image", "background_position", "background_repeat", "background_size" }) |field| {
                 const slot = comptime fieldIndex(field);
-                if (inherits)
+                const token: ?[]const u8 = if (hosted) |parts| blk: {
+                    if (comptime std.mem.eql(u8, field, "background_image")) break :blk parts.image;
+                    if (comptime std.mem.eql(u8, field, "background_position")) break :blk parts.position;
+                    if (comptime std.mem.eql(u8, field, "background_repeat")) break :blk parts.repeat;
+                    if (comptime std.mem.eql(u8, field, "background_size")) break :blk parts.size;
+                    break :blk null;
+                } else null;
+                if (token) |part|
+                    try putLonghand(&declarations, field, slot, part, false, important)
+                else if (inherits)
                     declarations.putInherit(field, slot, important)
                 else
                     declarations.putDeferred(field, slot, .background_reset, important);
@@ -4983,9 +5029,11 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             // Two zero positions specify no image and reset the paint and
             // clip. Apply the transparent winner at ordinary shorthand
             // priority; merely skipping the declaration leaves previous ink.
-            // Other layers, slash/size and nonzero position remain unproved.
+            // Inert single-host layers retain all four authored components.
             const index = comptime fieldIndex("background_color");
-            if (!deferred and zeroBackgroundPositions(value)) {
+            if (hosted) |parts| {
+                try putLonghand(&declarations, "background_color", index, parts.color, false, important);
+            } else if (!deferred and zeroBackgroundPositions(value)) {
                 declarations.put("background_color", index, Color{ .r = 0, .g = 0, .b = 0, .a = 0 }, important);
             } else {
                 try putLonghand(&declarations, "background_color", index, value, deferred, important);
@@ -5228,7 +5276,7 @@ fn chromiumInvalidAuthorPseudo(source: []const u8, first_colon: usize) bool {
     }
     const name = ident(source, &at) catch return false;
     if (at < source.len and (source[at] >= 0x80 or source[at] == '(')) return false;
-    if (!double) return std.ascii.eqlIgnoreCase(name, "-moz-focusring") or std.ascii.eqlIgnoreCase(name, "-moz-ui-invalid");
+    if (!double) return std.ascii.eqlIgnoreCase(name, "-moz-focusring") or std.ascii.eqlIgnoreCase(name, "-moz-ui-invalid") or std.ascii.eqlIgnoreCase(name, "-ms-input-placeholder");
     for ([_][]const u8{ "-moz-focus-inner", "-moz-focus-outer", "-moz-color-swatch", "-moz-range-thumb", "-moz-range-track", "-moz-placeholder", "-ms-thumb", "-ms-expand" }) |known|
         if (std.ascii.eqlIgnoreCase(name, known)) return true;
     return false;
@@ -7823,4 +7871,34 @@ test "isolation is independently cascaded and noninherited" {
     try std.testing.expect((try p.computeWithParent(.{ .tag = "p" }, &.{}, null, root)).isolation == null);
     try std.testing.expectEqual(Isolation.isolate, (try p.computeWithParent(.{ .tag = "span" }, &.{}, null, root)).isolation.?);
     try std.testing.expectEqual(Isolation.auto, (try p.computeWithParent(.{ .tag = "b" }, &.{}, null, root)).isolation.?);
+}
+
+
+test "place-content retains independent winning block and inline alignment recipes" {
+    const extra = "div {--axis:end center; place-content:var(--axis); justify-content:right!important} " ++
+        ".second{place-content:unset} .third{place-content:space-between end!important;align-content:start} " ++
+        ".parent{place-content:space-around center} .child{place-content:inherit}";
+    const sheet = try parse(extra);
+    const first = try sheet.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(JustifyContent.end, first.align_content.?);
+    try std.testing.expectEqual(JustifyContent.right, first.justify_content.?);
+    const second = try sheet.compute(.{ .tag = "div", .classes = &.{"second"} });
+    try std.testing.expectEqual(JustifyContent.normal, second.align_content.?);
+    try std.testing.expectEqual(JustifyContent.right, second.justify_content.?);
+    const third = try sheet.compute(.{ .tag = "div", .classes = &.{"third"} });
+    try std.testing.expectEqual(JustifyContent.space_between, third.align_content.?);
+    try std.testing.expectEqual(JustifyContent.end, third.justify_content.?);
+    try std.testing.expectError(error.UnsupportedValue, parse(".bad{place-content:left}"));
+    try std.testing.expectError(error.UnsupportedValue, parse(".bad{place-content:first baseline start}"));
+}
+
+test "pinned Chromium rejects the exact legacy MS placeholder author token only in unforgiving selector lists" {
+    const chrome = SelectorParseProfile.chromium_158_linux_headless_stock;
+    try std.testing.expect(definitelyMalformedSelectorListFor("input:-ms-input-placeholder,textarea:-ms-input-placeholder", chrome));
+    try std.testing.expect(definitelyMalformedSelectorListFor("input:-MS-input-placeholder,.known", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor("input:-ms-input-placeholder", .portable));
+    try std.testing.expect(!definitelyMalformedSelectorListFor(":is(:-ms-input-placeholder,.known)", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor("input::placeholder", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor("input:-ms-input-placeholder-more", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor("[data-marker=':-ms-input-placeholder']", chrome));
 }

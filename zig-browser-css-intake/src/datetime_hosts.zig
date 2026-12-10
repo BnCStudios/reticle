@@ -89,8 +89,8 @@ fn inputProvenOther(tail: []const u8, comptime host: Host) bool {
 /// Call only for fresh immutable, scripts-off UTF-8 HTML and a trusted
 /// profile pinned to the verified Chromium model. Absent type is HTML's
 /// text default; explicit unknown/encoded/ambiguous type always refuses.
-fn definitelyNoHosts(source: []const u8, comptime host: Host) bool {
-    if (source.len == 0 or source.len > 64 * 1024 or !std.unicode.utf8ValidateSlice(source) or
+fn definitelyNoHosts(source: []const u8, comptime host: Host, byte_limit: usize) bool {
+    if (source.len == 0 or source.len > byte_limit or !std.unicode.utf8ValidateSlice(source) or
         std.mem.indexOfScalar(u8, source, 0) != null or std.ascii.findIgnoreCase(source, "<isindex") != null)
         return false;
     var rest = source;
@@ -106,7 +106,7 @@ fn definitelyNoHosts(source: []const u8, comptime host: Host) bool {
 }
 
 pub fn definitelyNoDatetimeHosts(source: []const u8) bool {
-    return definitelyNoHosts(source, .temporal);
+    return definitelyNoHosts(source, .temporal, 64 * 1024);
 }
 
 /// Deliberately not an enumeration of all non-number types. This lane only
@@ -114,7 +114,15 @@ pub fn definitelyNoDatetimeHosts(source: []const u8) bool {
 /// other controls remain unproved even when their current UA skin lacks a
 /// spin part. Input openers are scanned in all original source bytes.
 pub fn definitelyNoInnerSpinHosts(source: []const u8) bool {
-    return definitelyNoHosts(source, .inner_spin);
+    return definitelyNoHosts(source, .inner_spin, 64 * 1024);
+}
+
+/// The budget increases only for authenticated archived source, with the
+/// same opener count and tokenizer constraints. No shadow-host or input
+/// synthesis rules can borrow the wider witness.
+pub fn definitelyNoArchivedSpinHosts(source: []const u8) bool {
+    return std.ascii.findIgnoreCase(source, "shadowroot") == null and
+        definitelyNoHosts(source, .inner_spin, 384 * 1024);
 }
 
 pub fn knownDatetimePart(name_bytes: []const u8) bool {
@@ -165,4 +173,22 @@ test "spin host proofs keep number, other kinds, and uncertain tokenization unpr
         "<input-other>",                 "<isindex>",                                      "<input data='x'type=number>",
         "<!-- <input type=number> -->",  "<script>const x='<input type=number>'</script>", "<input type=text>\x00",
     }) |source| try std.testing.expect(!definitelyNoInnerSpinHosts(source));
+}
+
+test "fixed archive cap retains late live and ambiguous spin hosts" {
+    const a = std.testing.allocator;
+    const html = try a.alloc(u8, 384 * 1024 + 1);
+    defer a.free(html);
+    @memset(html, ' ');
+    const body = html[0 .. html.len - 1];
+    const opener = "<input type=text>";
+    @memcpy(body[body.len - opener.len ..], opener);
+    try std.testing.expect(!definitelyNoInnerSpinHosts(body));
+    try std.testing.expect(definitelyNoArchivedSpinHosts(body));
+    try std.testing.expect(!definitelyNoArchivedSpinHosts(html));
+    for ([_][]const u8{ "<input type=number>", "<input type='n&#117;mber'>", "<input type=text TYPE=number>", "<input type=date>", "<isindex>", "<template shadowrootmode=open>" }) |witness| {
+        @memset(body[body.len - 64 ..], ' ');
+        @memcpy(body[body.len - witness.len ..], witness);
+        try std.testing.expect(!definitelyNoArchivedSpinHosts(body));
+    }
 }

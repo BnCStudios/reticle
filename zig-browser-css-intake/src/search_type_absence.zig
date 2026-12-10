@@ -56,6 +56,17 @@ pub fn definitelyAbsentForControl(source: []const u8, wanted: ControlType) bool 
 /// explicitly authorized only by the fixed, captured host profile.
 pub fn definitelyAbsentWithBudget(source: []const u8, wanted: ControlType, fixed_capture: bool) bool {
     const limit: usize = if (fixed_capture) max_fixed_capture_source else max_source;
+    return definitelyAbsentBounded(source, wanted, limit);
+}
+
+/// This is usable only after the same original HTML binding that owns the
+/// larger archival DOM budget. Keep the very same raw witness and limits on
+/// possible attributes and ambiguity (including shadow/legacy input).
+pub fn definitelyAbsentInAuthenticatedArchive(source: []const u8, wanted: ControlType) bool {
+    return definitelyAbsentBounded(source, wanted, 384 * 1024);
+}
+
+fn definitelyAbsentBounded(source: []const u8, wanted: ControlType, limit: usize) bool {
     if (source.len == 0 or source.len > limit or !std.unicode.utf8ValidateSlice(source) or
         std.mem.indexOfScalar(u8, source, 0) != null or
         std.ascii.findIgnoreCase(source, "shadowroot") != null or
@@ -135,4 +146,25 @@ test "fixed capture scanner retains late or encoded candidate values in larger d
     const late = "<input type='se&#97;rch'>";
     @memcpy(over_legacy[over_legacy.len - late.len ..], late);
     try std.testing.expect(!definitelyAbsentWithBudget(over_legacy, .search, true));
+}
+
+test "authenticated archive keeps real, encoded or late search and file values" {
+    const a = std.testing.allocator;
+    const html = try a.alloc(u8, 384 * 1024 + 1);
+    defer a.free(html);
+    @memset(html, ' ');
+    const bounded = html[0 .. html.len - 1];
+    try std.testing.expect(!definitelyAbsentWithBudget(bounded, .search, true));
+    inline for (.{ ControlType.search, ControlType.file }) |wanted| {
+        try std.testing.expect(definitelyAbsentInAuthenticatedArchive(bounded, wanted));
+        try std.testing.expect(!definitelyAbsentInAuthenticatedArchive(html, wanted));
+        const late = "<input type=text TYPE=" ++ @tagName(wanted) ++ ">";
+        @memcpy(bounded[bounded.len - late.len ..], late);
+        try std.testing.expect(!definitelyAbsentInAuthenticatedArchive(bounded, wanted));
+        @memset(bounded[bounded.len - late.len ..], ' ');
+        const encoded = "<input type='&#102;ile'>";
+        @memcpy(bounded[bounded.len - encoded.len ..], encoded);
+        try std.testing.expect(!definitelyAbsentInAuthenticatedArchive(bounded, wanted));
+        @memset(bounded[bounded.len - encoded.len ..], ' ');
+    }
 }
