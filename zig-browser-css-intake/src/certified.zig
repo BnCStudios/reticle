@@ -214,7 +214,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             return error.UncertifiedStylesheet;
         }
         if (escaped and css_profile.archiveEscapes()) {
-            var decoded: [cascade.max_archive_class_bytes]u8 = undefined;
+            var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
             if (cascade.singleArchiveEscapedClass(selector, &decoded)) |class| {
                 if (!index.contains(index.ctx, .class, class)) {
                     receipt.rules_proven_absent += 1;
@@ -418,4 +418,41 @@ test "composed selector dependencies account for every necessary state proof" {
     try std.testing.expectEqual(@as(usize, 1), trace.rules_requiring_initial_pointer_absence);
     try std.testing.expectEqual(@as(usize, 1), trace.rules_requiring_initial_focus_absence);
     try std.testing.expectEqual(@as(usize, 0), trace.rules_requiring_initial_press_absence);
+}
+
+test "long escaped single-class proof omits only certified absent selectors" {
+    const repeated: [912]u8 = @splat('x');
+    const prefix = "utility-" ++ repeated;
+    const long_class = prefix ++ "[b,c]";
+    const selector = "." ++ prefix ++ "\\[b\\,c\\]";
+    const Rules = struct {
+        var present: bool = true;
+        fn contains(_: *const anyopaque, kind: Kind, name: []const u8) bool {
+            return kind != .class or (present and std.mem.eql(u8, name, long_class));
+        }
+    };
+    var hint: u8 = 0;
+    const index: Index = .{ .ctx = &hint, .contains = Rules.contains };
+    var receipt: Receipt = .{};
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const authored = selector ++ "{unknown-proof-field:red}";
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
+        allocator, allocator, authored, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
+    ));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    Rules.present = false;
+    defer Rules.present = true;
+    receipt = .{};
+    const projected = try projectLayeredWithOffsets(
+        allocator, allocator, authored ++ "p{color:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
+    );
+    try std.testing.expectEqualStrings("p{color:red}", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
+        allocator, allocator, selector ++ ",p{unknown-proof-field:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
+    ));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
 }

@@ -1,0 +1,120 @@
+{
+  "binary": "693c4751614ae93cad1b9a4d30a88ab9d2abde661a05e89ff2f8b9feb60e4a7b",
+  "document_sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+  "css": {
+    "/media/css/protocol-mozilla.eafbcba9bb2a.css": "10bf039cf7a2dd3d7fd2fe732ab038955b9435a0731ce3775684818b0d6e5605",
+    "/media/css/m24-navigation-and-footer.038277dadfff.css": "52ecfde7bf1f7b286423a30b951e63f78adf9f839e77796883b2bf4fb5cf0e5f",
+    "/media/css/m24-root.12db9edf7537.css": "c2db272c5c967ceef49d6cee07c3e738fe0e729e15e5153a9c4c4085b4080668",
+    "/media/css/m24-base.c3746f2411e1.css": "e95420911c217a8037cc47d588f0d3acf966021597ece9cbbae656ba362374f4",
+    "/media/css/m24-home.b76e8efd70d8.css": "8ddd9eb29ba218cfd2630901567ad2f1a8569439537d83dc481cb99f3aebf22b"
+  },
+  "exit": 1,
+  "stdout": 0,
+  "stderr": "Archive CSS images: 20 expected offline routes confirmed unavailable\nCSS capture fonts enrolled: 8 of 8 host-pinned faces before refusal\nCSS known unavailable local aliases recorded: 2\nCSS admission refused: normalized rule 690, byte 84466: UnsupportedSelector\nCSS admission progress: 238 rules admitted (10 exact compact), 449 proven absent; 129 of 158 projected custom declarations retained\nCSS absent type-selector branches: 10\nCSS initial pointer proof: 1 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+  "wire": [
+    [
+      "/en-US/",
+      200
+    ],
+    [
+      "/media/css/protocol-mozilla.eafbcba9bb2a.css",
+      200
+    ],
+    [
+      "/media/css/m24-navigation-and-footer.038277dadfff.css",
+      200
+    ],
+    [
+      "/media/css/m24-root.12db9edf7537.css",
+      200
+    ],
+    [
+      "/media/css/m24-base.c3746f2411e1.css",
+      200
+    ],
+    [
+      "/media/css/m24-home.b76e8efd70d8.css",
+      200
+    ],
+    [
+      "/media/protocol/img/icons/close.9acb8a225e09.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/logos/firefox/browser/logo.eb1324e44442.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/icons/arrow-right.a1e6e0252c06.svg",
+      404
+    ],
+    [
+      "/media/img/logos/thunderbird/logo-thunderbird.121e9c0fed45.svg",
+      404
+    ],
+    [
+      "/media/img/logos/firefox/firefox-enterprise-64.3861f1ea8672.png",
+      404
+    ],
+    [
+      "/media/protocol/img/logos/mozilla/vpn/logo.c648f487bfb8.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/logos/firefox/monitor/logo.d97e5516f9e6.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/logos/firefox/relay/logo.d42a8b52e44c.svg",
+      404
+    ],
+    [
+      "/media/img/logos/0din/logo-0din.50589c5926d2.svg",
+      404
+    ],
+    [
+      "/media/img/logos/tabstack/logo-tabstack.4551b75d8e6b.svg",
+      404
+    ],
+    [
+      "/media/img/icons/m24-small/glasses.8c98d766725a.svg",
+      404
+    ],
+    [
+      "/media/img/icons/m24-small/arrow-right.81a74c691dc2.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/icons/caret-down-white.19fd9f88ce53.svg",
+      404
+    ],
+    [
+      "/media/img/icons/social/bluesky/white.8fd522097881.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/icons/social/instagram/white.a7014a6150b3.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/icons/social/linkedin/white.cdc0e910cc1e.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/icons/social/tiktok/white.599403de7ac0.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/icons/social/spotify/white.aa5334e85bae.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/icons/social/youtube/white.4f314c43c69d.svg",
+      404
+    ],
+    [
+      "/media/protocol/img/icons/globe-white.4887e287b713.svg",
+      404
+    ]
+  ]
+}

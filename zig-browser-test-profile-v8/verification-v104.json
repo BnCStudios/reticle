@@ -1,0 +1,31 @@
+{
+  "archived_site_goal": 3,
+  "base": "fdc2a8f47b27ef71f2bd9a9f433dbf552ce2c48e",
+  "bootstrap": {
+    "exact_rgb_different": 45561,
+    "pixels_per_frame": 1024000,
+    "sha_zig": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791"
+  },
+  "css": {
+    "inventory": 40514,
+    "passes": 2818
+  },
+  "exact_linked_stylesheet_sets": 6,
+  "html_tree": {
+    "inventory": 1973,
+    "passes": 1952
+  },
+  "javascript": {
+    "inventory": 53832,
+    "passes": 8673
+  },
+  "native_nonblank_archived_frames": 1,
+  "pinned_sites": 10,
+  "renderer_retained": 2067,
+  "renderer_sha256": "693c4751614ae93cad1b9a4d30a88ab9d2abde661a05e89ff2f8b9feb60e4a7b",
+  "unit_tests": {
+    "cascade": 266,
+    "intake": 249,
+    "layout": 82
+  }
+}

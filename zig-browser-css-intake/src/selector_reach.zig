@@ -929,7 +929,7 @@ const Parser = struct {
                         if (self.index.stock_archived_interaction_attachment and std.ascii.eqlIgnoreCase(name, "has"))
                             absent = absent or self.impossibleRelativeState(self.source[inside .. self.pos - 1]);
                     } else if (std.ascii.eqlIgnoreCase(name, "focus") or std.ascii.eqlIgnoreCase(name, "focus-visible") or
-                        (self.subject_form_control and std.ascii.eqlIgnoreCase(name, "focus-within")))
+                        ((self.subject_form_control or self.index.stock_archived_interaction_attachment) and std.ascii.eqlIgnoreCase(name, "focus-within")))
                     {
                         // Only a direct positive, non-functional test on
                         // the ultimate selector subject can use the proof.
@@ -1006,7 +1006,7 @@ const Parser = struct {
     }
 
     fn branch(self: *Parser) ?bool {
-        const start = self.pos;
+        var compound_start = self.pos;
         var absent = self.compound() orelse return null;
         var single_compound = true;
         while (true) {
@@ -1016,7 +1016,8 @@ const Parser = struct {
                 0, ',' => return absent or self.subject_attribute_absent or (self.focus_anchors and self.subject_focus_positive) or
                     (self.pointer_anchors and self.focus_anchors and self.index.initial_press_absent and self.subject_anchor_press) or
                     (self.pointer_anchors and (self.subject_form_hover_positive or self.subject_anchor_hover or
-                    (single_compound and self.simplePositiveHover(self.source[start..self.pos])))),
+                    ((single_compound or self.index.stock_archived_interaction_attachment) and
+                        self.simplePositiveHover(self.source[compound_start..self.pos])))),
                 '>', '+', '~' => {
                     self.pos += 1;
                     self.skipSpace();
@@ -1034,6 +1035,7 @@ const Parser = struct {
                     (self.pointer_anchors and self.ancestor_hover) or
                     (self.pointer_anchors and self.focus_anchors and self.index.initial_press_absent and self.ancestor_press);
             }
+            compound_start = self.pos;
             const part_absent = self.compound() orelse return null;
             absent = absent or part_absent;
         }
@@ -1573,4 +1575,33 @@ test "bounded relative positive state excludes only unambiguous captured has bra
     }) |sel| try std.testing.expect(!definitelyAbsent(sel, idx));
     idx.stock_archived_interaction_attachment = false;
     try std.testing.expect(!definitelyAbsent(group, idx));
+}
+
+test "class-only captured focus-within requires the genuine independent focus proof" {
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = Oracle.present, .initial_focus_absent = true, .stock_archived_interaction_attachment = true };
+    try std.testing.expect(definitelyAbsent(".lang .choice:focus-within,.lang .choice:focus-visible", idx));
+    try std.testing.expect(definitelyAbsent(".lang .choice:focus-within .marker", idx));
+    try std.testing.expect(!definitelyAbsentWithoutFocus(".lang .choice:focus-within", idx));
+    try std.testing.expect(!definitelyAbsent(".lang .choice:not(:focus-within)", idx));
+    try std.testing.expect(!definitelyAbsent(".lang .choice:focus-within,.lang .choice", idx));
+    idx.stock_archived_interaction_attachment = false;
+    try std.testing.expect(!definitelyAbsent(".lang .choice:focus-within", idx));
+}
+
+test "archived terminal hover proof excludes only an independently positive compound" {
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = test_data.contains, .initial_pointer_outside = true, .stock_archived_interaction_attachment = true };
+    try std.testing.expect(definitelyAbsent("[dir=rtl] body p:hover", idx));
+    try std.testing.expect(!definitelyAbsentWithoutPointer("[dir=rtl] body p:hover", idx));
+    try std.testing.expect(!definitelyAbsent("[dir=rtl] body p:not(:hover)", idx));
+    try std.testing.expect(!definitelyAbsent("[dir=rtl] body p:hover,[dir=rtl] body p", idx));
+    try std.testing.expect(!definitelyAbsent("[dir=rtl] body p:hover::first-letter", idx));
+    idx.stock_archived_interaction_attachment = false;
+    try std.testing.expect(!definitelyAbsent("[dir=rtl] body p:hover", idx));
 }

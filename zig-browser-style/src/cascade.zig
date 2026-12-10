@@ -1626,6 +1626,10 @@ fn ident(s: []const u8, offset: *usize) ParseError![]const u8 {
 }
 
 fn escapedClassIdent(s: []const u8, offset: *usize) ParseError![]const u8 {
+    return boundedEscapedClassIdent(s, offset, max_archive_class_bytes, max_selector_bytes);
+}
+
+fn boundedEscapedClassIdent(s: []const u8, offset: *usize, decoded_limit: usize, source_limit: usize) ParseError![]const u8 {
     const start = offset.*;
     const starts = start < s.len and (s[start] == '\\' or
         (s[start] == '-' and start + 1 < s.len and s[start + 1] == '\\'));
@@ -1643,17 +1647,22 @@ fn escapedClassIdent(s: []const u8, offset: *usize) ParseError![]const u8 {
             offset.* += n;
             decoded += n;
         }
-        if (decoded > max_archive_class_bytes or offset.* - start > max_selector_bytes) return error.SelectorLimit;
+        if (decoded > decoded_limit or offset.* - start > source_limit) return error.SelectorLimit;
     }
     return s[start..offset.*];
 }
 
+// Only for exact class-token absence. These bounds do not participate in
+// compiled selector limits, live class validation, or matcher allocations.
+pub const max_archive_class_proof_bytes = 1024;
+const max_archive_class_proof_source = 2048;
+
 /// Only a full, single valid class selector may be projected by decoded
 /// class-token absence; never infer absence from a substring or malformed list.
-pub fn singleArchiveEscapedClass(source: []const u8, buffer: *[max_archive_class_bytes]u8) ?[]const u8 {
+pub fn singleArchiveEscapedClass(source: []const u8, buffer: []u8) ?[]const u8 {
     if (source.len < 2 or source[0] != '.') return null;
     var i: usize = 1;
-    const ident_bytes = escapedClassIdent(source, &i) catch return null;
+    const ident_bytes = boundedEscapedClassIdent(source, &i, @min(buffer.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
     if (i != source.len) return null;
     i = 0;
     var n: usize = 0;
