@@ -3,6 +3,12 @@
 const std = @import("std");
 const max_side_px = 512;
 const scale = 64;
+pub fn sameIntegralHorizontal(x: u32, width: u32, x_64: u32, width_64: u32) bool {
+    const left: u64 = @as(u64, x) * scale;
+    const right: u64 = (@as(u64, x) + width) * scale;
+    return x_64 == left and @as(u64, x_64) + width_64 == right;
+}
+
 pub const Segment = struct { first_64: u32, end_64: u32 };
 pub const Side = struct {
     length: u32,
@@ -50,4 +56,12 @@ test "one-pixel fitted dashes preserve first and last boundaries" {
     try std.testing.expectEqualDeep(Segment{ .first_64 = 280, .end_64 = 448 }, short.next().?);
     try std.testing.expect(short.next() == null);
     try std.testing.expect(Side.init(max_side_px + 1) == null);
+}
+
+test "fractional metadata admits only exactly identical dashed border edges" {
+    try std.testing.expect(sameIntegralHorizontal(1172, 40, 1172 * 64, 40 * 64));
+    try std.testing.expect(!sameIntegralHorizontal(1172, 40, 1172 * 64 + 1, 40 * 64 - 1));
+    try std.testing.expect(!sameIntegralHorizontal(1172, 40, 1172 * 64, 40 * 64 + 1));
+    try std.testing.expect(!sameIntegralHorizontal(1172, 40, 1173 * 64, 40 * 64));
+    try std.testing.expect(!sameIntegralHorizontal(0xffffffff, 2, 0xffffffff, 128));
 }

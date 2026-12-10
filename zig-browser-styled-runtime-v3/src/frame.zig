@@ -325,7 +325,11 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             decorated = true;
             try addEvent(&events, allocator, instances.count, .{ .open_group = item.opacity });
         }
-        if (item.border_edges) |edges| if (box.visible != null and (box.horizontal != null or box.actionable or
+        const unequal_precise_horizontal = if (box.horizontal) |h|
+            !dashed_border.sameIntegralHorizontal(box.rect.x, box.rect.width, h.x_px64, h.width_px64)
+        else
+            false;
+        if (item.border_edges) |edges| if (box.visible != null and (unequal_precise_horizontal or box.actionable or
             box.continuations != null or !cascade.PaintRadius.squareAll(item.radii))) {
             for ([_]intake.BorderEdge{ edges.top, edges.right, edges.bottom, edges.left }) |edge|
                 if (edge.width != 0 and edge.style == .dashed) return error.UnsupportedDashedBorderScope;

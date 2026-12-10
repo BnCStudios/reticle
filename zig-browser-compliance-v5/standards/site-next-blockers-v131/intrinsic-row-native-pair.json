@@ -1,0 +1,105 @@
+{
+  "fixture_sha256": "7e66a2b4cf0f6660292e76fdcbb3190e5a7a0b824fe841d57ef5062e3f0d9db1",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "viewport": [
+    128,
+    64
+  ],
+  "rects": {
+    "host": [
+      0,
+      0,
+      128,
+      0
+    ],
+    "wrapper": [
+      0,
+      0,
+      128,
+      0
+    ],
+    "bar": [
+      0,
+      0,
+      128,
+      31
+    ],
+    "band": [
+      0,
+      0,
+      128,
+      31
+    ],
+    "second": [
+      11,
+      3,
+      110,
+      24
+    ],
+    "row": [
+      16,
+      5,
+      100,
+      20
+    ],
+    "left-group": [
+      25,
+      9,
+      31,
+      12
+    ],
+    "tile": [
+      25,
+      10,
+      16,
+      10
+    ],
+    "second-tile": [
+      46,
+      9,
+      10,
+      12
+    ],
+    "right-group": [
+      82,
+      7,
+      25,
+      16
+    ],
+    "right": [
+      82,
+      9,
+      9,
+      12
+    ],
+    "second-right": [
+      94,
+      7,
+      13,
+      16
+    ],
+    "spacer": [
+      0,
+      0,
+      128,
+      55
+    ],
+    "tail": [
+      0,
+      55,
+      128,
+      15
+    ]
+  },
+  "scroll_height": 70,
+  "rgb_sha256": "185f1eff7a2a0b887655481a08133c6c0b10ee813fb383769c5c2a0099a7ea59",
+  "scope": "Offline authored Chromium positive. No native raster unless paired native keys are present.",
+  "native_sha256": "7cf7c54f899f9278b23408ebfebf7a08ad6696b1c5cd28387a62392a7107b5fa",
+  "native_rgb_sha256": "185f1eff7a2a0b887655481a08133c6c0b10ee813fb383769c5c2a0099a7ea59",
+  "neutral_authored_raster": "pixel-identical",
+  "atomic_refusals": {
+    "real-transform-ancestor": "CSS admission did not certify the frame: UnsupportedTranslationScope\nCSS admission progress: 15 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTranslationScope",
+    "wrap-inner-changes-intrinsic-minimum": "CSS admission did not certify the frame: UnsupportedFlexContainer\nCSS admission progress: 15 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexContainer",
+    "unsupported-interactive-child": "CSS admission did not certify the frame: UnsupportedFlexItem\nCSS admission progress: 15 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexItem"
+  }
+}

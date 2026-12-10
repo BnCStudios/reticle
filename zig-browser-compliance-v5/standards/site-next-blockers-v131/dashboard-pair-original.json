@@ -1,0 +1,49 @@
+{
+  "renderer_sha256": "7cf7c54f899f9278b23408ebfebf7a08ad6696b1c5cd28387a62392a7107b5fa",
+  "cases": [
+    {
+      "offset_y": 0,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure refused normalized CSS rule 57 at byte 8426: UnsupportedSelector\nLinked snapshot CSS examined 57; admitted 32; proved absent 24\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "offset_y": 160,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure refused normalized CSS rule 57 at byte 8426: UnsupportedSelector\nLinked snapshot CSS examined 57; admitted 32; proved absent 24\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "offset_y": 228,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure refused normalized CSS rule 57 at byte 8426: UnsupportedSelector\nLinked snapshot CSS examined 57; admitted 32; proved absent 24\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "offset_y": 229,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure refused normalized CSS rule 57 at byte 8426: UnsupportedSelector\nLinked snapshot CSS examined 57; admitted 32; proved absent 24\nzig-styled-browser: UncertifiedStylesheet"
+    }
+  ]
+}

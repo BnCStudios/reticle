@@ -20,15 +20,20 @@ pub const Index = struct {
     containsExactAttribute: ?*const fn (*const anyopaque, []const u8, []const u8) bool = null,
     /// Only a stateless first frame whose host guarantees no pointer target.
     initial_pointer_outside: bool = false,
+    /// Source-bound stateless paired host, not a general first-frame flag.
+    programmatic_positive_terminal_hover_absent: bool = false,
+
     /// Exact linked static capture only. Prunes a bare HTML type branch
     /// only when its complete existing type witness proves absence.
     prune_wide_type_lists: bool = false,
     initial_press_absent: bool = false,
+    programmatic_positive_press_absent: bool = false,
     stock_archived_interaction_attachment: bool = false,
     stock_html_rtl_attr_absent: bool = false,
     matchesBoundedChain: ?*const fn (*const anyopaque, BoundedChain) bool = null,
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
     initial_focus_absent: bool = false,
+    programmatic_positive_focus_absent: bool = false,
     stock_chromium_datetime_hosts_absent: bool = false,
     stock_chromium_inner_spin_hosts_absent: bool = false,
     stock_fixed_archive_spin_parts: bool = false,
@@ -49,6 +54,10 @@ pub const Index = struct {
     /// Optional immutable HTML first-frame evidence, never a partial DOM.
     /// Return true for names whose global absence cannot be established.
     containsAttributeName: ?*const fn (*const anyopaque, []const u8) bool = null,
+    pub fn terminalHoverAbsent(self: Index) bool {
+        return self.initial_pointer_outside or self.programmatic_positive_terminal_hover_absent;
+    }
+
 };
 
 /// Static HTML type absence is allowed only for local names that are never
@@ -321,6 +330,20 @@ fn check(selector: []const u8, index: Index, type_anchors: bool, pointer_anchors
         parser.pos += 1;
         parser.skipSpace();
     }
+}
+
+/// The quiet paired host proves that even the ultimate positive focus
+/// subject is absent. This lexical proof intentionally uses no other
+/// mutable state, type/attribute absence, or broader archive selector rules.
+pub fn quietPositiveFocusAbsent(selector: []const u8, index: Index) bool {
+    if (!index.programmatic_positive_focus_absent) return false;
+    const Unknown = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const focus_only: Index = .{ .ctx = index.ctx, .contains = Unknown.contains, .initial_focus_absent = true };
+    return check(selector, focus_only, false, false, true) and !check(selector, focus_only, false, false, false);
 }
 
 pub const HoverProjection = struct { written: usize, removed: usize };
@@ -1975,4 +1998,75 @@ test "fresh idle ordinary linked and generated state requires the enabled witnes
     index.stock_archived_interaction_attachment = false;
     try std.testing.expect(!definitelyAbsent(group, index));
     try std.testing.expect(!definitelyAbsent(generated, index));
+}
+
+
+test "source-bound quiet terminal hover proof keeps all live and negative selector branches" {
+    const Check = struct {
+        fn prefix(raw: []const u8) bool {
+            return std.mem.eql(u8, raw, "a") or std.mem.eql(u8, raw, "a:not([href]):not([class])");
+        }
+        fn seen(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    var present: u8 = 0;
+    const index: Index = .{ .ctx = &present, .contains = Check.seen, .programmatic_positive_terminal_hover_absent = true };
+    try std.testing.expect(index.terminalHoverAbsent() and !index.initial_pointer_outside and !index.initial_press_absent and !index.initial_focus_absent);
+    var out: [200]u8 = undefined;
+    const selector = "a:hover,a:not([href]):not([class]),a:not([href]):not([class]):hover,a:not(:hover)";
+    const got = projectInitialInteractionListFor(selector, &out, 8, Check.prefix, index.terminalHoverAbsent(), false, false, false).?;
+    try std.testing.expectEqualStrings("a:not([href]):not([class]),a:not(:hover)", out[0..got.written]);
+    try std.testing.expectEqual(@as(usize, 2), got.hover);
+    for ([_][]const u8{ "a:not(:hover)", "a:active", "a:focus", "a:has(:hover)", "a:is(:hover,a)", "main a:hover", "a:hover::after" }) |hold|
+        try std.testing.expect(projectInitialInteractionListFor(hold, &out, 8, Check.prefix, true, false, false, false) == null);
+}
+
+
+test "quiet focus proof prunes only selectors whose entire list requires ultimate positive focus" {
+    const C = struct {
+        fn yes(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+    };
+    const ctx: u8 = 0;
+    var index: Index = .{ .ctx = &ctx, .contains = C.yes, .programmatic_positive_focus_absent = true };
+    for ([_][]const u8{ "button:focus:not(:focus-visible)", ".btn:focus-visible", ".btn:focus,input:focus" }) |css|
+        try std.testing.expect(quietPositiveFocusAbsent(css, index));
+    for ([_][]const u8{ "button:not(:focus)", "button:has(:focus)", "button:focus div", "button:focus,.unrelated", "a:active", "p:focus::before" }) |css|
+        try std.testing.expect(!quietPositiveFocusAbsent(css, index));
+    index.programmatic_positive_focus_absent = false;
+    try std.testing.expect(!quietPositiveFocusAbsent("button:focus", index));
+}
+
+
+
+test "quiet press proof does not grant focus, hover, or negated active" {
+    const C = struct {
+        fn yes(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+        fn prefix(raw: []const u8) bool {
+            return std.mem.eql(u8, raw, "a") or std.mem.eql(u8, raw, "button");
+        }
+    };
+    const marker: u8 = 0;
+    const index: Index = .{ .ctx = &marker, .contains = C.yes, .programmatic_positive_press_absent = true };
+    var out: [100]u8 = undefined;
+    const list = "a:active,button:active,a:not(:active),a:hover,a:focus";
+    const r = projectInitialInteractionListFor(list,&out,8,C.prefix,false,index.programmatic_positive_press_absent,false,false).?;
+    try std.testing.expectEqualStrings("a:not(:active),a:hover,a:focus",out[0..r.written]);
+    try std.testing.expectEqual(@as(usize,2),r.press);
+    try std.testing.expect(!index.initial_pointer_outside and !index.initial_focus_absent and !index.initial_press_absent);
+    try std.testing.expect(projectInitialInteractionListFor("a:has(:active),a:not(:active)",&out,8,C.prefix,false,true,false,false)==null);
+}
+
+
+test "quiet immutable type inventory distinguishes absent control openers from fallback types" {
+    const source = "<!doctype html><main><button><svg><path></path></svg></button></main>";
+    const baseline = TypeAnchors.fromStaticHtmlWithExplicitControls(source, false);
+    try std.testing.expect(baseline.couldContain("summary") and baseline.couldContain("progress"));
+    const proved = TypeAnchors.fromStaticHtmlWithExplicitControls(source, true);
+    try std.testing.expect(!proved.couldContain("summary") and !proved.couldContain("progress"));
+    try std.testing.expect(proved.couldContain("button") and proved.couldContain("body") and proved.couldContain("option"));
+    const inert = TypeAnchors.fromStaticHtmlWithExplicitControls(source ++ "<template><SuMmArY></SuMmArY></template><!-- <progress -->", true);
+    try std.testing.expect(inert.couldContain("summary") and inert.couldContain("progress"));
+    const damaged = TypeAnchors.fromStaticHtmlWithExplicitControls(source ++ "\x00", true);
+    try std.testing.expect(damaged.couldContain("summary"));
 }

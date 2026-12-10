@@ -201,6 +201,9 @@ pub const FaceMetrics = struct {
     ordinary_single_line_ink: ?struct { above: u32, below: u32 } = null,
     /// Outward right edge of the exact verified positioned glyph run.
     clipped_run_right_ink_64: ?u32 = null,
+    /// Prepared-byte-specific captured alphabetic baseline policy.
+    /// Only consumers with the initial pinned Chromium profile may use it.
+    pinned_capture_integral_baseline: bool = false,
     /// Whole shaped run, not isolated nominal advances. Left edge is
     /// proved nonnegative by the producer before it sets this witness.
     positioned_inline_ink: ?struct { above: u32, below: u32, right: u32 } = null,
@@ -511,6 +514,8 @@ pub const Block = struct {
     precise_ordinary_text: bool = false,
     /// Typed intrinsic-width flex row owned by an already measured row.
     nested_max_row: bool = false,
+    /// For fixed rows an automatic item minimum must be proven, not guessed.
+    fixed_intrinsic_flex: bool = false,
     /// Measured, not authored, content width used only while replaying a
     /// detached subtree or carrying that subtree into a prior solver pass.
     measured_nested_row_inline_64: ?u32 = null,
@@ -530,6 +535,8 @@ pub const Block = struct {
     exact_sidebar_nav_item: bool = false,
     proven_nav_row: bool = false,
     capped_nested_row: bool = false,
+    /// Ordinary auto-width flex under a proved local flow ancestor chain.
+    fixed_nested_row: bool = false,
     /// One proved replaced inline and the host line box it determines.
     replaced_line: ?struct { width_64: u32, height_64: u32 } = null,
     precise_inline_replaced: bool = false,
@@ -1162,6 +1169,13 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
         }
         has_descendants = has_descendants or owners[i] != null;
     }
+    const has_fixed_intrinsic_items = for (blocks) |block| {
+        if (block.fixed_intrinsic_flex and block.flex_item) break true;
+    } else false;
+    if (has_fixed_intrinsic_items) {
+        if (has_descendants or witnesses or opt.margin_collapse == null) return error.UnsupportedFlexDescendantFlow;
+        return measureNestedFlexItems(blocks, opt, prepared);
+    }
     if (!has_descendants) return measureInto(blocks, opt, prepared, witnesses);
     if (witnesses or opt.margin_collapse == null) return error.UnsupportedFlexDescendantFlow;
     var outer: [max_blocks]Block = undefined;
@@ -1419,7 +1433,10 @@ fn measuredNestedMaxContentRow(blocks: []const Block, parent: usize, opt: Option
             inset * subpixels_per_px
         else content: {
             if (!item.flex_precise_text or item.font == null) return error.UnsupportedFlexDescendantFlow;
-            break :content (try intrinsicInlineSize(item)).max_64 + inset * subpixels_per_px;
+            const sizes = try intrinsicInlineSize(item);
+            if (blocks[parent].fixed_intrinsic_flex and sizes.min_64 != sizes.max_64)
+                return error.UnsupportedFlexDescendantFlow;
+            break :content sizes.max_64 + inset * subpixels_per_px;
         };
         size += outer_64 + @as(u64, edge_margin + if (children == 0) @as(u32, 0) else row.column_gap) * subpixels_per_px;
         children += 1;
@@ -1436,7 +1453,7 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         if (!item.flex_item or item.flex_row == null) continue;
         const parent = item.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
         if (parent >= i or holders[parent] or
-            (if (item.nested_max_row) !blocks[parent].precise_ordinary_row else !blocks[parent].fit_auto_scroll))
+            (if (item.nested_max_row) (if (item.fixed_intrinsic_flex) !blocks[parent].fixed_nested_row else !blocks[parent].precise_ordinary_row) else !blocks[parent].fit_auto_scroll))
             return error.UnsupportedFlexDescendantFlow;
         const row = item.flex_row.?;
         const sizing = item.flex_sizing orelse FlexSizing{};
@@ -1986,7 +2003,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             if (block.aspect_ratio == null or block.flex_overflow != .visible or block.text.len != 0)
                 break false;
         } else true);
-    const measured_children = blocks[container].precise_ordinary_row and for (blocks[start..end]) |item| {
+    const measured_children = (blocks[container].precise_ordinary_row or blocks[container].fixed_nested_row) and for (blocks[start..end]) |item| {
         if (item.nested_max_row and item.measured_nested_row_inline_64 != null) break true;
     } else false;
     // Validate every precise replacement, even when another child
@@ -2703,7 +2720,12 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 container = i;
             }
             if (block.flex_row != null) {
-                if (block.kind != .text or block.text.len != 0 or block.font != null or (!block.capped_nested_row and blocks[parent].flow_parent != null) or
+                if (block.fixed_nested_row and
+                    (blocks[parent].flow_parent == null or block.capped_nested_row or
+                        block.flex_row.?.direction != .row or block.flex_row.?.wrap or block.flex_row.?.wrap_reverse))
+                    return error.UnsupportedNestedFlex;
+                if (block.kind != .text or block.text.len != 0 or block.font != null or
+                    (!block.capped_nested_row and !block.fixed_nested_row and blocks[parent].flow_parent != null) or
                     blocks[parent].columns != null or block.columns != null or block.floating != null or block.clear_float != .none)
                     return error.UnsupportedNestedFlex;
                 const bp = blocks[parent];
@@ -6191,4 +6213,31 @@ test "programmatic terminal fractional block supplies actual unrounded document 
     try std.testing.expectEqual(@as(?u32, 187 * 64 + 32), after.document_height_64);
     try std.testing.expectEqual(@as(u32, 128), (try root_scroll_axis.pinnedDpr1(after.document_height_64.?, 60)).max_scroll_y);
     try std.testing.expectError(error.InvalidMetrics, layout(&blocks, viewport, &boxes, &lines));
+}
+
+test "ordinary flex in a proved local fixed flow preserves nested content insets" {
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .flow_root = true },
+        .{ .id = 2, .text = "", .flow_parent = 0, .padding = .{ .left = 11, .right = 7, .top = 3, .bottom = 4 } },
+        .{ .id = 3, .text = "", .flow_parent = 1, .padding = .{ .left = 5, .right = 5, .top = 2, .bottom = 2 } },
+        .{ .id = 4, .text = "", .flow_parent = 2, .fixed_nested_row = true, .content_height = 20, .padding = .{ .left = 9, .right = 9 }, .flex_row = .{ .justify = .space_between, .alignment = .center, .column_gap = 5 } },
+        .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 3, .content_width = 16, .content_height = 10 },
+        .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 3, .content_width = 9, .content_height = 12 },
+    };
+    const opt: Options = .{ .width = 128, .height = 64, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [1]Line = undefined;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqualDeep(Rect{ .x = 0, .y = 0, .width = 128, .height = 31 }, boxes[0].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 16, .y = 5, .width = 100, .height = 20 }, boxes[3].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 25, .y = 10, .width = 16, .height = 10 }, boxes[4].rect);
+    try std.testing.expectEqualDeep(Rect{ .x = 98, .y = 9, .width = 9, .height = 12 }, boxes[5].rect);
+    const old = boxes;
+    blocks[3].fixed_nested_row = false;
+    try std.testing.expectError(error.UnsupportedNestedFlex, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(old, boxes);
+    blocks[3].fixed_nested_row = true;
+    blocks[3].flex_row.?.wrap = true;
+    try std.testing.expectError(error.UnsupportedNestedFlex, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(old, boxes);
 }

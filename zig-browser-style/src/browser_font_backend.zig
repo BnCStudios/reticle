@@ -27,6 +27,7 @@ pub const CapturedFonts = struct {
     rules: [max_faces]Rule = @splat(.{}),
     active: [max_faces]bool = @splat(false),
     calibrated_zero: [max_faces]bool = @splat(false),
+    calibrated_integral_baseline: [max_faces]bool = @splat(false),
     unavailable_active: [unavailable_aliases.len]bool = @splat(false),
     prove_helvetica_absent: bool = false,
 
@@ -52,6 +53,12 @@ pub const CapturedFonts = struct {
         }, resource, source);
         self.rules[@backingInt(id)] = rule;
         const hashed = std.fmt.bytesToHex(resource.sfnt_sha256, .lower);
+        // Blink origin calibration studied independently on the exact
+        // prepared Mozilla Text semibold face carrying this wire pin.
+        self.calibrated_integral_baseline[@backingInt(id)] =
+            std.mem.eql(u8, &hashed, "b00bebab1bbda6c19a982b6bbda267b213bdefdadf363a514a810449d6b7a68c") and
+            std.mem.eql(u8, &std.fmt.bytesToHex(resource.woff2_sha256, .lower),
+                "9d3f980121659e323f3a19a62eb3821864664b33064d5e75ac457ad9b5e29955");
         // Grid-fit calibration belongs to the prepared bytes, not the
         // family label, URL, or arbitrary font registered under that name.
         self.calibrated_zero[@backingInt(id)] = for ([_][]const u8{
@@ -598,6 +605,7 @@ pub const FontSet = struct {
             }
             positioned_metrics.clipped_run_right_ink_64 = std.math.cast(u32, right) orelse return null;
         }
+        positioned_metrics.pinned_capture_integral_baseline = captured.calibrated_integral_baseline[id];
         return positioned_metrics;
     }
 

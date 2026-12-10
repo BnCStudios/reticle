@@ -29,6 +29,7 @@ pub const Receipt = struct {
     rules_requiring_initial_press_absence: usize = 0,
     selector_branches_pruned_for_initial_press: usize = 0,
     initial_pointer_outside: bool = false,
+    programmatic_positive_terminal_hover_absent: bool = false,
     initial_focus_absent: bool = false,
     rules_requiring_initial_focus_absence: usize = 0,
     pinned_ahem_loaded: bool = false,
@@ -158,6 +159,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
     receipt.source_sha256 = std.fmt.bytesToHex(digest, .lower);
     receipt.initial_pointer_outside = index.initial_pointer_outside;
+    receipt.programmatic_positive_terminal_hover_absent = index.programmatic_positive_terminal_hover_absent;
     receipt.initial_focus_absent = index.initial_focus_absent;
 
     // Include the full normalized stylesheet (all rule values, including
@@ -286,6 +288,15 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             receipt.rules_discarded_invalid_selector += 1;
             continue;
         }
+        if (!escaped and reach.quietPositiveFocusAbsent(selector, index)) {
+            receipt.rules_proven_absent += 1;
+            receipt.rules_requiring_initial_focus_absence += 1;
+            if (receipt.absent_count < receipt.absent.len) {
+                receipt.absent[receipt.absent_count] = trace;
+                receipt.absent_count += 1;
+            }
+            continue;
+        }
         if (!escaped and css_profile.archiveEscapes()) {
             if (index.descendantAncestryPossible) |possible| {
                 if (cascade.archiveDescendantAncestry(selector)) |shape| {
@@ -338,13 +349,14 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 receipt.selector_type_branches_proven_absent += projection.pruned;
             }
         }
-        const project_hover = index.initial_pointer_outside and std.ascii.findIgnoreCase(selector, ":hover") != null;
-        const project_press = index.initial_press_absent and index.initial_pointer_outside and
-            index.initial_focus_absent and std.ascii.findIgnoreCase(selector, ":active") != null;
+        const project_hover = index.terminalHoverAbsent() and std.ascii.findIgnoreCase(selector, ":hover") != null;
+        const project_press = (index.programmatic_positive_press_absent or
+            (index.initial_press_absent and index.initial_pointer_outside and index.initial_focus_absent)) and
+            std.ascii.findIgnoreCase(selector, ":active") != null;
         if (!escaped and !pruned_absent_input and (project_hover or project_press)) {
             if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
             const projected_rule = rule_scratch.?;
-            if (reach.projectInitialInteractionListFor(selector, projected_rule, cascade.max_selector_list, cascade.isSupportedElementCompoundSelector, project_hover, project_press, index.initial_focus_absent, css_profile.certifiedLinked())) |projection| {
+            if (reach.projectInitialInteractionListFor(selector, projected_rule, cascade.max_selector_list, cascade.isSupportedElementCompoundSelector, project_hover, project_press, index.initial_focus_absent, index.initial_pointer_outside and css_profile.certifiedLinked())) |projection| {
                 // Compose independently proven state exclusions from the
                 // original list. A retained focus-visible branch can still
                 // be absent after a positive hover sibling was pruned.

@@ -87,7 +87,10 @@ pub const TextWrapMode = enum {
     nowrap,
 
     fn ofWhiteSpace(value: WhiteSpace) TextWrapMode {
-        return switch (value) { .nowrap, .pre => .nowrap, else => .wrap };
+        return switch (value) {
+            .nowrap, .pre => .nowrap,
+            else => .wrap,
+        };
     }
 
     fn combining(mode: TextWrapMode, basis: WhiteSpace) ParseError!WhiteSpace {
@@ -1892,9 +1895,9 @@ pub fn archiveRequiredPseudoHostClassFor(source: []const u8, decoded: []u8, prof
     const host = pseudo.len == tail.len;
     const descendant_capable = [_][]const u8{ "::marker", "::-webkit-details-marker", "::selection" };
     const direct_only = [_][]const u8{
-        ":first-line", "::first-line", ":first-letter", "::first-letter",
-        ":before", "::before", ":after", "::after", "::placeholder",
-        "::file-selector-button", "::backdrop", "::details-content",
+        ":first-line",   "::first-line",           ":first-letter", "::first-letter",
+        ":before",       "::before",               ":after",        "::after",
+        "::placeholder", "::file-selector-button", "::backdrop",    "::details-content",
     };
     for (descendant_capable) |name| if (std.ascii.eqlIgnoreCase(pseudo, name))
         return decodeClassProofToken(token, decoded);
@@ -1911,10 +1914,11 @@ pub fn archiveRequiredFormStateClass(source: []const u8, decoded: []u8) ?[]const
     var at: usize = 1;
     const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
     const states = [_][]const u8{
-        "default", "checked", "indeterminate", "placeholder-shown", "autofill",
-        "optional", "required", "valid", "invalid", "user-valid", "user-invalid",
-        "in-range", "out-of-range", "read-only", "read-write",
-        "focus", "focus-visible", "focus-within", "enabled", "disabled", "active", "hover",
+        "default",      "checked",       "indeterminate", "placeholder-shown", "autofill",
+        "optional",     "required",      "valid",         "invalid",           "user-valid",
+        "user-invalid", "in-range",      "out-of-range",  "read-only",         "read-write",
+        "focus",        "focus-visible", "focus-within",  "enabled",           "disabled",
+        "active",       "hover",
     };
     var count: usize = 0;
     while (at < source.len) {
@@ -2672,11 +2676,11 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                     break;
                 } else {
                     out.tests[out.tests_count] = .{ .pseudo = keyword(name, Pseudo, &.{
-                        .{ "root", .root },                 .{ "empty", .empty },               .{ "checked", .checked },             .{ "enabled", .enabled },
-                        .{ "disabled", .disabled },         .{ "first-child", .first_child },   .{ "last-child", .last_child },       .{ "only-child", .only_child },
-                        .{ "focus", .focus },               .{ "focus-within", .focus_within }, .{ "first-of-type", .first_of_type }, .{ "last-of-type", .last_of_type },
-                        .{ "only-of-type", .only_of_type }, .{ "placeholder-shown", .placeholder_shown },
-                        .{ "required", .required }, .{ "optional", .optional }, .{ "target", .fragment_target },
+                        .{ "root", .root },                 .{ "empty", .empty },                         .{ "checked", .checked },             .{ "enabled", .enabled },
+                        .{ "disabled", .disabled },         .{ "first-child", .first_child },             .{ "last-child", .last_child },       .{ "only-child", .only_child },
+                        .{ "focus", .focus },               .{ "focus-within", .focus_within },           .{ "first-of-type", .first_of_type }, .{ "last-of-type", .last_of_type },
+                        .{ "only-of-type", .only_of_type }, .{ "placeholder-shown", .placeholder_shown }, .{ "required", .required },           .{ "optional", .optional },
+                        .{ "target", .fragment_target },
                     }) catch return error.UnsupportedSelector };
                     out.tests_count += 1;
                 }
@@ -2931,6 +2935,88 @@ fn boxShadow(value: []const u8, extended: bool) ParseError!BoxShadow {
     return .{ .inset = .{ .spread = spread, .x = x, .y = y, .color = color } };
 }
 
+fn containsCurrentColor(raw: []const u8) bool {
+    const word = "currentcolor";
+    if (raw.len < word.len) return false;
+    for (0..raw.len - word.len + 1) |start| {
+        if (std.ascii.eqlIgnoreCase(raw[start..][0..word.len], word)) return true;
+    }
+    return false;
+}
+
+/// Compact a resolved list only when each elided shadow is proven to be
+/// zero-alpha and all of its geometry is understood. Layer order cannot
+/// matter once there is at most one nontransparent, zero-blur inset layer.
+fn compactInsetShadowStack(raw: []const u8) ParseError!BoxShadow {
+    if (std.mem.indexOfScalar(u8, raw, ',') == null or
+        std.mem.indexOfAny(u8, raw, "\\\"'") != null or
+        std.mem.indexOf(u8, raw, "/*") != null) return error.UnsupportedValue;
+    var begin: usize = 0;
+    var depth: usize = 0;
+    var count: u8 = 0;
+    var winner: BoxShadow = .none;
+    for (0..raw.len + 1) |i| {
+        if (i == raw.len or (raw[i] == ',' and depth == 0)) {
+            if (depth != 0 or count == 8) return error.UnsupportedValue;
+            count += 1;
+            const layer = std.mem.trim(u8, raw[begin..i], " \t\r\n\x0c");
+            begin = i + 1;
+            var tokens: Visual.Tokens = .{ .raw = layer };
+            const first = (try tokens.next()) orelse return error.UnsupportedValue;
+            if (std.ascii.eqlIgnoreCase(first, "inset")) {
+                var words = tokens;
+                const x = try signedPixels((try words.next()) orelse return error.UnsupportedValue);
+                const y = try signedPixels((try words.next()) orelse return error.UnsupportedValue);
+                if (x != 0 or y != 0) return error.UnsupportedValue;
+                const blur = try pixels((try words.next()) orelse return error.UnsupportedValue, true);
+                const spread = try pixels((try words.next()) orelse return error.UnsupportedValue, true);
+                if (blur != 0 or spread > 16) return error.UnsupportedValue;
+                const ink = (try words.next()) orelse return error.UnsupportedValue;
+                // Leave relative/current/system color and any alternate
+                // perceptual mapping on the original strict path.
+                if (containsCurrentColor(ink) or
+                    std.ascii.startsWithIgnoreCase(ink, "light-dark(")) return error.UnsupportedValue;
+                if (try words.next() != null) return error.UnsupportedValue;
+                const inset = (try boxShadow(layer, true)).inset;
+                // Do not confuse quantization to alpha byte zero with
+                // transparent syntax. Only the explicit exterior zero
+                // placeholders below may be elided.
+                if (inset.color.a == 0 or winner != .none) return error.UnsupportedValue;
+                winner = .{ .inset = inset };
+            } else {
+                if (try signedPixels(first) != 0 or
+                    try signedPixels((try tokens.next()) orelse return error.UnsupportedValue) != 0) return error.UnsupportedValue;
+                const explicit = (try tokens.next()) orelse return error.UnsupportedValue;
+                if (try tokens.next() != null) return error.UnsupportedValue;
+                // Explicit transparent names/hex only; no RGBA channel
+                // quantization may be used as proof of full transparency.
+                const alpha_zero = std.ascii.eqlIgnoreCase(explicit, "transparent") or
+                    (explicit.len == 5 and explicit[0] == '#' and explicit[4] == '0') or
+                    (explicit.len == 9 and explicit[0] == '#' and std.mem.eql(u8, explicit[7..], "00"));
+                if (!alpha_zero)
+                    return error.UnsupportedValue;
+                if (explicit[0] == '#') for (explicit[1..]) |digit| {
+                    if (!std.ascii.isHex(digit)) return error.UnsupportedValue;
+                };
+            }
+            continue;
+        }
+        switch (raw[i]) {
+            '(' => {
+                depth += 1;
+                if (depth > 8) return error.UnsupportedValue;
+            },
+            ')' => {
+                if (depth == 0) return error.UnsupportedValue;
+                depth -= 1;
+            },
+            else => {},
+        }
+    }
+    if (count < 2) return error.UnsupportedValue;
+    return winner;
+}
+
 fn pixels(value: []const u8, allow_zero: bool) ParseError!u32 {
     if (allow_zero and std.mem.eql(u8, value, "0")) return 0;
     if (value.len < 3 or !std.ascii.eqlIgnoreCase(value[value.len - 2 ..], "px")) return error.UnsupportedValue;
@@ -3130,6 +3216,11 @@ pub fn supportsDeclaration(raw: []const u8) bool {
     const syntax = @import("conditional_value.zig").inspect(raw[sep + 1 ..]) catch return false;
     if (vars.isName(name)) return true;
     if (!syntax.has_var and (definitelyInvalidBoxSize(name, trim(raw[sep + 1 ..])) catch return false)) return false;
+    if (!syntax.has_var and std.mem.eql(u8, name, "flex")) {
+        const raw_value = trim(raw[sep + 1 ..]);
+        const important = declarationImportantAt(raw_value) catch return false;
+        if (Flex.invalidUnitlessBasis(if (important) |i| trim(raw_value[0..i]) else raw_value)) return false;
+    }
     if (staticIdentity(name, false) != null) return false; // No general touch or text-inflation capability.
     if (syntax.has_var) {
         if (Visual.property(name) != null or std.ascii.eqlIgnoreCase(name, "text-decoration") or
@@ -3603,6 +3694,33 @@ fn gapLength(raw: []const u8) ParseError!font.Length {
     return length;
 }
 
+fn computedGapComponent(comptime field: []const u8, raw: []const u8, bases: FontBases) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime @FieldType(Style, field) == ?Columns.Gap) {
+        if (std.ascii.eqlIgnoreCase(raw, "normal")) return .normal;
+    }
+    if (!std.ascii.startsWithIgnoreCase(raw, "calc(")) {
+        return computedLength(field, gapLength(raw) catch return error.UncertifiedComputedValue, bases);
+    }
+    // Our two gap consumers accept concrete integral lengths. Do not
+    // silently turn a containing-block-dependent percentage into pixels.
+    if (std.mem.indexOfScalar(u8, raw, '%') != null) return error.UncertifiedComputedValue;
+    const expression = font.parsePosition(raw) catch |err| return switch (err) {
+        error.ExpressionLimit => error.ComputedLengthLimit,
+        else => error.UncertifiedComputedValue,
+    };
+    const parts = expression.forPosition(.{
+        .parent_font_px = bases.em,
+        .root_font_px = bases.rem,
+        .viewport = bases.viewport,
+    }) catch |err| return switch (err) {
+        error.NoViewportBasis => error.MissingFontViewport,
+        else => error.ComputedLengthLimit,
+    };
+    if (parts.percent != 0) return error.UncertifiedComputedValue;
+    // CSS math range checks happen on the final result, not its terms.
+    return computedLength(field, .{ .unit = .px, .magnitude = @max(0, parts.px) }, bases);
+}
+
 fn letterSpacingLength(text: []const u8) ParseError!font.Length {
     if (std.ascii.eqlIgnoreCase(text, "normal")) return .{ .magnitude = 0, .unit = .px };
     const length = font.parse(text) orelse return error.UnsupportedValue;
@@ -3612,13 +3730,14 @@ fn letterSpacingLength(text: []const u8) ParseError!font.Length {
 
 fn isLengthField(comptime field: []const u8) bool {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
-    return T == Height or T == MarginLength or T == VerticalAlign or T == PaddingLength or T == Width or T == Columns.Width or T == Columns.Gap or T == u32 or T == i32 or T == f64;
+    return T == FlexBasis or T == Height or T == MarginLength or T == VerticalAlign or T == PaddingLength or T == Width or T == Columns.Width or T == Columns.Gap or T == u32 or T == i32 or T == f64;
 }
 
 fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
     if (comptime !isLengthField(field) or std.mem.eql(u8, field, "flex_grow") or
         std.mem.eql(u8, field, "flex_shrink") or std.mem.eql(u8, field, "order")) return null;
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
+    if (comptime T == FlexBasis) return Flex.relativeBasis(value);
     const physical = font.parsePhysical(value);
     const is_box_size = comptime (T == Height or T == Width);
     const length = physical orelse font.parse(value) orelse {
@@ -3667,7 +3786,7 @@ fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBa
         return error.UnsupportedFractionalGeometry;
     }
     return switch (T) {
-        Width, Height, MarginLength, PaddingLength, Columns.Width, Columns.Gap => .{ .px = @intFromFloat(integral) },
+        Width, Height, MarginLength, PaddingLength, Columns.Width, Columns.Gap, FlexBasis => .{ .px = @intFromFloat(integral) },
         i32, u32 => @intFromFloat(integral),
         else => unreachable,
     };
@@ -3946,7 +4065,7 @@ const BorderCascade = struct {
                 .block_start => if (i == 6) 0 else continue,
                 .block_end => if (i == 7) 0 else continue,
             } else logical: {
-                if (i >= 4 or !property.forSide(@enumFromInt(i))) continue;
+                if (i >= 4 or !property.forSide(@fromBackingInt(@intCast(i)))) continue;
                 break :logical null;
             };
             for (std.enums.values(BorderPart), 0..) |part, j| {
@@ -4567,8 +4686,13 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         return (PaintRadius.shorthand(value) catch return error.UncertifiedComputedValue)[ci.?];
     }
     if (deferred == .flex_shorthand) {
+        // Cascaded var() does not revive declarations defeated earlier.
+        if (Flex.invalidUnitlessBasis(value)) return initialLonghand(field);
         const result = Flex.sizing(value) catch return error.UncertifiedComputedValue;
-        if (comptime std.mem.eql(u8, field, "flex_basis")) return result.basis;
+        if (comptime std.mem.eql(u8, field, "flex_basis")) {
+            if (result.relative_basis) |length| return try computedLength(field, length, bases);
+            return result.basis;
+        }
         if (comptime std.mem.eql(u8, field, "flex_grow")) return result.grow;
         if (comptime std.mem.eql(u8, field, "flex_shrink")) return result.shrink;
         unreachable;
@@ -4589,20 +4713,21 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         return if (comptime std.mem.eql(u8, field, "flex_direction")) result.direction else result.wrap;
     }
     if (comptime isGap(field)) {
-        const token = if (deferred == .gap_shorthand) blk: {
+        if (deferred == .gap_shorthand) {
             const list = Flex.gaps(value) catch return error.UncertifiedComputedValue;
-            break :blk if (comptime std.mem.eql(u8, field, "row_gap")) list.row else list.column;
-        } else value;
-        if (comptime @FieldType(Style, field) == ?Columns.Gap) {
-            if (std.ascii.eqlIgnoreCase(token, "normal")) return .normal;
+            const row = try computedGapComponent("row_gap", list.row, bases);
+            const column = try computedGapComponent("column_gap", list.column, bases);
+            return if (comptime std.mem.eql(u8, field, "row_gap")) row else column;
         }
-        const length = gapLength(token) catch return error.UncertifiedComputedValue;
-        return try computedLength(field, length, bases);
+        return try computedGapComponent(field, value, bases);
     }
     if (comptime isOffset(field)) {
         return parseLonghand(field, value) catch (try positionValue(value, bases));
     }
     if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?BackdropFilter or @FieldType(Style, field) == ?TextDecorationColor or isScopedFlex(field) or isScopedPaint(field)) {
+        if (comptime @FieldType(Style, field) == ?FlexBasis) {
+            if (Flex.relativeBasis(value)) |length| return try computedLength(field, length, bases);
+        }
         return parseLonghand(field, value) catch return error.UncertifiedComputedValue;
     }
     if (comptime std.mem.eql(u8, field, "font_size")) {
@@ -4676,6 +4801,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
                 break :blk invalid;
             },
         };
+    }
+    if (comptime std.mem.eql(u8, field, "box_shadow")) {
+        if (certify_values) {
+            if (compactInsetShadowStack(value)) |compact| return compact else |_| {}
+        }
     }
     return parseLonghand(field, value) catch {
         if (certify_values) return error.UncertifiedComputedValue;
@@ -4784,7 +4914,8 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
                 std.ascii.startsWithIgnoreCase(value, "linear-gradient(to right,")
             else if (comptime std.mem.eql(u8, field, "background_position"))
                 std.ascii.startsWithIgnoreCase(value, "left ")
-            else false;
+            else
+                false;
             if (!supported) return error.UnsupportedValue;
             return declarations.putDeferred(field, index, .{ .variable = value }, important);
         }
@@ -5765,8 +5896,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
             const none = std.ascii.eqlIgnoreCase(value, "none");
             const slash = if (wide or none) null else std.mem.indexOfScalar(u8, value, '/') orelse return error.UnsupportedValue;
-            try putLonghand(&declarations, "grid_template_areas", comptime fieldIndex("grid_template_areas"),
-                if (wide) value else "none", false, important);
+            try putLonghand(&declarations, "grid_template_areas", comptime fieldIndex("grid_template_areas"), if (wide) value else "none", false, important);
             inline for (.{ "grid_template_rows", "grid_template_columns" }, 0..) |field, axis| {
                 const index = comptime fieldIndex(field);
                 if (wide) try putLonghand(&declarations, field, index, value, false, important) else {
@@ -5840,6 +5970,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "flex")) {
+            if (!deferred and Flex.invalidUnitlessBasis(value)) continue;
             inline for (.{ "flex_grow", "flex_shrink", "flex_basis" }) |field| {
                 const index = comptime fieldIndex(field);
                 if (deferred) {
@@ -5849,7 +5980,12 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                 } else {
                     const sizing = try Flex.sizing(value);
                     const result = if (comptime std.mem.eql(u8, field, "flex_grow")) sizing.grow else if (comptime std.mem.eql(u8, field, "flex_shrink")) sizing.shrink else sizing.basis;
-                    declarations.put(field, index, result, important);
+                    if (comptime std.mem.eql(u8, field, "flex_basis")) {
+                        if (sizing.relative_basis) |length|
+                            declarations.putDeferred(field, index, .{ .length = length }, important)
+                        else
+                            declarations.put(field, index, result, important);
+                    } else declarations.put(field, index, result, important);
                 }
             }
             continue;
@@ -5908,8 +6044,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             else
                 null;
             const attachment_index = comptime fieldIndex("background_attachment");
-            if (inherits) declarations.putInherit("background_attachment", attachment_index, important) else
-                declarations.putDeferred("background_attachment", attachment_index, .background_attachment_default, important);
+            if (inherits) declarations.putInherit("background_attachment", attachment_index, important) else declarations.putDeferred("background_attachment", attachment_index, .background_attachment_default, important);
             const clip_index = comptime fieldIndex("background_clip");
             if (inherits) declarations.putInherit("background_clip", clip_index, important) else declarations.put("background_clip", clip_index, BackgroundClip.border_box, important);
 
@@ -8889,7 +9024,6 @@ test "isolation is independently cascaded and noninherited" {
     try std.testing.expectEqual(Isolation.auto, (try p.computeWithParent(.{ .tag = "b" }, &.{}, null, root)).isolation.?);
 }
 
-
 test "place-content retains independent winning block and inline alignment recipes" {
     const extra = "div {--axis:end center; place-content:var(--axis); justify-content:right!important} " ++
         ".second{place-content:unset} .third{place-content:space-between end!important;align-content:start} " ++
@@ -8919,7 +9053,6 @@ test "pinned Chromium rejects the exact legacy MS placeholder author token only 
     try std.testing.expect(!definitelyMalformedSelectorListFor("[data-marker=':-ms-input-placeholder']", chrome));
 }
 
-
 test "captured complex where keeps escaped names, direct parent, negated last-child and zero specificity" {
     const css = "p{height:9px}:where(.sp\\.5>:not(:last-child)){width:22px;height:5px}";
     var program: Program = undefined;
@@ -8932,7 +9065,7 @@ test "captured complex where keeps escaped names, direct parent, negated last-ch
     var last = leaf;
     last.last_child = true;
     try std.testing.expect((try program.computeWithContext(last, &.{parent}, null)).width == null);
-    try std.testing.expect((try program.computeWithContext(leaf, &.{.{ .tag = "div" },parent}, null)).width == null);
+    try std.testing.expect((try program.computeWithContext(leaf, &.{ .{ .tag = "div" }, parent }, null)).width == null);
     const list = ":where(.a\\,b,.second)>p{width:13px}";
     try parseInto(list, .archive_certified_linked, &program);
     try std.testing.expectEqual(Width{ .px = 13 }, (try program.computeWithContext(leaf, &.{.{ .tag = "div", .classes = &.{"a,b"} }}, null)).width.?);
@@ -9047,7 +9180,6 @@ test "linked animation delays resolve typed var arithmetic, equal zero, and sour
     try std.testing.expectEqualDeep(delayed, child);
 }
 
-
 test "font variant numeric and the later low-level override are independently inherited" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -9151,8 +9283,7 @@ test "archive reserve out-of-memory retains program and releases partial reserva
 test "only positive outer class proves absence for a compound with negated hover" {
     var buffer: [128]u8 = undefined;
     try std.testing.expectEqualStrings("not-hover:opacity-75", archiveRequiredCompoundClass(".not-hover\\:opacity-75:not(:hover)", &buffer).?);
-    for ([_][]const u8{".guard:not(:hover),p", ":not(.guard)", ".guard:missing-selector", ".guard:not(:hover)>p", ".guard:hover::before"})
-        |selector| try std.testing.expect(archiveRequiredCompoundClass(selector, &buffer) == null);
+    for ([_][]const u8{ ".guard:not(:hover),p", ":not(.guard)", ".guard:missing-selector", ".guard:not(:hover)>p", ".guard:hover::before" }) |selector| try std.testing.expect(archiveRequiredCompoundClass(selector, &buffer) == null);
 }
 
 test "deep selector outer-class absence uses CSS tokens not matcher depth" {
@@ -9161,8 +9292,7 @@ test "deep selector outer-class absence uses CSS tokens not matcher depth" {
     try std.testing.expectEqualStrings("group-not-has-peer-not-data-active:underline", archiveRequiredDeepPositiveClass(deep, &buffer).?);
     try std.testing.expectEqualStrings("test,1", archiveRequiredDeepPositiveClass(".test\\,1:is(a[data-name=')'] b:is(i))", &buffer).?);
     try std.testing.expectEqualStrings("test", archiveRequiredDeepPositiveClass(".test:is(a,b)", &buffer).?);
-    for ([_][]const u8{ deep ++ ",p", deep ++ " p", ".test:is(a,b),p", ".test:is(a))", ".test:is()", ".test:not(a:is(b))", ".test:is(::before)", ":not(.test):is(a)" })
-        |raw| try std.testing.expect(archiveRequiredDeepPositiveClass(raw, &buffer) == null);
+    for ([_][]const u8{ deep ++ ",p", deep ++ " p", ".test:is(a,b),p", ".test:is(a))", ".test:is()", ".test:not(a:is(b))", ".test:is(::before)", ":not(.test):is(a)" }) |raw| try std.testing.expect(archiveRequiredDeepPositiveClass(raw, &buffer) == null);
 }
 
 test "ARIA value comparison stays literal through nested selector functions" {
@@ -9200,7 +9330,6 @@ test "archive pseudo class host proof checks whole selector boundaries" {
         try std.testing.expect(archiveRequiredPseudoHostClass(complex, &decoded) == null);
 }
 
-
 test "classic generated pseudo classes require an exact direct host" {
     var decoded: [max_archive_class_proof_bytes]u8 = undefined;
     for ([_][]const u8{ ":first-letter", "::first-letter", ":before", "::before", ":after", "::after", "::placeholder" }) |suffix| {
@@ -9211,7 +9340,6 @@ test "classic generated pseudo classes require an exact direct host" {
         try std.testing.expect(archiveRequiredPseudoHostClass(desc, &decoded) == null);
     }
 }
-
 
 test "Chromium legacy Unicode scalar proof stays separate from portable identifier syntax" {
     var out: [max_archive_class_proof_bytes]u8 = undefined;
@@ -9240,7 +9368,8 @@ test "an outer class is mandatory regardless of alternatives inside is" {
     const raw = ".open\\:border-black\\/10:is([open],:popover-open,:open)";
     try std.testing.expectEqualStrings(class, archiveRequiredDeepPositiveClass(raw, &decoded).?);
     try std.testing.expectEqualStrings(class, archiveRequiredDeepPositiveClass(raw ++ ":is([data-v='x,y'],:where(.a,.b))", &decoded).?);
-    for ([_][]const u8{ raw ++ ",p", raw ++ " +p", raw ++ "::before", ".a:is(:open,,[open])",
+    for ([_][]const u8{
+        raw ++ ",p",             raw ++ " +p",         raw ++ "::before",      ".a:is(:open,,[open])",
         ".a:is(:open,::before)", ".a:is([open,:open)", ".a:is([open],:open,)",
     }) |unsupported| try std.testing.expect(archiveRequiredDeepPositiveClass(unsupported, &decoded) == null);
 }
@@ -9250,8 +9379,9 @@ test "archive form proof requires a complete selector with a mandatory class" {
     try std.testing.expectEqualStrings("default:outline-2", archiveRequiredFormStateClass(".default\\:outline-2:DEFAULT", &decoded).?);
     try std.testing.expectEqualStrings("checked:a,b", archiveRequiredFormStateClass(".checked\\:a\\,b:checked", &decoded).?);
     for ([_][]const u8{
-        ".probe:default,.another", ".probe :default", ".probe:default + input",
-        ".probe:default::before", ".probe:nosuchpseudo", ".probe:default()", ".probe:not(:default)",
+        ".probe:default,.another", ".probe :default",     ".probe:default + input",
+        ".probe:default::before",  ".probe:nosuchpseudo", ".probe:default()",
+        ".probe:not(:default)",
     }) |sel| try std.testing.expect(archiveRequiredFormStateClass(sel, &decoded) == null);
 }
 
@@ -9273,8 +9403,9 @@ test "archive singleton logical selector can require ancestor hover without an o
     try std.testing.expect(archiveRequiredNestedHover(":where(.hover\\:\\*\\:text-white\\/85:hover>*)"));
     for ([_][]const u8{
         ":is(.probe:hover>*, .always)", ":not(.probe:hover>*)",
-        ":is(.probe\\:hover>*)", ":is(:not(:hover)>*)",
-        actual ++ ",.always", actual ++ "::before", "span" ++ actual, actual ++ ":first-child",
+        ":is(.probe\\:hover>*)",        ":is(:not(:hover)>*)",
+        actual ++ ",.always",           actual ++ "::before",
+        "span" ++ actual,               actual ++ ":first-child",
     }) |unsupported| try std.testing.expect(!archiveRequiredNestedHover(unsupported));
 }
 
@@ -9282,7 +9413,7 @@ test "archive file button requires positive hover on its direct host" {
     const actual = ".hover\\:file\\:bg-violet-100:hover::file-selector-button";
     try std.testing.expect(archiveRequiredFileButtonHostHover(actual));
     for ([_][]const u8{
-        ".x:hover ::file-selector-button", ".x:hover>input::file-selector-button",
+        ".x:hover ::file-selector-button",      ".x:hover>input::file-selector-button",
         ".x:not(:hover)::file-selector-button", ".x\\:hover::file-selector-button",
         ".x:hover::file-selector-button:hover", actual ++ ",.live",
     }) |unsupported| try std.testing.expect(!archiveRequiredFileButtonHostHover(unsupported));
@@ -9294,9 +9425,9 @@ test "form class proof accepts a whole positive state chain without assuming its
     try std.testing.expectEqualStrings("focus:invalid:border-pink-500", archiveRequiredFormStateClass(actual, &decoded).?);
     try std.testing.expectEqualStrings("test", archiveRequiredFormStateClass(".test:FOCUS-VISIBLE:checked:required", &decoded).?);
     for ([_][]const u8{
-        actual ++ ",.live", actual ++ "::before", actual ++ ":",
-        ".a:focus:not(:invalid)", ".a:focus:invalid()", ".a:focus:invalid[data-x]",
-        ".a:focus :invalid", ".a:focus:invalid-more", ".a:focus:invalid:checked:enabled:valid",
+        actual ++ ",.live",       actual ++ "::before",    actual ++ ":",
+        ".a:focus:not(:invalid)", ".a:focus:invalid()",    ".a:focus:invalid[data-x]",
+        ".a:focus :invalid",      ".a:focus:invalid-more", ".a:focus:invalid:checked:enabled:valid",
     }) |unsupported| try std.testing.expect(archiveRequiredFormStateClass(unsupported, &decoded) == null);
 }
 
@@ -9306,7 +9437,7 @@ test "archive mandatory class witness does not infer active state" {
     try std.testing.expectEqualStrings("active:bg-blue-600", archiveRequiredFormStateClass(actual, &decoded).?);
     try std.testing.expectEqualStrings("compound", archiveRequiredFormStateClass(".compound:ACTIVE:disabled", &decoded).?);
     for ([_][]const u8{
-        ".x:activate", ".x:not(:active)", ".x:active()", ".x\\:active",
+        ".x:activate",        ".x:not(:active)",  ".x:active()", ".x\\:active",
         actual ++ "::before", actual ++ ",.live", "a:active",
     }) |unknown| try std.testing.expect(archiveRequiredFormStateClass(unknown, &decoded) == null);
 }
@@ -9318,8 +9449,8 @@ test "archive focus descendant witness requires complete positive host conjuncti
     try std.testing.expectEqualStrings("other,token", archiveRequiredFocusVisibleDescendantClass(".other\\,token:HAS(:FOCUS-VISIBLE)", &decoded).?);
     for ([_][]const u8{
         ".a:has(:not(:focus-visible))", ".a:not(:has(:focus-visible))", ".a:has(:focus-visible,.always)",
-        ".a:has(> :focus-visible)", ".a:has(:focus-visible )", ".a :has(:focus-visible)",
-        actual ++ ",.live", actual ++ "::after", actual ++ " > input",
+        ".a:has(> :focus-visible)",     ".a:has(:focus-visible )",      ".a :has(:focus-visible)",
+        actual ++ ",.live",             actual ++ "::after",            actual ++ " > input",
     }) |unsupported| try std.testing.expect(archiveRequiredFocusVisibleDescendantClass(unsupported, &decoded) == null);
 }
 
@@ -9328,9 +9459,9 @@ test "archive compound mandatory class survives an interacting disabled state" {
     const actual = ".sm\\:hover\\:active\\:disabled\\:opacity-75:hover:active:disabled";
     try std.testing.expectEqualStrings("sm:hover:active:disabled:opacity-75", archiveRequiredFormStateClass(actual, &decoded).?);
     for ([_][]const u8{
-        ".missing:hover:active:disabled()", ".missing:not(:hover):active:disabled",
+        ".missing:hover:active:disabled()",     ".missing:not(:hover):active:disabled",
         ".missing:hover:is(:active,:disabled)", ".missing:hover:active:disabled::after",
-        actual ++ ",.unconditional", actual ++ " + button",
+        actual ++ ",.unconditional",            actual ++ " + button",
     }) |unsupported| try std.testing.expect(archiveRequiredFormStateClass(unsupported, &decoded) == null);
 }
 
@@ -9350,10 +9481,10 @@ test "required archived class gates positive filtering and bounded pseudo attach
     try std.testing.expectEqualStrings("dark:open:border-gray-700/50", archiveRequiredFilteredHostClass(".dark\\:open\\:border-gray-700\\/50:where(.dark,.dark *):is([open],:popover-open,:open)", &decoded).?);
     try std.testing.expectEqualStrings("dark:open:bg-gray-950/50", archiveRequiredFilteredHostClass(".dark\\:open\\:bg-gray-950\\/50:where(.dark,.dark *):is([open],:popover-open,:open)", &decoded).?);
     for ([_][]const u8{
-        ".a:not(.dark)::marker", ".a:where(.dark)::marker:hover", ".a:where(.dark) ::file-selector-button",
-        ".a:where(.dark) > ::marker", ".a:where(.dark,,.other)::marker", ".a:where(.dark)::marker,.live",
-        ".a:where(::before)::marker", ".a:where(.dark):not(.source)::marker", ".a:where(.dark):where()",
-        ".a:nth-child(4n+1 of .b):before", ".a:nth-child(4n+1) :before", ".a:nth-child(4n+1):before:hover",
+        ".a:not(.dark)::marker",           ".a:where(.dark)::marker:hover",        ".a:where(.dark) ::file-selector-button",
+        ".a:where(.dark) > ::marker",      ".a:where(.dark,,.other)::marker",      ".a:where(.dark)::marker,.live",
+        ".a:where(::before)::marker",      ".a:where(.dark):not(.source)::marker", ".a:where(.dark):where()",
+        ".a:nth-child(4n+1 of .b):before", ".a:nth-child(4n+1) :before",           ".a:nth-child(4n+1):before:hover",
     }) |selector| try std.testing.expect(archiveRequiredFilteredHostClass(selector, &decoded) == null);
 }
 
@@ -9367,12 +9498,12 @@ test "late archive missing classes remain necessary through complete lexical sha
         try std.testing.expect(archiveRequiredTwoClassState(x, &decoded) == null);
     for ([_][]const u8{
         ":is(:is(.a *, .live).b *):not([hidden])", ":is(:is(.a *).b *, .live):not([hidden])",
-        ":is(:is(.a *).b *):not([hidden=true])", ":is(:is(.a *).b *):not([hidden]),.live",
-        ":not(:is(.a *).b *):not([hidden])", ":is(:is(.a + *).b *):not([hidden])",
+        ":is(:is(.a *).b *):not([hidden=true])",   ":is(:is(.a *).b *):not([hidden]),.live",
+        ":not(:is(.a *).b *):not([hidden])",       ":is(:is(.a + *).b *):not([hidden])",
     }) |x| try std.testing.expect(archiveRequiredDoubleDescendantClass(x, &decoded) == null);
     for ([_][]const u8{
         ".a[data-on=yes] [title=x]:before:where(.other)", ".a[data-on=yes] [title=x]:before:where(),.live",
-        ".a[data-on=yes]>[title=x]:before:where()", ".a[data-on=yes i] [title=x]:before:where()",
+        ".a[data-on=yes]>[title=x]:before:where()",       ".a[data-on=yes i] [title=x]:before:where()",
         ".a[data-on=yes] .other[title=x]:before:where()", ".a[data-on=yes] [title]:before:where()",
     }) |x| try std.testing.expect(archiveRequiredFilteredAttributeAncestorClass(x, &decoded) == null);
 }
@@ -9434,4 +9565,70 @@ test "exact immutable archive capacity crosses legacy ceilings and remains check
     try std.testing.expectError(error.SelectorLimit, parseExactInitialArchiveCapture("", program, allocator, null, profile, .{ .rules = 1, .selectors = 1, .compounds = max_exact_initial_archive_compounds + 1 }));
     try std.testing.expectError(error.InvalidSyntax, parseExactInitialArchiveCapture("p{color:red}", program, allocator, null, profile, .{ .rules = 1, .selectors = 2, .compounds = 2 }));
     try std.testing.expectError(error.SelectorLimit, parseExactInitialArchiveCapture(".a>i{color:red}", program, allocator, null, profile, .{ .rules = 1, .selectors = 1, .compounds = 1 }));
+}
+
+test "deferred gap resolves typed calc and validates both shorthand axes" {
+    const div: Element = .{ .tag = "div" };
+    const equal = try (try parse("div{--spacing:.25rem;gap:calc(var(--spacing) * 8)}")).compute(div);
+    try std.testing.expectEqual(@as(?u32, 32), equal.row_gap);
+    try std.testing.expectEqual(Columns.Gap{ .px = 32 }, equal.column_gap.?);
+    const mixed = try (try parse("div{--u:2px;gap:calc(var(--u) * 3) calc(var(--u) + 7px);row-gap:3px}")).compute(div);
+    try std.testing.expectEqual(@as(?u32, 3), mixed.row_gap);
+    try std.testing.expectEqual(Columns.Gap{ .px = 9 }, mixed.column_gap.?);
+    const clamped = try (try parse("div{--u:2px;gap:calc(var(--u) - 8px) normal}")).compute(div);
+    try std.testing.expectEqual(@as(?u32, 0), clamped.row_gap);
+    try std.testing.expectEqual(Columns.Gap.normal, clamped.column_gap.?);
+    try std.testing.expectError(error.UncertifiedComputedValue, (try parse("div{--u:2px;gap:calc(var(--u) * 3) calc(5% + 1px);column-gap:9px}")).compute(div));
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, (try parse("div{--u:2.5px;gap:calc(var(--u) * 1)}")).compute(div));
+}
+
+test "certified computed shadow stack keeps one real inset and rejects a second" {
+    const transparent = "0 0 #0000";
+    const stack = transparent ++ ", inset 0 0 0 1px color-mix(in oklab,oklch(.13 .028 261.692) 8%,transparent), " ++ transparent ++ ", " ++ transparent ++ ", " ++ transparent;
+    const compressed = try compactInsetShadowStack(stack);
+    try std.testing.expect(compressed == .inset);
+    try std.testing.expectEqual(@as(u32, 1), compressed.inset.spread);
+    try std.testing.expectEqual(@as(u8, 20), compressed.inset.color.a);
+    try std.testing.expect((try compactInsetShadowStack(transparent ++ ",0px 0px transparent")) == .none);
+    try std.testing.expectError(error.UnsupportedValue, compactInsetShadowStack("0 0 #001f, " ++ stack));
+    try std.testing.expectError(error.UnsupportedValue, compactInsetShadowStack("inset 0 0 0 2px red, " ++ stack));
+    try std.testing.expectError(error.UnsupportedValue, compactInsetShadowStack("inset 0 0 0 2px currentColor, " ++ transparent));
+    try std.testing.expectError(error.UnsupportedValue, compactInsetShadowStack("0 0 #abg0, " ++ transparent));
+    var sheet = try parse("div{--zero:0 0 #0000;--ring:inset 0 0 0 1px red;box-shadow:var(--zero),var(--ring),var(--zero)}");
+    sheet.certify_values = true;
+    const real = (try sheet.compute(.{ .tag = "div" })).box_shadow.?;
+    try std.testing.expectEqual(Color{ .r = 255, .g = 0, .b = 0 }, real.inset.color);
+}
+
+test "flex font relative bases resolve after cascade at the item's font and root sizes" {
+    var sheet = try parse("html{font-size:18px} div{font-size:20px} span{flex:1 1 4em;font-size:12px} strong{flex-basis:2rem} b{--size:3em;flex:var(--size) 1 1;font-size:10px} i{--size:3em;flex-basis:var(--size);font-size:10px} q{flex-basis:.1em;font-size:12px}");
+    sheet.certify_values = true;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const html: Element = .{ .tag = "html", .root = true };
+    const div: Element = .{ .tag = "div" };
+    const root = try sheet.computeResolved(html, &.{}, null, .{}, a);
+    const parent = try sheet.computeResolved(div, &.{html}, null, root, a);
+    for ([_][]const u8{ "span", "strong", "b", "i" }, [_]u32{ 48, 36, 30, 30 }) |tag, expected| {
+        const result = try sheet.computeResolved(.{ .tag = tag }, &.{ html, div }, null, parent, a);
+        try std.testing.expectEqualDeep(@as(?FlexBasis, .{ .px = expected }), result.style.flex_basis);
+    }
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.computeResolved(.{ .tag = "q" }, &.{ html, div }, null, parent, a));
+}
+
+test "known-invalid unitless flex basis preserves fallback, except after substitution" {
+    const sheet = try parse("span{flex:2 3 19px;flex:0 1 4!important} b{flex:2 3 19px;--basis:4;flex:0 1 var(--basis)} i{flex:0 1 0}");
+    const span = try sheet.compute(.{ .tag = "span" });
+    try std.testing.expectEqualDeep(@as(?FlexBasis, .{ .px = 19 }), span.flex_basis);
+    try std.testing.expectEqual(@as(?f64, 2), span.flex_grow);
+    try std.testing.expectEqual(@as(?f64, 3), span.flex_shrink);
+    const b = try sheet.compute(.{ .tag = "b" });
+    try std.testing.expectEqualDeep(@as(?FlexBasis, .auto), b.flex_basis);
+    try std.testing.expectEqual(@as(?f64, 0), b.flex_grow);
+    try std.testing.expectEqual(@as(?f64, 1), b.flex_shrink);
+    const zero = try sheet.compute(.{ .tag = "i" });
+    try std.testing.expectEqualDeep(@as(?FlexBasis, .{ .px = 0 }), zero.flex_basis);
+    try std.testing.expect(!supportsDeclaration("flex:0 1 4!important"));
+    try std.testing.expectError(error.UnsupportedValue, checkInline("flex:0 1 min-content"));
 }

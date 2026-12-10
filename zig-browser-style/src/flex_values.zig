@@ -4,7 +4,8 @@
 //! The renderer independently validates which placements it can paint.
 const std = @import("std");
 const Visual = @import("visual_values.zig");
-const css_number = @import("font_length.zig").number;
+const font = @import("font_length.zig");
+const css_number = font.number;
 
 pub const Direction = enum { row, row_reverse, column, column_reverse };
 pub const Wrap = enum { nowrap, wrap, wrap_reverse };
@@ -86,7 +87,7 @@ test "flex-flow selects defaults and rejects two keywords of the same category" 
 
 pub const Basis = union(enum) { auto, content, px: u32, percent: u32 };
 pub const SelfAlignment = enum { auto, normal, start, end, flex_start, flex_end, self_start, self_end, center, stretch, baseline };
-pub const Size = struct { grow: f64 = 0, shrink: f64 = 1, basis: Basis = .auto };
+pub const Size = struct { grow: f64 = 0, shrink: f64 = 1, basis: Basis = .auto, relative_basis: ?font.Length = null };
 
 pub fn factor(raw: []const u8) error{UnsupportedValue}!f64 {
     const number = css_number(raw) orelse return error.UnsupportedValue;
@@ -107,6 +108,25 @@ pub fn basisValue(raw: []const u8) error{UnsupportedValue}!Basis {
     return if (px) .{ .px = @intFromFloat(number) } else .{ .percent = @intFromFloat(number) };
 }
 
+pub fn relativeBasis(raw: []const u8) ?font.Length {
+    const length = font.parse(raw) orelse return null;
+    if (length.magnitude < 0 or (length.unit != .em and length.unit != .rem)) return null;
+    return length;
+}
+
+// The third number is a basis only when exactly zero. Keep this proven
+// invalid shape separate from unsupported but possibly valid basis units.
+pub fn invalidUnitlessBasis(raw: []const u8) bool {
+    var tokens = Visual.Tokens{ .raw = raw };
+    for (0..2) |_| {
+        const part = (tokens.next() catch return false) orelse return false;
+        _ = factor(part) catch return false;
+    }
+    const third = (tokens.next() catch return false) orelse return false;
+    const magnitude = css_number(third) orelse return false;
+    return magnitude != 0 and (tokens.next() catch return false) == null;
+}
+
 pub fn sizing(raw: []const u8) error{UnsupportedValue}!Size {
     if (std.ascii.eqlIgnoreCase(raw, "none")) return .{ .shrink = 0 };
     if (std.ascii.eqlIgnoreCase(raw, "auto")) return .{ .grow = 1 };
@@ -114,6 +134,7 @@ pub fn sizing(raw: []const u8) error{UnsupportedValue}!Size {
     var factors: [2]f64 = undefined;
     var count: usize = 0;
     var basis: ?Basis = null;
+    var relative_basis: ?font.Length = null;
     var factor_group_closed = false;
     while (try it.next()) |token| {
         if (count < 2 and !factor_group_closed) {
@@ -123,14 +144,26 @@ pub fn sizing(raw: []const u8) error{UnsupportedValue}!Size {
                 continue;
             } else |_| {}
         }
-        if (basis != null) return error.UnsupportedValue;
-        basis = try basisValue(token);
+        if (basis != null or relative_basis != null) return error.UnsupportedValue;
+        if (relativeBasis(token)) |length| {
+            relative_basis = length;
+        } else {
+            basis = try basisValue(token);
+        }
         if (count != 0) factor_group_closed = true;
     }
-    if (count == 0 and basis == null) return error.UnsupportedValue;
+    if (count == 0 and basis == null and relative_basis == null) return error.UnsupportedValue;
     return .{
         .grow = if (count > 0) factors[0] else 1,
         .shrink = if (count > 1) factors[1] else 1,
         .basis = basis orelse .{ .percent = 0 },
+        .relative_basis = relative_basis,
     };
+}
+
+test "flex unitless basis distinguishes invalid dimensions from unsupported values" {
+    try std.testing.expect(invalidUnitlessBasis("0 1 4"));
+    try std.testing.expect(invalidUnitlessBasis("0 1 -4"));
+    for ([_][]const u8{ "0 1 0", "0 1 4em", "0 1 4q", "0 1 4 5", "0 1 auto", "0 1", "0 1 calc(1px)" }) |value|
+        try std.testing.expect(!invalidUnitlessBasis(value));
 }

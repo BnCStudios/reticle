@@ -385,14 +385,15 @@ pub const State = struct {
     collection_iterators: [heap.max_objects]?CollectionCursor = @splat(null),
     array_iterator_prototype: ?heap.Ref = null,
     array_iterators: [heap.max_objects]?ArrayCursor = @splat(null),
-    array_iterator_next_fn: ?heap.Ref = null,
     string_prototype: ?heap.Ref = null,
     string_iterator_prototype: ?heap.Ref = null,
     string_iterators: [heap.max_objects]?StringCursor = @splat(null),
-    string_iterator_next_fn: ?heap.Ref = null,
-    string_iterator_factory_fn: ?heap.Ref = null,
-    iterator_identity_fn: ?heap.Ref = null,
     iterator_prototype: ?heap.Ref = null,
+    iterator_wrapper_prototype: ?heap.Ref = null,
+    iterator_helper_prototype: ?heap.Ref = null,
+    iterator_helpers: [heap.max_objects]?Parser.IteratorHelper = @splat(null),
+    iterator_wrappers: [heap.max_objects]?Parser.IteratorRecord = @splat(null),
+    iterator_functions: [@typeInfo(Parser.IteratorIntrinsic).@"enum".field_names.len]?heap.Ref = @splat(null),
     collection_function_properties: [@typeInfo(CollectionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     collections: [heap.max_objects]?CollectionState = @splat(null),
     collection_entries: [collection_capacity]?CollectionEntry = @splat(null),
@@ -2122,6 +2123,51 @@ const Parser = struct {
         return false;
     }
 
+    fn customForOfRecord(self: *Parser, source: Value) Error!?IteratorRecord {
+        if (source != .object) return null;
+        const key: heap.Key = .{ .symbol = @backingInt(SymbolName.iterator) };
+        const property: Property = .{ .object = source.object, .key = key };
+        const found = (try self.locateProperty(property, false)) orelse return null;
+        if (!found.accessor and found.value == .callable) {
+            // Retain the existing canonical default lanes: this extension
+            // handles genuine explicit/custom records without allocating a
+            // synthetic cursor for already-supported ordinary iterations.
+            const ref = found.value.callable;
+            if (ref.methodAs(ArrayMember, CallableRef.array_native_base) == .values and
+                try self.state.objects.kind(source.object) == .array and (try self.actualPrototypeRoots(source.object)).array) return null;
+            if (self.state.collections[source.object.slot]) |col| {
+                if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op|
+                    if ((op == .mapEntries and col.brand == .Map) or (op == .setValues and col.brand == .Set)) return null;
+            }
+        }
+        const method = try self.getLocated(found, source.object);
+        if (method != .callable) return self.raiseNativeException(.TypeError);
+        return try self.iteratorFromCall(method.callable, source);
+    }
+
+    fn bindIteration(self: *Parser, head: EnumerationHeader, lexical: bool, bottom: usize, target: Mark, member: Mark, value: Value) Error!void {
+        if (lexical) {
+            try self.declarations.predeclare(self.scope, self.state);
+            for (self.state.items[bottom..self.state.len]) |*item| item.enumeration_lexical = true;
+        }
+        if (head.pattern) {
+            self.rewind(target);
+            try self.destructuringPattern(head.binding, value, true, false);
+        } else if (head.members != 0) {
+            self.rewind(member);
+            const base = try self.bindingValue(self.findBinding(head.name));
+            const property = (try self.memberReference(base, head.members, true)).?;
+            try self.propertySet(property, value);
+        } else {
+            const index = self.findBinding(head.name) orelse return error.MissingBinding;
+            if (head.binding == .assignment) {
+                _ = try self.bindingValue(index);
+                if (self.state.items[index].immutable) return self.raiseNativeException(.TypeError);
+            }
+            self.setBinding(index, value);
+        }
+    }
+
     fn enumerationLoop(self: *Parser, head: EnumerationHeader, offset: usize, active: bool) Error!Value {
         const lexical = head.binding == .mutable or head.binding == .immutable;
         const outer = self.scope;
@@ -2162,37 +2208,28 @@ const Parser = struct {
         // each iteration create a fresh cell, even if RHS captured its TDZ.
         if (lexical) self.state.len = bottom;
         var owned_text: String = undefined;
-        var cursor = try self.makeEnumeration(&source, head.kind, &owned_text);
+        const record = if (head.kind == .values) try self.customForOfRecord(source) else null;
+        var cursor = if (record == null) try self.makeEnumeration(&source, head.kind, &owned_text) else .empty;
         const body_start = self.mark();
         var result: Value = .undefined;
-        while (try self.nextEnumeration(&cursor)) |value| {
-            if (lexical) {
-                try self.declarations.predeclare(self.scope, self.state);
-                for (self.state.items[bottom..self.state.len]) |*item| item.enumeration_lexical = true;
-            }
-            if (head.pattern) {
-                self.rewind(at_target);
-                try self.destructuringPattern(head.binding, value, true, false);
-            } else if (head.members != 0) {
-                self.rewind(member_cursor);
-                const base = try self.bindingValue(self.findBinding(head.name));
-                const property = (try self.memberReference(base, head.members, true)).?;
-                try self.propertySet(property, value);
-            } else {
-                const index = self.findBinding(head.name) orelse return error.MissingBinding;
-                if (head.binding == .assignment) {
-                    _ = try self.bindingValue(index);
-                    if (self.state.items[index].immutable) return self.raiseNative(.TypeError);
-                }
-                self.setBinding(index, value);
-            }
+        while (if (record) |it| try self.setKeysStep(it) else try self.nextEnumeration(&cursor)) |value| {
+            self.bindIteration(head, lexical, bottom, at_target, member_cursor, value) catch |err| {
+                if (record) |it| try self.iteratorCloseOnThrow(it, err);
+                return err;
+            };
             self.rewind(body_start);
-            result = try self.singleStatement(true);
+            result = self.singleStatement(true) catch |err| {
+                if (record) |it| try self.iteratorCloseOnThrow(it, err);
+                return err;
+            };
             if (lexical) self.state.len = bottom;
             const flow = self.loop_flow;
-            if (flow == .returning) return result;
             self.loop_flow = .normal;
-            if (flow == .breaking) return result;
+            if (flow == .returning or flow == .breaking) {
+                if (record) |it| try self.setKeysClose(it);
+                if (flow == .returning) self.loop_flow = .returning;
+                return result;
+            }
         }
         self.rewind(body_start);
         _ = try self.singleStatement(false);
@@ -2359,6 +2396,10 @@ const Parser = struct {
             const proto_parent: heap.Ref = if (inherited) blk: {
                 if (heritage == .null) return error.UnsupportedSyntax;
                 if (heritage != .callable) return self.raiseNative(.TypeError);
+                if (heritage.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor) {
+                    parent = heritage.callable;
+                    break :blk try self.iteratorPrototype();
+                }
                 if (!isClassCallable(heritage.callable)) return error.UnsupportedSyntax;
                 parent = heritage.callable;
                 break :blk (try self.classRecord(heritage.callable)).prototype;
@@ -2442,6 +2483,13 @@ const Parser = struct {
         var current = start_class;
         for (0..max_classes) |_| {
             try self.charge(true);
+            if (current.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor) {
+                const own = (try self.reflectFunctionProperties(current)).?;
+                const found = (try self.locateProperty(.{ .object = own, .key = key }, true)) orelse return null;
+                if (!found.accessor) return found.value;
+                if (found.getter == .undefined) return @as(Value, .undefined);
+                return try self.callFunction(found.getter.callable, &.{}, receiver);
+            }
             const record = try self.classRecord(current);
             if (try self.locateProperty(.{ .object = record.properties, .key = key }, true)) |found| {
                 if (!found.accessor) return found.value;
@@ -2466,6 +2514,7 @@ const Parser = struct {
 
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
         if (weakConstructor(callable) != null) return;
+        if (callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor) return;
         if (isClassCallable(callable)) {
             _ = try self.classRecord(callable);
             return;
@@ -2476,7 +2525,8 @@ const Parser = struct {
     }
 
     fn functionPrototypeValue(self: *Parser, callable: CallableRef) Error!Value {
-        if (callable.epoch == 0 and !isClassCallable(callable) and weakConstructor(callable) == null) return error.UnsupportedSyntax;
+        if (callable.epoch == 0 and !isClassCallable(callable) and weakConstructor(callable) == null and
+            callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != .ctor) return error.UnsupportedSyntax;
         const props = (try self.reflectFunctionProperties(callable)).?;
         const key = try heap.Key.fromAscii("prototype");
         const found = (try self.locateProperty(.{ .object = props, .key = key }, true)) orelse return .undefined;
@@ -2493,6 +2543,12 @@ const Parser = struct {
         try self.requireConstructor(new_target);
         const proto = try self.functionPrototypeValue(new_target);
         if (proto == .callable) return error.UnsupportedSyntax;
+        if (target.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor) {
+            if (std.meta.eql(target, new_target)) return self.raiseNative(.TypeError);
+            const instance = try self.state.objects.create(.ordinary);
+            try self.state.objects.setPrototype(instance, .{ .object = if (proto == .object) proto.object else try self.iteratorPrototype() });
+            return .{ .object = instance };
+        }
         if (weakConstructor(target)) |kind| return self.makeCollectionWithPrototype(kind, args, if (proto == .object) proto.object else null);
         const instance = try self.state.objects.create(.ordinary);
         if (proto == .object) try self.state.objects.setPrototype(instance, .{ .object = proto.object });
@@ -2506,6 +2562,11 @@ const Parser = struct {
         var current = target;
         for (0..max_classes) |_| {
             try self.charge(true);
+            if (current.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor) {
+                const ref = try self.state.objects.create(.ordinary);
+                try self.state.objects.setPrototype(ref, .{ .object = prototype });
+                return .{ .object = ref };
+            }
             const record = try self.classRecord(current);
             if (record.parent) |parent| {
                 current = parent;
@@ -2808,7 +2869,7 @@ const Parser = struct {
         }
         if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |native| {
             try self.charge(true);
-            return self.iteratorIntrinsic(native, receiver);
+            return self.iteratorIntrinsic(native, receiver, args);
         }
         if (ref.methodAs(ArrayMember, CallableRef.array_native_base)) |native| {
             try self.charge(true);
@@ -3951,7 +4012,7 @@ const Parser = struct {
         if (self.tok.kind == .optional_dot) return error.InvalidSyntax;
         const starts_member = self.tok.kind == .dot or self.tok.kind == .lbracket;
         if (starts_member and (!active or self.findBinding(name) != null or self.declarations.findFunction(name) != null or
-            std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String"))) {
+            std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String") or std.mem.eql(u8, name, "Iterator"))) {
             return self.constructMember(name, active);
         }
         if (try self.nativeConstructorMember(name, active)) |target| {
@@ -3988,6 +4049,7 @@ const Parser = struct {
             if (nonConstructibleIntrinsic(target.callable)) return self.raiseNative(.TypeError);
             return self.instantiateCallable(target.callable, args, target.callable);
         }
+        if (std.mem.eql(u8, name, "Iterator")) return self.raiseNative(.TypeError); // Abstract base constructor.
         if (std.meta.stringToEnum(uri.Operation, name) != null) return self.raiseNative(.TypeError);
         if (class == null and box_kind == null and !is_array and collection == null) return error.UnsupportedSyntax;
         if (collection) |kind| return self.makeCollection(kind, args);
@@ -4008,6 +4070,7 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "Map")) break :blk collectionIntrinsic(.Map);
             if (std.mem.eql(u8, name, "Set")) break :blk collectionIntrinsic(.Set);
             if (std.mem.eql(u8, name, "String")) break :blk staticCallable(.String);
+            if (std.mem.eql(u8, name, "Iterator")) break :blk iteratorCallable(.ctor);
             return error.UnsupportedSyntax;
         } else .undefined;
         while (self.tok.kind == .dot or self.tok.kind == .lbracket) {
@@ -4270,11 +4333,29 @@ const Parser = struct {
         identity,
         stringNext,
         stringIterator,
+        ctor,
+        from,
+        wrappedNext,
+        wrappedReturn,
+        map,
+        filter,
+        take,
+        drop,
+        toArray,
+        helperNext,
+        helperReturn,
+
         fn name(op: IteratorIntrinsic) []const u8 {
             return switch (op) {
-                .next, .stringNext => "next",
+                .next, .stringNext, .wrappedNext, .helperNext => "next",
+                .wrappedReturn, .helperReturn => "return",
                 .identity, .stringIterator => "[Symbol.iterator]",
+                .ctor => "Iterator",
+                else => @tagName(op),
             };
+        }
+        fn arity(op: IteratorIntrinsic) f64 {
+            return if (op == .from or op == .map or op == .filter or op == .take or op == .drop) 1 else 0;
         }
     };
 
@@ -4286,6 +4367,11 @@ const Parser = struct {
         if (self.state.iterator_prototype) |known| return known;
         const ref = try self.state.objects.create(.ordinary);
         try self.state.objects.seedIntrinsic(ref, .{ .symbol = @backingInt(SymbolName.iterator) }, iteratorCallable(.identity));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("map"), iteratorCallable(.map));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("filter"), iteratorCallable(.filter));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("take"), iteratorCallable(.take));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("drop"), iteratorCallable(.drop));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("toArray"), iteratorCallable(.toArray));
         self.state.iterator_prototype = ref;
         return ref;
     }
@@ -4385,8 +4471,197 @@ const Parser = struct {
         return .{ .string = try String.fromCanonical(bytes[0..count]) };
     }
 
-    fn iteratorIntrinsic(self: *Parser, op: IteratorIntrinsic, receiver: Value) Error!Value {
+    fn makeIteratorResult(self: *Parser, next: ?Value) Error!Value {
+        const result = try self.state.objects.create(.ordinary);
+        try self.putOwn(result, try heap.Key.fromAscii("value"), next orelse .undefined);
+        try self.putOwn(result, try heap.Key.fromAscii("done"), .{ .boolean = next == null });
+        return .{ .object = result };
+    }
+
+    fn flattenableIterator(self: *Parser, input: Value, allow_string: bool) Error!IteratorRecord {
+        if (input == .callable) return error.UnsupportedSyntax;
+        const symbol: heap.Key = .{ .symbol = @backingInt(SymbolName.iterator) };
+        const method = switch (input) {
+            .string => if (allow_string)
+                if (self.state.string_prototype) |proto|
+                    try self.propertyGet(.{ .object = proto, .key = symbol, .primitive_receiver = input })
+                else
+                    iteratorCallable(.stringIterator)
+            else self.raiseNativeException(.TypeError),
+            .object => try self.propertyGet(.{ .object = input.object, .key = symbol }),
+            else => self.raiseNativeException(.TypeError),
+        };
+        const actual = try method;
+        if (actual == .undefined or actual == .null) {
+            if (input != .object) return self.raiseNativeException(.TypeError);
+            return self.iteratorRecord(input);
+        }
+        if (actual != .callable) return self.raiseNativeException(.TypeError);
+        return self.iteratorFromCall(actual.callable, input);
+    }
+
+    fn iteratorFrom(self: *Parser, source: Value) Error!Value {
+        const record = try self.flattenableIterator(source, true);
+        const ancestor = try self.iteratorPrototype();
+        if ((try self.objectIntrinsic(.isPrototypeOf, .{ .object = ancestor }, &.{record.iterator})).truthy())
+            return record.iterator;
+        const proto = self.state.iterator_wrapper_prototype orelse blk: {
+            const own = try self.state.objects.create(.ordinary);
+            try self.state.objects.setPrototype(own, .{ .object = ancestor });
+            try self.state.objects.seedIntrinsic(own, try heap.Key.fromAscii("next"), iteratorCallable(.wrappedNext));
+            try self.state.objects.seedIntrinsic(own, try heap.Key.fromAscii("return"), iteratorCallable(.wrappedReturn));
+            self.state.iterator_wrapper_prototype = own;
+            break :blk own;
+        };
+        const wrapper = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(wrapper, .{ .object = proto });
+        self.state.iterator_wrappers[wrapper.slot] = record;
+        return .{ .object = wrapper };
+    }
+
+    const IteratorHelper = struct {
+        underlying: IteratorRecord,
+        op: IteratorIntrinsic,
+        callback: ?CallableRef = null,
+        index: u64 = 0,
+        remaining: f64 = 0,
+        running: bool = false,
+        done: bool = false,
+    };
+
+    fn iteratorHelperPrototype(self: *Parser) Error!heap.Ref {
+        if (self.state.iterator_helper_prototype) |known| return known;
+        const proto = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(proto, .{ .object = try self.iteratorPrototype() });
+        try self.state.objects.seedIntrinsic(proto, try heap.Key.fromAscii("next"), iteratorCallable(.helperNext));
+        try self.state.objects.seedIntrinsic(proto, try heap.Key.fromAscii("return"), iteratorCallable(.helperReturn));
+        try self.applyOwnDescriptor(proto, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
+            .value = .{ .string = try String.init("Iterator Helper") }, .configurable = true,
+        });
+        self.state.iterator_helper_prototype = proto;
+        return proto;
+    }
+
+    fn throwAndCloseIterator(self: *Parser, record: IteratorRecord, class: heap.ErrorClass) Error {
+        const raised = self.raiseNativeException(class);
+        self.iteratorCloseOnThrow(record, raised) catch |err| return err;
+        return raised;
+    }
+
+    fn makeIteratorHelper(self: *Parser, op: IteratorIntrinsic, receiver: Value, first: Value) Error!Value {
+        if (receiver == .callable) return error.UnsupportedSyntax;
+        if (receiver != .object) return self.raiseNative(.TypeError);
+        const bare: IteratorRecord = .{ .iterator = receiver, .next = .undefined };
+        const has_limit = op == .take or op == .drop;
+        const remaining = if (has_limit) blk: {
+            const raw = self.ordinaryNumber(first) catch |err| {
+                try self.iteratorCloseOnThrow(bare, err);
+                return err;
+            };
+            const limit = @trunc(raw);
+            if (std.math.isNan(raw) or limit < 0 or (std.math.isFinite(raw) and raw > 9007199254740991))
+                return self.throwAndCloseIterator(bare, .RangeError);
+            break :blk limit;
+        } else 0;
+        if (!has_limit and first != .callable) return self.throwAndCloseIterator(bare, .TypeError);
+        const underlying = try self.iteratorRecord(receiver);
+        const proto = try self.iteratorHelperPrototype();
+        const ref = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(ref, .{ .object = proto });
+        self.state.iterator_helpers[ref.slot] = .{
+            .underlying = underlying, .op = op, .remaining = remaining,
+            .callback = if (has_limit) null else first.callable,
+        };
+        return .{ .object = ref };
+    }
+
+    fn iteratorHelperNext(self: *Parser, helper: *IteratorHelper) Error!?Value {
+        if (helper.running) return self.raiseNativeException(.TypeError);
+        if (helper.done) return null;
+        helper.running = true;
+        defer helper.running = false;
+        errdefer helper.done = true;
+        if (helper.op == .take) {
+            if (helper.remaining == 0) {
+                helper.done = true;
+                try self.setKeysClose(helper.underlying);
+                return null;
+            }
+            helper.remaining -= 1;
+            const next = try self.setKeysStep(helper.underlying);
+            if (next == null) helper.done = true;
+            return next;
+        }
+        if (helper.op == .drop) {
+            while (helper.remaining > 0) {
+                helper.remaining -= 1;
+                if ((try self.stepIterator(helper.underlying, false)) == null) {
+                    helper.done = true;
+                    return null;
+                }
+            }
+            const next = try self.setKeysStep(helper.underlying);
+            if (next == null) helper.done = true;
+            return next;
+        }
+        while (try self.setKeysStep(helper.underlying)) |item| {
+            const idx: Value = .{ .number = @floatFromInt(helper.index) };
+            const mapped = self.callFunction(helper.callback.?, &.{ item, idx }, .undefined) catch |err| {
+                try self.iteratorCloseOnThrow(helper.underlying, err);
+                return err;
+            };
+            helper.index += 1;
+            if (helper.op == .map) return mapped;
+            if (mapped.truthy()) return item;
+        }
+        helper.done = true;
+        return null;
+    }
+
+    fn iteratorHelperClose(self: *Parser, helper: *IteratorHelper) Error!void {
+        if (helper.running) return self.raiseNativeException(.TypeError);
+        if (helper.done) return;
+        helper.done = true;
+        try self.setKeysClose(helper.underlying);
+    }
+
+    fn iteratorIntrinsic(self: *Parser, op: IteratorIntrinsic, receiver: Value, args: []const Value) Error!Value {
         switch (op) {
+            .ctor => return self.raiseNative(.TypeError),
+            .from => return self.iteratorFrom(if (args.len > 0) args[0] else .undefined),
+            .map, .filter, .take, .drop => return self.makeIteratorHelper(op, receiver, if (args.len > 0) args[0] else .undefined),
+            .toArray => {
+                if (receiver == .callable) return error.UnsupportedSyntax;
+                if (receiver != .object) return self.raiseNative(.TypeError);
+                const record = try self.iteratorRecord(receiver);
+                const array = try self.state.objects.create(.array);
+                var index: u32 = 0;
+                while (try self.setKeysStep(record)) |item| : (index += 1) {
+                    if (index == std.math.maxInt(u32)) return error.InvalidArrayLength;
+                    try self.state.objects.put(array, .{ .index = index }, item);
+                }
+                return .{ .object = array };
+            },
+            .helperNext, .helperReturn => {
+                if (receiver != .object) return self.raiseNative(.TypeError);
+                const slot = &self.state.iterator_helpers[receiver.object.slot];
+                if (slot.* == null) return self.raiseNative(.TypeError);
+                if (op == .helperReturn) {
+                    try self.iteratorHelperClose(&slot.*.?);
+                    return self.makeIteratorResult(null);
+                }
+                return self.makeIteratorResult(try self.iteratorHelperNext(&slot.*.?));
+            },
+            .wrappedNext, .wrappedReturn => {
+                if (receiver != .object) return self.raiseNative(.TypeError);
+                const record = self.state.iterator_wrappers[receiver.object.slot] orelse return self.raiseNative(.TypeError);
+                const method = if (op == .wrappedNext) record.next else try self.propertyGet(.{
+                    .object = record.iterator.object, .key = try heap.Key.fromAscii("return"),
+                });
+                if (op == .wrappedReturn and (method == .undefined or method == .null)) return self.makeIteratorResult(null);
+                if (method != .callable) return self.raiseNative(.TypeError);
+                return self.callFunction(method.callable, &.{}, record.iterator);
+            },
             .identity => return receiver,
             .stringIterator => return self.makeStringIterator(receiver),
             .stringNext => {
@@ -4455,9 +4730,16 @@ const Parser = struct {
     }
 
     fn setKeysStep(self: *Parser, record: IteratorRecord) Error!?Value {
+        return self.stepIterator(record, true);
+    }
+
+    fn stepIterator(self: *Parser, record: IteratorRecord, read_value: bool) Error!?Value {
         try self.charge(true);
         const receiver = record.iterator.object;
         if (record.next != .callable) return self.raiseNativeException(.TypeError);
+        if (self.state.iterator_helpers[receiver.slot] != null and
+            record.next.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .helperNext)
+            return self.iteratorHelperNext(&self.state.iterator_helpers[receiver.slot].?);
         if (self.state.array_iterators[receiver.slot] != null and
             record.next.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .next)
             return self.arrayIteratorStep(&self.state.array_iterators[receiver.slot].?);
@@ -4478,6 +4760,7 @@ const Parser = struct {
         if (item != .object) return self.raiseNativeException(.TypeError);
         const done = try self.propertyGet(.{ .object = item.object, .key = try heap.Key.fromAscii("done") });
         if (done.truthy()) return null;
+        if (!read_value) return @as(Value, .undefined);
         return try self.propertyGet(.{ .object = item.object, .key = try heap.Key.fromAscii("value") });
     }
 
@@ -6161,7 +6444,7 @@ const Parser = struct {
     fn nonConstructibleIntrinsic(ref: CallableRef) bool {
         return ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
             ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
-            ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != null or
+            (if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op| op != .ctor else false) or
             ref.methodAs(StringMember, CallableRef.string_native_base) != null or
             ref.methodAs(ArrayMember, CallableRef.array_native_base) != null or
             ref.methodAs(MathMember, CallableRef.math_native_base) != null or
@@ -6189,13 +6472,16 @@ const Parser = struct {
     }
 
     fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
-        if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op|
-            return try self.nativeFunctionProperties(switch (op) {
-                .next => &self.state.array_iterator_next_fn,
-                .identity => &self.state.iterator_identity_fn,
-                .stringIterator => &self.state.string_iterator_factory_fn,
-                .stringNext => &self.state.string_iterator_next_fn,
-            }, op.name(), 0);
+        if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op| {
+            const slot = &self.state.iterator_functions[@backingInt(op)];
+            if (slot.*) |known| return known;
+            const owner = try self.nativeFunctionProperties(slot, op.name(), op.arity());
+            if (op == .ctor) {
+                try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.iteratorPrototype() } });
+                try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("from"), iteratorCallable(.from));
+            }
+            return owner;
+        }
         if (ref.methodAs(SymbolOp, CallableRef.symbol_native_base)) |op| return try self.symbolProperties(op);
         if (ref.methodAs(StaticBuiltin, CallableRef.static_native_base)) |method| {
             const owner = try self.nativeFunctionProperties(&self.state.static_functions[@backingInt(method)], method.name(), method.arity());
@@ -8306,6 +8592,19 @@ const Parser = struct {
                     }
                 }
                 if (active and receiver == .callable and
+                    receiver.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor and
+                    !(key == .name and (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"))))
+                {
+                    const owner = (try self.reflectFunctionProperties(receiver.callable)).?;
+                    const member = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = receiver });
+                    _ = try self.advance();
+                    var storage: [max_args]Value = undefined;
+                    const args = try self.callArgs(&storage, true);
+                    if (member != .callable) return self.raiseNative(.TypeError);
+                    receiver = try self.callFunction(member.callable, args, receiver);
+                    continue;
+                }
+                if (active and receiver == .callable and
                     receiver.callable.methodAs(CollectionOp, CallableRef.collection_native_base) == .Map and
                     key == .name and std.mem.eql(u8, key.name.slice(), "groupBy"))
                 {
@@ -9229,6 +9528,7 @@ const Parser = struct {
                 return self.valuePostfix(try self.reflectNamespace(), true);
             if (std.meta.stringToEnum(CollectionKind, initial)) |kind|
                 return self.valuePostfix(collectionIntrinsic(kind.constructor()), true);
+            if (std.mem.eql(u8, initial, "Iterator")) return self.valuePostfix(iteratorCallable(.ctor), true);
             const ctor: ?ObjectIntrinsic = if (std.mem.eql(u8, initial, "Object")) .Object else if (std.mem.eql(u8, initial, "Array")) .Array else null;
             if (ctor) |native| {
                 var look = self.tokens;

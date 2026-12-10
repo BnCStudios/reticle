@@ -277,16 +277,31 @@ fn parserScriptKind(attributes: []const Attribute) !ParserScriptKind {
     var language: ?[]const u8 = null;
     var source_present = false;
     var no_module_present = false;
+    var legacy_for: ?[]const u8 = null;
+    var legacy_event: ?[]const u8 = null;
     for (attributes) |attr| {
         if (attr.namespace != null) return error.UnsupportedParserScriptAttributes;
         if (eq(attr.name, "type")) {
             explicit_type = attr.value;
         } else if (eq(attr.name, "language")) {
             language = attr.value;
+        } else if (eq(attr.name, "for")) {
+            legacy_for = attr.value;
+        } else if (eq(attr.name, "event")) {
+            legacy_event = attr.value;
         } else if (eq(attr.name, "nomodule")) {
             no_module_present = true;
         } else if (eq(attr.name, "src")) {
             source_present = true;
+        } else if (eq(attr.name, "async") or eq(attr.name, "defer")) {
+            // Neither schedules a parser-inserted, classic inline script.
+            // Active external scripts and modules still fail closed below.
+        } else if (eq(attr.name, "crossorigin") or eq(attr.name, "integrity") or
+            eq(attr.name, "referrerpolicy") or eq(attr.name, "fetchpriority"))
+        {
+            // No loader or nested network API exists in this parser host.
+            // These fields cannot schedule an admitted inline script or
+            // authorize any request. The active src guard still rejects.
         } else if (!eq(attr.name, "id") and !eq(attr.name, "class")) {
             return error.UnsupportedParserScriptAttributes;
         }
@@ -297,6 +312,13 @@ fn parserScriptKind(attributes: []const Attribute) !ParserScriptKind {
     // nomodule is a boolean attribute: presence suppresses classic script
     // preparation before any loading, even if its value says "false".
     if (kind == .classic_inline and no_module_present) return .inert_data;
+    if (kind == .classic_inline and legacy_for != null and legacy_event != null) {
+        const for_target = std.mem.trim(u8, legacy_for.?, "\t\n\x0c\r ");
+        const event_target = std.mem.trim(u8, legacy_event.?, "\t\n\x0c\r ");
+        if (!std.ascii.eqlIgnoreCase(for_target, "window") or
+            (!std.ascii.eqlIgnoreCase(event_target, "onload") and !std.ascii.eqlIgnoreCase(event_target, "onload()")))
+            return .inert_data;
+    }
     // Data blocks never initiate a fetch. An active script bearing src,
     // including an empty src, still needs a loader and must refuse.
     if (kind == .classic_inline and source_present) return error.UnsupportedParserScriptAttributes;
@@ -322,7 +344,16 @@ fn parserExplicitScriptKind(raw: []const u8) !ParserScriptKind {
     if (value.len == 0) return .inert_data;
     for (classic_javascript_types) |kind| if (std.ascii.eqlIgnoreCase(value, kind)) return .classic_inline;
     if (scriptMimeEssence(value)) return .inert_data;
-    return error.UnsupportedParserScriptAttributes;
+    // Current and reserved special modes need independent preparation/effects.
+    for ([_][]const u8{ "module", "importmap", "speculationrules", "webbundle" }) |special_type| {
+        if (std.ascii.eqlIgnoreCase(value, special_type)) return error.UnsupportedParserScriptAttributes;
+    }
+    // Recognized MIME/keywords are tested above. Other bounded ASCII tokens
+    // are unsupported script types: retain the raw contents but do not run.
+    if (value.len > 64) return error.UnsupportedParserScriptAttributes;
+    for (value) |c| if (!std.ascii.isAlphanumeric(c) and c != '-' and c != '_' and c != '.')
+        return error.UnsupportedParserScriptAttributes;
+    return .inert_data;
 }
 
 const classic_javascript_types = [_][]const u8{
@@ -580,17 +611,23 @@ const Builder = struct {
         const script = self.nodes.items[id];
         if (script.ns != .html or !eq(script.value, "script")) return error.UnsupportedParserScript;
         if (self.findOpen("template") != null) return;
+        const source = if (script.first) |child| content: {
+            const text = self.nodes.items[child];
+            if (text.kind != .text or text.next != null) return error.UnsupportedParserScript;
+            break :content text.value;
+        } else "";
+        if (source.len == 0) {
+            const has_src = for (script.attributes) |attr| {
+                if (attr.namespace == null and eq(attr.name, "src")) break true;
+            } else false;
+            if (!has_src) return;
+        }
         switch (try parserScriptKind(script.attributes)) {
             .inert_data => return,
             .classic_inline => {},
         }
         if (self.parser_scripts_run == 8) return error.ParserScriptLimit;
         self.parser_scripts_run += 1;
-        const source = if (script.first) |child| content: {
-            const text = self.nodes.items[child];
-            if (text.kind != .text or text.next != null) return error.UnsupportedParserScript;
-            break :content text.value;
-        } else "";
         const inserted = switch (execution) {
             .tree => |executor| return executor.run(executor.ctx, source, .{ .builder = self }),
             .writes => |writer| try writer.run(writer.ctx, source),
@@ -2788,7 +2825,7 @@ test "parser refuses loading or unmodeled script type without invoking host" {
         "<script type=module>ignored</script>",
         "<script type=importmap>{}</script>",
         "<script type=speculationrules>{}</script>",
-        "<script type='future-script-keyword'>ignored</script>",
+        "<script type='future script keyword'>ignored</script>",
         "<script type=text/javascript nonce=x>ignored</script>",
     }) |source| try std.testing.expectError(error.UnsupportedParserScriptAttributes, observeDocumentWithParserTree(arena.allocator(), source, .{}, executor));
 }
@@ -2888,4 +2925,47 @@ test "modern parser does not run or load classic scripts with nomodule" {
     };
     try std.testing.expectEqual(@as(usize, 2), skipped);
     try std.testing.expectError(error.UnsupportedParserScriptAttributes, observeDocumentWithParserTree(arena.allocator(), "<!doctype html><script type=module nomodule>active()</script>", .{}, .{ .ctx = &trace, .run = Trace.run }));
+}
+
+
+test "empty parser scripts do not claim a callback slot" {
+    const Counter = struct {
+        count: usize = 0,
+        fn run(ctx: *anyopaque, script: []const u8, _: ScriptTree) !void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            try std.testing.expectEqualStrings("live()", script);
+            self.count += 1;
+        }
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var rec: Counter = .{};
+    const source = "<script></script><script></script><script></script><script></script><script></script><script></script><script></script><script></script><script></script><script></script><script>live()</script>";
+    _ = try observeDocumentWithParserTree(arena.allocator(), source, .{}, .{ .ctx = &rec, .run = Counter.run });
+    try std.testing.expectEqual(@as(usize, 1), rec.count);
+}
+
+test "known offline script preparation admits only bounded ignored branches" {
+    const Counter = struct {
+        count: usize = 0,
+        fn run(ctx: *anyopaque, script: []const u8, _: ScriptTree) !void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            try std.testing.expectEqualStrings("live()", script);
+            self.count += 1;
+        }
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var rec: Counter = .{};
+    const source =
+        "<script type=future-script-keyword>raw</script>" ++
+        "<script for=window event=onclick>suppressed()</script>" ++
+        "<script for=' WINDOW ' event=' OnLoAd() '>live()</script>" ++
+        "<script defer async crossorigin referrerpolicy=no-referrer integrity=x fetchpriority=high>live()</script>";
+    const result = try observeDocumentWithParserTree(arena.allocator(), source, .{}, .{ .ctx = &rec, .run = Counter.run });
+    try std.testing.expectEqual(@as(usize, 2), rec.count);
+    for (result.rows) |row| {
+        if (row.kind == .text and eq(row.value, "raw")) return;
+    }
+    return error.TestUnexpectedResult;
 }
