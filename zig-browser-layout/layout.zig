@@ -365,6 +365,9 @@ pub const Block = struct {
     inline_metric_runs: []const InlineMetricRun = &.{},
     /// Preorder index of the direct normal-flow containing block.
     flow_parent: ?usize = null,
+    // Transaction-internal auto cross-size from real ordinary flex-item
+    // descendants; user-supplied Block values may not set it.
+    flex_flow_height_64: ?u32 = null,
     grid_template: ?GridTemplate = null,
     grid_item: ?grid.Item = null,
     columns: ?multicol.Columns = null,
@@ -668,6 +671,7 @@ pub const LayoutError = error{
     UnsupportedTextWrapping,
     UnsupportedFractionalWidthScope,
     UnsupportedNestedFlex,
+    UnsupportedFlexDescendantFlow,
     UnsupportedIntrinsicInlineSize,
     UnsupportedAspectRatio,
     InputLimit,
@@ -777,7 +781,7 @@ pub fn layoutWithInlineMeasurements(blocks: []const Block, opt: Options, boxes: 
 
 fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement) LayoutError!Result {
     var prepared: [max_blocks]Prepared = undefined;
-    const preflight = try measureInto(blocks, opt, &prepared, measurements != null);
+    const preflight = try prepareOrdinaryFlexSubtrees(blocks, opt, &prepared, measurements != null);
     if (boxes.len < preflight.boxes_written or lines.len < preflight.lines_written) return error.BufferCapacity;
     var next_line: usize = 0;
     for (blocks, 0..) |block, index| {
@@ -868,6 +872,123 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
     return preflight;
 }
 
+/// The linear flex solver expects immediate row items to be contiguous.
+/// Keep that projection for the outer pass, while separately measuring each
+/// item's ordinary formatting context at its *used* inline width. Rebind
+/// those measured fragments only after the final outer pass retains the
+/// width. Output slots remain in DOM preorder throughout publication.
+fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, witnesses: bool) LayoutError!Result {
+    if (blocks.len > max_blocks) return error.InputLimit;
+    var outer_slot: [max_blocks]?usize = @splat(null);
+    var owners: [max_blocks]?usize = @splat(null);
+    var has_descendants = false;
+    for (blocks, 0..) |block, i| {
+        if (block.flex_flow_height_64 != null) return error.UnsupportedFlexDescendantFlow;
+        if (block.flow_parent) |parent| {
+            if (parent >= i) return error.UnsupportedNestedFlow;
+            owners[i] = if (blocks[parent].flex_item) parent else owners[parent];
+            has_descendants = has_descendants or owners[i] != null;
+        }
+    }
+    if (!has_descendants) return measureInto(blocks, opt, prepared, witnesses);
+    if (witnesses or opt.margin_collapse == null) return error.UnsupportedFlexDescendantFlow;
+    var outer: [max_blocks]Block = undefined;
+    var outer_count: usize = 0;
+    for (blocks, 0..) |block, original| {
+        for (blocks[0..original]) |prior| if (prior.id == block.id) return error.DuplicateNode;
+        if (owners[original] != null) continue;
+        outer_slot[original] = outer_count;
+        outer[outer_count] = block;
+        if (block.flow_parent) |parent| outer[outer_count].flow_parent = outer_slot[parent] orelse return error.UnsupportedFlexDescendantFlow;
+        outer_count += 1;
+    }
+    var scratch: [max_blocks]Prepared = undefined;
+    _ = try measureInto(outer[0..outer_count], opt, &scratch, false);
+    var used_width: [max_blocks]u32 = @splat(0);
+    for (blocks, 0..) |host, original| if (outer_slot[original]) |packed_slot| {
+        if (host.flex_item) used_width[original] = scratch[packed_slot].model.exactWidth();
+    };
+    var host_count: usize = 0;
+    var inner_lines: usize = 0;
+    for (blocks, 0..) |host, original| {
+        if (!host.flex_item) continue;
+        var inner: [max_blocks]Block = undefined;
+        var internal_to_original: [max_blocks]usize = undefined;
+        var original_to_internal: [max_blocks]?usize = @splat(null);
+        var count: usize = 0;
+        for (blocks, 0..) |child, i| {
+            if (owners[i] != original) continue;
+            if (count == 24 or child.kind != .text or child.flex_item or child.flex_row != null or
+                child.grid_template != null or child.grid_item != null or child.columns != null or
+                child.floating != null or child.clear_float != .none or child.flow_root or child.flex_overflow != .visible or
+                child.relative_height != null or isPercentage(child.min_height) or isPercentage(child.max_height) or
+                child.allow_visible_child_overflow or child.allow_visible_text_overflow or child.fractional_width != null or
+                child.margin.top < 0 or child.margin.bottom < 0 or child.percent_margin.top < 0 or child.percent_margin.bottom < 0)
+                return error.UnsupportedFlexDescendantFlow;
+            inner[count] = child;
+            // This remeasured ordinary context is isolated from the outer
+            // row; positive adjoining struts may propagate *within* it.
+            inner[count].allow_nested_leading_margin = true;
+            const parent = child.flow_parent orelse return error.UnsupportedFlexDescendantFlow;
+            inner[count].flow_parent = if (parent == original) null else (original_to_internal[parent] orelse return error.UnsupportedFlexDescendantFlow);
+            internal_to_original[count] = i;
+            original_to_internal[i] = count;
+            count += 1;
+        }
+        if (count == 0) continue;
+        host_count += 1;
+        const flex = host.flex_sizing orelse FlexSizing{};
+        if (host_count > 8 or host.kind != .text or host.text.len != 0 or host.grid_item != null or host.flex_row != null or
+            host.flow_parent != null or (host.content_width == null and host.relative_width == null and host.fractional_width == null) or
+            host.content_height != null or host.relative_height != null or host.aspect_ratio != null or host.stretch.any() or
+            host.flex_overflow != .visible or flex.basis != .auto or flex.grow != 0 or flex.shrink != 0 or flex.order != 0 or
+            used_width[original] == 0 or used_width[original] % subpixels_per_px != 0)
+            return error.UnsupportedFlexDescendantFlow;
+        var local = opt;
+        local.width = used_width[original] / subpixels_per_px;
+        local.outer = 0;
+        local.padding = 0;
+        local.gap = 0;
+        local.scroll_y = 0;
+        local.containing_height = null;
+        // A flex item establishes its own formatting context: internal
+        // siblings still collapse, but neither edge escapes the flex item.
+        local.margin_collapse = .{ .before = false, .after = false };
+        const used = try measureInto(inner[0..count], local, &scratch, false);
+        if (used.visible_child_overflow_end_64 != null) return error.UnsupportedFlexDescendantFlow;
+        outer[outer_slot[original].?].flex_flow_height_64 = used.document_height_64 orelse used.document_height * subpixels_per_px;
+        inner_lines = std.math.add(usize, inner_lines, used.lines_written) catch return error.InputLimit;
+        for (internal_to_original[0..count], 0..) |i, j| prepared[i] = scratch[j];
+    }
+    var result = try measureInto(outer[0..outer_count], opt, &scratch, false);
+    for (blocks, 0..) |_, original| {
+        if (outer_slot[original]) |slot| {
+            if (outer[slot].flex_flow_height_64) |height| {
+                const host = scratch[slot];
+                if (host.model.exactWidth() != used_width[original] or host.inline_offset_px64 != 0 or
+                    host.y_64 % subpixels_per_px != 0 or host.height_64 % subpixels_per_px != 0 or
+                    host.height_64 < @as(u64, height) + host.model.content_inset.vertical() * subpixels_per_px)
+                    return error.UnsupportedFlexDescendantFlow;
+            }
+            prepared[original] = scratch[slot];
+            continue;
+        }
+        const owner = prepared[owners[original].?];
+        const item = &prepared[original];
+        const x = @as(u64, item.x) + owner.x + owner.model.content_inset.left;
+        const y_64 = @as(u64, item.y_64) + owner.y_64 + owner.model.content_inset.top * subpixels_per_px;
+        if (y_64 % subpixels_per_px != 0 or item.height_64 % subpixels_per_px != 0 or
+            x + item.model.exactWidth() / subpixels_per_px + item.model.content_inset.horizontal() > opt.width or
+            y_64 + item.height_64 > @as(u64, max_document_height) * subpixels_per_px)
+            return error.UnsupportedFlexDescendantFlow;
+        item.x = @intCast(x);
+        item.y_64 = @intCast(y_64);
+    }
+    result.boxes_written = blocks.len;
+    result.lines_written = std.math.add(usize, result.lines_written, inner_lines) catch return error.InputLimit;
+    return result;
+}
+
 pub fn hitAction(boxes: []const Box, x: u32, y: u32) ?u32 {
     for (boxes) |box| {
         if (box.actionable and box.containsVisible(x, y)) return box.id;
@@ -877,7 +998,7 @@ pub fn hitAction(boxes: []const Box, x: u32, y: u32) ?u32 {
 
 pub fn measure(blocks: []const Block, opt: Options) LayoutError!Result {
     var prepared: [max_blocks]Prepared = undefined;
-    return measureInto(blocks, opt, &prepared, false);
+    return prepareOrdinaryFlexSubtrees(blocks, opt, &prepared, false);
 }
 
 const DeferredClear = struct { clearer: usize, floating_child: usize };
@@ -1942,7 +2063,10 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         else if (block.fractional_width != null or flex_basis_64 != null)
             try modelForFractional(local, block, flex_basis_64)
         else
-            try modelFor(local, block);
+            try modelForBlock(local, block, if (definiteRatioInline(block, local))
+                try ratioChildMinimum(blocks, i)
+            else
+                0);
         const columns: ?multicol.Geometry = if (block.columns) |configuration| blk: {
             if (block.flex_item or block.flex_row != null or block.grid_template != null or block.kind != .text or
                 block.aspect_ratio != null or opt.margin_collapse == null or
@@ -1981,7 +2105,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         var spans = spansFor(block, text_model, local);
         const max_columns = text_model.content_width / opt.cell_width;
         var count: usize = 0;
-        var content_64: u32 = 0;
+        var content_64: u32 = block.flex_flow_height_64 orelse 0;
         // A flex item's tentative block width isn't its used width. The
         // flex solver reflows supported text after main sizing has finished.
         if (flex_inline == null) while (try spans.next()) |span| {
@@ -2977,7 +3101,62 @@ fn modelForNestedFlex(opt: Options, block: Block, parent: BoxModel) LayoutError!
     return modelFor(local, projected);
 }
 
+/// Only ordinary in-flow boxes can resolve an automatic inline size
+/// from a definite used block size here. Grid, flex and positioned flow
+/// have distinct rules for choosing the determining axis.
+fn definiteRatioInline(block: Block, opt: Options) bool {
+    return block.aspect_ratio != null and !block.flex_item and block.flex_row == null and
+        block.grid_template == null and block.grid_item == null and
+        block.content_width == null and block.relative_width == null and block.fractional_width == null and
+        (block.content_height != null or (block.relative_height != null and opt.containing_height != null));
+}
+
+/// A direct independently definite normal-flow child contributes its
+/// actual outer min-content width. Every child remains a real layout box;
+/// never rewrite its width, hide it, or use a viewport-derived fallback.
+/// More complex flow and percentage or recursive contributions stay out.
+fn ratioChildMinimum(blocks: []const Block, owner: usize) LayoutError!u32 {
+    var minimum: u32 = 0;
+    for (blocks[owner + 1 ..], owner + 1..) |child, i| {
+        const parent = child.flow_parent orelse continue;
+        if (parent < owner or parent >= i) continue;
+        if (parent != owner) {
+            // Children of this owner's direct children need recursive
+            // intrinsic sizing, which this proof does not provide.
+            var cursor = parent;
+            while (blocks[cursor].flow_parent) |higher| {
+                if (higher >= cursor or higher < owner) break;
+                if (higher == owner) return error.UnsupportedAspectRatio;
+                cursor = higher;
+            }
+            continue;
+        }
+        if (child.kind != .text or child.text.len != 0 or child.flex_item or child.flex_row != null or
+            child.grid_template != null or child.columns != null or child.floating != null or
+            child.clear_float != .none or child.aspect_ratio != null or child.stretch.any() or
+            child.min_width != null or child.max_width != null or child.intrinsic_width != null or
+            child.relative_width != null or child.fractional_width != null or child.percent_padding.any() or
+            child.percent_margin.left != 0 or child.percent_margin.right != 0 or child.auto_margin.left or
+            child.auto_margin.right or child.margin.left < 0 or child.margin.right < 0)
+            return error.UnsupportedAspectRatio;
+        const fixed = child.content_width orelse return error.UnsupportedAspectRatio;
+        const pad = child.padding orelse Insets{};
+        const edges = child.border_edges orelse Insets.uniform(child.border_width);
+        if (!pad.bounded() or !edges.bounded() or !child.margin.bounded()) return error.InvalidMetrics;
+        const inset = pad.horizontal() + edges.horizontal();
+        const outer = (if (child.box_sizing == .border_box) @as(u64, @max(fixed, inset)) else @as(u64, fixed) + inset) +
+            @as(u32, @intCast(child.margin.left)) + @as(u32, @intCast(child.margin.right));
+        if (outer > max_viewport_axis) return error.UnsupportedAspectRatio;
+        minimum = @max(minimum, @as(u32, @intCast(outer)));
+    }
+    return minimum;
+}
+
 fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
+    return modelForBlock(opt, block, 0);
+}
+
+fn modelForBlock(opt: Options, block: Block, child_minimum: u32) LayoutError!BoxModel {
     if (block.fractional_width != null) return error.UnsupportedFractionalWidthScope;
     const pads = block.padding orelse Insets.uniform(opt.padding);
     const edges = block.border_edges orelse Insets.uniform(block.border_width);
@@ -2999,16 +3178,42 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
         if (block.content_width != null) return error.InvalidMetrics;
         break :size try percentageWidth(percent, containing_width);
     } else block.content_width;
-    var width = if (block.intrinsic_width) |mode| want: {
+    if (block.content_height != null and block.relative_height != null) return error.InvalidMetrics;
+    const inline_ratio = definiteRatioInline(block, opt);
+    const height_bounds = try HeightBounds.resolve(block.min_height, block.max_height, opt.containing_height, block.box_sizing, inset.vertical());
+    const inline_min = if (block.min_width) |min| try widthBound(min, block.box_sizing, containing_width, inset.horizontal()) else 0;
+    const inline_max = if (block.max_width) |max| try widthBound(max, block.box_sizing, containing_width, inset.horizontal()) else null;
+    var width = if (inline_ratio) want: {
+        if (block.kind != .text or block.columns != null or block.floating != null or block.stretch.any() or
+            block.rtl_containing or block.flow_root or block.flex_overflow != .visible or opt.margin_collapse == null)
+            return error.UnsupportedAspectRatio;
+        const preferred_height: Width = if (block.content_height) |px| .{ .px = px } else .{ .percent = block.relative_height.? };
+        const used_height = height_bounds.definite(try resolveHeightBound(preferred_height, opt.containing_height, block.box_sizing, inset.vertical())).?;
+        var content_minimum = child_minimum;
+        if (block.text.len != 0) {
+            if (child_minimum != 0 or block.intrinsic_width != null) return error.UnsupportedAspectRatio;
+            const measures = try intrinsicInlineSize(block);
+            if (measures.min_64 % subpixels_per_px != 0) return error.UnsupportedAspectRatio;
+            content_minimum = measures.min_64 / subpixels_per_px;
+        }
+        // An automatic inline minimum is the content minimum, capped by
+        // the authored inline maximum, not the transferred block maximum.
+        // The remaining explicit inline bounds apply independently.
+        const auto_min = if (block.min_width == null) @min(content_minimum, inline_max orelse content_minimum) else 0;
+        break :want try ratioTransfer(block.aspect_ratio.?, used_height, inset.vertical(), inset.horizontal(), block.box_sizing, true, .{
+            .min = @max(inline_min, auto_min),
+            .max = inline_max,
+        });
+    } else if (block.intrinsic_width) |mode| want: {
         if (authored != null or block.kind != .text or block.flex_row != null or block.flex_item or block.grid_template != null)
             return error.UnsupportedIntrinsicInlineSize;
         // Intrinsic contributions here describe the content; both CSS
         // box-sizing modes add padding/border to this content's used size.
         break :want try (try intrinsicInlineSize(block)).used(mode, available);
     } else (try innerSize(authored, block.box_sizing, inset.horizontal())) orelse available;
-    if (block.max_width) |max| width = @min(width, try widthBound(max, block.box_sizing, containing_width, inset.horizontal()));
+    if (inline_max) |max| width = @min(width, max);
     // CSS applies the minimum last, including when it exceeds the maximum.
-    if (block.min_width) |min| width = @max(width, try widthBound(min, block.box_sizing, containing_width, inset.horizontal()));
+    width = @max(width, inline_min);
     // CSS2 block width constraint: with two non-auto margins, the
     // direction of the containing block determines the sacrificed side.
     const x = @as(i64, opt.outer) + block.margin.left +
@@ -3030,15 +3235,14 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
         return error.InvalidMetrics;
     if (((block.flex_item and block.grid_item == null and block.aspect_ratio == null) or block.flex_row != null) and (block.relative_height != null or block.min_height != null or block.max_height != null))
         return error.InvalidFlex;
-    if (block.content_height != null and block.relative_height != null) return error.InvalidMetrics;
-    const height_bounds = try HeightBounds.resolve(block.min_height, block.max_height, opt.containing_height, block.box_sizing, inset.vertical());
     const effective_ratio = block.aspect_ratio;
     if (effective_ratio != null and (block.kind != .text or block.flex_row != null or
         block.grid_item != null or block.grid_template != null or
-        (!block.flex_item and authored == null and (block.content_height != null or block.relative_height != null or
-            block.min_height != null or block.max_height != null))))
+        (!block.flex_item and !inline_ratio and authored == null and
+            (block.content_height != null or block.min_height != null or block.max_height != null))))
         return error.UnsupportedAspectRatio;
-    const ratio_dependent = effective_ratio != null and !block.flex_item and block.content_height == null and block.relative_height == null;
+    const ratio_dependent = effective_ratio != null and !block.flex_item and block.content_height == null and
+        (block.relative_height == null or opt.containing_height == null);
     const authored_height = if (ratio_dependent)
         try ratioHeight(effective_ratio.?, width, inset, block.box_sizing, height_bounds)
     else if (block.relative_height) |relative|
@@ -3063,7 +3267,7 @@ fn ratioHeight(ratio: AspectRatio, width: u32, inset: Insets, sizing: BoxSizing,
     return ratioTransfer(ratio, width, inset.horizontal(), inset.vertical(), sizing, false, bounds);
 }
 
-fn ratioTransfer(ratio: AspectRatio, from: u32, from_inset: u32, to_inset: u32, sizing: BoxSizing, to_inline: bool, bounds: HeightBounds) LayoutError!u32 {
+pub fn ratioTransfer(ratio: AspectRatio, from: u32, from_inset: u32, to_inset: u32, sizing: BoxSizing, to_inline: bool, bounds: HeightBounds) LayoutError!u32 {
     if (ratio.wide == 0 or ratio.tall == 0) return error.UnsupportedAspectRatio;
     const border_basis = sizing == .border_box and !ratio.content_basis;
     const basis = from + if (border_basis) from_inset else 0;
@@ -4434,4 +4638,61 @@ test "a fixed multicol balances the prefix and gives the trailing sequential set
     try std.testing.expectEqual(@as(u32, 32 * subpixels_per_px), boxes[0].column_bands.?.items[1].height_64);
     blocks[0].content_height = 30;
     try std.testing.expectError(error.UnsupportedMulticolScope, layout(&blocks, opt, &boxes, &lines));
+}
+
+test "ordinary ratio uses definite block bounds before independent inline bounds" {
+    const opt: Options = .{ .width = 240, .height = 250, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const b = Block{
+        .id = 1,
+        .text = "",
+        .content_height = 35,
+        .min_height = .{ .px = 50 },
+        .max_width = .{ .px = 80 },
+        .aspect_ratio = .{ .wide = 2, .tall = 1 },
+        .box_sizing = .border_box,
+        .padding = .{ .top = 5, .bottom = 5, .left = 3, .right = 3 },
+    };
+    var boxes: [1]Box = undefined;
+    _ = try layout(&.{b}, opt, &boxes, &.{});
+    try std.testing.expectEqual(@as(u32, 80), boxes[0].rect.width);
+    try std.testing.expectEqual(@as(u32, 50), boxes[0].rect.height);
+}
+
+test "ratio automatic inline minimum uses direct child outer contribution without resizing it" {
+    const opt: Options = .{ .width = 240, .height = 250, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const owner = Block{ .id = 1, .text = "", .content_height = 70, .aspect_ratio = .{ .wide = 1, .tall = 2 } };
+    var child = Block{ .id = 2, .text = "", .content_width = 70, .flow_parent = 0, .margin = .{ .left = 5, .right = 7 } };
+    var boxes: [2]Box = undefined;
+    _ = try layout(&.{ owner, child }, opt, &boxes, &.{});
+    try std.testing.expectEqual(@as(u32, 82), boxes[0].rect.width);
+    try std.testing.expectEqual(@as(u32, 70), boxes[1].rect.width);
+    child.content_width = null;
+    child.relative_width = 100;
+    const before = boxes;
+    try std.testing.expectError(error.UnsupportedAspectRatio, layout(&.{ owner, child }, opt, &boxes, &.{}));
+    try std.testing.expectEqualDeep(before, boxes);
+}
+
+test "ordinary flex-item subtree height participates in row and original slots are transactional" {
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .flex_row = .{} },
+        .{ .id = 2, .text = "", .content_width = 80, .flex_item = true, .flex_sizing = .{ .shrink = 0 }, .padding = .{ .left = 3, .right = 7, .top = 5, .bottom = 4 } },
+        .{ .id = 3, .text = "", .flow_parent = 1, .relative_width = 50, .content_height = 11, .margin = .{ .bottom = 3 } },
+        .{ .id = 4, .text = "", .flow_parent = 1, .content_height = 7, .margin = .{ .top = 6 } },
+        .{ .id = 5, .text = "", .flex_item = true, .content_width = 20, .content_height = 7 },
+        .{ .id = 6, .text = "", .content_height = 9 },
+    };
+    const opt: Options = .{ .width = 160, .height = 120, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{ .before = false, .after = false } };
+    var boxes: [6]Box = undefined;
+    var lines: [1]Line = undefined;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    for (boxes, blocks) |box, block| try std.testing.expectEqual(block.id, box.id);
+    try std.testing.expectEqual(Rect{ .x = 3, .y = 5, .width = 40, .height = 11 }, boxes[2].rect);
+    try std.testing.expectEqual(Rect{ .x = 3, .y = 22, .width = 80, .height = 7 }, boxes[3].rect);
+    try std.testing.expectEqual(@as(u32, 33), boxes[0].rect.height);
+    try std.testing.expectEqual(@as(u32, 33), boxes[5].rect.y);
+    const saved = boxes;
+    blocks[1].flex_sizing.?.shrink = 1;
+    try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(saved, boxes);
 }

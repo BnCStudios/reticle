@@ -1,0 +1,846 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "data": [
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "3.14px",
+        "unit": "px",
+        "value": 3.14
+      },
+      "query": {
+        "assign": 3.14,
+        "mode": "unit",
+        "to": "px",
+        "unit": "PX",
+        "value": 9
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "3.14px",
+        "unit": "px",
+        "value": 3.14
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1.25q",
+        "unit": "q",
+        "value": 1.25
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": null,
+        "unit": "Q",
+        "value": 1.25
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1.25q",
+        "unit": "q",
+        "value": 1.25
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1.25hz",
+        "unit": "hz",
+        "value": 1.25
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": null,
+        "unit": "Hz",
+        "value": 1.25
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1.25hz",
+        "unit": "hz",
+        "value": 1.25
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1.25khz",
+        "unit": "khz",
+        "value": 1.25
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": null,
+        "unit": "kHz",
+        "value": 1.25
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1.25khz",
+        "unit": "khz",
+        "value": 1.25
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1250hz",
+        "unit": "hz",
+        "value": 1250
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "hz",
+        "unit": "kHz",
+        "value": 1.25
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1250hz",
+        "unit": "hz",
+        "value": 1250
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "37.79527559055118px",
+        "unit": "px",
+        "value": 37.79527559055118
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "px",
+        "unit": "cm",
+        "value": 1
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "37.7953px",
+        "unit": "px",
+        "value": 37.79527559055118
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "2.54cm",
+        "unit": "cm",
+        "value": 2.54
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "cm",
+        "unit": "in",
+        "value": 1
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "2.54cm",
+        "unit": "cm",
+        "value": 2.5400000000000005
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "0.9999999999999999in",
+        "unit": "in",
+        "value": 0.9999999999999999
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "in",
+        "unit": "mm",
+        "value": 25.4
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1in",
+        "unit": "in",
+        "value": 0.9999999999999998
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "12pt",
+        "unit": "pt",
+        "value": 12
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "pt",
+        "unit": "pc",
+        "value": 1
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "12pt",
+        "unit": "pt",
+        "value": 12
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1.3333333333333333px",
+        "unit": "px",
+        "value": 1.3333333333333333
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "px",
+        "unit": "pt",
+        "value": 1
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1.33333px",
+        "unit": "px",
+        "value": 1.3333333333333333
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1mm",
+        "unit": "mm",
+        "value": 1
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "mm",
+        "unit": "q",
+        "value": 4
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1mm",
+        "unit": "mm",
+        "value": 1
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "180deg",
+        "unit": "deg",
+        "value": 180
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "deg",
+        "unit": "turn",
+        "value": 0.5
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "180deg",
+        "unit": "deg",
+        "value": 180
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "57.29577951308232deg",
+        "unit": "deg",
+        "value": 57.29577951308232
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "deg",
+        "unit": "rad",
+        "value": 1
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "57.2958deg",
+        "unit": "deg",
+        "value": 57.29577951308232
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1.5707963267948966rad",
+        "unit": "rad",
+        "value": 1.5707963267948966
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "rad",
+        "unit": "deg",
+        "value": 90
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1.5708rad",
+        "unit": "rad",
+        "value": 1.5707963267948966
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "180deg",
+        "unit": "deg",
+        "value": 180
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "deg",
+        "unit": "grad",
+        "value": 200
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "180deg",
+        "unit": "deg",
+        "value": 180
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1250ms",
+        "unit": "ms",
+        "value": 1250
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "ms",
+        "unit": "s",
+        "value": 1.25
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1250ms",
+        "unit": "ms",
+        "value": 1250
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1.5s",
+        "unit": "s",
+        "value": 1.5
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "s",
+        "unit": "ms",
+        "value": 1500
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1.5s",
+        "unit": "s",
+        "value": 1.5
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ],
+        "serialized": "2dppx",
+        "unit": "dppx",
+        "value": 2
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "dppx",
+        "unit": "dpi",
+        "value": 192
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "2dppx",
+        "unit": "dppx",
+        "value": 2
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ],
+        "serialized": "37.79527559055118dpcm",
+        "unit": "dpcm",
+        "value": 37.79527559055118
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "dpcm",
+        "unit": "dppx",
+        "value": 1
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "37.7953dpcm",
+        "unit": "dpcm",
+        "value": 37.79527559055118
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": "TypeError",
+        "op": null,
+        "percent_hint": null,
+        "powers": null,
+        "serialized": null,
+        "unit": null,
+        "value": null
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "s",
+        "unit": "px",
+        "value": 1
+      },
+      "stock": {
+        "fault": "TypeError"
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": "TypeError",
+        "op": null,
+        "percent_hint": null,
+        "powers": null,
+        "serialized": null,
+        "unit": null,
+        "value": null
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "em",
+        "unit": "px",
+        "value": 1
+      },
+      "stock": {
+        "fault": "TypeError"
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "1em",
+        "unit": "em",
+        "value": 1
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "em",
+        "unit": "em",
+        "value": 1
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "1em",
+        "unit": "em",
+        "value": 1
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": "SyntaxError",
+        "op": null,
+        "percent_hint": null,
+        "powers": null,
+        "serialized": null,
+        "unit": null,
+        "value": null
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "lemon",
+        "unit": "px",
+        "value": 1
+      },
+      "stock": {
+        "fault": "SyntaxError"
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": "TypeError",
+        "op": null,
+        "percent_hint": null,
+        "powers": null,
+        "serialized": null,
+        "unit": null,
+        "value": null
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": "number",
+        "unit": "percent",
+        "value": 20
+      },
+      "stock": {
+        "fault": "TypeError"
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "-2",
+        "unit": "number",
+        "value": -2
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": null,
+        "unit": "number",
+        "value": -2
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "-2",
+        "unit": "number",
+        "value": -2
+      }
+    },
+    {
+      "match": true,
+      "native": {
+        "equal": null,
+        "fault": null,
+        "op": "unit",
+        "percent_hint": null,
+        "powers": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "serialized": "0px",
+        "unit": "px",
+        "value": 0
+      },
+      "query": {
+        "assign": null,
+        "mode": "unit",
+        "to": null,
+        "unit": "px",
+        "value": -0.0
+      },
+      "stock": {
+        "fault": null,
+        "serialized": "0px",
+        "unit": "px",
+        "value": -0.0
+      }
+    }
+  ],
+  "native_sha256": "364b3ae8c6b8427b2dadf2ba2c4820f8f7845ad33ee67484f2bc1e2357effe72"
+}

@@ -32,6 +32,7 @@ pub const Name = struct {
 pub const Key = union(enum) {
     index: u32,
     name: Name,
+    symbol: u16,
 
     pub fn fromAscii(raw: []const u8) Error!Key {
         for (raw) |byte| if (byte < 0x20 or byte > 0x7e) return error.InvalidPropertyKey;
@@ -66,6 +67,7 @@ pub const Key = union(enum) {
     fn valid(key: Key) bool {
         return switch (key) {
             .index => |i| i != std.math.maxInt(u32),
+            .symbol => |id| id != 0,
             .name => |n| n.len <= max_name_bytes and
                 (if (fromJsString(n.slice())) |canonical| canonical == .name else |_| false),
         };
@@ -74,6 +76,7 @@ pub const Key = union(enum) {
     pub fn equal(a: Key, b: Key) bool {
         return switch (a) {
             .index => |value| b == .index and b.index == value,
+            .symbol => |id| b == .symbol and b.symbol == id,
             .name => |value| b == .name and std.mem.eql(u8, value.slice(), b.name.slice()),
         };
     }
@@ -366,6 +369,11 @@ pub fn Store(comptime Value: type) type {
             }
             for (self.properties[0..self.property_count]) |p| {
                 if (p.object != ref.slot or p.key != .name or (enumerable_only and !p.attributes.enumerable)) continue;
+                buffer[count] = p.key;
+                count += 1;
+            }
+            for (self.properties[0..self.property_count]) |p| {
+                if (p.object != ref.slot or p.key != .symbol or (enumerable_only and !p.attributes.enumerable)) continue;
                 buffer[count] = p.key;
                 count += 1;
             }

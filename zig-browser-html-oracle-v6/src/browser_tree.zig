@@ -63,6 +63,9 @@ const Node = struct {
     origin: Origin = .implied,
     start_tag: ?Span = null,
     attributes: []const Attribute = &.{},
+    // Active formatting stores the immutable attributes of its start token.
+    // Script edits replace the live collection without altering this snapshot.
+    formatting_attrs: []const Attribute = &.{},
 };
 
 /// Browser-shaped document projection. The caller must provide an allocator
@@ -242,10 +245,150 @@ pub const ParserScriptWriter = struct {
 };
 
 pub fn observeDocumentWithParserWrites(allocator: Allocator, source: []const u8, limits: Limits, writer: ParserScriptWriter) !DocumentObservation {
-    var b = try buildDocumentWithScripts(allocator, source, limits, true, true, true, .enabled, writer);
+    var b = try buildDocumentWithScripts(allocator, source, limits, true, true, true, .enabled, .{ .writes = writer });
     defer b.deinit();
     return observeBuiltDocument(allocator, &b);
 }
+
+/// Trusted native adapter seam for an offline JS host. The scoped view
+/// borrows the parser; neither it nor its node IDs may cross documents or
+/// the callback lifetime. No resource loading or markup insertion is part
+/// of this mode. A callback error discards the entire tree.
+pub const ParserTreeExecutor = struct {
+    ctx: *anyopaque,
+    run: *const fn (*anyopaque, []const u8, ScriptTree) anyerror!void,
+};
+
+pub fn observeDocumentWithParserTree(allocator: Allocator, source: []const u8, limits: Limits, executor: ParserTreeExecutor) !DocumentObservation {
+    var b = try buildDocumentWithScripts(allocator, source, limits, true, true, true, .enabled, .{ .tree = executor });
+    defer b.deinit();
+    return observeBuiltDocument(allocator, &b);
+}
+
+const ScriptMode = union(enum) { writes: ParserScriptWriter, tree: ParserTreeExecutor };
+pub const ScriptNode = enum(Id) { _ };
+
+pub const ScriptTree = struct {
+    builder: *Builder,
+
+    fn element(self: ScriptTree, handle: ScriptNode) !Id {
+        const id = @backingInt(handle);
+        if (id >= self.builder.nodes.items.len or self.builder.nodes.items[id].kind != .element)
+            return error.InvalidParserNode;
+        return id;
+    }
+
+    pub fn documentElement(self: ScriptTree) ?ScriptNode {
+        const id = self.builder.document_root orelse return null;
+        return @fromBackingInt(@intCast(id));
+    }
+
+    pub fn getElementById(self: ScriptTree, id_value: []const u8) ?ScriptNode {
+        if (id_value.len == 0) return null;
+        const root = self.builder.document_root orelse return null;
+        var child: ?Id = root;
+        while (child) |id| {
+            const node = self.builder.nodes.items[id];
+            if (node.kind == .element) {
+                for (node.attributes) |attr| {
+                    if (attr.namespace == null and std.mem.eql(u8, attr.name, "id") and std.mem.eql(u8, attr.value, id_value))
+                        return @fromBackingInt(@intCast(id));
+                }
+            }
+            child = self.builder.nextDescendant(root, id, node.ns == .html and eq(node.value, "template"));
+        }
+        return null;
+    }
+
+    /// Ordered nth match of the document-wide HTML tag-name collection at
+    /// access time, not a persisted snapshot of a live HTMLCollection.
+    pub fn elementByTag(self: ScriptTree, name: []const u8, index: usize) ?ScriptNode {
+        const root = self.builder.document_root orelse return null;
+        var child: ?Id = root;
+        var remaining = index;
+        while (child) |id| {
+            const node = self.builder.nodes.items[id];
+            if (node.kind == .element and (std.mem.eql(u8, name, "*") or
+                (if (node.ns == .html) eq(node.value, name) else std.mem.eql(u8, node.value, name))))
+            {
+                if (remaining == 0) return @fromBackingInt(@intCast(id));
+                remaining -= 1;
+            }
+            child = self.builder.nextDescendant(root, id, node.ns == .html and eq(node.value, "template"));
+        }
+        return null;
+    }
+
+    pub fn getAttribute(self: ScriptTree, handle: ScriptNode, name: []const u8) !?[]const u8 {
+        const node = self.builder.nodes.items[try self.element(handle)];
+        for (node.attributes) |attr| {
+            if (attr.namespace != null) continue;
+            if (if (node.ns == .html) eq(attr.name, name) else std.mem.eql(u8, attr.name, name)) return attr.value;
+        }
+        return null;
+    }
+
+    /// The offline host supports unqualified ASCII attribute names. Existing
+    /// authored attributes keep their name location but lose the source-value
+    /// location when changed. New names have no authored location.
+    pub fn setAttribute(self: ScriptTree, handle: ScriptNode, name: []const u8, value: []const u8) !void {
+        const id = try self.element(handle);
+        if (name.len == 0 or name.len > 128 or !(std.ascii.isAlphabetic(name[0]) or name[0] == '_'))
+            return error.UnsupportedParserAttributeName;
+        for (name[1..]) |c| if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-' and c != '.') return error.UnsupportedParserAttributeName;
+        if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
+        if (value.len > self.builder.limits.bytes) return error.InputTooLarge;
+        try self.builder.chargeScriptMutation(name.len + value.len);
+        const node = &self.builder.nodes.items[id];
+        var found: ?usize = null;
+        for (node.attributes, 0..) |attr, i| {
+            if (attr.namespace != null) continue;
+            if (if (node.ns == .html) eq(attr.name, name) else std.mem.eql(u8, attr.name, name)) {
+                found = i;
+                break;
+            }
+        }
+        if (found == null and node.attributes.len == 128) return error.AttributeLimit;
+        if (found) |i| {
+            const copy = try self.builder.a.dupe(Attribute, node.attributes);
+            copy[i].value = try self.builder.a.dupe(u8, value);
+            copy[i].value_span = null;
+            node.attributes = copy;
+        } else {
+            const copy = try self.builder.a.alloc(Attribute, node.attributes.len + 1);
+            @memcpy(copy[0..node.attributes.len], node.attributes);
+            const key = if (node.ns == .html) try std.ascii.allocLowerString(self.builder.a, name) else try self.builder.a.dupe(u8, name);
+            copy[node.attributes.len] = .{
+                .name = key,
+                .local_name = key,
+                .value = try self.builder.a.dupe(u8, value),
+                .name_span = .{ .start = 0, .end = 0 },
+                .value_span = null,
+            };
+            node.attributes = copy;
+        }
+    }
+
+    pub fn remove(self: ScriptTree, handle: ScriptNode) !void {
+        const id = try self.element(handle);
+        try self.builder.chargeScriptMutation(0);
+        if (id == self.builder.document_root) self.builder.document_root = null;
+        self.builder.detach(id);
+    }
+
+    /// Append an existing element to the document, not to its controller's
+    /// internal HTML stack. A document may have only one element child.
+    pub fn appendDocumentElement(self: ScriptTree, handle: ScriptNode) !void {
+        const id = try self.element(handle);
+        if (self.builder.document_root) |current| {
+            if (current == id) return;
+            return error.ParserDocumentHasElement;
+        }
+        try self.builder.chargeScriptMutation(0);
+        self.builder.detach(id);
+        self.builder.document_root = id;
+    }
+};
 
 fn observeBuiltDocument(allocator: Allocator, b: *Builder) !DocumentObservation {
     const doctype: ?DoctypeObservation = if (b.doctype) |d| .{
@@ -266,12 +409,13 @@ fn buildDocumentWithParserScripting(allocator: Allocator, source: []const u8, li
     return buildDocumentWithScripts(allocator, source, limits, detailed, retain_comments, retain_instructions, scripting, null);
 }
 
-fn buildDocumentWithScripts(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool, scripting: ParserScripting, writer: ?ParserScriptWriter) !Builder {
+fn buildDocumentWithScripts(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool, scripting: ParserScripting, writer: ?ScriptMode) !Builder {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
     var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting, .has_script_writer = writer != null };
     errdefer b.deinit();
     b.html = try b.insert(null, null, .element, "html", .html);
+    b.document_root = b.html;
     try b.push(b.html);
     while (true) {
         b.scanner.allow_cdata = b.nodes.items[b.current()].ns != .html;
@@ -300,6 +444,7 @@ const Builder = struct {
     detached_formatting_boundary: ?usize = null,
     phase: Phase = .before_head,
     html: Id = 0,
+    document_root: ?Id = null,
     head: ?Id = null,
     body: ?Id = null,
     frameset_ok: bool = true,
@@ -324,8 +469,16 @@ const Builder = struct {
     has_script_writer: bool = false,
     parser_scripts_run: usize = 0,
     parser_inserted_bytes: usize = 0,
+    parser_mutations: u8 = 0,
+    parser_mutation_bytes: usize = 0,
 
-    fn runParserScript(self: *Builder, id: Id, writer: ParserScriptWriter) !void {
+    fn chargeScriptMutation(self: *Builder, bytes: usize) !void {
+        if (self.parser_mutations == 64 or bytes > 16 * 1024 - self.parser_mutation_bytes) return error.ParserMutationLimit;
+        self.parser_mutations += 1;
+        self.parser_mutation_bytes += bytes;
+    }
+
+    fn runParserScript(self: *Builder, id: Id, execution: ScriptMode) !void {
         const script = self.nodes.items[id];
         if (script.ns != .html or !eq(script.value, "script")) return error.UnsupportedParserScript;
         if (self.findOpen("template") != null) return;
@@ -338,7 +491,10 @@ const Builder = struct {
             if (text.kind != .text or text.next != null) return error.UnsupportedParserScript;
             break :content text.value;
         } else "";
-        const inserted = try writer.run(writer.ctx, source);
+        const inserted = switch (execution) {
+            .tree => |executor| return executor.run(executor.ctx, source, .{ .builder = self }),
+            .writes => |writer| try writer.run(writer.ctx, source),
+        };
         if (inserted.len == 0) return;
         if (inserted.len > @as(usize, 16 * 1024) - self.parser_inserted_bytes or
             inserted.len > self.limits.bytes - self.scanner.source.len) return error.InputTooLarge;
@@ -486,11 +642,12 @@ const Builder = struct {
         const n = self.nodes.items[old];
         const id = try self.insert(null, null, .element, n.value, n.ns);
         self.nodes.items[id].origin = .reconstructed;
-        self.nodes.items[id].attributes = n.attributes;
+        self.nodes.items[id].attributes = n.formatting_attrs;
+        self.nodes.items[id].formatting_attrs = n.formatting_attrs;
         return id;
     }
 
-    // Non-fragment, inert adoption-agency processing. Linked DOM order and
+    // Non-fragment adoption-agency processing. Linked DOM order and
     // open-element order are deliberately independent while nodes are moved.
     fn adopt(self: *Builder, name: []const u8) !bool {
         if (self.open.items.len > 1 and eq(self.kind(self.current()), name) and std.mem.indexOfScalar(Id, self.active.items, self.current()) == null) {
@@ -550,7 +707,7 @@ const Builder = struct {
                 last = replacement;
             }
             const parent, const before = if (tableRelated(self.kind(common))) self.foster() else .{ common, null };
-            try self.move(last, parent, before);
+            if (parent) |container| try self.move(last, container, before);
             const replacement = try self.cloneFormatting(format_id);
             while (self.nodes.items[furthest].first) |child| try self.move(child, replacement, null);
             try self.move(replacement, furthest, null);
@@ -568,10 +725,11 @@ const Builder = struct {
     fn addFormatting(self: *Builder, id: Id) !void {
         var count: usize = 0;
         var first: ?usize = null;
+        self.nodes.items[id].formatting_attrs = self.nodes.items[id].attributes;
         const n = self.nodes.items[id];
         for (self.active.items[self.activeBoundary()..], self.activeBoundary()..) |old_id, at| {
             const old = self.nodes.items[old_id];
-            if (n.ns != old.ns or !eq(n.value, old.value) or !sameAttributes(n.attributes, old.attributes)) continue;
+            if (n.ns != old.ns or !eq(n.value, old.value) or !sameAttributes(n.formatting_attrs, old.formatting_attrs)) continue;
             if (first == null) first = at;
             count += 1;
         }
@@ -906,7 +1064,9 @@ const Builder = struct {
             const p, const before = if (self.inTable()) self.foster() else .{ self.current(), null };
             const fresh = try self.insert(p, before, .element, self.kind(old), .html);
             self.nodes.items[fresh].origin = .reconstructed;
-            self.nodes.items[fresh].attributes = self.nodes.items[old].attributes;
+            const attrs = self.nodes.items[old].formatting_attrs;
+            self.nodes.items[fresh].attributes = attrs;
+            self.nodes.items[fresh].formatting_attrs = attrs;
             try self.push(fresh);
             self.active.items[start_at] = fresh;
         }
@@ -1067,10 +1227,18 @@ const Builder = struct {
         return node.ns == .html and one(node.value, &.{ "table", "colgroup", "tbody", "tfoot", "thead", "tr" });
     }
 
-    fn foster(self: *const Builder) struct { Id, ?Id } {
+    fn foster(self: *const Builder) struct { ?Id, ?Id } {
         if (self.findOpen("table")) |i| {
             const table = self.open.items[i];
             if (self.nodes.items[table].parent) |p| return .{ p, table };
+            // An active table can be promoted to the document element by a
+            // parser-blocking callback. The adjustment names the Document
+            // before that table, where neither text nor another element can
+            // attach. A new element still exists off-tree for stack bookkeeping.
+            if (self.document_root == table) return .{ null, null };
+            // A genuinely detached table has no parent: target the element
+            // immediately before it on the parser stack, if any.
+            if (i > 0 and self.has_script_writer) return .{ self.open.items[i - 1], null };
         }
         if (self.virtualTemplateTable()) |at| return .{ self.open.items[at], null };
         return .{ self.current(), null };
@@ -1201,7 +1369,7 @@ const Builder = struct {
                 if (self.inputIsHidden(id)) return self.move(id, self.current(), null);
                 try self.reconstruct();
                 const parent, const before = if (self.inTable()) self.foster() else .{ self.current(), null };
-                try self.move(id, parent, before);
+                if (parent) |container| try self.move(id, container, before);
                 self.frameset_ok = false;
                 return;
             }
@@ -1522,7 +1690,7 @@ const Builder = struct {
         }
         if (self.phase == .body and (text_mode == .data or text_mode == .plaintext) and (!self.inTable() or !whitespace(value))) try self.reconstruct();
         const parent, const before = if (self.inTable() and !whitespace(value)) self.foster() else .{ self.current(), null };
-        try self.appendTextAt(parent, before, value);
+        if (parent) |container| try self.appendTextAt(container, before, value);
     }
 
     fn appendTextAt(self: *Builder, parent: Id, before: ?Id, value: []const u8) !void {
@@ -1664,7 +1832,7 @@ const Builder = struct {
         var out: std.ArrayList(DiagnosticRow) = .empty;
         errdefer out.deinit(self.a);
         for (self.leading_comments.items) |id| try self.flattenDiagnostic(id, null, &out, 0);
-        try self.flattenDiagnostic(self.html, null, &out, 0);
+        if (self.document_root) |root| try self.flattenDiagnostic(root, null, &out, 0);
         for (self.trailing_comments.items) |id| try self.flattenDiagnostic(id, null, &out, 0);
         return out.toOwnedSlice(self.a);
     }

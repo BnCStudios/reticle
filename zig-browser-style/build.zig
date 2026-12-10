@@ -30,6 +30,23 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{ .root_source_file = b.path("src/cssom_tokens_probe.zig"), .target = target, .optimize = optimize }),
     });
     b.step("cssom-state-probe", "Build the native CSSOM token and declaration probe").dependOn(&b.addInstallArtifact(cssom_state_probe, .{}).step);
+    const typed_numeric = b.addModule("cssom_typed_numeric", .{
+        .root_source_file = b.path("src/cssom_typed_numeric.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const typed_tests = b.addRunArtifact(b.addTest(.{ .root_module = typed_numeric }));
+    b.step("test-cssom-typed-numeric", "Verify bounded CSS Typed OM numeric objects").dependOn(&typed_tests.step);
+    tests.dependOn(&typed_tests.step);
+    const typed_probe = b.addExecutable(.{
+        .name = "zig-cssom-typed-numeric-probe",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/cssom_typed_numeric_probe.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    b.step("cssom-typed-numeric-probe", "Build the native CSS Typed OM numeric probe").dependOn(&b.addInstallArtifact(typed_probe, .{}).step);
     const comp_mod = b.createModule(.{ .root_source_file = b.path("src/cssom_computed.zig"), .target = target, .optimize = optimize });
     const comp_tests = b.addRunArtifact(b.addTest(.{ .root_module = comp_mod }));
     b.step("test-cssom-computed", "Verify bounded computed style semantics").dependOn(&comp_tests.step);

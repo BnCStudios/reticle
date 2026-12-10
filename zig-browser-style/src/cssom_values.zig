@@ -5315,8 +5315,9 @@ fn pathStart(raw: []const u8) bool {
     const p = std.mem.indexOfScalar(u8, raw, '(') orelse return false;
     return word(raw[0..p], "path ray circle ellipse inset polygon shape rect xywh url") != null;
 }
-fn offsetShorthand(raw: []const u8) Fault!Serial {
-    if (word(std.mem.trim(u8, raw, css_space), common_keywords)) |wide| return one(wide);
+pub const offset_longhands = [_][]const u8{ "offset-position", "offset-path", "offset-distance", "offset-rotate", "offset-anchor" };
+
+pub fn offsetComponents(raw: []const u8) Fault![5]Serial {
     const slash = shapeDelimiter(raw, '/');
     const before = if (slash) |i| raw[0..i] else raw;
     const anchor = if (slash) |i| try graphicPosition("offset-anchor", raw[i + 1 ..]) else try one("auto");
@@ -5329,23 +5330,13 @@ fn offsetShorthand(raw: []const u8) Fault!Serial {
         break;
     };
     if (path_index == null) {
-        var out = try graphicPosition("offset-position", before);
-        if (!same(anchor.slice(), "auto")) {
-            try out.add(" / ");
-            try out.add(anchor.slice());
-        }
-        return out;
+        return .{ try graphicPosition("offset-position", before), try one("none"), try one("0px"), try one("auto"), anchor };
     }
     const start = path_index.?;
     var after = start + 1;
     if (after < t.len and word(t[after], "border-box padding-box content-box fill-box stroke-box view-box") != null) after += 1;
     const path = try motionPath(before[@intFromPtr(t[start].ptr) - @intFromPtr(before.ptr) .. @intFromPtr(t[after - 1].ptr) - @intFromPtr(before.ptr) + t[after - 1].len], null);
-    var out: Serial = .{};
-    if (start != 0) {
-        const position = try graphicPosition("offset-position", before[0 .. @intFromPtr(t[start].ptr) - @intFromPtr(before.ptr)]);
-        if (!same(position.slice(), "normal")) try joinPosition(&out, position);
-    }
-    try joinPosition(&out, path);
+    const position = if (start == 0) try one("normal") else try graphicPosition("offset-position", before[0 .. @intFromPtr(t[start].ptr) - @intFromPtr(before.ptr)]);
     var dist: ?Serial = null;
     var direction: [2][]const u8 = undefined;
     var count: usize = 0;
@@ -5364,21 +5355,41 @@ fn offsetShorthand(raw: []const u8) Fault!Serial {
             if (count > 0) seen_separator_after_angle = true;
         }
     }
-    if (dist) |d| if (!same(d.slice(), "0px")) try joinPosition(&out, d);
-    if (count > 0) {
-        const rotation = try offsetRotate(direction[0..count], null);
-        var auto_zero = same(rotation.slice(), "auto");
-        if (count == 2 and std.mem.startsWith(u8, rotation.slice(), "auto "))
-            if (cssAngle(rotation.slice()[5..])) |angle| {
-                auto_zero = angle.scalar == 0;
-            };
-        if (!auto_zero) try joinPosition(&out, rotation);
+    const rotation = if (count != 0) try offsetRotate(direction[0..count], null) else try one("auto");
+    return .{ position, path, dist orelse try one("0px"), rotation, anchor };
+}
+
+fn emitOffset(parts: [5]Serial) Fault!Serial {
+    const position, const path, const dist, const rotation, const anchor = parts;
+    var out: Serial = .{};
+    const has_path = !same(path.slice(), "none");
+    var default_rotation = same(rotation.slice(), "auto");
+    if (std.mem.startsWith(u8, rotation.slice(), "auto ")) if (cssAngle(rotation.slice()[5..])) |angle| {
+        default_rotation = angle.scalar == 0;
+    };
+    const has_motion = has_path or !same(dist.slice(), "0px") or !default_rotation;
+    if (!same(position.slice(), "normal") or !has_motion) try joinPosition(&out, position);
+    if (has_motion) {
+        try joinPosition(&out, path);
+        if (!same(dist.slice(), "0px")) try joinPosition(&out, dist);
+        if (!default_rotation) try joinPosition(&out, rotation);
     }
     if (!same(anchor.slice(), "auto")) {
         try out.add(" / ");
         try out.add(anchor.slice());
     }
     return out;
+}
+
+pub fn offsetFromComponents(parts: [5]Serial) Fault!?Serial {
+    const serial = try emitOffset(parts);
+    const reparsed = offsetComponents(serial.slice()) catch return null;
+    for (reparsed, parts) |a, b| if (!sameSerial(a, b)) return null;
+    return serial;
+}
+fn offsetShorthand(raw: []const u8) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords)) |wide| return one(wide);
+    return emitOffset(try offsetComponents(raw));
 }
 // CSS Animations 2 / Transitions 2 list shorthands. Longhand state and
 // paint timeline are separate; this stage serializes complete item tuples.

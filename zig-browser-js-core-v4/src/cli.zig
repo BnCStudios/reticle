@@ -30,6 +30,7 @@ fn run(init: std.process.Init) !void {
     const out = &writer.interface;
     switch (output) {
         .undefined => try std.json.Stringify.value(.{ .kind = "undefined" }, .{}, out),
+        .symbol => try std.json.Stringify.value(.{ .kind = "symbol" }, .{}, out),
         .null => try std.json.Stringify.value(.{ .kind = "null" }, .{}, out),
         .boolean => |v| try std.json.Stringify.value(.{ .kind = "boolean", .value = v }, .{}, out),
         .string => |s| try std.json.Stringify.value(.{ .kind = "string", .value = try s.utf8() }, .{}, out),

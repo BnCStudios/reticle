@@ -95,6 +95,54 @@ pub fn uniformInsets(value: u32) layout.Insets {
     return .{ .top = value, .right = value, .bottom = value, .left = value };
 }
 
+/// CSS Positioned Layout §4: a preferred aspect ratio turns the auto
+/// axis into the ratio-dependent size, rather than independently applying
+/// stretch-fit to both axes. Empty positioned leaves have zero intrinsic
+/// content contribution. Inset-modified stretch uses the original physical
+/// padding box for percentage sizes and the inset-constrained available
+/// space only to determine an otherwise automatic stretch axis.
+fn resolveAbsoluteRatio(block: layout.Block, detached: *layout.Block, containing: layout.Rect, x: Insets, y: Insets, auto_x: bool, auto_y: bool, margin: layout.Margins, inline_edge: u32, block_edge: u32) !void {
+    const ratio = block.aspect_ratio.?;
+    if (block.kind != .text or block.text.len != 0 or block.stretch.any() or block.percent_padding.any() or
+        block.fractional_width != null or block.intrinsic_width != null or block.rtl_containing or
+        block.flex_item or block.flex_row != null or block.grid_template != null or
+        block.columns != null or block.floating != null or block.flow_root)
+        return error.UnsupportedAspectRatio;
+
+    const px_x: ?layout.Width = if (block.content_width) |px| .{ .px = px } else if (block.relative_width) |pct| .{ .percent = pct } else null;
+    const px_y: ?layout.Width = if (block.content_height) |px| .{ .px = px } else if (block.relative_height) |pct| .{ .percent = pct } else null;
+    const ub = try layout.HeightBounds.resolve(block.min_width, block.max_width, containing.width, block.box_sizing, inline_edge);
+    const vb = try layout.HeightBounds.resolve(block.min_height, block.max_height, containing.height, block.box_sizing, block_edge);
+    var width = ub.definite(try layout.resolveHeightBound(px_x, containing.width, block.box_sizing, inline_edge));
+    var height = vb.definite(try layout.resolveHeightBound(px_y, containing.height, block.box_sizing, block_edge));
+    if (width == null and height == null) {
+        if (auto_x and !auto_y) {
+            height = vb.definite((try y.available(containing.height, margin.top, margin.bottom)) -| block_edge);
+        } else if (!auto_x) {
+            width = ub.definite((try x.available(containing.width, margin.left, margin.right)) -| inline_edge);
+        } else {
+            // Both axes have automatic insets and neither supplies a
+            // size. Intrinsic contributions and ratio-coupled constraints
+            // need a separate proof, even for a leaf with decorations.
+            return error.UnsupportedAspectRatio;
+        }
+    }
+    if (width == null)
+        width = try layout.ratioTransfer(ratio, height.?, block_edge, inline_edge, block.box_sizing, true, ub)
+    else if (height == null)
+        height = try layout.ratioTransfer(ratio, width.?, inline_edge, block_edge, block.box_sizing, false, vb);
+
+    detached.content_width = width.? + if (block.box_sizing == .border_box) inline_edge else 0;
+    detached.content_height = height.? + if (block.box_sizing == .border_box) block_edge else 0;
+    detached.relative_width = null;
+    detached.relative_height = null;
+    detached.min_width = null;
+    detached.max_width = null;
+    detached.min_height = null;
+    detached.max_height = null;
+    detached.aspect_ratio = null;
+}
+
 /// Absolute layout has an inset-modified available size, but percentage sizes
 /// and margins retain the original containing block as their basis. Re-express
 /// one auto axis in the authored box-sizing basis without changing the other axis.
@@ -106,6 +154,10 @@ pub fn sizeAbsolute(block: layout.Block, fallback_padding: u32, containing: layo
     var detached = block;
     detached.margin = .{};
     detached.auto_margin = .{};
+    if (block.aspect_ratio != null) {
+        try resolveAbsoluteRatio(block, &detached, containing, x, y, auto_x, auto_y, margin, inline_edge, block_edge);
+        return detached;
+    }
     const stretch = block.stretch;
     if (stretch.any()) {
         if (block.kind != .text or block.flex_row != null or block.flex_item or
@@ -210,4 +262,30 @@ pub fn shift(box: *layout.Box, lines: []layout.Line, x_shift: i64, y_shift: i64,
             font.baseline_64 += y_shift * unit;
         }
     }
+}
+
+test "absolute preferred ratio chooses the original containing block percentage basis" {
+    const b = layout.Block{
+        .id = 1,
+        .text = "",
+        .relative_height = 50,
+        .aspect_ratio = .{ .wide = 2, .tall = 1 },
+        .max_width = .{ .px = 90 },
+        .box_sizing = .border_box,
+        .padding = .{ .left = 5, .right = 5, .top = 3, .bottom = 3 },
+    };
+    const rect: layout.Rect = .{ .x = 0, .y = 0, .width = 300, .height = 120 };
+    const detached = try sizeAbsolute(b, 0, rect, .{ .before = 20, .after = 45 }, .{ .before = 3, .after = 18 }, false, false, .{});
+    try std.testing.expectEqual(@as(?u32, 90), detached.content_width);
+    try std.testing.expectEqual(@as(?u32, 60), detached.content_height);
+    try std.testing.expect(detached.relative_height == null and detached.aspect_ratio == null);
+}
+
+test "absolute preferred ratio transfers out of the only inset-definite axis" {
+    const b = layout.Block{ .id = 1, .text = "", .aspect_ratio = .{ .wide = 2, .tall = 1 } };
+    const rect: layout.Rect = .{ .x = 0, .y = 0, .width = 300, .height = 120 };
+    const detached = try sizeAbsolute(b, 0, rect, .{ .before = null, .after = 5 }, .{ .before = 20, .after = 30 }, true, false, .{});
+    try std.testing.expectEqual(@as(?u32, 140), detached.content_width);
+    try std.testing.expectEqual(@as(?u32, 70), detached.content_height);
+    try std.testing.expectError(error.UnsupportedAspectRatio, sizeAbsolute(b, 0, rect, .{ .before = null, .after = 5 }, .{ .before = 20, .after = null }, true, true, .{}));
 }

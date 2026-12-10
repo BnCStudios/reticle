@@ -145,6 +145,7 @@ const mixed_shorthands = [_]Mixed{
     .{ .name = "transition", .members = &V.transition_longhands },
     .{ .name = "position-try", .members = &.{ "position-try-order", "position-try-fallbacks" } },
     .{ .name = "text-decoration", .members = &V.text_decoration_longhands },
+    .{ .name = "offset", .members = &V.offset_longhands },
 };
 fn mixed(name: []const u8) ?Mixed {
     for (mixed_shorthands) |group| if (same(name, group.name)) return group;
@@ -489,6 +490,11 @@ pub const Block = struct {
             _ = try accepted(name, raw);
             const parts = try V.textDecorationComponents(raw);
             for (group.members, parts) |member, part| try self.put(member, part, important, source);
+            return true;
+        }
+        if (same(name, "offset")) {
+            const components = try V.offsetComponents(raw);
+            for (group.members, components) |member, part| try self.put(member, part, important, source);
             return true;
         }
         if (same(name, "border-image") and same(raw, "none")) {
@@ -841,6 +847,10 @@ pub const Block = struct {
                 if (!same(part.value.slice(), initial)) try addPart(&result, part.value.slice(), " ");
             }
             if (result.len == 0) result = serial("none");
+        } else if (same(name, "offset")) {
+            var parts: [5]V.Serial = undefined;
+            for (vals[0..5], 0..) |value, i| parts[i] = value.value;
+            result = (try V.offsetFromComponents(parts)) orelse return .{};
         } else if (same(name, "column-rule")) {
             for (border_default, 0..) |d, i| if (!equal(vals[i].value.slice(), d)) try addPart(&result, vals[i].value.slice(), " ");
             if (result.len == 0) result = serial("medium");

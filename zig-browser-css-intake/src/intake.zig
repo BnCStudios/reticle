@@ -1847,6 +1847,7 @@ const StockInitialProjection = struct {
     gecko_appearance: usize = 0,
     ms_interpolation: usize = 0,
     osx_smoothing: usize = 0,
+    moz_box_sizing: usize = 0,
     linux_webkit_smoothing: usize = 0,
     transitions: usize = 0,
     user_selection: usize = 0,
@@ -1891,6 +1892,7 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
         std.ascii.findIgnoreCase(sheet, "-webkit-sticky") == null and
         (!fixed_capture or (std.ascii.findIgnoreCase(sheet, "-ms-interpolation-mode") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-osx-font-smoothing") == null and
+            std.ascii.findIgnoreCase(sheet, "-moz-box-sizing") == null and
             std.ascii.findIgnoreCase(sheet, "-webkit-font-smoothing") == null))) return .{};
     var rules = sheet;
     var count: StockInitialProjection = .{};
@@ -1927,6 +1929,12 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
             } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-moz-osx-font-smoothing")) {
                 if (!std.ascii.eqlIgnoreCase(value, "grayscale")) continue;
                 count.osx_smoothing += 1;
+            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-moz-box-sizing")) {
+                // Exact observed unregistered spelling in pinned Blink's
+                // fixed replay only. Do not project the real WebKit alias,
+                // the standard property, or any distinct declaration.
+                if (!std.ascii.eqlIgnoreCase(value, "border-box")) continue;
+                count.moz_box_sizing += 1;
             } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-webkit-font-smoothing")) {
                 // The exact pinned Linux Chromium in this profile computes
                 // antialiased but its raster is unchanged by the setting.
@@ -2939,14 +2947,16 @@ const BodyFlow = struct {
     /// need more than a flat normal-flow prefix.
     fn staticRootPosition(self: BodyFlow, blocks: []const layout.Block, placements: []const positioned.Placement, index: usize, opt: layout.Options) !layout.Rect {
         const candidate = blocks[index];
+        const ratio_cursor = candidate.aspect_ratio != null and placements[index].position == .absolute and
+            !candidate.rtl_containing and !candidate.flow_root and candidate.flex_overflow == .visible and
+            (candidate.content_width != null or candidate.content_height != null or candidate.relative_width != null or candidate.relative_height != null);
         if (self.fixed_height != null or placements[index].parent != null or
             candidate.text.len != 0 or candidate.kind != .text or candidate.flex_item or
             candidate.flex_row != null or candidate.grid_template != null or
-            candidate.content_width == null or candidate.content_height == null or
-            candidate.content_height.? == 0 or candidate.relative_width != null or
-            candidate.relative_height != null or candidate.intrinsic_width != null or
-            candidate.min_width != null or candidate.max_width != null or
-            candidate.min_height != null or candidate.max_height != null or
+            (!ratio_cursor and (candidate.content_width == null or candidate.content_height == null or
+                candidate.content_height.? == 0 or candidate.relative_width != null or
+                candidate.relative_height != null or candidate.min_width != null or candidate.max_width != null or
+                candidate.min_height != null or candidate.max_height != null)) or candidate.intrinsic_width != null or
             !std.meta.eql(candidate.margin, layout.Margins{}) or
             !std.meta.eql(candidate.auto_margin, layout.AutoMargins{}))
             return error.UnsupportedPositionStaticInset;
@@ -2962,7 +2972,19 @@ const BodyFlow = struct {
         var probe_lines: [max_lines]layout.Line = undefined;
         var probe_body: ?layout.Rect = null;
         var probe_vertical: ?layout.VerticalGeometry = null;
-        _ = try self.apply(blocks[0 .. index + 1], opt, &probe_boxes, &probe_lines, &probe_body, &probe_vertical);
+        if (ratio_cursor) {
+            // Only the top and left of this flat LTR zero-margin hypothesis
+            // are consumed. Measure its normal-flow origin before solving
+            // the independent absolute box. A definite positive block
+            // cursor prevents the hypothetical box from collapsing through
+            // itself; it participates in no render or following flow.
+            var probe: [layout.max_blocks]layout.Block = undefined;
+            @memcpy(probe[0..index], blocks[0..index]);
+            probe[index] = .{ .id = candidate.id, .text = "", .content_width = 0, .content_height = 1, .padding = .{} };
+            _ = try self.apply(probe[0 .. index + 1], opt, &probe_boxes, &probe_lines, &probe_body, &probe_vertical);
+        } else {
+            _ = try self.apply(blocks[0 .. index + 1], opt, &probe_boxes, &probe_lines, &probe_body, &probe_vertical);
+        }
         const hypothetical = probe_boxes[index];
         if (hypothetical.precise != null) return error.UnsupportedPositionStaticInset;
         return hypothetical.rect;
@@ -4595,8 +4617,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         button or (flex_item and !flex_auto_margin)))
                         return error.UnsupportedMarginContainingBlock;
                     const flex_ratio = preferredAspectRatio(style) != null and flex_item and !grid_item;
+                    const abs_ratio = preferredAspectRatio(style) != null and position == .absolute and
+                        (style.float orelse .none) == .none and (style.clear orelse .none) == .none and
+                        overflow_x == .visible and overflow_y == .visible and style.clip == null;
+                    if (abs_ratio) {
+                        // This positioned ratio path has zero intrinsic
+                        // contributions, not an approximation for subtrees.
+                        for (doc.nodes[i + 1 ..], i + 1..) |descendant, j| {
+                            if (!isDescendant(doc, j, i)) break;
+                            if (descendant.kind == .element or (descendant.kind == .text and dom.trim(descendant.value).len != 0))
+                                return error.UnsupportedAspectRatio;
+                        }
+                    }
                     if (preferredAspectRatio(style) != null and (!standards_body or unproved_direction or
-                        position != .static or is_flex or (flex_item and !flex_ratio) or state.within_flex_item or
+                        (position != .static and !abs_ratio) or is_flex or (flex_item and !flex_ratio) or state.within_flex_item or
                         (style.display != null and style.display != .block) or
                         !(normalBlockTag(tag) or dom.eq(tag, "p")) or generated.active() or generated_scope_count != 0))
                         return error.UnsupportedAspectRatio;
@@ -4707,7 +4741,23 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         (grid_holder == null and nested_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
                         return error.UnsupportedFlexContainer;
-                    if (state.within_flex_item and !isAny(tag, &.{ "span", "br" }))
+                    const ordinary_flex_descendant = scope: {
+                        if (!state.within_flex_item or !standards_body or receipt == null or is_flex or is_float or clear or
+                            is_flow_root or position != .static or generated.active() or generated_scope_count != 0 or
+                            opacity != 1 or hasTranslation(style) or style.hasCornerPaint() or style.hasColumns() or
+                            (!normalBlockTag(tag) and !dom.eq(tag, "p")) or (style.display != null and style.display != .block) or
+                            (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible)
+                            break :scope false;
+                        const owner = state.owner orelse break :scope false;
+                        const host = plans[owner];
+                        if (node.parent == null or host.id != node.parent.? + 1 or !host.flex_item or host.grid_item != null or
+                            host.block or host.navigation_href != null or host.generated or host.style.width == null or
+                            (host.style.flex_basis orelse .auto) != .auto or (host.style.flex_grow orelse 0) != 0 or
+                            (host.style.flex_shrink orelse 1) != 0)
+                            break :scope false;
+                        break :scope true;
+                    };
+                    if (state.within_flex_item and !ordinary_flex_descendant and !isAny(tag, &.{ "span", "br" }))
                         return error.UnsupportedFlexItem;
                     if (opacity != 1 and (!standards_body or state.owner != null or generated.active()))
                         return error.UnsupportedOpacityGroup;
@@ -4858,7 +4908,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const parent_tag = if (node.parent) |parent| doc.nodes[parent].value else break :parent null;
                         const owner_style = plans[owner].style;
                         if ((owner_style.float orelse .none) != .none) break :parent null;
-                        if (!standards_body or unproved_direction or state.button or (button and !container_button) or flex_item or state.within_flex_item or
+                        if (!standards_body or unproved_direction or state.button or (button and !container_button) or flex_item or (state.within_flex_item and !ordinary_flex_descendant) or
                             position.outOfFlow() or (owner_style.position orelse cascade.Position.static).outOfFlow() or
                             (if (owner_style.z_index) |z| z == .level else false) or
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
@@ -5512,6 +5562,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (p.position == .fixed) break true;
     } else false;
     if (any_fixed and !root_viewport_overflow_visible) return error.UnsupportedFixedScope;
+    // A descendant may keep its own ordinary nested flow, but a detached
+    // flex item's containing context must not carry positional, clip or
+    // independent stacking behavior through this narrow measurement lane.
+    var inside_measured_flex: [layout.max_blocks]bool = @splat(false);
+    for (blocks[0..count], plans[0..count], placements[0..count], 0..) |block, plan, placement, i| {
+        const parent = block.flow_parent orelse continue;
+        inside_measured_flex[i] = blocks[parent].flex_item or inside_measured_flex[parent];
+        if (!inside_measured_flex[i]) continue;
+        if (placement.position != .static or placement.sticky_port != .visible or placement.level != null or
+            plan.generated or plan.navigation_href != null or (plan.style.opacity orelse 1) != 1 or
+            hasTranslation(plan.style) or plan.style.hasCornerPaint() or plan.style.box_shadow != null or
+            hiddenVisibility(plan.style))
+            return error.UnsupportedFlexItem;
+    }
     var sticky_flex_owners: [layout.max_blocks]?usize = @splat(null);
     if (any_sticky) {
         if (!root_viewport_overflow_visible) return error.UnsupportedStickyScrollport;
@@ -8691,4 +8755,18 @@ test "fixed capture stock Linux exact font smoothing declarations only" {
     var alternate_copy = alternate.*;
     try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&alternate_copy, true)).linux_webkit_smoothing);
     try std.testing.expectEqualStrings(alternate, &alternate_copy);
+}
+
+test "fixed stock projects only the exact obsolete Mozilla box sizing declaration" {
+    const css = "p{box-sizing:content-box!important;-moz-box-sizing:border-box;-webkit-box-sizing:border-box}q{-moz-box-sizing:content-box}b{-moz-box-sizing:border-box!important}";
+    var ordinary = css.*;
+    try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&ordinary, false)).moz_box_sizing);
+    try std.testing.expectEqualStrings(css, &ordinary);
+    var pinned = css.*;
+    try std.testing.expectEqual(@as(usize, 1), (try projectStockInitialSheet(&pinned, true)).moz_box_sizing);
+    const old = "-moz-box-sizing:border-box";
+    const at = std.mem.indexOf(u8, css, old).?;
+    try std.testing.expectEqualStrings(css[0..at], pinned[0..at]);
+    try std.testing.expect(std.mem.allEqual(u8, pinned[at..][0..old.len], ' '));
+    try std.testing.expectEqualStrings(css[at + old.len ..], pinned[at + old.len ..]);
 }

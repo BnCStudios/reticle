@@ -1,0 +1,75 @@
+1/74 layout.test.ordered vertical flow produces stable document and interaction geometry...OK
+2/74 layout.test.exact-column wrap and empty lines reflow on resize without changing node identity...OK
+3/74 layout.test.scroll clips boxes into viewport coordinates and disabled keeps geometry...OK
+4/74 layout.test.capacity and invalid later input leave all caller buffers untouched...OK
+5/74 layout.test.bounds and empty document are explicit...OK
+6/74 layout.test.per-side padding moves text while the actionable border box includes the padding...OK
+7/74 layout.test.margins shrink automatic width, advance flow, and never create hit targets...OK
+8/74 layout.test.the same authored dimensions produce different content and border boxes...OK
+9/74 layout.test.pre-wrap word breaks preserve source offsets, indentation, and blank lines...OK
+10/74 layout.test.pre and nowrap keep lines unwrapped or reject actual overrun atomically...OK
+11/74 layout.test.invalid custom metrics do not leave a partial frame...OK
+12/74 layout.test.uniform border participates in the box model and text positioning...OK
+13/74 layout.test.flat width clamps preserve the containing width and reject unsupported fractions...OK
+14/74 layout.test.empty boxes do not create a line, and sub-cell widths still paint...OK
+15/74 layout.test.trusted proportional line wrapping owns exact subpixel origins and baselines...OK
+16/74 layout.test.trusted metrics preflight atomically rejects unavailable glyphs overflow and non-word wraps...OK
+17/74 layout.test.nonnegative margins collapse adjoining siblings and eligible empty self margins...OK
+18/74 layout.test.edge widths participate independently and prevent self collapse...OK
+19/74 layout.test.fractional line height changes following block, baseline and hit without rounding accumulation...OK
+20/74 layout.test.mixed flow places flex container and children before following leaf and keeps actions exact...OK
+21/74 layout.test.trusted Unicode bank measures verified scalars once and never admits continuation bytes...OK
+22/74 layout.test.flex lengths clamp and refreeze, preserving CSS order independent of node identity...OK
+23/74 layout.test.column reverse uses actual cross alignment and flexes definite heights...OK
+24/74 layout.test.trusted preserved segment breaks keep empty rows without creating a final extra row...OK
+25/74 layout.test.Grid area is shared by prepared paint and hit geometry, with asymmetric insets...OK
+26/74 layout.test.text intrinsic contributions share measured advances and soft line opportunities...OK
+27/74 layout.test.fit-content clamps available content without dropping border-box padding...OK
+28/74 layout.test.overflow wrap emergency breaks preserve ordinary breaks and differ at min-content...OK
+29/74 layout.test.forced break markers split trusted normalized text but are never painted...OK
+30/74 layout.test.Grid computes singleton fractional auto minima before sharing remaining space...OK
+31/74 layout.test.flex auto minimum freezes at measured word width and reflows before cross sizing...OK
+32/74 layout.test.continued column boxes publish each physical paint rect without creating actions or IDs...OK
+33/74 layout.test.mixed inline Unicode cluster uses its own font, contributes line ascent and descender, and reflows next line...OK
+34/74 layout.test.flow root avoids the float margin edge without charging the authored margin twice...OK
+35/74 layout.test.a flow root contains its own float; an ordinary block cannot hide an escaping float...OK
+36/74 layout.test.cleared empty carrier resolves same-context descendants after the outer float and margin are known...OK
+37/74 layout.test.normal cleared parent uses the actual float floor and preserves its child's placed box...OK
+38/74 layout.test.stretch targets the margin box independent of the authored sizing basis...OK
+39/74 layout.test.independent inline witness requires actual same-generation parent and rejects unknown widths atomically...OK
+40/74 layout.test.fractional inline sizes preserve content geometry and snap shared action edges...OK
+41/74 layout.test.fractional flex basis and content-box witness do not round the query threshold...OK
+42/74 layout.test.column flow places and measures implicit columns independently of ICB width...OK
+43/74 layout.test.normal lines justify with a shared fractional remainder, final and forced lines use text-align-last...OK
+44/74 layout.test.sole transparent multicol child lays out real line continuations and preserves one final-line alignment...OK
+45/74 layout.test.proved visible grid leaf overflow preserves the grid's flow block height...OK
+46/74 layout.test.RTL containing block resolves physically specified normal-flow margin from the right...OK
+47/74 layout.test.column spanners close balanced sets and adjacent margins collapse only between spanners...OK
+48/74 layout.test.a fixed multicol balances the prefix and gives the trailing sequential set its residual height...OK
+49/74 layout.test.ordinary ratio uses definite block bounds before independent inline bounds...OK
+50/74 layout.test.ratio automatic inline minimum uses direct child outer contribution without resizing it...OK
+51/74 layout.test.ordinary flex-item subtree height participates in row and original slots are transactional...OK
+52/74 grid_tracks.test.fixed percentage and fr sizes subtract independent gaps and preserve non-filling fractions...OK
+53/74 grid_tracks.test.iterative freeze recomputes leftover and denominator from remaining tracks...OK
+54/74 grid_tracks.test.overflowing explicit minimums keep their bases, and zero factors are not divided...OK
+55/74 grid_tracks.test.lengths and gaps retain exact subpixels and fully fixed indefinite axes are known...OK
+56/74 grid_tracks.test.sparse row cursor leaves holes, starts a new row for a backward column lock...OK
+57/74 grid_tracks.test.row locks run ahead of automatic placement with starting-row sparse cursors...OK
+58/74 grid_tracks.test.explicit overlap reserves the union, including an extreme 64-column span...OK
+59/74 grid_tracks.test.no output is committed when placement, any axis sizing, or profile validation fails...OK
+60/74 grid_tracks.test.fractional unsupported cases and malformed tracks leave previous tracks intact...OK
+61/74 grid_tracks.test.distributed free space changes a spanned area without resizing member tracks...OK
+62/74 grid_tracks.test.distributed overflow uses start but unproved unsafe alignment stays atomic...OK
+63/74 multicol_flow.test.count and preferred width select used columns; normal gaps are caller-resolved...OK
+64/74 multicol_flow.test.sequential text creates overflow columns and preserves line order...OK
+65/74 multicol_flow.test.default widows and orphans allow fitting chunks, refuse an unresolved binding boundary...OK
+66/74 multicol_flow.test.forced breaks cannot be removed by increasing the balance height...OK
+67/74 multicol_flow.test.sliceable box consumes the remaining space and continues across real columns...OK
+68/74 float_flow.test.opposite-side exclusions, dropping at the first available space, and clearance...OK
+69/74 float_flow.test.source-order floor keeps a later float below an earlier dropped float...OK
+70/74 flex_row.test.row wrapping aligns definite sizes and stretches only auto cross sizes...OK
+71/74 flex_row.test.space-between and cross center are deterministic and errors leave slots untouched...OK
+72/74 flex_row.test.empty definite height and bounded multi-line align-content preserve cross size...OK
+73/74 flex_advanced.test.first baselines share line cross extent and never leak across wrapped lines...OK
+74/74 flex_advanced.test.positive fractional leftover goes to each auto edge rather than justify...OK
+All 74 tests passed.

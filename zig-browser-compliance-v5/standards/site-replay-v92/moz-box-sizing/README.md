@@ -1,0 +1,7 @@
+# Exact stock legacy box sizing residue
+
+The v91 cascade already treats -webkit-box-sizing as a genuine alias of box-sizing. This change does not touch that parser or style slot. It removes exactly one verified unregistered spelling/value pair, -moz-box-sizing:border-box, only during the existing certified fixed capture declaration projection for the pinned stock Chromium profile. Portable, other values, and importance-bearing legacy declaration profiles are not extended. Real standard and WebKit declaration bytes remain in place.
+
+Twelve authored production loopback controls compared to pinned stock Chromium: seven alias/priority cases retained identical whole PNG evidence across old and new Zig and exact RGB with Chromium; three exact obsolete-spelling fixtures now draw the correct full RGB frame without changing the winning real declaration; two outside-scope values/priorities still reject atomically. The scope unit also checks exact old input preservation and no mutation of adjacent real declarations.
+
+On the unchanged historical https://www.mozilla.org/en-US/ document, five historical CSS bodies, all eight captured font pairs, and two previously verified unavailable local faces, the blocker moves from rule 97 to rule 106 (normalized byte 14004, SelectorLimit, 34 rules admitted and 71 proved absent). The next known rule is a 22-branch form-control disabled/ARIA-disabled union. No original site frame or spec compliance score claimed.

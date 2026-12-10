@@ -27,6 +27,8 @@ pub const max_cells = 128;
 pub const max_try_statements = 48;
 
 pub const Error = error{
+    SymbolLimit,
+    SymbolTypeError,
     SourceLimit,
     TryLimit,
     CallableLimit,
@@ -106,6 +108,7 @@ pub const CallableRef = struct {
     const number_native_base: u16 = 0xe300;
     const boolean_native_base: u16 = 0xe400;
     const static_native_base: u16 = 0xe500;
+    const symbol_native_base: u16 = 0xe600;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -132,6 +135,7 @@ pub const Value = union(enum) {
     number: f64,
     string: String,
     bigint: bigint_core.Ref,
+    symbol: u16,
     object: heap.Ref,
     callable: CallableRef,
 
@@ -142,7 +146,7 @@ pub const Value = union(enum) {
             .number => |n| n != 0 and !std.math.isNan(n),
             .string => |s| s.len != 0,
             .bigint => |v| v.len != 0,
-            .object, .callable => true,
+            .symbol, .object, .callable => true,
         };
     }
     fn equal(a: Value, b: Value) bool {
@@ -153,6 +157,7 @@ pub const Value = union(enum) {
             .number => |v| v == b.number,
             .string => |s| std.mem.eql(u8, s.slice(), b.string.slice()),
             .bigint => unreachable,
+            .symbol => |id| id == b.symbol,
             .object => |r| r.identity(b.object),
             .callable => |r| r.index == b.callable.index and r.epoch == b.callable.epoch,
         };
@@ -249,12 +254,44 @@ const CollectionState = struct {
     len: u16 = 0,
 };
 
+const SymbolName = enum(u16) {
+    asyncDispose = 1,
+    asyncIterator,
+    dispose,
+    hasInstance,
+    isConcatSpreadable,
+    iterator,
+    match,
+    matchAll,
+    replace,
+    search,
+    species,
+    split,
+    toPrimitive,
+    toStringTag,
+    unscopables,
+
+    fn text(name: SymbolName) []const u8 {
+        return switch (name) {
+            inline else => |n| "Symbol." ++ @tagName(n),
+        };
+    }
+};
+const first_dynamic_symbol: u16 = @typeInfo(SymbolName).@"enum".field_names.len + 1;
+const max_symbols = 96;
+const SymbolRecord = struct { description: ?String, registered: bool };
+const SymbolOp = enum { Symbol, @"for", keyFor, valueOf, toString, toPrimitive, description };
+
 pub const State = struct {
     items: [max_bindings]Binding = undefined,
     len: usize = 0,
     bigints: bigint_core.Store = .{},
     objects: heap.Store(Value) = .{},
     callable_epoch: u64 = 0,
+    symbols: [max_symbols]SymbolRecord = undefined,
+    symbol_count: u16 = 0,
+    symbol_prototype: ?heap.Ref = null,
+    symbol_functions: [@typeInfo(SymbolOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     object_prototype: ?heap.Ref = null,
     array_prototype: ?heap.Ref = null,
     reflect_namespace: ?heap.Ref = null,
@@ -1203,7 +1240,7 @@ const Parser = struct {
             // A sloppy call boxes a primitive anew per invocation. Defer
             // allocation when this is never read, preserving callback capacity.
             const primitive = self.this_value.?;
-            const ref = try self.state.objects.createBox(primitive);
+            const ref = try self.boxPrimitive(primitive);
             self.this_value = .{ .object = ref };
             self.this_needs_box = false;
         }
@@ -1370,7 +1407,7 @@ const Parser = struct {
         self.return_value = .undefined;
         const value = self.statement(true) catch |err| switch (err) {
             error.ScriptThrow => return .{ .thrown = self.thrown },
-            error.BigIntTypeError => return .{ .thrown = try self.makeError(.TypeError, &.{}) },
+            error.BigIntTypeError, error.SymbolTypeError => return .{ .thrown = try self.makeError(.TypeError, &.{}) },
             else => return err,
         };
         return .{ .value = value, .flow = self.loop_flow, .returned = self.return_value };
@@ -1913,6 +1950,7 @@ const Parser = struct {
                 break :blk text;
             },
             .name => |name| try String.fromCanonical(name.slice()),
+            .symbol => return error.UnsupportedSyntax,
         } };
     }
 
@@ -1967,6 +2005,7 @@ const Parser = struct {
                     }
                     const key = walk.pending[walk.index];
                     walk.index += 1;
+                    if (key == .symbol) continue;
                     if (key == .index and key.index < walk.seen_string_len) continue;
                     if (enumerationSeen(walk.seen[0..walk.seen_count], key)) continue;
                     const desc = try self.ownDescriptor(walk.current.?, key) orelse continue;
@@ -2506,6 +2545,7 @@ const Parser = struct {
             try self.charge(true);
             return self.primitiveBoxMethod(native.constructor(), receiver, .valueOf, args);
         }
+        if (ref.methodAs(SymbolOp, CallableRef.symbol_native_base)) |native| return self.symbolCall(native, receiver, args);
         if (ref.methodAs(StaticBuiltin, CallableRef.static_native_base)) |native| {
             try self.charge(true);
             return self.staticCall(native, receiver, args);
@@ -3025,6 +3065,7 @@ const Parser = struct {
             globalStaticMember(root) != null) return null;
         var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null;
         if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
+        is_function = is_function or std.mem.eql(u8, root, "Symbol");
         if (std.meta.stringToEnum(heap.ErrorClass, tok.bytes)) |class|
             is_function = is_function or class != .Test262Error or self.hasTest262Errors();
         if (self.function_scope != 0 and std.mem.eql(u8, tok.bytes, "arguments"))
@@ -3137,6 +3178,7 @@ const Parser = struct {
                     .number => "number",
                     .string => "string",
                     .bigint => "bigint",
+                    .symbol => "symbol",
                     .object => "object",
                     .callable => "function",
                 }) };
@@ -3164,7 +3206,7 @@ const Parser = struct {
                 }
                 if (v == .callable) return error.UnsupportedSyntax;
                 const primitive = if (v == .object) try self.boxedCoercion(v, .number) else v;
-                const n = toNumber(primitive);
+                const n = try toNumber(primitive);
                 break :blk .{ .number = switch (tok.kind) {
                     .minus => -n,
                     .bit_not => @floatFromInt(~toInt32(n)),
@@ -3201,6 +3243,7 @@ const Parser = struct {
                 for (0..groups) |_| _ = try self.need(.rparen);
                 if (!active) return .undefined;
                 if (property) |p| {
+                    if (p.primitive_receiver != null) return .{ .boolean = true };
                     const string_fixed = try self.boxedStringOwn(p.object, p.key);
                     const removed = if (string_fixed) false else try self.state.objects.delete(p.object, p.key);
                     if (!removed and self.tokens.strict) {
@@ -3234,7 +3277,7 @@ const Parser = struct {
         }
         if (before_value == .callable) return error.UnsupportedSyntax;
         const numeric_source = if (before_value == .object) try self.boxedCoercion(before_value, .number) else before_value;
-        const before = toNumber(numeric_source);
+        const before = try toNumber(numeric_source);
         const after = if (op == .inc) before + 1 else before - 1;
         self.setBinding(i, .{ .number = after });
         return .{ .number = if (prefix_form) after else before };
@@ -3284,6 +3327,107 @@ const Parser = struct {
         }
     };
 
+    fn symbolIntrinsic(op: SymbolOp) Value {
+        return .{ .callable = CallableRef.method(SymbolOp, op, CallableRef.symbol_native_base) };
+    }
+
+    fn symbolDescription(self: *const Parser, id: u16) Error!?String {
+        if (std.enums.fromInt(SymbolName, id)) |known| return try String.init(known.text());
+        if (id < first_dynamic_symbol or id - first_dynamic_symbol >= self.state.symbol_count) return error.UnsupportedSyntax;
+        return self.state.symbols[id - first_dynamic_symbol].description;
+    }
+
+    fn symbolText(self: *Parser, id: u16) Error!String {
+        var out = try String.init("Symbol(");
+        if (try self.symbolDescription(id)) |description| try out.append(description.slice());
+        try out.append(")");
+        return out;
+    }
+
+    fn symbolReceiver(self: *Parser, value: Value) Error!u16 {
+        const primitive = if (value == .object)
+            (try self.state.objects.boxedPrimitive(value.object)) orelse .undefined
+        else
+            value;
+        if (primitive != .symbol) return self.raiseNativeException(.TypeError);
+        return primitive.symbol;
+    }
+
+    fn symbolCall(self: *Parser, op: SymbolOp, receiver: Value, args: []const Value) Error!Value {
+        try self.charge(true);
+        const first: Value = if (args.len == 0) .undefined else args[0];
+        switch (op) {
+            .Symbol, .@"for" => {
+                const registered = op == .@"for";
+                const description: ?String = if (!registered and first == .undefined) null else try self.jsString(try self.hostedOrdinaryPrimitive(first, .string));
+                if (registered) for (self.state.symbols[0..self.state.symbol_count], 0..) |record, i| {
+                    try self.charge(true);
+                    if (record.registered and std.mem.eql(u8, record.description.?.slice(), description.?.slice()))
+                        return .{ .symbol = first_dynamic_symbol + @as(u16, @intCast(i)) };
+                };
+                if (self.state.symbol_count == max_symbols) return error.SymbolLimit;
+                const id = first_dynamic_symbol + self.state.symbol_count;
+                self.state.symbols[self.state.symbol_count] = .{ .description = description, .registered = registered };
+                self.state.symbol_count += 1;
+                return .{ .symbol = id };
+            },
+            .keyFor => {
+                if (first != .symbol) return self.raiseNative(.TypeError);
+                const id = first.symbol;
+                if (id < first_dynamic_symbol) return .undefined;
+                const record = self.state.symbols[id - first_dynamic_symbol];
+                return if (record.registered) .{ .string = record.description.? } else .undefined;
+            },
+            .valueOf, .toPrimitive => return .{ .symbol = try self.symbolReceiver(receiver) },
+            .description => return if (try self.symbolDescription(try self.symbolReceiver(receiver))) |text| .{ .string = text } else .undefined,
+            .toString => return .{ .string = try self.symbolText(try self.symbolReceiver(receiver)) },
+        }
+    }
+
+    fn symbolPrototype(self: *Parser) Error!heap.Ref {
+        if (self.state.symbol_prototype) |cached| return cached;
+        const ref = try self.state.objects.create(.ordinary);
+        self.state.symbol_prototype = ref;
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("constructor"), symbolIntrinsic(.Symbol));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("valueOf"), symbolIntrinsic(.valueOf));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("toString"), symbolIntrinsic(.toString));
+        try self.applyOwnDescriptor(ref, .{ .symbol = @backingInt(SymbolName.toPrimitive) }, .{
+            .value = symbolIntrinsic(.toPrimitive),
+            .configurable = true,
+        });
+        try self.applyOwnDescriptor(ref, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
+            .value = .{ .string = try String.init("Symbol") },
+            .configurable = true,
+        });
+        try self.applyOwnDescriptor(ref, try heap.Key.fromAscii("description"), .{
+            .getter = symbolIntrinsic(.description),
+            .configurable = true,
+        });
+        return ref;
+    }
+
+    fn symbolProperties(self: *Parser, op: SymbolOp) Error!heap.Ref {
+        const slot = &self.state.symbol_functions[@backingInt(op)];
+        const names = [_][]const u8{ "Symbol", "for", "keyFor", "valueOf", "toString", "[Symbol.toPrimitive]", "get description" };
+        const argc: f64 = switch (op) {
+            .Symbol, .@"for", .keyFor, .toPrimitive => 1,
+            else => 0,
+        };
+        if (slot.*) |cached| return cached;
+        const ref = try self.nativeFunctionProperties(slot, names[@backingInt(op)], argc);
+        if (op == .Symbol) {
+            try self.applyOwnDescriptor(ref, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.symbolPrototype() } });
+            try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("for"), symbolIntrinsic(.@"for"));
+            try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("keyFor"), symbolIntrinsic(.keyFor));
+            inline for (@typeInfo(SymbolName).@"enum".field_names) |name| {
+                try self.applyOwnDescriptor(ref, try heap.Key.fromAscii(name), .{
+                    .value = .{ .symbol = @backingInt(@field(SymbolName, name)) },
+                });
+            }
+        }
+        return ref;
+    }
+
     fn boxedValueMethod(self: *Parser, ref: heap.Ref) Error!Value {
         const primitive = (try self.state.objects.boxedPrimitive(ref)) orelse return error.UnsupportedSyntax;
         const op: BoxedValueOf = switch (primitive) {
@@ -3329,6 +3473,10 @@ const Parser = struct {
             if (proto == .callable) return error.UnsupportedSyntax;
             if (proto != .object) return self.raiseNative(.TypeError);
             return self.objectIntrinsic(.isPrototypeOf, proto, &.{candidate});
+        }
+        if (std.mem.eql(u8, known.bytes, "Symbol")) {
+            if (candidate != .object) return .{ .boolean = false };
+            return self.objectIntrinsic(.isPrototypeOf, .{ .object = try self.symbolPrototype() }, &.{candidate});
         }
         if (constructor_kind == null and error_class == null and !array and collection == null) return error.UnsupportedSyntax;
         if (collection) |kind| {
@@ -3379,6 +3527,10 @@ const Parser = struct {
 
     fn boxedCoercion(self: *Parser, object: Value, hint: CoercionHint) Error!Value {
         const primitive = try self.state.objects.boxedPrimitive(object.object) orelse return error.UnsupportedSyntax;
+        if (primitive == .symbol) {
+            const coerced = try self.hostedOrdinaryPrimitive(object, hint);
+            return if (hint == .number) coerced else .{ .string = try self.jsString(coerced) };
+        }
         // OrdinaryToPrimitive first method for the two admitted hints is
         // native on unshadowed wrappers. Arbitrary own method overrides or
         // symbol hooks are not admitted as though they were native.
@@ -3389,11 +3541,20 @@ const Parser = struct {
     }
 
     fn convertedNumber(self: *Parser, value: Value) Error!f64 {
-        const primitive = if (value == .object) try self.boxedCoercion(value, .number) else value;
+        const primitive = if (value == .object)
+            (try self.symbolPrimitiveOverride(value, "number")) orelse try self.boxedCoercion(value, .number)
+        else
+            value;
         return if (primitive == .bigint)
             (try self.state.bigints.get(primitive.bigint)).toFloat(f64, .nearest_even)[0]
         else
-            toNumber(primitive);
+            try toNumber(primitive);
+    }
+
+    fn boxPrimitive(self: *Parser, primitive: Value) Error!heap.Ref {
+        const box = try self.state.objects.createBox(primitive);
+        if (primitive == .symbol) try self.state.objects.setPrototype(box, .{ .object = try self.symbolPrototype() });
+        return box;
     }
 
     fn makeBox(self: *Parser, kind: BoxConstructor, args: []const Value) Error!Value {
@@ -3405,10 +3566,10 @@ const Parser = struct {
             .Object => switch (first) {
                 .undefined, .null => return .{ .object = try self.state.objects.create(.ordinary) },
                 .object, .callable => return first,
-                .number, .string, .boolean, .bigint => first,
+                .number, .string, .boolean, .bigint, .symbol => first,
             },
         };
-        return .{ .object = try self.state.objects.createBox(primitive) };
+        return .{ .object = try self.boxPrimitive(primitive) };
     }
 
     fn boxedStringOwn(self: *Parser, ref: heap.Ref, key: heap.Key) Error!bool {
@@ -3417,6 +3578,7 @@ const Parser = struct {
         return switch (key) {
             .index => |index| index < (string_units.length(boxed.string.slice()) catch return error.InvalidString),
             .name => key.isLength(),
+            .symbol => false,
         };
     }
 
@@ -3432,7 +3594,7 @@ const Parser = struct {
         const radix_primitive = try self.mathArgumentPrimitive(args[0]);
         if (radix_primitive == .bigint) return self.raiseNative(.TypeError);
         if (radix_primitive == .callable) return error.UnsupportedSyntax;
-        const raw_radix = toNumber(radix_primitive);
+        const raw_radix = try toNumber(radix_primitive);
         const radix = if (std.math.isNan(raw_radix)) 0 else @trunc(raw_radix);
         if (radix < 2 or radix > 36 or !std.math.isFinite(radix)) return self.raiseNative(.RangeError);
         return .{ .string = try finiteNumberRadix(primitive.number, @intFromFloat(radix)) };
@@ -3478,7 +3640,7 @@ const Parser = struct {
         const digits = try self.decimalDigitsPrimitive(first);
         if (digits == .bigint) return self.raiseNative(.TypeError);
         if (digits == .callable) return error.UnsupportedSyntax;
-        const raw = toNumber(digits);
+        const raw = try toNumber(digits);
         const integer = if (std.math.isNan(raw)) 0 else @trunc(raw);
         if (method != .toFixed and !std.math.isFinite(x)) return .{ .string = try toString(primitive) };
         const minimum: f64 = if (method == .toPrecision) 1 else 0;
@@ -3522,6 +3684,9 @@ const Parser = struct {
         const class = std.meta.stringToEnum(heap.ErrorClass, name);
         const box_kind = boxedConstructor(name);
         const collection = std.meta.stringToEnum(CollectionKind, name);
+        if (!active and self.tok.kind == .dot) {
+            while (self.tok.kind == .dot) _ = try self.nextPropertyKey(false);
+        }
         if (self.tok.kind == .dot or self.tok.kind == .lbracket) return error.UnsupportedSyntax;
         const bound: ?Value = if (active) blk: {
             if (self.findBinding(name)) |i| break :blk try self.bindingValue(i);
@@ -3534,6 +3699,7 @@ const Parser = struct {
         var storage: [max_args]Value = undefined;
         const args = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
         if (!active) return .undefined;
+        if (bound == null and std.mem.eql(u8, name, "Symbol")) return self.raiseNative(.TypeError);
         if (bound) |target| {
             if (target != .callable) return self.raiseNative(.TypeError);
             if (nonConstructibleIntrinsic(target.callable)) return self.raiseNative(.TypeError);
@@ -3732,7 +3898,7 @@ const Parser = struct {
         if (raw == .callable) return error.UnsupportedSyntax;
         const primitive = try self.hostedOrdinaryPrimitive(raw, .number);
         if (primitive == .bigint) return self.raiseNativeException(.TypeError);
-        const number = toNumber(primitive);
+        const number = try toNumber(primitive);
         if (std.math.isNan(number)) return self.raiseNativeException(.TypeError);
         const size = @trunc(number);
         if (size < 0) return self.raiseNativeException(.RangeError);
@@ -3990,8 +4156,11 @@ const Parser = struct {
 
     fn jsString(self: *Parser, value: Value) Error!String {
         if (value == .object) {
-            if (try self.state.objects.boxedPrimitive(value.object) != null)
-                return (try self.boxedCoercion(value, .string)).string;
+            const boxed = try self.state.objects.boxedPrimitive(value.object);
+            if (boxed != null and boxed.? == .symbol)
+                return self.jsString(try self.hostedOrdinaryPrimitive(value, .string));
+            if (try self.symbolPrimitiveOverride(value, "string")) |result| return self.jsString(result);
+            if (boxed != null) return (try self.boxedCoercion(value, .string)).string;
             const class = try self.state.objects.errorClass(value.object) orelse return error.UnsupportedSyntax;
             return self.errorString(value.object, class);
         }
@@ -4018,6 +4187,7 @@ const Parser = struct {
     // accessor/call side effects in the admitted heap.
     fn hostedOrdinaryPrimitive(self: *Parser, value: Value, hint: CoercionHint) Error!Value {
         if (value != .object) return value;
+        if (try self.symbolPrimitiveOverride(value, @tagName(hint))) |primitive| return primitive;
         const ref = value.object;
         const roots = try self.actualPrototypeRoots(ref);
         const boxed = try self.state.objects.boxedPrimitive(ref);
@@ -4057,7 +4227,7 @@ const Parser = struct {
             if (arg == .callable) return error.UnsupportedSyntax;
             const primitive = if (arg == .object) try self.boxedCoercion(arg, .number) else arg;
             if (primitive == .bigint) return self.stringFailure(.TypeError);
-            const n = toNumber(primitive);
+            const n = try toNumber(primitive);
             const cp: u21 = if (code_points) conversion: {
                 if (!std.math.isFinite(n) or n < 0 or n > 0x10ffff or @trunc(n) != n)
                     return self.stringFailure(.RangeError);
@@ -4099,7 +4269,7 @@ const Parser = struct {
         // A resource refusal or generic host failure must propagate as itself.
         const pass = pass: {
             _ = self.callFunction(args[1].callable, &.{}, .undefined) catch |err| switch (err) {
-                error.BigIntTypeError => break :pass expected == .TypeError,
+                error.BigIntTypeError, error.SymbolTypeError => break :pass expected == .TypeError,
                 error.ScriptThrow => break :pass self.thrown == .object and
                     try self.state.objects.errorClass(self.thrown.object) == expected and
                     try self.state.objects.prototype(self.thrown.object) == .standard,
@@ -4115,6 +4285,7 @@ const Parser = struct {
     /// Prototype mutation and Symbols remain outside the heap's scope.
     fn mathArgumentPrimitive(self: *Parser, value: Value) Error!Value {
         if (value != .object) return value;
+        if (try self.symbolPrimitiveOverride(value, "number")) |primitive| return primitive;
         const ref = value.object;
         const objects = &self.state.objects;
         const roots = try self.actualPrototypeRoots(ref);
@@ -4168,7 +4339,7 @@ const Parser = struct {
             .object => value.object,
             .null, .undefined => return self.stringFailure(.TypeError),
             .callable => return error.UnsupportedSyntax,
-            else => try self.state.objects.createBox(value),
+            else => try self.boxPrimitive(value),
         };
     }
 
@@ -4179,7 +4350,7 @@ const Parser = struct {
         const count_primitive = try self.hostedOrdinaryPrimitive(count_input, .number);
         if (count_primitive == .bigint) return self.stringFailure(.TypeError);
         if (count_primitive == .callable) return error.UnsupportedSyntax;
-        const count_number = toNumber(count_primitive);
+        const count_number = try toNumber(count_primitive);
         if (std.math.isNan(count_number) or count_number <= 0) return .{ .string = .{} };
         const count: u64 = @intFromFloat(@min(@trunc(count_number), 9007199254740991));
         var out: String = .{};
@@ -4214,7 +4385,7 @@ const Parser = struct {
         const assert_fixture = std.mem.eql(u8, path, "assert.compareArray");
         const is_same = std.mem.eql(u8, path, "assert.sameValue");
         const not_same = std.mem.eql(u8, path, "assert.notSameValue");
-        if ((is_same or not_same) and (first == .object or second == .object or first == .callable or second == .callable)) {
+        if ((is_same or not_same) and (first == .object or second == .object or first == .callable or second == .callable or first == .symbol or second == .symbol)) {
             const host = self.host orelse return error.HostRejected;
             const verdict = host.fixture_heap_verdict orelse return error.HostRejected;
             if (args.len < 2 or args.len > 3) return error.HostRejected;
@@ -4236,7 +4407,7 @@ const Parser = struct {
         const store = &self.state.bigints;
         if (std.mem.eql(u8, path, "Object")) return try self.makeBox(.Object, args);
         if (std.mem.eql(u8, path, "Number")) return .{ .number = if (args.len == 0) 0 else try self.convertedNumber(first) };
-        if (std.mem.eql(u8, path, "String")) return .{ .string = if (args.len == 0) .{} else try self.jsString(first) };
+        if (std.mem.eql(u8, path, "String")) return .{ .string = if (args.len == 0) .{} else if (first == .symbol) try self.symbolText(first.symbol) else try self.jsString(first) };
         if (std.mem.lastIndexOfScalar(u8, path, '.')) |dot| {
             const receiver_path = path[0..dot];
             const member = path[dot + 1 ..];
@@ -4318,6 +4489,7 @@ const Parser = struct {
                 const base = (try self.classRecord(first.callable)).parent orelse return error.UnsupportedSyntax;
                 return .{ .callable = base };
             }
+            if (first == .symbol) return .{ .object = try self.symbolPrototype() };
             if (first != .object) return error.UnsupportedSyntax;
             return try self.currentPrototype(first.object);
         }
@@ -4325,6 +4497,20 @@ const Parser = struct {
         if (std.mem.eql(u8, path, "Object.defineProperty"))
             return try self.defineProperty(first, second, if (args.len > 2) args[2] else .undefined);
         if (std.mem.eql(u8, path, "Object.defineProperties")) return try self.defineProperties(first, second);
+        if (std.mem.eql(u8, path, "Object.getOwnPropertySymbols")) {
+            if (first == .undefined or first == .null) return try self.raiseNative(.TypeError);
+            const result = try self.state.objects.create(.array);
+            if (first != .object and first != .callable) return .{ .object = result };
+            const owner = try self.ordinaryDescriptorTarget(first);
+            var keys: [heap.max_own_keys]heap.Key = undefined;
+            var i: u32 = 0;
+            for (try self.exoticOwnKeys(owner, false, &keys)) |key| {
+                if (key != .symbol) continue;
+                try self.putOwn(result, .{ .index = i }, .{ .symbol = key.symbol });
+                i += 1;
+            }
+            return .{ .object = result };
+        }
         if (std.mem.eql(u8, path, "Object.getOwnPropertyNames")) return try self.objectOwnKeys(first, false);
         if (std.mem.eql(u8, path, "Object.keys")) return try self.objectOwnKeys(first, true);
         if (std.mem.startsWith(u8, path, "Object.")) {
@@ -4386,7 +4572,7 @@ const Parser = struct {
         const signed_width = std.mem.eql(u8, path, "BigInt.asIntN");
         if (signed_width or std.mem.eql(u8, path, "BigInt.asUintN")) {
             if (first == .bigint) return error.BigIntTypeError;
-            const n = toNumber(first);
+            const n = try toNumber(first);
             const i = if (std.math.isNan(n)) 0 else @trunc(n);
             if (!std.math.isFinite(i) or i < 0 or i > 9007199254740991) return error.BigIntRangeError;
             const width: u64 = @intFromFloat(i);
@@ -4418,7 +4604,7 @@ const Parser = struct {
             .parseInt, .@"Number.parseInt" => {
                 if (second == .bigint) return error.BigIntTypeError;
                 const text = try self.jsString(first);
-                return .{ .number = parseInteger(text.slice(), toInt32(toNumber(second))) };
+                return .{ .number = parseInteger(text.slice(), toInt32(try toNumber(second))) };
             },
             .parseFloat, .@"Number.parseFloat" => {
                 const text = try self.jsString(first);
@@ -4444,13 +4630,21 @@ const Parser = struct {
             const ref = (try self.stringBigInt(other.string.slice())) orelse return null;
             return (try store.get(a)).order(try store.get(ref));
         }
-        return bigint_core.compareNumber(try store.get(a), toNumber(other));
+        return bigint_core.compareNumber(try store.get(a), try toNumber(other));
     }
 
     fn bin(self: *Parser, op: Kind, a: Value, b: Value) Error!Value {
         if (op == .in) {
             if (b != .object) return error.InvalidOperands;
             return .{ .boolean = try self.propertyHas(.{ .object = b.object, .key = try self.propertyKey(a) }, false) };
+        }
+        if ((a == .symbol or b == .symbol) and a != .object and b != .object) {
+            const equal = Value.equal(a, b);
+            return switch (op) {
+                .eq, .loose_eq => .{ .boolean = equal },
+                .neq, .loose_neq => .{ .boolean = !equal },
+                else => error.SymbolTypeError,
+            };
         }
         if (a == .callable or b == .callable) {
             const equal = Value.equal(a, b);
@@ -4553,7 +4747,7 @@ const Parser = struct {
         return .{ .bigint = try bigint_core.apply(store, kind, try store.get(a.bigint), try store.get(b.bigint), &self.budget) };
     }
 
-    const Property = struct { object: heap.Ref, key: heap.Key };
+    const Property = struct { object: heap.Ref, key: heap.Key, primitive_receiver: ?Value = null };
 
     fn identifierName(tok: Token) bool {
         if (tok.bytes.len == 0 or std.ascii.isDigit(tok.bytes[0])) return false;
@@ -4593,15 +4787,30 @@ const Parser = struct {
 
     fn propertyKey(self: *Parser, value: Value) Error!heap.Key {
         if (value == .callable) return error.UnsupportedSyntax;
+        if (value == .symbol) return .{ .symbol = value.symbol };
         const primitive = if (value == .object) try self.stringPropertyPrimitive(value) else value;
+        if (primitive == .symbol) return .{ .symbol = primitive.symbol };
         const text = try self.jsString(primitive);
         return heap.Key.fromJsString(text.slice());
+    }
+
+    fn symbolPrimitiveOverride(self: *Parser, value: Value, hint: []const u8) Error!?Value {
+        if (value != .object or self.state.symbol_prototype == null) return null;
+        const hook: Property = .{ .object = value.object, .key = .{ .symbol = @backingInt(SymbolName.toPrimitive) } };
+        const present = (try self.locateProperty(hook, false)) orelse return null;
+        const method = try self.getLocated(present, value.object);
+        if (method == .undefined or method == .null) return null;
+        if (method != .callable) return self.raiseNativeException(.TypeError);
+        const result = try self.callFunction(method.callable, &.{.{ .string = try String.init(hint) }}, value);
+        if (result == .object or result == .callable) return self.raiseNativeException(.TypeError);
+        return result;
     }
 
     fn stringPropertyPrimitive(self: *Parser, object: Value) Error!Value {
         const owner = object.object;
         const boxed = try self.state.objects.boxedPrimitive(owner);
         const kind = try self.state.objects.kind(owner);
+        if (try self.symbolPrimitiveOverride(object, "string")) |primitive| return primitive;
         for ([_][]const u8{ "toString", "valueOf" }) |method| {
             const key = try heap.Key.fromAscii(method);
             const place: Property = .{ .object = owner, .key = key };
@@ -4652,6 +4861,7 @@ const Parser = struct {
             .boolean => "Boolean",
             .string => "String",
             .bigint => "BigInt",
+            .symbol => "Symbol",
             .callable => "Function",
             .object => tag: {
                 const ref = receiver.object;
@@ -4662,6 +4872,7 @@ const Parser = struct {
                 if (try self.state.objects.kind(ref) == .array) break :tag "Array";
                 if (try self.state.objects.errorClass(ref) != null) break :tag "Error";
                 if (try self.state.objects.boxedPrimitive(ref)) |primitive| {
+                    if (primitive == .symbol) break :tag "Object";
                     if (primitive != .bigint) break :tag try self.objectTag(primitive);
                     // BigInt's tag is inherited, unlike boxed Number/String.
                     // Mutation of its unmodeled prototype stays out of scope.
@@ -4690,7 +4901,16 @@ const Parser = struct {
 
     fn objectBaseString(self: *Parser, receiver: Value) Error!Value {
         var result = try String.init("[object ");
-        try result.append(try self.objectTag(receiver));
+        const tagged: Value = if (self.state.symbol_prototype != null or receiver == .symbol) blk: {
+            const owner = switch (receiver) {
+                .symbol => try self.symbolPrototype(),
+                .object => receiver.object,
+                .callable => (try self.reflectFunctionProperties(receiver.callable)) orelse break :blk .undefined,
+                else => break :blk .undefined,
+            };
+            break :blk try self.propertyGet(.{ .object = owner, .key = .{ .symbol = @backingInt(SymbolName.toStringTag) }, .primitive_receiver = if (receiver == .symbol or receiver == .callable) receiver else null });
+        } else .undefined;
+        try result.append(if (tagged == .string) tagged.string.slice() else try self.objectTag(receiver));
         try result.append("]");
         return .{ .string = result };
     }
@@ -4719,7 +4939,7 @@ const Parser = struct {
             .valueOf => switch (receiver) {
                 .undefined, .null => self.raiseNative(.TypeError),
                 .object, .callable => receiver,
-                else => .{ .object = try self.state.objects.createBox(receiver) },
+                else => .{ .object = try self.boxPrimitive(receiver) },
             },
             .hasOwnProperty, .propertyIsEnumerable => self.ownPropertyPredicate(receiver, try self.propertyKey(first), op == .propertyIsEnumerable),
             .isPrototypeOf => blk: {
@@ -4935,6 +5155,11 @@ const Parser = struct {
         if (try self.locateProperty(p, false)) |present| {
             if (p.key == .name and std.mem.eql(u8, p.key.name.slice(), "valueOf") and
                 try self.hasVirtualPrimitiveMethod(p.object, present)) return self.boxedValueMethod(p.object);
+            if (p.primitive_receiver) |receiver| {
+                if (!present.accessor) return present.value;
+                if (present.getter == .undefined) return .undefined;
+                return self.callFunction(present.getter.callable, &.{}, receiver);
+            }
             return self.getLocated(present, p.object);
         }
         if (try self.collectionSizeBrand(p)) |brand| {
@@ -5205,6 +5430,7 @@ const Parser = struct {
                 const unboxed: Value = switch (p) {
                     .number => .{ .number = try self.convertedNumber(wrapper) },
                     .string => .{ .string = try self.jsString(try self.stringPropertyPrimitive(wrapper)) },
+                    .symbol => wrapper,
                     else => p,
                 };
                 value = unboxed;
@@ -5213,6 +5439,7 @@ const Parser = struct {
         switch (value) {
             .undefined, .callable => return false,
             .bigint => return self.raiseNativeException(.TypeError),
+            .symbol => return false,
             .null => try writer.out.append("null"),
             .boolean => |b| try writer.out.append(if (b) "true" else "false"),
             .string => |s| try writer.quote(s),
@@ -5251,6 +5478,7 @@ const Parser = struct {
             var keys: [heap.max_own_keys]heap.Key = undefined;
             const order = if (writer.key_count) |n| writer.keys[0..n] else try self.state.objects.ownKeys(ref, true, &keys);
             for (order) |key| {
+                if (key == .symbol) continue;
                 const before = writer.out.len;
                 if (any) try writer.out.append(",");
                 try writer.newline(writer.depth);
@@ -5296,7 +5524,8 @@ const Parser = struct {
     }
 
     fn nonConstructibleIntrinsic(ref: CallableRef) bool {
-        return ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
+        return ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
+            ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
             ref.methodAs(StringMember, CallableRef.string_native_base) != null or
             ref.methodAs(ArrayMember, CallableRef.array_native_base) != null or
             ref.methodAs(MathMember, CallableRef.math_native_base) != null or
@@ -5323,6 +5552,7 @@ const Parser = struct {
     }
 
     fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
+        if (ref.methodAs(SymbolOp, CallableRef.symbol_native_base)) |op| return try self.symbolProperties(op);
         if (ref.methodAs(StaticBuiltin, CallableRef.static_native_base)) |method|
             return try self.nativeFunctionProperties(&self.state.static_functions[@backingInt(method)], method.name(), method.arity());
         if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |method| {
@@ -5459,7 +5689,7 @@ const Parser = struct {
                 try self.state.objects.preventExtensions(target.object);
                 return .{ .boolean = true };
             },
-            .ownKeys => return self.objectOwnKeys(target, false),
+            .ownKeys => return self.objectOwnKeysMode(target, .all),
             .getOwnPropertyDescriptor => return self.getOwnPropertyDescriptor(target, second),
             else => {},
         }
@@ -5527,6 +5757,16 @@ const Parser = struct {
     }
 
     fn propertySet(self: *Parser, p: Property, value: Value) Error!void {
+        if (p.primitive_receiver) |primitive| {
+            if (try self.locateProperty(p, false)) |found| {
+                if (found.accessor and found.setter != .undefined) {
+                    _ = try self.callFunction(found.setter.callable, &.{value}, primitive);
+                    return;
+                }
+            }
+            if (self.tokens.strict) _ = try self.raiseNative(.TypeError);
+            return;
+        }
         if (try self.collectionSizeBrand(p) != null and try self.locateProperty(p, false) == null) {
             if (self.tokens.strict) _ = try self.raiseNative(.TypeError);
             return;
@@ -5537,7 +5777,7 @@ const Parser = struct {
         }
         if (p.key.isLength() and try self.state.objects.kind(p.object) == .array) {
             if (value == .bigint or value == .object or value == .callable) return error.UnsupportedSyntax;
-            const n = toNumber(value);
+            const n = try toNumber(value);
             if (!std.math.isFinite(n) or n < 0 or n > 4294967295 or @trunc(n) != n) return error.InvalidOperands;
             self.state.objects.setLength(p.object, @intFromFloat(n)) catch |err| switch (err) {
                 error.PropertyNotWritable => if (self.tokens.strict) return self.raiseNativeException(.TypeError),
@@ -5594,7 +5834,7 @@ const Parser = struct {
     fn ownPropertyPredicate(self: *Parser, target: Value, key: heap.Key, enumerable: bool) Error!Value {
         const desc = switch (target) {
             .undefined, .null => return self.raiseNative(.TypeError),
-            .boolean, .number, .bigint => null, // wrappers for these primitives have no own properties
+            .boolean, .number, .bigint, .symbol => null, // wrappers for these primitives have no own properties
             .string => try stringOwnDescriptor(target.string, key),
             .object => blk: {
                 if (try self.state.objects.boxedPrimitive(target.object)) |primitive| {
@@ -5808,21 +6048,35 @@ const Parser = struct {
     }
 
     fn objectOwnKeys(self: *Parser, value: Value, enumerable: bool) Error!Value {
+        return self.objectOwnKeysMode(value, if (enumerable) .enumerable else .names);
+    }
+
+    fn objectOwnKeysMode(self: *Parser, value: Value, mode: enum { enumerable, names, all }) Error!Value {
         if (value == .undefined or value == .null) return self.raiseNativeException(.TypeError);
-        if (value == .boolean or value == .number or value == .bigint) return self.makeArray(&.{}, false);
+        if (value == .boolean or value == .number or value == .bigint or value == .symbol) return self.makeArray(&.{}, false);
         const source = try self.ordinaryDescriptorTarget(try self.makeBox(.Object, &.{value}));
         var keys: [heap.max_own_keys]heap.Key = undefined;
-        const selected = try self.exoticOwnKeys(source, enumerable, &keys);
+        const selected = try self.exoticOwnKeys(source, mode == .enumerable, &keys);
         const target = try self.state.objects.create(.array);
-        for (selected, 0..) |key, i| {
+        var i: u32 = 0;
+        for (selected) |key| {
+            if (key == .symbol) {
+                if (mode == .all) {
+                    try self.putOwn(target, .{ .index = i }, .{ .symbol = key.symbol });
+                    i += 1;
+                }
+                continue;
+            }
             const name = switch (key) {
+                .symbol => unreachable,
                 .name => |n| try String.fromCanonical(n.slice()),
                 .index => |index| blk: {
                     var scratch: [10]u8 = undefined;
                     break :blk try String.init(std.fmt.bufPrint(&scratch, "{d}", .{index}) catch unreachable);
                 },
             };
-            try self.state.objects.put(target, .{ .index = @intCast(i) }, .{ .string = name });
+            try self.state.objects.put(target, .{ .index = i }, .{ .string = name });
+            i += 1;
         }
         return .{ .object = target };
     }
@@ -5830,6 +6084,7 @@ const Parser = struct {
     fn keyString(key: heap.Key) Error!String {
         return switch (key) {
             .name => |name| String.fromCanonical(name.slice()),
+            .symbol => error.UnsupportedSyntax,
             .index => |index| blk: {
                 var bytes: [10]u8 = undefined;
                 break :blk String.init(std.fmt.bufPrint(&bytes, "{d}", .{index}) catch unreachable);
@@ -5908,6 +6163,7 @@ const Parser = struct {
         var index: u32 = 0;
         var scratch: [heap.max_own_keys]heap.Key = undefined;
         for (try self.exoticOwnKeys(source, true, &scratch)) |key| {
+            if (key == .symbol) continue;
             const property: Property = .{ .object = source, .key = key };
             const desc = (try self.ownDescriptor(source, key)) orelse continue;
             if (!desc.attributes.enumerable) continue;
@@ -5942,7 +6198,7 @@ const Parser = struct {
     fn fixtureVerifyProperty(self: *Parser, args: []const Value, host: Host) Error!Value {
         const verdict = host.fixture_heap_verdict orelse return error.HostRejected;
         if (!verdict(host.ctx, args.len >= 3)) return error.HostRejected;
-        if (args.len > 4 or args[1] != .string) return error.UnsupportedSyntax;
+        if (args.len > 4 or (args[1] != .string and args[1] != .symbol)) return error.UnsupportedSyntax;
         const owner = try self.ordinaryDescriptorTarget(args[0]);
         const key = try self.propertyKey(args[1]);
         const objects = &self.state.objects;
@@ -6071,7 +6327,7 @@ const Parser = struct {
 
     fn fixtureDescriptorCheck(self: *Parser, kind: DescriptorCheck, args: []const Value, host: Host) Error!Value {
         const verdict = host.fixture_heap_verdict orelse return error.HostRejected;
-        if (args.len < 2 or args[1] != .string or args.len > 4) return error.UnsupportedSyntax;
+        if (args.len < 2 or (args[1] != .string and args[1] != .symbol) or args.len > 4) return error.UnsupportedSyntax;
         const owner = try self.ordinaryDescriptorTarget(args[0]);
         const key = try self.propertyKey(args[1]);
         if (kind == .verifyEqualTo) {
@@ -6133,9 +6389,11 @@ const Parser = struct {
             if (!active) continue;
             const owner = if (receiver == .object) receiver.object else if (receiver == .callable)
                 (try self.reflectFunctionProperties(receiver.callable)) orelse return error.UnsupportedSyntax
+            else if (receiver == .symbol)
+                try self.symbolPrototype()
             else
                 return error.UnsupportedSyntax;
-            const property: Property = .{ .object = owner, .key = key };
+            const property: Property = .{ .object = owner, .key = key, .primitive_receiver = if (receiver == .symbol) receiver else null };
             if (receiver == .callable) {
                 if (try self.locateProperty(property, false)) |found| if (found.accessor) return error.UnsupportedSyntax;
             }
@@ -6222,7 +6480,7 @@ const Parser = struct {
         return switch (value) {
             .undefined, .null => self.raiseNativeException(.TypeError),
             .object => value.object,
-            .boolean, .number, .string => self.state.objects.createBox(value),
+            .boolean, .number, .string, .symbol => self.boxPrimitive(value),
             else => error.UnsupportedSyntax,
         };
     }
@@ -6981,6 +7239,28 @@ const Parser = struct {
                 const name = try self.advance();
                 break :blk try optionalPropertyIdentifier(name);
             } else try self.nextPropertyKey(active);
+            if (active and (receiver == .symbol or (receiver == .callable and receiver.callable.methodAs(SymbolOp, CallableRef.symbol_native_base) != null and
+                !(key == .name and (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"))))))
+            {
+                const target = if (receiver == .symbol) try self.symbolPrototype() else try self.symbolProperties(receiver.callable.methodAs(SymbolOp, CallableRef.symbol_native_base).?);
+                const location: Property = .{ .object = target, .key = key };
+                const member = if (try self.locateProperty(location, false)) |found|
+                    if (!found.accessor) found.value else if (found.getter == .undefined) .undefined else try self.callFunction(found.getter.callable, &.{}, receiver)
+                else if (receiver == .symbol)
+                    (try self.standardMember(location)) orelse .undefined
+                else
+                    .undefined;
+                if (try self.eat(.lparen)) {
+                    var storage: [max_args]Value = undefined;
+                    const args = try self.callArgs(&storage, true);
+                    if (member != .callable) return self.raiseNative(.TypeError);
+                    receiver = try self.callFunction(member.callable, args, receiver);
+                } else {
+                    this_value = receiver;
+                    receiver = member;
+                }
+                continue;
+            }
             if (active and receiver == .callable and isClassCallable(receiver.callable)) {
                 if (try self.classStaticMember(receiver.callable, key, receiver)) |member| {
                     if (try self.eat(.lparen)) {
@@ -7344,7 +7624,7 @@ const Parser = struct {
         const primitive = try self.hostedOrdinaryPrimitive(value, .number);
         if (primitive == .callable) return error.UnsupportedSyntax;
         if (primitive == .bigint) return self.raiseNativeException(.TypeError);
-        return toNumber(primitive);
+        return try toNumber(primitive);
     }
 
     fn stringIntrinsic(self: *Parser, method: StringMember, receiver: Value, args: []const Value) Error!Value {
@@ -7869,7 +8149,7 @@ const Parser = struct {
     fn staticCall(self: *Parser, op: StaticBuiltin, receiver: Value, args: []const Value) Error!Value {
         // Known function shapes stay visible, but these operations need
         // Symbol keys or asynchronous iteration, neither of which is admitted.
-        if (op == .@"Object.getOwnPropertySymbols" or op == .@"Array.fromAsync") return error.UnsupportedSyntax;
+        if (op == .@"Array.fromAsync") return error.UnsupportedSyntax;
         if ((op == .@"Array.from" or op == .@"Array.of") and receiver == .callable and
             receiver.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) != .Array and !nonConstructibleIntrinsic(receiver.callable))
             return error.UnsupportedSyntax; // Arbitrary constructors require the full [[Construct]] protocol.
@@ -7931,7 +8211,31 @@ const Parser = struct {
     }
 
     fn nativeConstructorMember(self: *Parser, initial: []const u8, active: bool) Error!?Value {
+        if (active and self.tok.kind == .dot) {
+            if (self.findBinding(initial)) |i| {
+                const base = try self.bindingValue(i);
+                if (base == .symbol) {
+                    const key = try self.nextPropertyKey(true);
+                    const proto = try self.symbolPrototype();
+                    return try self.propertyGet(.{ .object = proto, .key = key, .primitive_receiver = base });
+                }
+            }
+        }
         if (self.findBinding(initial) != null or self.declarations.findFunction(initial) != null) return null;
+        if (std.mem.eql(u8, initial, "Symbol") and self.tok.kind == .dot) {
+            const first = try self.nextPropertyKey(active);
+            if (!active) {
+                if (self.tok.kind == .dot) _ = try self.nextPropertyKey(false);
+                return .undefined;
+            }
+            const owner = try self.symbolProperties(.Symbol);
+            const first_value = try self.propertyGet(.{ .object = owner, .key = first });
+            if (self.tok.kind == .dot and first_value == .object) {
+                const key = try self.nextPropertyKey(true);
+                return try self.propertyGet(.{ .object = first_value.object, .key = key });
+            }
+            return first_value;
+        }
         if (globalStaticMember(initial)) |op| return staticCallable(op);
         if (try self.staticMemberLookahead()) |member| {
             if (staticMember(initial, member)) |op| {
@@ -7984,6 +8288,8 @@ const Parser = struct {
             }
             if (std.meta.stringToEnum(uri.Operation, initial)) |operation|
                 return self.valuePostfix(.{ .callable = CallableRef.method(uri.Operation, operation, CallableRef.uri_native_base) }, true);
+            if (std.mem.eql(u8, initial, "Symbol"))
+                return self.valuePostfix(symbolIntrinsic(.Symbol), true);
             if (std.mem.eql(u8, initial, "Reflect"))
                 return self.valuePostfix(try self.reflectNamespace(), true);
             if (std.meta.stringToEnum(CollectionKind, initial)) |kind|
@@ -8109,7 +8415,7 @@ const Parser = struct {
         if (try self.builtin(path, values)) |result| return self.valuePostfix(result, active);
         const host = self.host orelse return error.HostRejected;
         for (values) |value| {
-            if (value == .object or value == .callable) return error.HostRejected;
+            if (value == .object or value == .callable or value == .symbol) return error.HostRejected;
             if (value == .string and !std.unicode.utf8ValidateSlice(value.string.slice()) and
                 !(host.inspect_js_code_units and host.call_with_view != null)) return error.HostRejected;
         }
@@ -8120,7 +8426,7 @@ const Parser = struct {
             const call = host.call orelse return error.HostRejected;
             break :blk call(host.ctx, path, values) orelse return error.HostRejected;
         };
-        if (result == .bigint or result == .object or result == .callable) return error.HostRejected;
+        if (result == .bigint or result == .object or result == .callable or result == .symbol) return error.HostRejected;
         if (result == .string and (result.string.len > max_string or !std.unicode.utf8ValidateSlice(result.string.slice()))) return error.InvalidString;
         return self.valuePostfix(result, active);
     }
@@ -8378,13 +8684,14 @@ fn numberFromString(raw: []const u8) f64 {
     return floatFromText(bytes);
 }
 
-fn toNumber(value: Value) f64 {
+fn toNumber(value: Value) Error!f64 {
     return switch (value) {
         .undefined => std.math.nan(f64),
         .null => 0,
         .boolean => |v| if (v) 1 else 0,
         .number => |v| v,
         .string => |s| numberFromString(s.slice()),
+        .symbol => error.SymbolTypeError,
         .bigint, .object, .callable => unreachable,
     };
 }
@@ -8395,6 +8702,7 @@ fn toString(value: Value) Error!String {
         .undefined => return String.init("undefined"),
         .null => return String.init("null"),
         .bigint => return error.BigIntTypeError,
+        .symbol => return error.SymbolTypeError,
         .object, .callable => return error.UnsupportedSyntax,
         .boolean => |v| return String.init(if (v) "true" else "false"),
         .number => |n| {
@@ -8596,11 +8904,11 @@ const Builtin = enum {
 /// Scale before squaring so finite large or subnormal operands do not cause
 /// a spurious overflow or underflow. All arguments have passed ToNumber's
 /// exceptional-type check before this routine; Infinity outranks NaN.
-fn numberHypot(args: []const Value) f64 {
+fn numberHypot(args: []const Value) Error!f64 {
     var scale: f64 = 0;
     var nan = false;
     for (args) |arg| {
-        const x = @abs(toNumber(arg));
+        const x = @abs(try toNumber(arg));
         if (std.math.isInf(x)) return x;
         if (std.math.isNan(x)) nan = true else scale = @max(scale, x);
     }
@@ -8609,7 +8917,7 @@ fn numberHypot(args: []const Value) f64 {
     var sum: f64 = 0;
     var correction: f64 = 0;
     for (args) |arg| {
-        const t = toNumber(arg) / scale;
+        const t = try toNumber(arg) / scale;
         const term = t * t - correction;
         const next = sum + term;
         correction = (next - sum) - term;
@@ -8623,20 +8931,20 @@ fn invokeBuiltin(path: []const u8, args: []const Value) Error!?Value {
     const first: Value = if (args.len > 0) args[0] else .undefined;
     const second: Value = if (args.len > 1) args[1] else .undefined;
     switch (op) {
-        .Number => return .{ .number = if (args.len == 0) 0 else toNumber(first) },
+        .Number => return .{ .number = if (args.len == 0) 0 else try toNumber(first) },
         .Boolean => return .{ .boolean = first.truthy() },
         .String => return .{ .string = if (args.len == 0) try String.init("") else try toString(first) },
         .parseInt, .@"Number.parseInt" => {
             const s = try toString(first);
-            return .{ .number = parseInteger(s.slice(), toInt32(toNumber(second))) };
+            return .{ .number = parseInteger(s.slice(), toInt32(try toNumber(second))) };
         },
         .parseFloat, .@"Number.parseFloat" => {
             const s = try toString(first);
             const input = trimStart(s.slice());
             return .{ .number = floatFromText(input[0..decimalPrefix(input)]) };
         },
-        .isNaN => return .{ .boolean = std.math.isNan(toNumber(first)) },
-        .isFinite => return .{ .boolean = std.math.isFinite(toNumber(first)) },
+        .isNaN => return .{ .boolean = std.math.isNan(try toNumber(first)) },
+        .isFinite => return .{ .boolean = std.math.isFinite(try toNumber(first)) },
         .@"Number.isNaN" => return .{ .boolean = first == .number and std.math.isNan(first.number) },
         .@"Number.isFinite" => return .{ .boolean = first == .number and std.math.isFinite(first.number) },
         .@"Number.isInteger", .@"Number.isSafeInteger" => return .{ .boolean = first == .number and std.math.isFinite(first.number) and @trunc(first.number) == first.number and
@@ -8646,17 +8954,17 @@ fn invokeBuiltin(path: []const u8, args: []const Value) Error!?Value {
             const min = op == .@"Math.min";
             var result: f64 = if (min) std.math.inf(f64) else -std.math.inf(f64);
             for (args) |arg| {
-                const n = toNumber(arg);
+                const n = try toNumber(arg);
                 if (std.math.isNan(n)) return .{ .number = n };
                 if ((if (min) n < result else n > result) or
                     (n == 0 and result == 0 and std.math.signbit(n) == min)) result = n;
             }
             return .{ .number = result };
         },
-        .@"Math.hypot" => return .{ .number = numberHypot(args) },
+        .@"Math.hypot" => return .{ .number = try numberHypot(args) },
         else => {},
     }
-    const n = toNumber(first);
+    const n = try toNumber(first);
     return .{ .number = switch (op) {
         .@"Math.abs" => @abs(n),
         .@"Math.ceil" => @ceil(n),
@@ -8669,11 +8977,11 @@ fn invokeBuiltin(path: []const u8, args: []const Value) Error!?Value {
         },
         .@"Math.sign" => if (n == 0 or std.math.isNan(n)) n else if (n < 0) -1 else 1,
         .@"Math.fround" => @as(f32, @floatCast(n)),
-        .@"Math.pow" => numberPow(n, toNumber(second)),
+        .@"Math.pow" => numberPow(n, try toNumber(second)),
         .@"Math.sqrt" => @sqrt(n),
         .@"Math.cbrt" => std.math.cbrt(n),
         .@"Math.clz32" => @floatFromInt(@clz(@as(u32, @bitCast(toInt32(n))))),
-        .@"Math.imul" => @floatFromInt(toInt32(n) *% toInt32(toNumber(second))),
+        .@"Math.imul" => @floatFromInt(toInt32(n) *% toInt32(try toNumber(second))),
         .@"Math.f16round" => @as(f16, @floatCast(n)),
         .@"Math.exp" => @exp(n),
         .@"Math.expm1" => std.math.expm1(n),
@@ -8687,7 +8995,7 @@ fn invokeBuiltin(path: []const u8, args: []const Value) Error!?Value {
         .@"Math.asinh" => std.math.asinh(n),
         .@"Math.atan" => std.math.atan(n),
         .@"Math.atanh" => std.math.atanh(n),
-        .@"Math.atan2" => std.math.atan2(n, toNumber(second)),
+        .@"Math.atan2" => std.math.atan2(n, try toNumber(second)),
         .@"Math.cos" => @cos(n),
         .@"Math.cosh" => std.math.cosh(n),
         .@"Math.sin" => @sin(n),
@@ -8699,11 +9007,11 @@ fn invokeBuiltin(path: []const u8, args: []const Value) Error!?Value {
 }
 
 // ECMA-262 Abstract Equality stops at the represented primitive types.
-fn looseEqual(a: Value, b: Value) bool {
+fn looseEqual(a: Value, b: Value) Error!bool {
     if (std.meta.activeTag(a) == std.meta.activeTag(b)) return Value.equal(a, b);
     if (a == .null or a == .undefined or b == .null or b == .undefined)
         return (a == .null or a == .undefined) and (b == .null or b == .undefined);
-    return toNumber(a) == toNumber(b);
+    return try toNumber(a) == try toNumber(b);
 }
 
 fn stringOrder(a: String, b: String) Error!std.math.Order {
@@ -8724,8 +9032,8 @@ fn binary(op: Kind, a: Value, b: Value) Error!Value {
     switch (op) {
         .eq => return .{ .boolean = Value.equal(a, b) },
         .neq => return .{ .boolean = !Value.equal(a, b) },
-        .loose_eq => return .{ .boolean = looseEqual(a, b) },
-        .loose_neq => return .{ .boolean = !looseEqual(a, b) },
+        .loose_eq => return .{ .boolean = (try looseEqual(a, b)) },
+        .loose_neq => return .{ .boolean = !(try looseEqual(a, b)) },
         .plus => if (a == .string or b == .string) {
             var left = try toString(a);
             const right = try toString(b);
@@ -8744,8 +9052,8 @@ fn binary(op: Kind, a: Value, b: Value) Error!Value {
         },
         else => {},
     }
-    const x = toNumber(a);
-    const y = toNumber(b);
+    const x = try toNumber(a);
+    const y = try toNumber(b);
     return switch (op) {
         .plus => .{ .number = x + y },
         .minus => .{ .number = x - y },
@@ -10950,4 +11258,29 @@ test "logical assignments throw language brands and infer names without evaluati
         null,
     );
     try std.testing.expect(result.boolean);
+}
+
+test "symbol identity and registry survive committed runs but roll back failed allocations" {
+    var state: State = .{};
+    const outcome = try state.run("let s=Symbol.for('stable'); s===Symbol.for('stable') && s!==Symbol('stable');", null);
+    try std.testing.expect(outcome.boolean);
+    const prior = state.symbol_count;
+    try std.testing.expectError(error.ScriptThrow, state.run("Symbol.for('discarded'); throw new Error();", null));
+    try std.testing.expectEqual(prior, state.symbol_count);
+    const after = try state.run("s===Symbol.for('stable') && Symbol.keyFor(s)==='stable';", null);
+    try std.testing.expect(after.boolean);
+    try std.testing.expectEqual(prior, state.symbol_count);
+}
+
+test "symbol property reflection does not expose symbol keys as strings" {
+    var state: State = .{};
+    const outcome = try state.run(
+        "const a=Symbol('a');const b=Symbol('b');const target={k:1};target[b]=2;target[4]=3;target[a]=4;" ++
+            "const keys=Reflect.ownKeys(target);const symbols=Object.getOwnPropertySymbols(target);" ++
+            "keys.length===4 && keys[0]==='4' && keys[1]==='k' && keys[2]===b && keys[3]===a && " ++
+            "symbols.length===2 && symbols[0]===b && symbols[1]===a && Object.keys(target).length===2 && " ++
+            "Object.assign({},target)[a]===4;",
+        null,
+    );
+    try std.testing.expect(outcome.boolean);
 }
