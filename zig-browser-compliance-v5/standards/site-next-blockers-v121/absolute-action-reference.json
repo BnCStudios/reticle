@@ -1,0 +1,358 @@
+{
+  "passes": [
+    {
+      "variant": "ua-default",
+      "width": 240,
+      "name": "Close",
+      "box": {
+        "x": 208,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "6af52921a582248baad2599c69a16c4d7f03cea91c1abb2a952a7174948caf95",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "ua-default",
+      "width": 380,
+      "name": "Close",
+      "box": {
+        "x": 348,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "446658b4e9b8b0c66271444e2c98bae66d4f347d82e9f13e177b23377f93b690",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "ua-default",
+      "width": 720,
+      "name": "Close",
+      "box": {
+        "x": 688,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "798c7c7bdc1c28b828ec5e5cd67deb5276fc202017d472629060c7f83c3f8efa",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "alternate-size",
+      "width": 240,
+      "name": "Dismiss",
+      "box": {
+        "x": 194,
+        "y": 15,
+        "width": 38,
+        "height": 28
+      },
+      "whole_rgb": "6af52921a582248baad2599c69a16c4d7f03cea91c1abb2a952a7174948caf95",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "alternate-size",
+      "width": 380,
+      "name": "Dismiss",
+      "box": {
+        "x": 334,
+        "y": 15,
+        "width": 38,
+        "height": 28
+      },
+      "whole_rgb": "446658b4e9b8b0c66271444e2c98bae66d4f347d82e9f13e177b23377f93b690",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "alternate-size",
+      "width": 720,
+      "name": "Dismiss",
+      "box": {
+        "x": 674,
+        "y": 15,
+        "width": 38,
+        "height": 28
+      },
+      "whole_rgb": "798c7c7bdc1c28b828ec5e5cd67deb5276fc202017d472629060c7f83c3f8efa",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "fits-away",
+      "width": 240,
+      "name": "Accept invitation",
+      "box": {
+        "x": 208,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "6af52921a582248baad2599c69a16c4d7f03cea91c1abb2a952a7174948caf95",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "fits-away",
+      "width": 380,
+      "name": "Accept invitation",
+      "box": {
+        "x": 348,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "446658b4e9b8b0c66271444e2c98bae66d4f347d82e9f13e177b23377f93b690",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "fits-away",
+      "width": 720,
+      "name": "Accept invitation",
+      "box": {
+        "x": 688,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "798c7c7bdc1c28b828ec5e5cd67deb5276fc202017d472629060c7f83c3f8efa",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "different-parent",
+      "width": 240,
+      "name": "Dismiss",
+      "box": {
+        "x": 197,
+        "y": 29,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "244442eb0c9953e74b13c0c2c0eb3262737071a93b3b9d4fde353099a86bb0e8",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "different-parent",
+      "width": 380,
+      "name": "Dismiss",
+      "box": {
+        "x": 337,
+        "y": 29,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "5e2221497c3d241ac5f669ef801893588f187627bd9bbde0b658b73cf40012ca",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "different-parent",
+      "width": 720,
+      "name": "Dismiss",
+      "box": {
+        "x": 677,
+        "y": 29,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "36c37c11d832b85e809d42484f67fab101898d693d2f158ee65b7e3df905f1ad",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "exact-inset",
+      "width": 240,
+      "name": "Close details",
+      "box": {
+        "x": 216,
+        "y": 13,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "6af52921a582248baad2599c69a16c4d7f03cea91c1abb2a952a7174948caf95",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "exact-inset",
+      "width": 380,
+      "name": "Close details",
+      "box": {
+        "x": 356,
+        "y": 13,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "446658b4e9b8b0c66271444e2c98bae66d4f347d82e9f13e177b23377f93b690",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "exact-inset",
+      "width": 720,
+      "name": "Close details",
+      "box": {
+        "x": 696,
+        "y": 13,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "798c7c7bdc1c28b828ec5e5cd67deb5276fc202017d472629060c7f83c3f8efa",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "explicit-accessible-name",
+      "width": 240,
+      "name": "Continue",
+      "box": {
+        "x": 208,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "6af52921a582248baad2599c69a16c4d7f03cea91c1abb2a952a7174948caf95",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "explicit-accessible-name",
+      "width": 380,
+      "name": "Continue",
+      "box": {
+        "x": 348,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "446658b4e9b8b0c66271444e2c98bae66d4f347d82e9f13e177b23377f93b690",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "explicit-accessible-name",
+      "width": 720,
+      "name": "Continue",
+      "box": {
+        "x": 688,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "798c7c7bdc1c28b828ec5e5cd67deb5276fc202017d472629060c7f83c3f8efa",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "empty-arialabel-falls-back",
+      "width": 240,
+      "name": "Close",
+      "box": {
+        "x": 208,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "6af52921a582248baad2599c69a16c4d7f03cea91c1abb2a952a7174948caf95",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "empty-arialabel-falls-back",
+      "width": 380,
+      "name": "Close",
+      "box": {
+        "x": 348,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "446658b4e9b8b0c66271444e2c98bae66d4f347d82e9f13e177b23377f93b690",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    },
+    {
+      "variant": "empty-arialabel-falls-back",
+      "width": 720,
+      "name": "Close",
+      "box": {
+        "x": 688,
+        "y": 15,
+        "width": 24,
+        "height": 24
+      },
+      "whole_rgb": "798c7c7bdc1c28b828ec5e5cd67deb5276fc202017d472629060c7f83c3f8efa",
+      "stock_hit": true,
+      "stock_tab_focus": true,
+      "native_action": true
+    }
+  ],
+  "refusals": [
+    {
+      "case": "partly-visible",
+      "error": "zig-styled-browser: UnsupportedTextIndent"
+    },
+    {
+      "case": "ordinary-wrap",
+      "error": "zig-styled-browser: UnsupportedTextIndent"
+    },
+    {
+      "case": "child-element",
+      "error": "zig-styled-browser: UnsupportedTextIndent"
+    },
+    {
+      "case": "overflow-visible",
+      "error": "zig-styled-browser: UnsupportedTextIndent"
+    },
+    {
+      "case": "disabled",
+      "error": "zig-styled-browser: UnsupportedAuthorAppearanceScope"
+    },
+    {
+      "case": "native-border",
+      "error": "zig-styled-browser: UnsupportedAuthorAppearanceScope"
+    },
+    {
+      "case": "fractional-parent",
+      "error": "zig-styled-browser: UnsupportedFractionalPosition"
+    },
+    {
+      "case": "outside-parent",
+      "error": "zig-styled-browser: UnsupportedPositionActions"
+    },
+    {
+      "case": "overlapping-action",
+      "error": "zig-styled-browser: UnsupportedPositionActions"
+    }
+  ],
+  "renderer": "a6c04d758b9d8a1a57fbefc2085b00c318253168934976d63090772df83a9ff1"
+}

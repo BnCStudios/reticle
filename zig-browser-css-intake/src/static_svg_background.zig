@@ -196,6 +196,10 @@ fn verifyHostedMetadata(name: []const u8, value: []const u8) !void {
 /// references, arbitrary styles/scripts, transforms, strokes, groups, masks and clips.
 /// Namespace, explicit attributes and a finite path grammar are all checked.
 pub fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsic {
+    return readHostedSvgWithInitialColor(bytes, expected, null);
+}
+
+fn readHostedSvgWithInitialColor(bytes: []const u8, expected: ?ExpectedDimensions, initial_color: ?cascade.Color) !Intrinsic {
     if (bytes.len == 0 or bytes.len > 8192) return error.UnsupportedBackgroundSvg;
     for (bytes) |c| if ((c < 0x20 and (c != ' ' and c != '\t' and c != '\n' and c != '\r')) or c > 0x7e) return error.UnsupportedBackgroundSvg;
     var raw = bytes;
@@ -259,6 +263,7 @@ pub fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsi
             return error.UnsupportedBackgroundSvg;
         } else .nonzero;
         if (paint == .none) continue;
+        if (paint == .current_color) paint = .{ .rgb = initial_color orelse return error.UnsupportedBackgroundSvg };
         if (paint != .rgb) return error.UnsupportedBackgroundSvg;
         picture.paths[picture.count] = .{ .data = data, .rule = rule, .paint = paint.rgb };
         picture.count += 1;
@@ -271,6 +276,17 @@ pub fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsi
 /// available, type-checked, source/route/SHA-bound body from the host.
 pub fn realizeHosted(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, bytes: []const u8, expected: ?ExpectedDimensions) !Result {
     return realizeIntrinsic(style, box, border, em, rem, try readHostedSvg(bytes, expected), null);
+}
+
+/// A separate SVG image document does not inherit the embedding control's
+/// CSS color. Authenticated path-only SVGs cannot declare color; a caller
+/// that proved the stock light color scheme may resolve currentColor to
+/// that independent image document's initial CanvasText.
+pub fn realizeLightHostedControl(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, bytes: []const u8) !Result {
+    if (!box.actionable or box.line_count != 0 or (style.background_attachment orelse .scroll) != .scroll)
+        return error.UnsupportedBackgroundSvg;
+    const initial = cascade.systemRgb(.canvas_text, .light);
+    return realizeIntrinsic(style, box, border, em, rem, try readHostedSvgWithInitialColor(bytes, null, initial), null);
 }
 
 fn offset(raw: []const u8, extent: f64, em: f64, rem: f64) Error!f64 {

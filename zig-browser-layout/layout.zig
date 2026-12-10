@@ -437,6 +437,7 @@ pub const Block = struct {
     inline_grid_line: ?[2]i32 = null,
     blockified_grid_text: bool = false,
     clipped_initial_indent: ?i32 = null,
+    clipped_control_label: bool = false,
     /// Preorder index of the direct normal-flow containing block.
     flow_parent: ?usize = null,
     // Transaction-internal auto cross-size from real ordinary flex-item
@@ -3039,7 +3040,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             (if (block.replaced_line) |line| line.height_64 else if (block.measured_compound_row) |row| row.height_64 else block.flex_flow_height_64 orelse 0);
         if (block.clipped_initial_indent) |indent| {
             const now = block.font orelse return error.UnsupportedTextIndent;
-            if (indent >= 0 or block.white_space != .nowrap or block.kind != .text or block.text.len == 0 or
+            if (indent >= 0 or block.white_space != .nowrap or
+                (block.kind != .text and !block.clipped_control_label) or block.text.len == 0 or
                 block.forced_break or columns != null or block.flex_item or block.inline_metric_runs.len != 0 or
                 block.replaced_line != null or model.content_height == null)
                 return error.UnsupportedTextIndent;
@@ -3052,7 +3054,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 return error.UnsupportedTextIndent;
             // The line still consumes its normal block-axis extent even
             // though all of its proved ink lies left of the clipping edge.
-            content_64 = now.advanceY();
+            content_64 = if (block.clipped_control_label) 0 else now.advanceY();
         }
         // A flex item's tentative block width isn't its used width. The
         // flex solver reflows supported text after main sizing has finished.

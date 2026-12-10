@@ -539,6 +539,8 @@ pub const Element = struct {
     enabled: bool = false,
     checked: bool = false,
     checked_unproved: bool = false,
+    // null means no authority over the current form value.
+    placeholder_shown: ?bool = null,
     /// Non-HTML or unproved link-capable elements remain null.
     history_free_hyperlink: ?bool = null,
     focus: ?bool = null,
@@ -587,7 +589,7 @@ pub const Element = struct {
     }
 };
 
-const Pseudo = enum { root, archive_document_unmatched_host, proof_hover, empty, disabled, enabled, checked, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
+const Pseudo = enum { root, archive_document_unmatched_host, proof_hover, empty, disabled, enabled, checked, placeholder_shown, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
 const Nth = struct {
     a: i32,
     b: i32,
@@ -768,6 +770,10 @@ const Compound = struct {
                     .enabled => element.enabled,
                     .disabled => element.disabled,
                     .checked => if (element.checked_unproved) return error.UnsupportedSelector else element.checked,
+                    .placeholder_shown => if (!element.nameEqual(element.tag, "input") and !element.nameEqual(element.tag, "textarea"))
+                        false
+                    else
+                        (element.placeholder_shown orelse return error.UnsupportedSelector),
                     .focus => element.focus orelse return error.UnsupportedSelector,
                     .focus_within => element.focus_within orelse return error.UnsupportedSelector,
                     .first_child => element.first_child,
@@ -2425,7 +2431,7 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                         .{ "root", .root },                 .{ "empty", .empty },               .{ "checked", .checked },             .{ "enabled", .enabled },
                         .{ "disabled", .disabled },         .{ "first-child", .first_child },   .{ "last-child", .last_child },       .{ "only-child", .only_child },
                         .{ "focus", .focus },               .{ "focus-within", .focus_within }, .{ "first-of-type", .first_of_type }, .{ "last-of-type", .last_of_type },
-                        .{ "only-of-type", .only_of_type },
+                        .{ "only-of-type", .only_of_type }, .{ "placeholder-shown", .placeholder_shown },
                     }) catch return error.UnsupportedSelector };
                     out.tests_count += 1;
                 }

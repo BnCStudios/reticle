@@ -1143,6 +1143,7 @@ const Plan = struct {
     blockified_grid_text: bool = false,
     grid_item_at_start: bool = false,
     clipped_initial_indent: ?i32 = null,
+    clipped_control_label: bool = false,
     closed_select: bool = false,
     paint_font_px: f64 = cascade.initial_font_px,
     paint_root_font_px: f64 = cascade.initial_font_px,
@@ -3706,7 +3707,9 @@ const BodyFlow = struct {
         }
         if (!any_positioned) return self.apply(blocks, opt, boxes, lines, body, body_precise);
         // Navigation and text selection are not claimed across overlapping layers.
-        for (blocks) |block| if (block.kind != .text) return error.UnsupportedPositionActions;
+        for (blocks, placements) |block, placement|
+            if (block.kind != .text and (!block.clipped_control_label or placement.position != .absolute))
+                return error.UnsupportedPositionActions;
         var result = try self.apply(normal_blocks[0..count], opt, normal_boxes[0..count], lines, body, body_precise);
         for (normal_boxes[0..count], normal_indices[0..count]) |box, original| boxes[original] = box;
         const unit = layout.subpixels_per_px;
@@ -3844,6 +3847,16 @@ const BodyFlow = struct {
                 const x = try positioned.axisOrigin(.{ .before = l, .after = r }, containing.width, box.rect.width, margin.left, margin.right, placement.auto_left, placement.auto_right, auto_x, .horizontal);
                 const y = try positioned.axisOrigin(.{ .before = t, .after = b }, containing.height, box.rect.height, margin.top, margin.bottom, placement.auto_top, placement.auto_bottom, auto_y, .vertical);
                 try positioned.shift(&box, lines, @as(i64, containing.x) + x, @as(i64, containing.y) + y, opt);
+                if (block.clipped_control_label) {
+                    // Only the proved single leaf can regain the action
+                    // from the shifted border box. It may not escape its
+                    // containing block or depend on partial viewport hits.
+                    if (box.line_count != 0 or block.disabled or
+                        !containmentRect(containing, box.rect) or
+                        !containmentRect(.{ .x = 0, .y = opt.scroll_y, .width = opt.width, .height = opt.height }, box.rect))
+                        return error.UnsupportedPositionActions;
+                    box.actionable = true;
+                }
                 result.lines_written += got.lines_written;
                 boxes[index] = box;
             },
@@ -4107,8 +4120,8 @@ fn ordinaryExplicitButton(attrs: []const cascade.Attribute) bool {
 /// native drawing for this independently styled, enabled button. This
 /// receipt is paint-only: placement, label clipping, resources and input
 /// behavior must still pass their own validation.
-fn stockAuthorAbsoluteButton(style: cascade.Style, attrs: []const cascade.Attribute) bool {
-    if (style.appearance != .auto or !ordinaryExplicitButton(attrs) or style.position != .absolute or
+fn stockAuthorButtonSurface(style: cascade.Style, attrs: []const cascade.Attribute) bool {
+    if (style.appearance != .auto or !ordinaryExplicitButton(attrs) or
         (style.display != null and style.display != .block and style.display != .inline_block) or
         (style.box_sizing orelse .border_box) != .border_box or style.width == null or style.width.? != .px or style.width.?.px == 0 or
         fixedHeight(style.height) == null or fixedHeight(style.height).? == 0 or
@@ -4841,10 +4854,27 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const fixed_stock_interaction = receipt != null and attrs == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
         prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
-    if (fixed_stock_interaction) for (indexes) |*info| {
+    const initial_form_state = fixed_stock_interaction and options.scroll_y == 0 and !prefs.navigation_links and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml and prefs.authored_container_generation == null;
+    if (fixed_stock_interaction) for (indexes, 0..) |*info, i| {
         const element = if (info.element) |*e| e else continue;
         element.focus = false;
         element.focus_within = false;
+        if (initial_form_state and isAny(element.tag, &.{ "input", "textarea" })) exact: {
+            var ancestor = doc.nodes[i].parent;
+            while (ancestor) |parent| : (ancestor = doc.nodes[parent].parent)
+                if (isAny(doc.nodes[parent].value, &.{ "svg", "math", "template", "noscript" })) break :exact;
+            const state = @import("initial_placeholder.zig");
+            if (dom.eq(element.tag, "input")) {
+                element.placeholder_shown = state.input(element.attributes);
+            } else {
+                const rcdata = if (i + 1 < doc.nodes.len and doc.nodes[i + 1].parent == @as(u16, @intCast(i))) raw: {
+                    if (doc.nodes[i + 1].kind != .text) break :exact;
+                    break :raw doc.nodes[i + 1].value;
+                } else "";
+                element.placeholder_shown = state.textarea(element.attributes, rcdata);
+            }
+        }
         if (dom.eq(element.tag, "option")) element.checked_unproved = true;
         if (dom.eq(element.tag, "input")) {
             const kind = info.attrs.kind orelse continue;
@@ -5669,16 +5699,19 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         continue;
                     }
                 }
-                const author_absolute_button = button and !state.hidden and !element.disabled and
+                const author_custom_button = button and !state.hidden and !element.disabled and
                     fixed_stock_interaction and fixed_author_control_scope and !prefs.navigation_links and !flex_item and !grid_item and
                     !generated.active() and generated.first_letter == null and
-                    stockAuthorAbsoluteButton(style, indexes[i].element.?.attributes);
-                if (author_absolute_button) {
+                    stockAuthorButtonSurface(style, indexes[i].element.?.attributes) and
+                    (style.position == .absolute or ((style.position orelse .static) == .static and style.display == .block and
+                    isDirectBodyChild(doc, i, body_index) and
+                    (style.text_indent orelse 0) < 0 and style.overflow_x == .hidden and style.overflow_y == .hidden));
+                if (author_custom_button) {
                     // Both stock automatic appearance and the unthemed
                     // author-painted HTML button use the UA border-box default.
                     if (style.box_sizing == null) style.box_sizing = .border_box;
                 }
-                if (style.appearance != null and style.display != .none and !closed_select and !author_absolute_button) {
+                if (style.appearance != null and style.display != .none and !closed_select and !author_custom_button) {
                     if (node_attrs.hidden or !authorButtonPaintProven(style, tag, fixed_author_control_scope and empty_element and
                         (container_button or isDirectBodyChild(doc, i, body_index)) and !generated.active() and generated.first_letter == null))
                         return error.UnsupportedAuthorAppearanceScope;
@@ -5933,10 +5966,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const child = i + 1;
                         if (amount > 0 or !fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
                             !hidden_bfc or state.button or container_stage != null or generated.active() or generated.first_letter != null or
-                            generated_scope_count != 0 or style.display != .block or !isAny(tag, &.{ "div", "a", "p" }) or
+                            generated_scope_count != 0 or (!author_custom_button and
+                            (style.display != .block or !isAny(tag, &.{ "div", "a", "p" }) or (style.position orelse .static) != .static)) or
                             style.width == null or style.width.? != .px or style.height == null or style.height.? != .px or
                             (style.white_space orelse .normal) != .nowrap or style.direction == .rtl or hasTranslation(style) or
-                            (style.position orelse .static) != .static or (style.text_transform orelse .none) != .none or
+                            (style.text_transform orelse .none) != .none or
                             (style.text_align orelse .start) != .left and (style.text_align orelse .start) != .start or
                             (style.text_align_last orelse .auto) != .auto or (style.text_decoration_line orelse .none) != .none or
                             child >= doc.nodes.len or doc.nodes[child].parent != @as(?u16, @intCast(i)) or
@@ -6003,7 +6037,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             return error.UnsupportedMulticolScope;
                     }
                     const is_multicol = style.hasColumns();
-                    const is_flow_root = style.display == .flow_root or hidden_bfc or paint_containment;
+                    const clipped_control_label = author_custom_button and clipped_initial_indent != null;
+                    // A fixed one-text-child control has no descendant flow to lay out. Its
+                    // hidden overflow remains a separate shaped-ink proof, not a generic BFC.
+                    const is_flow_root = style.display == .flow_root or (hidden_bfc and !clipped_control_label) or paint_containment;
                     const is_float = (style.float orelse .none) != .none;
                     const clear = (style.clear orelse .none) != .none;
                     if (clear and !is_float and !is_flow_root and state.owner == null and trusted and standards_body and
@@ -6138,9 +6175,19 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         break :isolated overlay;
                     };
                     if (position != .static) {
-                        if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or (is_flex and !sticky_flex_host) or
+                        const absolute_clipped_control = clipped_control_label and position == .absolute and
+                            !isDirectBodyChild(doc, i, body_index) and state.positioned_parent != null and
+                            state.owner == state.positioned_parent and node.parent != null and
+                            plans[state.positioned_parent.?].id == node.parent.? + 1 and
+                            plans[state.positioned_parent.?].style.position == .relative and
+                            stickyViewportVisible(plans[state.positioned_parent.?].style) and
+                            !isAutoPositionInset(style.right) and !isAutoPositionInset(style.top) and
+                            isAutoPositionInset(style.left) and isAutoPositionInset(style.bottom) and
+                            style.z_index == null and options.scroll_y == 0;
+                        if (absolute_clipped_control) style.display = .block;
+                        if (!standards_body or unproved_direction or (button and !absolute_clipped_control) or horizontal_rule or flex_item or (is_flex and !sticky_flex_host) or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
-                            !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" }))
+                            (!absolute_clipped_control and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p", "span" })))
                             return error.UnsupportedPositionScope;
                         if (position == .absolute and !isDirectBodyChild(doc, i, body_index)) {
                             const anchor = state.positioned_parent;
@@ -6837,6 +6884,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         plans[state.owner.?].flow_root = is_flow_root or sizeContainer(style);
                         plans[state.owner.?].overflow_hidden_bfc = hidden_bfc;
                         plans[state.owner.?].clipped_initial_indent = clipped_initial_indent;
+                        plans[state.owner.?].clipped_control_label = clipped_control_label;
+                        if (clipped_control_label) for (element.attributes) |attribute| {
+                            if (!dom.eq(attribute.name, "aria-label")) continue;
+                            const control = &plans[state.owner.?];
+                            // An empty author name falls back to descendant
+                            // text; do not erase that text or its action name.
+                            if (dom.trim(attribute.value).len != 0) {
+                                if (control.clipped_action_name != null) return error.UnsupportedClippedActionLabel;
+                                control.clipped_action_name = attribute.value;
+                            }
+                        };
                         plans[state.owner.?].paint_containment = paint_containment;
                         plans[state.owner.?].auto_visibility = auto_visibility;
                         plans[state.owner.?].intrinsic_height = if (style.contain_intrinsic_height) |intrinsic|
@@ -7270,7 +7328,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             plan.white_space == .pre_line or plan.white_space == .break_spaces;
         const metrics: ?*layout.TextMetrics = if (prefs.text_metrics) |provider| metrics: {
             if (text.len == 0) break :metrics null;
-            if (plan.block) return error.UnsupportedTrustedControlTypography;
+            if (plan.block and !plan.clipped_control_label) return error.UnsupportedTrustedControlTypography;
             const stored = try variable_storage.allocator().create(layout.TextMetrics);
             const strut = ownerComputed(plan, states, body_strut);
             if (provider.position_ascii) |position| {
@@ -7287,7 +7345,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     plan.columns == null and plan.navigation_href == null and plan.first_letter == null and strut.style.direction != .rtl and
                     no_decoration_ink and
                     (plan.style.text_transform orelse .none) == .none and (plan.style.text_align orelse .start) != .justify and
-                    (plan.style.text_align_last orelse .auto) != .justify and (plan.style.position orelse .static) == .static and !hasTranslation(plan.style);
+                    (plan.style.text_align_last orelse .auto) != .justify and ((plan.style.position orelse .static) == .static or plan.clipped_control_label) and !hasTranslation(plan.style);
                 const direct_leaf = bounded_scope and source_index + 1 < doc.nodes.len and
                     doc.nodes[source_index + 1].parent == @as(u16, @intCast(source_index)) and
                     doc.nodes[source_index + 1].kind == .text and
@@ -7462,6 +7520,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .inline_metric_runs = typed_runs,
             .blockified_grid_text = plan.blockified_grid_text,
             .clipped_initial_indent = plan.clipped_initial_indent,
+            .clipped_control_label = plan.clipped_control_label,
             .inline_grid_line = if (plan.solitary_inline_grid) blk: {
                 var parent_strut = body_strut.computed;
                 parent_strut.style.letter_spacing = null;
@@ -8139,8 +8198,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         var bg_svg_bytes: [4096]u8 = undefined;
         const resolved_background = bg: {
             if (!hasBackgroundImage(plan.style) or hiddenVisibility(plan.style)) break :bg null;
+            const hosted = plan.style.background_image.?.hosted_svg;
+            const light_hosted_control = plan.clipped_control_label and placements[i].position == .absolute and
+                hosted != null and prefs.color == .light and (plan.style.color_scheme orelse .light) == .light;
             if (receipt == null or !standards_body or !fixed_stock_interaction or
-                plan.generated or plan.block or box.actionable or plan.svg_picture != null or
+                plan.generated or ((plan.block or box.actionable) and !light_hosted_control) or plan.svg_picture != null or
                 (plan.style.opacity orelse 1) != 1 or hasTranslation(plan.style))
                 return error.UnsupportedBackgroundSvgScope;
             const border = if (plan.border_edges) |edges| edges.widths() else layout.Insets{
@@ -8176,8 +8238,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 next.background_svgs[i] = .{ .conic = .{ .gradient = gradient, .rect = box.rect, .radius = @intFromFloat(radii[0].x) } };
                 break :bg null;
             }
-            if (plan.style.background_image.?.hosted_svg) |bytes|
-                break :bg try static_svg_background.realizeHosted(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, bytes, null);
+            if (hosted) |bytes| break :bg if (light_hosted_control)
+                try static_svg_background.realizeLightHostedControl(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, bytes)
+            else
+                try static_svg_background.realizeHosted(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, bytes, null);
             const attachment = plan.style.background_attachment orelse .scroll;
             if (plan.style.background_image.?.repeating_diagonal_315) |ink| {
                 if (attachment == .fixed) {
@@ -8412,6 +8476,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     }
     if (isolation_host_count != 0)
         try certifyUnchangedIsolation(doc, next, isolation_hosts[0..isolation_host_count]);
+    for (plans[0..count], placements[0..count], 0..) |plan, placement, i| {
+        if (!plan.clipped_control_label or placement.position != .absolute) continue;
+        const control = next.boxes[i];
+        const rect = control.geometry.visible orelse return error.UnsupportedPositionActions;
+        for (next.boxes[0..next.result.boxes_written], 0..) |above, j| {
+            if (i == j or above.paint_order < control.paint_order or
+                (above.paint_order == control.paint_order and j < i)) continue;
+            if (above.geometry.visible) |visible| if (intersects(rect, visible))
+                return error.UnsupportedPositionActions;
+        }
+    }
     out.* = next.*;
 }
 

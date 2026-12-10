@@ -1,0 +1,129 @@
+[
+  {
+    "case": "text empty, placeholder empty",
+    "chromium": {
+      "value": "",
+      "state": true,
+      "color": "rgb(0, 255, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "text space stays authored",
+    "chromium": {
+      "value": " ",
+      "state": false,
+      "color": "rgb(255, 0, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "search newlines stripped",
+    "chromium": {
+      "value": "",
+      "state": true,
+      "color": "rgb(0, 255, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "email whitespace strips",
+    "chromium": {
+      "value": "",
+      "state": true,
+      "color": "rgb(0, 255, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "text value no placeholder",
+    "chromium": {
+      "value": "",
+      "state": false,
+      "color": "rgb(255, 0, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "hidden mode not a text control",
+    "chromium": {
+      "value": "",
+      "state": false,
+      "color": "rgb(255, 0, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "number sanitizer rejects leading plus",
+    "chromium": {
+      "value": "",
+      "state": true,
+      "color": "rgb(0, 255, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "number valid exponent",
+    "chromium": {
+      "value": "1e+2",
+      "state": false,
+      "color": "rgb(255, 0, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "unknown type falls back to text",
+    "chromium": {
+      "value": "",
+      "state": true,
+      "color": "rgb(0, 255, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "textarea discards exactly one first newline",
+    "chromium": {
+      "value": "",
+      "state": true,
+      "color": "rgb(0, 255, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "textarea retains second newline",
+    "chromium": {
+      "value": "\n",
+      "state": false,
+      "color": "rgb(255, 0, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "textarea value attribute not actual text",
+    "chromium": {
+      "value": "",
+      "state": true,
+      "color": "rgb(0, 255, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "non-control with matching class never placeholder",
+    "chromium": {
+      "value": null,
+      "state": false,
+      "color": "rgb(255, 0, 0)"
+    },
+    "differing_pixels": 0
+  },
+  {
+    "case": "unproved textarea entity value",
+    "exit": 1,
+    "diagnostic": "CSS admission did not certify the frame: UnsupportedSelector\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSelector"
+  },
+  {
+    "case": "unsanitized local state",
+    "exit": 1,
+    "diagnostic": "CSS admission did not certify the frame: UnsupportedSelector\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSelector"
+  }
+]
