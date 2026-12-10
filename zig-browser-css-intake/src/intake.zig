@@ -3849,11 +3849,16 @@ fn weightFor(computed: cascade.Computed) f64 {
     return computed.style.font_weight orelse 400;
 }
 
+fn usedFontFeatures(computed: cascade.Computed) cascade.FontFeatures {
+    return (computed.style.font_feature_settings orelse cascade.FontFeatures{}).withTabular(computed.style.font_variant_numeric == .tabular);
+}
+
 fn compatibleTextRun(owner: cascade.Computed, descendant: cascade.Computed) !void {
     if (owner.font_px != descendant.font_px or
         (owner.style.letter_spacing orelse 0) != (descendant.style.letter_spacing orelse 0) or
         !std.meta.eql(owner.style.font_family, descendant.style.font_family) or
         (owner.style.font_variant_ligatures orelse .normal) != (descendant.style.font_variant_ligatures orelse .normal) or
+        !std.meta.eql(usedFontFeatures(owner), usedFontFeatures(descendant)) or
         !std.meta.eql(owner.style.line_height, descendant.style.line_height))
         return error.UnsupportedMixedFontRun;
 }
@@ -3870,7 +3875,7 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
     if ((computed.style.letter_spacing orelse 0) != 0) return error.UnsupportedLetterSpacingScope;
     // Optional-feature suppression must enter a verified shaping callback
     // on multi-character runs, rather than be ignored by advance-only text.
-    if (!(computed.style.font_feature_settings orelse cascade.FontFeatures{}).isNormal())
+    if (!usedFontFeatures(computed).isNormal())
         return error.UnsupportedFontFeatureScope;
     if (computed.style.font_variant_ligatures == .none and text.len > 1)
         return error.UnsupportedFontLigatureScope;
@@ -3921,7 +3926,7 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
             false,
         .allow_ahem = allow_ahem,
         .ligatures = computed.style.font_variant_ligatures orelse .normal,
-        .features = computed.style.font_feature_settings orelse .{},
+        .features = usedFontFeatures(computed),
     }) orelse return if (has_latin) error.UnsupportedText else error.UnsupportedFontFamilyMetrics;
     if (contains_break) {
         if (metrics.unicode_count > metrics.unicode.len) return error.UnsupportedText;
@@ -6946,7 +6951,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
         const text = next.labels[span.start..][0..span.len];
-        if (!trusted and text.len != 0 and !(ownerComputed(plan, states, body_strut).style.font_feature_settings orelse cascade.FontFeatures{}).isNormal())
+        if (!trusted and text.len != 0 and !usedFontFeatures(ownerComputed(plan, states, body_strut)).isNormal())
             return error.UnsupportedFontFeatureScope;
         if (!trusted and text.len > 1 and ownerComputed(plan, states, body_strut).style.font_variant_ligatures == .none)
             return error.UnsupportedFontLigatureScope;
@@ -6974,7 +6979,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const bounded_scope = fixed_stock_interaction and fixed_capture_attributes and !unproved_direction and
                     !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                     !plan.anonymous_body and !plan.generated and source_index < doc.nodes.len and states[source_index].english_default_latin and
-                    (text.len >= 2 or !(strut.style.font_feature_settings orelse cascade.FontFeatures{}).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.blockified_grid_text or plan.grid_item_at_start) and
+                    (text.len >= 2 or !usedFontFeatures(strut).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.blockified_grid_text or plan.grid_item_at_start) and
                     plan.columns == null and plan.navigation_href == null and plan.first_letter == null and strut.style.direction != .rtl and
                     no_decoration_ink and
                     (plan.style.text_transform orelse .none) == .none and (plan.style.text_align orelse .start) != .justify and
@@ -6991,7 +6996,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         .weight = weightFor(strut),
                         .letter_spacing_px = strut.style.letter_spacing orelse 0,
                         .ligatures = strut.style.font_variant_ligatures orelse .normal,
-                        .features = strut.style.font_feature_settings orelse .{},
+                        .features = usedFontFeatures(strut),
                         .text = text,
                         .measure_clip_ink = plan.clipped_initial_indent != null,
                     }, positions) orelse return error.UnsupportedCapturedAsciiShaping;
@@ -10531,7 +10536,7 @@ fn measuredControlLine(computed: cascade.Computed, face: layout.FaceMetrics) !la
 }
 
 fn stockControlRun(alloc: std.mem.Allocator, provider: TextMetricsProvider, computed: cascade.Computed, label: []const u8) !struct { metrics: layout.TextMetrics, positions: []const PositionedAsciiGlyph, width: u32 } {
-    if (!(computed.style.font_feature_settings orelse cascade.FontFeatures{}).isNormal()) return error.UnsupportedFontFeatureScope;
+    if (!usedFontFeatures(computed).isNormal()) return error.UnsupportedFontFeatureScope;
     const positions = try alloc.alloc(PositionedAsciiGlyph, label.len);
     const req: FontRequest = .{
         .family = computed.style.font_family,
@@ -10767,6 +10772,8 @@ fn checkTableTypography(in: *cascade.Style) !void {
     // table path knows normal shaping only; preserve the no-ligatures guard.
     if ((in.font_variant_ligatures orelse .normal) != .normal) return error.UnsupportedTableStyle;
     in.font_variant_ligatures = null;
+    if ((in.font_variant_numeric orelse .normal) != .normal) return error.UnsupportedTableStyle;
+    in.font_variant_numeric = null;
     // The font shorthand also emits explicit initial OpenType settings.
     // Only the measured normal table text path may clear these fields.
     if (!(in.font_feature_settings orelse cascade.FontFeatures{}).isNormal() or

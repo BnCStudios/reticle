@@ -19,14 +19,18 @@ fn chunk(dst: []u8, name: *const [4]u8, bytes: []const u8) usize {
 }
 pub fn encode(a: std.mem.Allocator, g: cascade.StaticBackground.Conic.Gradient, w: u32, h: u32) ![]u8 {
     if (w == 0 or h == 0 or @as(u64, w) * h > max_pixels) return error.ConicRasterLimit;
-    const stride = w * 3 + 1;
+    const channels: u32 = if (g.hasAlpha()) 4 else 3;
+    const stride = w * channels + 1;
     const byte_count = stride * h;
     const raw = try a.alloc(u8, byte_count);
     defer a.free(raw);
     for (0..h) |y| {
         const row = raw[y * stride ..][0..stride];
         row[0] = 0;
-        for (0..w) |x| @memcpy(row[1 + x * 3 ..][0..3], &g.pixel(w, h, @intCast(x), @intCast(y)));
+        if (g.axis == .toward_top) {
+            const pixel = g.rgba(w, h, 0, @intCast(y));
+            for (0..w) |x| @memcpy(row[1 + x * channels ..][0..channels], pixel[0..channels]);
+        } else for (0..w) |x| @memcpy(row[1 + x * channels ..][0..channels], g.rgba(w, h, @intCast(x), @intCast(y))[0..channels]);
     }
     const z = try a.alloc(u8, 2 + byte_count + 5 * ((byte_count + 65534) / 65535) + 4);
     defer a.free(z);
@@ -48,7 +52,7 @@ pub fn encode(a: std.mem.Allocator, g: cascade.StaticBackground.Conic.Gradient, 
     var info: [13]u8 = undefined;
     @memcpy(info[0..4], &u32bytes(w));
     @memcpy(info[4..8], &u32bytes(h));
-    info[8..13].* = .{ 8, 2, 0, 0, 0 };
+    info[8..13].* = .{ 8, if (channels == 4) 6 else 2, 0, 0, 0 };
     at = 8 + chunk(png[8..], "IHDR", &info);
     at += chunk(png[at..], "IDAT", z);
     at += chunk(png[at..], "IEND", "");

@@ -727,7 +727,7 @@ pub const FontSet = struct {
         if (req.text.len < @as(usize, if (req.features.isNormal()) 2 else 1) or req.text.len > stock_fallback.limit or req.text.len != output.len or req.ligatures != .normal) return null;
         var slots: [stock_fallback.limit]stock_fallback.Slot = undefined;
         var ids: [stock_fallback.limit]u16 = undefined;
-        var tags: [6][4]u8 = undefined;
+        var tags: [7][4]u8 = undefined;
         _ = self.stock.?.host.positionWithFeatures(id, @intFromFloat(req.font_px), req.text, req.features.write(&tags), slots[0..output.len], ids[0..output.len]) catch return null;
         const out = self.stockFaceMetrics(id, req.font_px) orelse return null;
         for (output, slots[0..output.len], ids[0..output.len]) |*destination, source, glyph| destination.* = .{

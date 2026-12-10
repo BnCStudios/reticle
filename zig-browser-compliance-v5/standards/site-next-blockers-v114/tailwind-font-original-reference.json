@@ -1,0 +1,310 @@
+{
+  "reference_faces": [
+    {
+      "familyName": "Inter",
+      "postScriptName": "Inter-Regular",
+      "isCustomFont": false,
+      "glyphCount": 4
+    }
+  ],
+  "unmodified": {
+    "variant": "tabular-nums",
+    "features": "\"cv02\", \"cv03\", \"cv04\", \"cv11\"",
+    "font": "inter, \"inter Fallback\", system-ui",
+    "weight": "500",
+    "px": "12px",
+    "w": 3811,
+    "widths": [
+      [
+        "v",
+        432
+      ],
+      [
+        "4.3",
+        1203
+      ]
+    ]
+  },
+  "local_style_controls": {
+    "normal normal": {
+      "variant": "normal",
+      "features": "normal",
+      "font": "inter, \"inter Fallback\", system-ui",
+      "weight": "500",
+      "px": "12px",
+      "w": 3754,
+      "widths": [
+        [
+          "v",
+          432
+        ],
+        [
+          "4.3",
+          1146
+        ]
+      ]
+    },
+    "tabular-nums normal": {
+      "variant": "tabular-nums",
+      "features": "normal",
+      "font": "inter, \"inter Fallback\", system-ui",
+      "weight": "500",
+      "px": "12px",
+      "w": 3811,
+      "widths": [
+        [
+          "v",
+          432
+        ],
+        [
+          "4.3",
+          1203
+        ]
+      ]
+    },
+    "tabular-nums \"tnum\" 1": {
+      "variant": "tabular-nums",
+      "features": "\"tnum\"",
+      "font": "inter, \"inter Fallback\", system-ui",
+      "weight": "500",
+      "px": "12px",
+      "w": 3811,
+      "widths": [
+        [
+          "v",
+          432
+        ],
+        [
+          "4.3",
+          1203
+        ]
+      ]
+    },
+    "tabular-nums \"tnum\" 0": {
+      "variant": "tabular-nums",
+      "features": "\"tnum\" 0",
+      "font": "inter, \"inter Fallback\", system-ui",
+      "weight": "500",
+      "px": "12px",
+      "w": 3754,
+      "widths": [
+        [
+          "v",
+          432
+        ],
+        [
+          "4.3",
+          1146
+        ]
+      ]
+    }
+  },
+  "authored_split_controls": {
+    "one-unit": [
+      {
+        "variant": "normal",
+        "features": "normal",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2601,
+        "widths": [
+          [
+            "v4.3",
+            1577
+          ]
+        ]
+      },
+      {
+        "variant": "tabular-nums",
+        "features": "normal",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2658,
+        "widths": [
+          [
+            "v4.3",
+            1634
+          ]
+        ]
+      },
+      {
+        "variant": "tabular-nums",
+        "features": "\"tnum\"",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2658,
+        "widths": [
+          [
+            "v4.3",
+            1634
+          ]
+        ]
+      },
+      {
+        "variant": "tabular-nums",
+        "features": "\"tnum\" 0",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2601,
+        "widths": [
+          [
+            "v4.3",
+            1577
+          ]
+        ]
+      }
+    ],
+    "<!-- -->": [
+      {
+        "variant": "normal",
+        "features": "normal",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2602,
+        "widths": [
+          [
+            "v",
+            432
+          ],
+          [
+            "4.3",
+            1146
+          ]
+        ]
+      },
+      {
+        "variant": "tabular-nums",
+        "features": "normal",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2659,
+        "widths": [
+          [
+            "v",
+            432
+          ],
+          [
+            "4.3",
+            1203
+          ]
+        ]
+      },
+      {
+        "variant": "tabular-nums",
+        "features": "\"tnum\"",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2659,
+        "widths": [
+          [
+            "v",
+            432
+          ],
+          [
+            "4.3",
+            1203
+          ]
+        ]
+      },
+      {
+        "variant": "tabular-nums",
+        "features": "\"tnum\" 0",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2602,
+        "widths": [
+          [
+            "v",
+            432
+          ],
+          [
+            "4.3",
+            1146
+          ]
+        ]
+      }
+    ],
+    "<span></span>": [
+      {
+        "variant": "normal",
+        "features": "normal",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2858,
+        "widths": [
+          [
+            "v",
+            432
+          ],
+          [
+            "4.3",
+            1146
+          ]
+        ]
+      },
+      {
+        "variant": "tabular-nums",
+        "features": "normal",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2915,
+        "widths": [
+          [
+            "v",
+            432
+          ],
+          [
+            "4.3",
+            1203
+          ]
+        ]
+      },
+      {
+        "variant": "tabular-nums",
+        "features": "\"tnum\"",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2915,
+        "widths": [
+          [
+            "v",
+            432
+          ],
+          [
+            "4.3",
+            1203
+          ]
+        ]
+      },
+      {
+        "variant": "tabular-nums",
+        "features": "\"tnum\" 0",
+        "font": "inter, \"inter Fallback\", system-ui",
+        "weight": "500",
+        "px": "12px",
+        "w": 2858,
+        "widths": [
+          [
+            "v",
+            432
+          ],
+          [
+            "4.3",
+            1146
+          ]
+        ]
+      }
+    ]
+  }
+}

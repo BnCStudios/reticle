@@ -112,6 +112,7 @@ const AnimationDelay = struct {
 };
 pub const FontLigatures = enum { normal, none };
 pub const FontFeatures = @import("font_feature_settings.zig").Settings;
+pub const FontNumeric = enum { normal, tabular };
 pub const FontVariations = enum { normal };
 pub const TextOverflow = enum { clip, ellipsis };
 pub const BoxSizing = enum { content_box, border_box };
@@ -400,6 +401,7 @@ pub const Style = struct {
     scroll_margin_top: ?f64 = null,
     color: ?Color = null,
     font_variant_ligatures: ?FontLigatures = null,
+    font_variant_numeric: ?FontNumeric = null,
     font_feature_settings: ?FontFeatures = null,
     font_variation_settings: ?FontVariations = null,
     font_size: ?f64 = null,
@@ -1416,6 +1418,8 @@ pub const Program = struct {
         if (!priorities[comptime fieldIndex("overflow_wrap")].present) out.overflow_wrap = parent.style.overflow_wrap;
         if (!priorities[comptime fieldIndex("font_variant_ligatures")].present)
             out.font_variant_ligatures = parent.style.font_variant_ligatures;
+        if (!priorities[comptime fieldIndex("font_variant_numeric")].present)
+            out.font_variant_numeric = parent.style.font_variant_numeric;
         if (!priorities[comptime fieldIndex("font_feature_settings")].present)
             out.font_feature_settings = parent.style.font_feature_settings;
         if (!priorities[comptime fieldIndex("font_variation_settings")].present)
@@ -2757,6 +2761,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?UnderlineLength) return .auto;
     if (comptime @FieldType(Style, field) == ?FontLigatures or @FieldType(Style, field) == ?FontVariations) return .normal;
     if (comptime @FieldType(Style, field) == ?FontFeatures) return .{};
+    if (comptime @FieldType(Style, field) == ?FontNumeric) return .normal;
     if (comptime @FieldType(Style, field) == ?TabSize) return .{ .space_multiple = 8 };
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
     if (comptime @FieldType(Style, field) == ?Filter) return .none;
@@ -3027,6 +3032,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         },
         PointerEvents => try keyword(value, PointerEvents, &.{ .{ "auto", .auto }, .{ "none", .none } }),
         FontFeatures => try FontFeatures.parse(value),
+        FontNumeric => try keyword(LineHeight.singleToken(value) catch return error.UnsupportedValue, FontNumeric, &.{ .{ "normal", .normal }, .{ "tabular-nums", .tabular } }),
         FontVariations => try keyword(value, FontVariations, &.{.{ "normal", .normal }}),
         FontLigatures => try keyword(value, FontLigatures, &.{ .{ "normal", .normal }, .{ "none", .none } }),
         TextWrapStyle => try keyword(value, TextWrapStyle, &.{ .{ "auto", .auto }, .{ "balance", .balance } }),
@@ -3928,7 +3934,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "stroke") or std.mem.eql(u8, field, "stroke_width") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "stroke") or std.mem.eql(u8, field, "stroke_width") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_variant_numeric") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -4347,7 +4353,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
             return declarations.putInherit(field, index, important);
         return declarations.put(field, index, try parseLonghand(field, value), important);
     }
-    if (comptime @FieldType(Style, field) == ?FontFeatures or @FieldType(Style, field) == ?FontVariations) {
+    if (comptime @FieldType(Style, field) == ?FontNumeric or @FieldType(Style, field) == ?FontFeatures or @FieldType(Style, field) == ?FontVariations) {
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, initialLonghand(field).?, important);
@@ -4694,7 +4700,7 @@ fn putFontShorthand(declarations: *Declarations, raw: []const u8, important: boo
         else
             declarations.put("font_variant_ligatures", ligatures, FontLigatures.normal, important);
     } else declarations.put("font_variant_ligatures", ligatures, FontLigatures.normal, important);
-    inline for (.{ "font_feature_settings", "font_variation_settings" }) |field| {
+    inline for (.{ "font_variant_numeric", "font_feature_settings", "font_variation_settings" }) |field| {
         const idx = comptime fieldIndex(field);
         if (shorthand.wide != null and FontShorthand.exactWord(shorthand.wide.?, "inherit unset revert revert-layer"))
             declarations.putInherit(field, idx, important)
@@ -7867,7 +7873,7 @@ test "font settings preserve real variant choices through vars inherit and short
     const program = try parse(source);
     const root = try program.computeResolved(.{ .tag = "html", .root = true }, &.{}, null, .{}, a);
     try std.testing.expectEqual(FontVariations.normal, root.style.font_variation_settings.?);
-    var tags: [6][4]u8 = undefined;
+    var tags: [7][4]u8 = undefined;
     try std.testing.expectEqualSlices([4]u8, &.{ "cv02".*, "cv11".* }, root.style.font_feature_settings.?.write(&tags));
     const child = try program.computeResolved(.{ .tag = "main" }, &.{}, null, root, a);
     try std.testing.expectEqual(root.style.font_feature_settings.?.mask, child.style.font_feature_settings.?.mask);
@@ -8326,4 +8332,25 @@ test "linked animation delays resolve typed var arithmetic, equal zero, and sour
     const src = try program.computeResolved(.{ .tag = "i" }, &.{}, null, body, a);
     const child = (try program.computeResolved(.{ .tag = "span" }, &.{}, null, src, a)).style.animation_delay.?;
     try std.testing.expectEqualDeep(delayed, child);
+}
+
+
+test "font variant numeric and the later low-level override are independently inherited" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const program = try parse("main{--tab:tabular-nums;font-variant-numeric:var(--unused,) var(--tab,)}span{font-feature-settings:'tnum' off}i{font:16px Inter}b{font-variant-numeric:normal}");
+    const parent = try program.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(FontNumeric.tabular, parent.style.font_variant_numeric.?);
+    var slots: [7][4]u8 = undefined;
+    const child = try program.computeResolved(.{ .tag = "span" }, &.{}, null, parent, a);
+    try std.testing.expectEqual(FontNumeric.tabular, child.style.font_variant_numeric.?);
+    try std.testing.expect((child.style.font_feature_settings orelse FontFeatures{}).withTabular(true).isNormal());
+    const reset = try program.computeResolved(.{ .tag = "i" }, &.{}, null, parent, a);
+    try std.testing.expectEqual(FontNumeric.normal, reset.style.font_variant_numeric.?);
+    const other = try program.computeResolved(.{ .tag = "b" }, &.{}, null, parent, a);
+    try std.testing.expectEqual(FontNumeric.normal, other.style.font_variant_numeric.?);
+    const enabled = (try FontFeatures.parse("'cv02' on, 'tnum' off, 'tnum' on")).withTabular(true);
+    try std.testing.expectEqualSlices([4]u8, &.{ "cv02".*, "tnum".* }, enabled.write(&slots));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{font-variant-numeric:oldstyle-nums}"));
 }

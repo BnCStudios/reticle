@@ -1,0 +1,2601 @@
+{
+  "passes": [
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 1577,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 1577,
+      "chromium_samples": [
+        [
+          1577,
+          "normal",
+          "normal"
+        ],
+        [
+          1577,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          1577,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 400,
+      "size": 12,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 1577,
+      "replacement_glyphs": [
+        0,
+        1354,
+        0,
+        0
+      ],
+      "chromium_width_64": 1577,
+      "chromium_samples": [
+        [
+          1577,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          1577,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ],
+        [
+          1577,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 1634,
+      "replacement_glyphs": [
+        0,
+        1361,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 1634,
+      "chromium_samples": [
+        [
+          1634,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          1634,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          1577,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 400,
+      "size": 12,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 1634,
+      "replacement_glyphs": [
+        0,
+        1370,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 1634,
+      "chromium_samples": [
+        [
+          1634,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          1634,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\""
+        ],
+        [
+          1577,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "Version 1.09",
+      "on": false,
+      "native_width_64": 4425,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 4425,
+      "chromium_samples": [
+        [
+          4425,
+          "normal",
+          "normal"
+        ],
+        [
+          4425,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          4425,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "Version 1.09",
+      "on": true,
+      "native_width_64": 4640,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1420,
+        1358,
+        1374,
+        1357,
+        1366
+      ],
+      "chromium_width_64": 4640,
+      "chromium_samples": [
+        [
+          4640,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          4640,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          4425,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "x 1234567890",
+      "on": false,
+      "native_width_64": 5178,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 5178,
+      "chromium_samples": [
+        [
+          5178,
+          "normal",
+          "normal"
+        ],
+        [
+          5178,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          5178,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "x 1234567890",
+      "on": true,
+      "native_width_64": 5606,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1359,
+        1360,
+        1361,
+        1362,
+        1363,
+        1364,
+        1365,
+        1366,
+        1357
+      ],
+      "chromium_width_64": 5606,
+      "chromium_samples": [
+        [
+          5606,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          5606,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          5178,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "x 11111",
+      "on": false,
+      "native_width_64": 2198,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 2198,
+      "chromium_samples": [
+        [
+          2198,
+          "normal",
+          "normal"
+        ],
+        [
+          2198,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          2198,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "x 11111",
+      "on": true,
+      "native_width_64": 3116,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1358,
+        1358,
+        1358,
+        1358
+      ],
+      "chromium_width_64": 3116,
+      "chromium_samples": [
+        [
+          3116,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          3116,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          2198,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "x 00000",
+      "on": false,
+      "native_width_64": 3058,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 3058,
+      "chromium_samples": [
+        [
+          3058,
+          "normal",
+          "normal"
+        ],
+        [
+          3058,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          3058,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 12,
+      "text": "x 00000",
+      "on": true,
+      "native_width_64": 3116,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1357,
+        1357,
+        1357,
+        1357,
+        1357
+      ],
+      "chromium_width_64": 3116,
+      "chromium_samples": [
+        [
+          3116,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          3116,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          3058,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 2103,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 2103,
+      "chromium_samples": [
+        [
+          2103,
+          "normal",
+          "normal"
+        ],
+        [
+          2103,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          2103,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 400,
+      "size": 16,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 2103,
+      "replacement_glyphs": [
+        0,
+        1354,
+        0,
+        0
+      ],
+      "chromium_width_64": 2103,
+      "chromium_samples": [
+        [
+          2103,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          2103,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ],
+        [
+          2103,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 2179,
+      "replacement_glyphs": [
+        0,
+        1361,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 2179,
+      "chromium_samples": [
+        [
+          2179,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          2179,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          2103,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 400,
+      "size": 16,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 2179,
+      "replacement_glyphs": [
+        0,
+        1370,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 2179,
+      "chromium_samples": [
+        [
+          2179,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          2179,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\""
+        ],
+        [
+          2103,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "Version 1.09",
+      "on": false,
+      "native_width_64": 5899,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 5899,
+      "chromium_samples": [
+        [
+          5899,
+          "normal",
+          "normal"
+        ],
+        [
+          5899,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          5899,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "Version 1.09",
+      "on": true,
+      "native_width_64": 6187,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1420,
+        1358,
+        1374,
+        1357,
+        1366
+      ],
+      "chromium_width_64": 6187,
+      "chromium_samples": [
+        [
+          6187,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          6187,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          5899,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "x 1234567890",
+      "on": false,
+      "native_width_64": 6904,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 6904,
+      "chromium_samples": [
+        [
+          6904,
+          "normal",
+          "normal"
+        ],
+        [
+          6904,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          6904,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "x 1234567890",
+      "on": true,
+      "native_width_64": 7474,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1359,
+        1360,
+        1361,
+        1362,
+        1363,
+        1364,
+        1365,
+        1366,
+        1357
+      ],
+      "chromium_width_64": 7474,
+      "chromium_samples": [
+        [
+          7474,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          7474,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          6904,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "x 11111",
+      "on": false,
+      "native_width_64": 2930,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 2930,
+      "chromium_samples": [
+        [
+          2930,
+          "normal",
+          "normal"
+        ],
+        [
+          2930,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          2930,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "x 11111",
+      "on": true,
+      "native_width_64": 4154,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1358,
+        1358,
+        1358,
+        1358
+      ],
+      "chromium_width_64": 4154,
+      "chromium_samples": [
+        [
+          4154,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          4154,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          2930,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "x 00000",
+      "on": false,
+      "native_width_64": 4077,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 4077,
+      "chromium_samples": [
+        [
+          4077,
+          "normal",
+          "normal"
+        ],
+        [
+          4077,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          4077,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 16,
+      "text": "x 00000",
+      "on": true,
+      "native_width_64": 4154,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1357,
+        1357,
+        1357,
+        1357,
+        1357
+      ],
+      "chromium_width_64": 4154,
+      "chromium_samples": [
+        [
+          4154,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          4154,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          4077,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 4205,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 4205,
+      "chromium_samples": [
+        [
+          4205,
+          "normal",
+          "normal"
+        ],
+        [
+          4205,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          4205,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 400,
+      "size": 32,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 4205,
+      "replacement_glyphs": [
+        0,
+        1354,
+        0,
+        0
+      ],
+      "chromium_width_64": 4205,
+      "chromium_samples": [
+        [
+          4205,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          4205,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ],
+        [
+          4205,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 4357,
+      "replacement_glyphs": [
+        0,
+        1361,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 4357,
+      "chromium_samples": [
+        [
+          4357,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          4357,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          4205,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 400,
+      "size": 32,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 4357,
+      "replacement_glyphs": [
+        0,
+        1370,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 4357,
+      "chromium_samples": [
+        [
+          4357,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          4357,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\""
+        ],
+        [
+          4205,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "Version 1.09",
+      "on": false,
+      "native_width_64": 11798,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 11798,
+      "chromium_samples": [
+        [
+          11798,
+          "normal",
+          "normal"
+        ],
+        [
+          11798,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          11798,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "Version 1.09",
+      "on": true,
+      "native_width_64": 12373,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1420,
+        1358,
+        1374,
+        1357,
+        1366
+      ],
+      "chromium_width_64": 12373,
+      "chromium_samples": [
+        [
+          12373,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          12373,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          11798,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "x 1234567890",
+      "on": false,
+      "native_width_64": 13808,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 13808,
+      "chromium_samples": [
+        [
+          13808,
+          "normal",
+          "normal"
+        ],
+        [
+          13808,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          13808,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "x 1234567890",
+      "on": true,
+      "native_width_64": 14948,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1359,
+        1360,
+        1361,
+        1362,
+        1363,
+        1364,
+        1365,
+        1366,
+        1357
+      ],
+      "chromium_width_64": 14948,
+      "chromium_samples": [
+        [
+          14948,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          14948,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          13808,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "x 11111",
+      "on": false,
+      "native_width_64": 5859,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 5859,
+      "chromium_samples": [
+        [
+          5859,
+          "normal",
+          "normal"
+        ],
+        [
+          5859,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          5859,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "x 11111",
+      "on": true,
+      "native_width_64": 8308,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1358,
+        1358,
+        1358,
+        1358
+      ],
+      "chromium_width_64": 8308,
+      "chromium_samples": [
+        [
+          8308,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          8308,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          5859,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "x 00000",
+      "on": false,
+      "native_width_64": 8154,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 8154,
+      "chromium_samples": [
+        [
+          8154,
+          "normal",
+          "normal"
+        ],
+        [
+          8154,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          8154,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 400,
+      "size": 32,
+      "text": "x 00000",
+      "on": true,
+      "native_width_64": 8308,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1357,
+        1357,
+        1357,
+        1357,
+        1357
+      ],
+      "chromium_width_64": 8308,
+      "chromium_samples": [
+        [
+          8308,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          8308,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          8154,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 1689,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 1689,
+      "chromium_samples": [
+        [
+          1689,
+          "normal",
+          "normal"
+        ],
+        [
+          1689,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          1689,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 700,
+      "size": 12,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 1689,
+      "replacement_glyphs": [
+        0,
+        1354,
+        0,
+        0
+      ],
+      "chromium_width_64": 1689,
+      "chromium_samples": [
+        [
+          1689,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          1689,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ],
+        [
+          1689,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 1660,
+      "replacement_glyphs": [
+        0,
+        1361,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 1660,
+      "chromium_samples": [
+        [
+          1660,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          1660,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          1689,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 700,
+      "size": 12,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 1660,
+      "replacement_glyphs": [
+        0,
+        1370,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 1660,
+      "chromium_samples": [
+        [
+          1660,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          1660,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\""
+        ],
+        [
+          1689,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "Version 1.09",
+      "on": false,
+      "native_width_64": 4648,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 4648,
+      "chromium_samples": [
+        [
+          4648,
+          "normal",
+          "normal"
+        ],
+        [
+          4648,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          4648,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "Version 1.09",
+      "on": true,
+      "native_width_64": 4787,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1420,
+        1358,
+        1374,
+        1357,
+        1366
+      ],
+      "chromium_width_64": 4787,
+      "chromium_samples": [
+        [
+          4787,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          4787,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          4648,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "x 1234567890",
+      "on": false,
+      "native_width_64": 5387,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 5387,
+      "chromium_samples": [
+        [
+          5387,
+          "normal",
+          "normal"
+        ],
+        [
+          5387,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          5387,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "x 1234567890",
+      "on": true,
+      "native_width_64": 5617,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1359,
+        1360,
+        1361,
+        1362,
+        1363,
+        1364,
+        1365,
+        1366,
+        1357
+      ],
+      "chromium_width_64": 5617,
+      "chromium_samples": [
+        [
+          5617,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          5617,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          5387,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "x 11111",
+      "on": false,
+      "native_width_64": 2283,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 2283,
+      "chromium_samples": [
+        [
+          2283,
+          "normal",
+          "normal"
+        ],
+        [
+          2283,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          2283,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "x 11111",
+      "on": true,
+      "native_width_64": 3135,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1358,
+        1358,
+        1358,
+        1358
+      ],
+      "chromium_width_64": 3135,
+      "chromium_samples": [
+        [
+          3135,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          3135,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          2283,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "x 00000",
+      "on": false,
+      "native_width_64": 3217,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 3217,
+      "chromium_samples": [
+        [
+          3217,
+          "normal",
+          "normal"
+        ],
+        [
+          3217,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          3217,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 12,
+      "text": "x 00000",
+      "on": true,
+      "native_width_64": 3135,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1357,
+        1357,
+        1357,
+        1357,
+        1357
+      ],
+      "chromium_width_64": 3135,
+      "chromium_samples": [
+        [
+          3135,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          3135,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          3217,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 2252,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 2252,
+      "chromium_samples": [
+        [
+          2252,
+          "normal",
+          "normal"
+        ],
+        [
+          2252,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          2252,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 700,
+      "size": 16,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 2252,
+      "replacement_glyphs": [
+        0,
+        1354,
+        0,
+        0
+      ],
+      "chromium_width_64": 2252,
+      "chromium_samples": [
+        [
+          2252,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          2252,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ],
+        [
+          2252,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 2213,
+      "replacement_glyphs": [
+        0,
+        1361,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 2213,
+      "chromium_samples": [
+        [
+          2213,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          2213,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          2252,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 700,
+      "size": 16,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 2213,
+      "replacement_glyphs": [
+        0,
+        1370,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 2213,
+      "chromium_samples": [
+        [
+          2213,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          2213,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\""
+        ],
+        [
+          2252,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "Version 1.09",
+      "on": false,
+      "native_width_64": 6197,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 6197,
+      "chromium_samples": [
+        [
+          6197,
+          "normal",
+          "normal"
+        ],
+        [
+          6197,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          6197,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "Version 1.09",
+      "on": true,
+      "native_width_64": 6382,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1420,
+        1358,
+        1374,
+        1357,
+        1366
+      ],
+      "chromium_width_64": 6382,
+      "chromium_samples": [
+        [
+          6382,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          6382,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          6197,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "x 1234567890",
+      "on": false,
+      "native_width_64": 7182,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 7182,
+      "chromium_samples": [
+        [
+          7182,
+          "normal",
+          "normal"
+        ],
+        [
+          7182,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          7182,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "x 1234567890",
+      "on": true,
+      "native_width_64": 7489,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1359,
+        1360,
+        1361,
+        1362,
+        1363,
+        1364,
+        1365,
+        1366,
+        1357
+      ],
+      "chromium_width_64": 7489,
+      "chromium_samples": [
+        [
+          7489,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          7489,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          7182,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "x 11111",
+      "on": false,
+      "native_width_64": 3044,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 3044,
+      "chromium_samples": [
+        [
+          3044,
+          "normal",
+          "normal"
+        ],
+        [
+          3044,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          3044,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "x 11111",
+      "on": true,
+      "native_width_64": 4179,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1358,
+        1358,
+        1358,
+        1358
+      ],
+      "chromium_width_64": 4179,
+      "chromium_samples": [
+        [
+          4179,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          4179,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          3044,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "x 00000",
+      "on": false,
+      "native_width_64": 4289,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 4289,
+      "chromium_samples": [
+        [
+          4289,
+          "normal",
+          "normal"
+        ],
+        [
+          4289,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          4289,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 16,
+      "text": "x 00000",
+      "on": true,
+      "native_width_64": 4179,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1357,
+        1357,
+        1357,
+        1357,
+        1357
+      ],
+      "chromium_width_64": 4179,
+      "chromium_samples": [
+        [
+          4179,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          4179,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          4289,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 4503,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 4503,
+      "chromium_samples": [
+        [
+          4503,
+          "normal",
+          "normal"
+        ],
+        [
+          4503,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          4503,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 700,
+      "size": 32,
+      "text": "v4.3",
+      "on": false,
+      "native_width_64": 4503,
+      "replacement_glyphs": [
+        0,
+        1354,
+        0,
+        0
+      ],
+      "chromium_width_64": 4503,
+      "chromium_samples": [
+        [
+          4503,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          4503,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ],
+        [
+          4503,
+          "normal",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 4426,
+      "replacement_glyphs": [
+        0,
+        1361,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 4426,
+      "chromium_samples": [
+        [
+          4426,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          4426,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          4503,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": true,
+      "weight": 700,
+      "size": 32,
+      "text": "v4.3",
+      "on": true,
+      "native_width_64": 4426,
+      "replacement_glyphs": [
+        0,
+        1370,
+        1374,
+        1360
+      ],
+      "chromium_width_64": 4426,
+      "chromium_samples": [
+        [
+          4426,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\""
+        ],
+        [
+          4426,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\""
+        ],
+        [
+          4503,
+          "tabular-nums",
+          "\"cv02\", \"cv03\", \"cv04\", \"cv11\", \"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "Version 1.09",
+      "on": false,
+      "native_width_64": 12394,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 12394,
+      "chromium_samples": [
+        [
+          12394,
+          "normal",
+          "normal"
+        ],
+        [
+          12394,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          12394,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "Version 1.09",
+      "on": true,
+      "native_width_64": 12763,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1420,
+        1358,
+        1374,
+        1357,
+        1366
+      ],
+      "chromium_width_64": 12763,
+      "chromium_samples": [
+        [
+          12763,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          12763,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          12394,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "x 1234567890",
+      "on": false,
+      "native_width_64": 14363,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 14363,
+      "chromium_samples": [
+        [
+          14363,
+          "normal",
+          "normal"
+        ],
+        [
+          14363,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          14363,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "x 1234567890",
+      "on": true,
+      "native_width_64": 14978,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1359,
+        1360,
+        1361,
+        1362,
+        1363,
+        1364,
+        1365,
+        1366,
+        1357
+      ],
+      "chromium_width_64": 14978,
+      "chromium_samples": [
+        [
+          14978,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          14978,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          14363,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "x 11111",
+      "on": false,
+      "native_width_64": 6088,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 6088,
+      "chromium_samples": [
+        [
+          6088,
+          "normal",
+          "normal"
+        ],
+        [
+          6088,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          6088,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "x 11111",
+      "on": true,
+      "native_width_64": 8358,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1358,
+        1358,
+        1358,
+        1358,
+        1358
+      ],
+      "chromium_width_64": 8358,
+      "chromium_samples": [
+        [
+          8358,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          8358,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          6088,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "x 00000",
+      "on": false,
+      "native_width_64": 8578,
+      "replacement_glyphs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "chromium_width_64": 8578,
+      "chromium_samples": [
+        [
+          8578,
+          "normal",
+          "normal"
+        ],
+        [
+          8578,
+          "normal",
+          "\"tnum\" 0"
+        ],
+        [
+          8578,
+          "normal",
+          "\"tnum\" 0"
+        ]
+      ]
+    },
+    {
+      "combined": false,
+      "weight": 700,
+      "size": 32,
+      "text": "x 00000",
+      "on": true,
+      "native_width_64": 8358,
+      "replacement_glyphs": [
+        0,
+        1420,
+        1357,
+        1357,
+        1357,
+        1357,
+        1357
+      ],
+      "chromium_width_64": 8358,
+      "chromium_samples": [
+        [
+          8358,
+          "tabular-nums",
+          "normal"
+        ],
+        [
+          8358,
+          "tabular-nums",
+          "\"tnum\""
+        ],
+        [
+          8578,
+          "tabular-nums",
+          "\"tnum\" 0"
+        ]
+      ]
+    }
+  ],
+  "different": [],
+  "hold": [
+    "inter_regular|12|v1-0|0|SubstitutionNeeded",
+    "inter_regular|12|v1-0|1|SubstitutionNeeded",
+    "inter_regular|16|v1-0|0|SubstitutionNeeded",
+    "inter_regular|16|v1-0|1|SubstitutionNeeded",
+    "inter_regular|32|v1-0|0|SubstitutionNeeded",
+    "inter_regular|32|v1-0|1|SubstitutionNeeded",
+    "inter_bold|12|v1-0|0|SubstitutionNeeded",
+    "inter_bold|12|v1-0|1|SubstitutionNeeded",
+    "inter_bold|16|v1-0|0|SubstitutionNeeded",
+    "inter_bold|16|v1-0|1|SubstitutionNeeded",
+    "inter_bold|32|v1-0|0|SubstitutionNeeded",
+    "inter_bold|32|v1-0|1|SubstitutionNeeded"
+  ],
+  "reference_faces": [
+    {
+      "familyName": "Inter",
+      "postScriptName": "Inter-Regular",
+      "isCustomFont": false,
+      "glyphCount": 11
+    },
+    {
+      "familyName": "Inter",
+      "postScriptName": "Inter-Bold",
+      "isCustomFont": false,
+      "glyphCount": 11
+    }
+  ]
+}

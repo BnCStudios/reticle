@@ -358,7 +358,7 @@ pub fn applyPinnedStockSingles(font: []const u8, enabled: []const [4]u8, input: 
     var changed: [256]u16 = undefined;
     @memcpy(changed[0..input.len], input);
     for (enabled, 0..) |feature, i| {
-        if (!oneOf(&feature, &.{ "cv02", "cv03", "cv04", "cv11", "ss02", "zero" })) return error.UnsupportedIdentityTable;
+        if (!oneOf(&feature, &.{ "cv02", "cv03", "cv04", "cv11", "ss02", "zero", "tnum" })) return error.UnsupportedIdentityTable;
         for (enabled[0..i]) |prior| if (eq(&prior, &feature)) return error.UnsupportedIdentityTable;
     }
     const gsub = try table(font, "GSUB");
@@ -378,6 +378,10 @@ pub fn applyPinnedStockSingles(font: []const u8, enabled: []const [4]u8, input: 
     const nf = try len(features, 0, 6);
     const nl = try len(lookups, 0, 2);
     var chosen: [8]u16 = undefined;
+    var numeric_alternates: [3]u16 = undefined;
+    var numeric_count: usize = 0;
+    var tabular_lookup: ?u16 = null;
+    var from_tabular: [256]bool = @splat(false);
     var nc: usize = 0;
     for (0..try len(lang, 4, 2)) |n| {
         const index = try u(lang, 6 + 2 * n);
@@ -396,6 +400,12 @@ pub fn applyPinnedStockSingles(font: []const u8, enabled: []const [4]u8, input: 
             if (std.mem.indexOfScalar(u16, chosen[0..nc], index_lookup) != null) return error.UnsupportedIdentityTable;
             chosen[nc] = index_lookup;
             nc += 1;
+            if (eq(name, "tnum")) tabular_lookup = index_lookup;
+            if (oneOf(name, &.{ "cv02", "cv03", "cv04" })) {
+                if (numeric_count == numeric_alternates.len) return error.UnsupportedIdentityTable;
+                numeric_alternates[numeric_count] = index_lookup;
+                numeric_count += 1;
+            }
         }
     }
     std.mem.sort(u16, chosen[0..nc], {}, comptime std.sort.asc(u16));
@@ -405,13 +415,18 @@ pub fn applyPinnedStockSingles(font: []const u8, enabled: []const [4]u8, input: 
             return error.UnsupportedIdentityTable;
         const sub = try off(lookup, 6);
         const coverage = try off(sub, 2);
-        for (changed[0..input.len], input) |*shaped, before| {
+        for (changed[0..input.len], input, from_tabular[0..input.len]) |*shaped, before, *was_tabular| {
             const hit = try covering(coverage, shaped.*, false) orelse continue;
-            // Do not guess a sequencing interaction between selected
-            // overlapping filters. Prove one exact substitution per cell.
-            if (shaped.* != before) return error.UnsupportedIdentityTable;
+            // Inter's numeric character variants have explicit coverage for
+            // already selected tabular digits. Run these authenticated,
+            // noncontextual filters in LookupList order on the current ID.
+            // All other overlapping feature sequences remain unproved.
+            if (shaped.* != before and
+                (!was_tabular.* or std.mem.indexOfScalar(u16, numeric_alternates[0..numeric_count], index_lookup) == null))
+                return error.UnsupportedIdentityTable;
+            was_tabular.* = tabular_lookup == index_lookup;
             shaped.* = switch (try u(sub, 0)) {
-                1 => before +% try u(sub, 4),
+                1 => shaped.* +% try u(sub, 4),
                 2 => if (hit < try len(sub, 4, 2)) try u(sub, 6 + 2 * hit) else return error.InvalidIdentityTable,
                 else => return error.UnsupportedIdentityTable,
             };
