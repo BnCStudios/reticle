@@ -25,5 +25,7 @@ pub fn build(b: *std.Build) void {
     const serialization = b.createModule(.{ .root_source_file = b.path("src/serialize.zig"), .target = target, .optimize = optimize });
     serialization.addImport("dom", dom);
     audit.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = serialization })).step);
+    const bytes = b.createModule(.{ .root_source_file = b.path("src/html_bytes.zig"), .target = target, .optimize = optimize });
+    audit.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = bytes })).step);
     audit.dependOn(&b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("src") }, .check = true }).step);
 }

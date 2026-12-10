@@ -778,6 +778,12 @@ fn addPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize, state: 
     return slot;
 }
 
+fn noPointerAction(original: layout.Box) layout.Box {
+    var projected = original;
+    projected.actionable = false;
+    return projected;
+}
+
 fn bodyInlinePlan(plans: *[layout.max_blocks]Plan, count: *usize, active: *?usize, index: usize, body: State) !usize {
     if (active.*) |slot| return slot;
     const slot = try addPlan(plans, count, index, body, false, .{});
@@ -2863,6 +2869,23 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const previous_element = try allocator.alloc(?usize, doc.nodes.len);
     defer allocator.free(previous_element);
     try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell, prefs.recovered_static_xhtml);
+    const fixed_stock_interaction = receipt != null and attrs == null and
+        prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
+        prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
+    if (fixed_stock_interaction) for (indexes) |*info| {
+        const element = if (info.element) |*e| e else continue;
+        if (dom.eq(element.tag, "option")) element.checked_unproved = true;
+        if (dom.eq(element.tag, "input")) {
+            const kind = info.attrs.kind orelse continue;
+            if (dom.eq(kind, "radio")) element.checked_unproved = true;
+            if (dom.eq(kind, "checkbox")) for (element.attributes) |attr| {
+                if (dom.eq(attr.name, "checked")) {
+                    element.checked = true;
+                    break;
+                }
+            };
+        }
+    };
     if (prefs.navigation_links) {
         for (indexes) |entry| if (entry.element) |element| {
             if (dom.eq(element.tag, "base")) return error.UnsupportedNavigationBase;
@@ -2986,6 +3009,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .contains = Presence.contains,
             .containsExactAttribute = Presence.containsExactAttribute,
             .initial_pointer_outside = prefs.initial_pointer_outside,
+            .initial_press_absent = fixed_stock_interaction,
             .initial_focus_absent = initialFocusAbsent(prefs, source),
             .stock_chromium_datetime_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
@@ -3167,6 +3191,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (lang) |local| state.turkic_case = turkicLanguage(local);
                 var generated: GeneratedBoxes = .{};
                 var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |*sizing| sizing else null);
+                if (computed.style.pointer_events != null and (!fixed_stock_interaction or container_stage != null))
+                    return error.UnsupportedPointerEventsScope;
+                if (state.owner) |owner| {
+                    const acting = plans[owner].block or plans[owner].navigation_href != null;
+                    if (acting and (computed.style.pointer_events orelse .auto) != (plans[owner].style.pointer_events orelse .auto))
+                        return error.UnsupportedPointerEventsFragment;
+                }
                 const direct_body_inline = trusted and standards_body and isDirectBodyChild(doc, i, body_index) and
                     isAny(tag, &.{ "span", "b", "strong", "br" });
                 const relative_bold = trusted and standards_body and isAny(tag, &.{ "b", "strong" }) and
@@ -3248,6 +3279,31 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                 }
                 if (!state.hidden) {
+                    if (style.display == .inline_flex) {
+                        const parent_align = state.computed.style.text_align orelse .start;
+                        // A single top-aligned inline flex item with a zero
+                        // parent strut has the same principal border-box
+                        // position as the bounded ordinary flex compositor.
+                        // No neighboring inline content or flex blockification
+                        // is inferred in this isolated line projection.
+                        const body = body_index orelse return error.UnsupportedInlineFlexScope;
+                        const parent_leading = state.computed.style.line_height orelse return error.UnsupportedInlineFlexScope;
+                        const leading = parent_leading.used(state.computed.font_px) catch
+                            return error.UnsupportedInlineFlexScope;
+                        if (!fixed_stock_interaction or !isDirectBodyChild(doc, i, body) or
+                            state.owner != null or flex_item or (style.vertical_align orelse .baseline) != .top or style.width == null or style.width.? != .px or
+                            (style.position orelse .static) != .static or (style.float orelse .none) != .none or
+                            hasVerticalMargin(style) or complexMargin(style) or
+                            (parent_align != .start and parent_align != .left) or leading != .px or leading.px != 0)
+                            return error.UnsupportedInlineFlexScope;
+                        for (doc.nodes, 0..) |sibling, j| {
+                            if (j == i or sibling.parent != @as(u16, @intCast(body))) continue;
+                            if (sibling.kind != .text or dom.trim(sibling.value).len != 0)
+                                return error.UnsupportedInlineFlexScope;
+                        }
+                        style.display = .flex;
+                        style.vertical_align = null;
+                    }
                     if (stretchFor(style).any() and (!standards_body or flex_item or state.within_flex_item or
                         !(normalBlockTag(tag) or dom.eq(tag, "p")) or
                         (style.display != null and style.display != .block) or
@@ -3490,6 +3546,21 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                     if (horizontal_rule) try horizontalRuleDefaults(&style, computed.font_px);
                     const inline_break = dom.eq(tag, "br");
+                    const plain_list = isAny(tag, &.{ "ul", "ol" }) and style.list_style == .none;
+                    const marker_free_item = dom.eq(tag, "li") and style.list_style == .none;
+                    if (plain_list) {
+                        // Explicit own box resets cover the browser's list
+                        // margins/indent; bare UA list defaults remain outside.
+                        if (!standards_body or style.display != .block or style.margin_top == null or style.margin_bottom == null or
+                            style.margin_left == null or style.margin_right == null or style.padding_top == null or style.padding_bottom == null or
+                            style.padding_left == null or style.padding_right == null or
+                            !isDirectBodyChild(doc, i, body_index) or state.owner != null or generated.active())
+                            return error.UnsupportedMarkerFreeListScope;
+                    }
+                    if (marker_free_item and (!standards_body or state.owner == null or node.parent == null or
+                        !isAny(doc.nodes[node.parent.?].value, &.{ "ul", "ol" }) or
+                        plans[state.owner.?].style.list_style != .none or generated.active()))
+                        return error.UnsupportedMarkerFreeListScope;
                     const nested_parent: ?usize = if (state.owner) |owner| parent: {
                         const parent_tag = if (node.parent) |parent| doc.nodes[parent].value else break :parent null;
                         const owner_style = plans[owner].style;
@@ -3500,8 +3571,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
                             hasTranslation(style) or hasTranslation(owner_style) or
                             generated.active() or generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
-                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root) or (owner_style.display != null and owner_style.display != .block) or
-                            !(normalBlockTag(tag) or dom.eq(tag, "p") or style.display == .block) or
+                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item) or (owner_style.display != null and owner_style.display != .block) or
+                            !(normalBlockTag(tag) or dom.eq(tag, "p") or style.display == .block or marker_free_item) or
                             marginIsNegative(style.margin_bottom))
                             break :parent null;
                         break :parent owner;
@@ -3514,7 +3585,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and !heading and !relative_bold and !local_anchor and !body_fallback and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and !heading and !relative_bold and !local_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -3924,6 +3995,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .baseline => 0,
                 .top, .bottom => return error.UnsupportedVerticalAlign,
                 .px => |v| v * layout.subpixels_per_px,
+                .px64 => |v| v,
                 .middle => middle: {
                     const x: i32 = @intCast(metrics.?.face.x_height_64 orelse return error.UnsupportedVerticalAlign);
                     const ascent: i32 = @intCast(alternate.face.ascent_64);
@@ -4214,7 +4286,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
         next.boxes[i] = .{
-            .geometry = box,
+            .geometry = if (plan.style.pointer_events == .none) noPointerAction(box) else box,
             .color = plan.color,
             .source_node = if (plan.generated) 0 else plan.id,
             .control = plan.block,

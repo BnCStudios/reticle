@@ -1,0 +1,246 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "denominator": 7613,
+  "full_result_sha256": "12635076e6b1f8d8c07948e3ad2c7c39aae5d1f1124bf77be47347041c5bffe4",
+  "native_sha256": "1c9a8934a838021b1ca3bdee3fddabda720f54a16454ac4cde90cb1964329fd1",
+  "profiles": [
+    {
+      "count": 168,
+      "exact_ordered_records_sha256": "f71a539d80b4c74095867201b1363f0fafa931e63aa24b2ea16d0ac3645b244a",
+      "file": "single-byte-decoder.any.js?TextDecoder",
+      "first_name": "IBM866: 866 (TextDecoder)",
+      "last_name": "x-mac-cyrillic: x-mac-ukrainian (TextDecoder)",
+      "other_than_pass": [],
+      "source_sha256": "14b14ebdb501e03f2c0833514d0d4da9e7132548537beb22e577aedda75f9ae6",
+      "summary": {
+        "pass": 168
+      }
+    },
+    {
+      "count": 222,
+      "exact_ordered_records_sha256": "fd5e9d12edf828cb6e5807adeed66e389962d72772d81b3ad66a3eec9ca14fc0",
+      "file": "textdecoder-labels.any.js",
+      "first_name": "unicode-1-1-utf-8 => UTF-8",
+      "last_name": "x-user-defined => x-user-defined",
+      "other_than_pass": [],
+      "source_sha256": "be155d59592f430d7fcc0827d64a0c39e00a56e8c83323127178e6e18113654f",
+      "summary": {
+        "pass": 222
+      }
+    },
+    {
+      "count": 3,
+      "exact_ordered_records_sha256": "5d590db6692b02a492e776c9f229b56875aa0b4807981bb0cf9dd2a904edfb08",
+      "file": "textdecoder-byte-order-marks.any.js",
+      "first_name": "Byte-order marks: utf-8",
+      "last_name": "Byte-order marks: utf-16be",
+      "other_than_pass": [],
+      "source_sha256": "dd73fab542fe5d7fea58b5ca7bffc916c3535dd0069bc537ae5f41d4c3996361",
+      "summary": {
+        "pass": 3
+      }
+    },
+    {
+      "count": 10,
+      "exact_ordered_records_sha256": "1a47778efec38bc8a95f5c758e3fbaa58ddbca4cdc9c5a99835d0b8e55ce1d84",
+      "file": "textdecoder-utf16-surrogates.any.js",
+      "first_name": "utf-16le - lone surrogate lead",
+      "last_name": "utf-16le - swapped surrogate pair (fatal flag set)",
+      "other_than_pass": [],
+      "source_sha256": "f04fabfe9a6fe3f24eb66e4967637cb73b6b874a33bd5214d27af1d38ed17f3f",
+      "summary": {
+        "pass": 10
+      }
+    },
+    {
+      "count": 36,
+      "exact_ordered_records_sha256": "9b9093c051c6918c253565ca815a561af6a3a96a25d5fc6de43dba9e2b44b639",
+      "file": "textdecoder-fatal.any.js",
+      "first_name": "Fatal flag: utf-8 - invalid code",
+      "last_name": "Error seen with fatal does not prevent future decodes",
+      "other_than_pass": [
+        {
+          "assertions": 4,
+          "original_trace_sha256": "4a3ef2f170edb939231c2719dff9c7b8e0a79c44f1513c49df473303adf17aca",
+          "reference_error": null,
+          "results": null,
+          "status": "api_property_not_scoped",
+          "test": 35,
+          "title": "The fatal attribute of TextDecoder"
+        }
+      ],
+      "source_sha256": "083a058a10a2bdc77e1da32d0acda791b568a6701c49db10cec2bfa1f7b9eab8",
+      "summary": {
+        "api_property_not_scoped": 1,
+        "pass": 35
+      }
+    },
+    {
+      "count": 4,
+      "exact_ordered_records_sha256": "1693716bb4f0ad27e7e4209d9a9bc2215d9dc1846ad75081202513a7e06db938",
+      "file": "textdecoder-ignorebom.any.js",
+      "first_name": "BOM is ignored if ignoreBOM option is specified: utf-8",
+      "last_name": "The ignoreBOM attribute of TextDecoder",
+      "other_than_pass": [
+        {
+          "assertions": 4,
+          "original_trace_sha256": "fccf53f77c306f4fc11e7e554c545167c40f1c37729f190ecea4a6c3c82afe0d",
+          "reference_error": null,
+          "results": null,
+          "status": "api_property_not_scoped",
+          "test": 4,
+          "title": "The ignoreBOM attribute of TextDecoder"
+        }
+      ],
+      "source_sha256": "f0ecc2649c9d12e1ea0556d3eac82d78de15d9466301ec4997add573d39bebe1",
+      "summary": {
+        "api_property_not_scoped": 1,
+        "pass": 3
+      }
+    },
+    {
+      "count": 2,
+      "exact_ordered_records_sha256": "f4f2eb55c42ee33a0888c9cdb58af14a9f6f85af05047383b0d5bd36554a725a",
+      "file": "textdecoder-eof.any.js",
+      "first_name": "TextDecoder end-of-queue handling",
+      "last_name": "TextDecoder end-of-queue handling using stream: true",
+      "other_than_pass": [
+        {
+          "assertions": 10,
+          "original_trace_sha256": "e66cc6d6a1e68ac2b32b9b828aba3aa7fd85ee995cbaad0ef64862e4df41f749",
+          "reference_error": null,
+          "results": {
+            "match": 7,
+            "unsupported": 3
+          },
+          "status": "unsupported",
+          "test": 1,
+          "title": "TextDecoder end-of-queue handling"
+        },
+        {
+          "assertions": 37,
+          "original_trace_sha256": "70177d7b74b1a0173b88449e30e857748ccff8d416f266c3e624ea6d9e35e146",
+          "reference_error": null,
+          "results": null,
+          "status": "streaming_not_scoped",
+          "test": 2,
+          "title": "TextDecoder end-of-queue handling using stream: true"
+        }
+      ],
+      "source_sha256": "cf01fd20aa0dc4ea6f450e276aeaed7e477bd58811bb2b0c97897e7ddb204ed1",
+      "summary": {
+        "streaming_not_scoped": 1,
+        "unsupported": 1
+      }
+    },
+    {
+      "count": 1000,
+      "exact_ordered_records_sha256": "debf435a2b23009ee3487499ab50006021907e0c2458828b44c8e9c416a952ff",
+      "file": "textdecoder-fatal-single-byte.any.js?1-1000",
+      "first_name": "Not throw: IBM866 has a pointer 0",
+      "last_name": "Not throw: ISO-8859-4 has a pointer 231",
+      "other_than_pass": [],
+      "source_sha256": "a4c8f7664ccf35a7192e813341f591216e46dad696d113252364df050038dd8e",
+      "summary": {
+        "pass": 1000
+      }
+    },
+    {
+      "count": 1000,
+      "exact_ordered_records_sha256": "e384371188b6fd3d77567873cc50555630ac23cb980be0609edc1dc528183d31",
+      "file": "textdecoder-fatal-single-byte.any.js?1001-2000",
+      "first_name": "Not throw: ISO-8859-4 has a pointer 232",
+      "last_name": "Throw due to fatal flag: ISO-8859-8 doesn't have a pointer 207",
+      "other_than_pass": [],
+      "source_sha256": "a4c8f7664ccf35a7192e813341f591216e46dad696d113252364df050038dd8e",
+      "summary": {
+        "pass": 1000
+      }
+    },
+    {
+      "count": 1000,
+      "exact_ordered_records_sha256": "2672c9cc0dc803a55081be67cc6f547c925b0ea8f718afda3f5236054721fa9f",
+      "file": "textdecoder-fatal-single-byte.any.js?2001-3000",
+      "first_name": "Throw due to fatal flag: ISO-8859-8 doesn't have a pointer 208",
+      "last_name": "Not throw: ISO-8859-14 has a pointer 183",
+      "other_than_pass": [],
+      "source_sha256": "a4c8f7664ccf35a7192e813341f591216e46dad696d113252364df050038dd8e",
+      "summary": {
+        "pass": 1000
+      }
+    },
+    {
+      "count": 1000,
+      "exact_ordered_records_sha256": "4aea87fa922a0dcb361fb8ba6651a32323dbcc6477522028518948f9df73ed66",
+      "file": "textdecoder-fatal-single-byte.any.js?3001-4000",
+      "first_name": "Not throw: ISO-8859-14 has a pointer 184",
+      "last_name": "Not throw: KOI8-U has a pointer 159",
+      "other_than_pass": [],
+      "source_sha256": "a4c8f7664ccf35a7192e813341f591216e46dad696d113252364df050038dd8e",
+      "summary": {
+        "pass": 1000
+      }
+    },
+    {
+      "count": 1000,
+      "exact_ordered_records_sha256": "adb58be1b3aac3baae0af7aec2e3baee2e5fe91fe7e3af07d166d2252770a538",
+      "file": "textdecoder-fatal-single-byte.any.js?4001-5000",
+      "first_name": "Not throw: KOI8-U has a pointer 160",
+      "last_name": "Not throw: windows-1251 has a pointer 135",
+      "other_than_pass": [],
+      "source_sha256": "a4c8f7664ccf35a7192e813341f591216e46dad696d113252364df050038dd8e",
+      "summary": {
+        "pass": 1000
+      }
+    },
+    {
+      "count": 1000,
+      "exact_ordered_records_sha256": "3365860f0a94d5668046e27e3b7f320c711f50cc535bf698a2e29e774d4dd970",
+      "file": "textdecoder-fatal-single-byte.any.js?5001-6000",
+      "first_name": "Not throw: windows-1251 has a pointer 136",
+      "last_name": "Not throw: windows-1255 has a pointer 111",
+      "other_than_pass": [],
+      "source_sha256": "a4c8f7664ccf35a7192e813341f591216e46dad696d113252364df050038dd8e",
+      "summary": {
+        "pass": 1000
+      }
+    },
+    {
+      "count": 1000,
+      "exact_ordered_records_sha256": "6356e15755357e96101f5a1e8ca652bc97b03f0f13f7d1545c5651d5fce745d6",
+      "file": "textdecoder-fatal-single-byte.any.js?6001-7000",
+      "first_name": "Not throw: windows-1255 has a pointer 112",
+      "last_name": "Not throw: x-mac-cyrillic has a pointer 87",
+      "other_than_pass": [],
+      "source_sha256": "a4c8f7664ccf35a7192e813341f591216e46dad696d113252364df050038dd8e",
+      "summary": {
+        "pass": 1000
+      }
+    },
+    {
+      "count": 168,
+      "exact_ordered_records_sha256": "642ffdcfe70fd56eca02a9977a693bb23644912886fa8bd933eb8d5a94d51dee",
+      "file": "textdecoder-fatal-single-byte.any.js?7001-last",
+      "first_name": "Not throw: x-mac-cyrillic has a pointer 88",
+      "last_name": "Not throw: x-mac-cyrillic has a pointer 255",
+      "other_than_pass": [],
+      "source_sha256": "a4c8f7664ccf35a7192e813341f591216e46dad696d113252364df050038dd8e",
+      "summary": {
+        "pass": 168
+      }
+    }
+  ],
+  "total": {
+    "api_property_not_scoped": 2,
+    "pass": 7609,
+    "streaming_not_scoped": 1,
+    "unsupported": 1
+  },
+  "unsupported_aka_not_full_encoding_api": [
+    "streaming state",
+    "multibyte legacy decoding",
+    "TextDecoder JavaScript/WebIDL object properties",
+    "worker and XMLHttpRequest profiles"
+  ],
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32"
+}

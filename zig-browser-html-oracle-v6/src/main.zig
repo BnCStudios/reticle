@@ -2,6 +2,7 @@ const std = @import("std");
 const dom = @import("dom");
 const browser = @import("browser_tree.zig");
 const serializer = @import("serialize.zig");
+const html_bytes = @import("html_bytes.zig");
 
 const limits: dom.Limits = .{ .nodes = 4096, .depth = 128 };
 const Row = struct { kind: dom.Kind, parent: ?u16, value: []const u8 };
@@ -20,6 +21,8 @@ pub fn main(init: std.process.Init) u8 {
 fn run(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len < 2) return error.ExpectedSnapshot;
+    const byte_command = std.meta.stringToEnum(ByteCommand, args[1]);
+    if (byte_command) |command| return bytesCli(init, args, command);
     const serialize_command: ?SerializeCommand = std.meta.stringToEnum(SerializeCommand, args[1]);
     if (serialize_command) |command| return serializeCli(init, args, command);
     const include_template_contents = std.mem.eql(u8, args[1], "snapshot-fragment-template-contents");
@@ -186,4 +189,50 @@ fn serializeCli(init: std.process.Init, args: []const [:0]const u8, command: Ser
     try std.json.Stringify.value(.{ .html = output, .elements = elements }, .{}, &out.interface);
     try out.interface.writeByte('\n');
     try out.interface.flush();
+}
+
+const ByteCommand = enum { @"charset-decode", @"charset-label", @"snapshot-html-bytes" };
+fn bytesCli(init: std.process.Init, args: []const [:0]const u8, command: ByteCommand) !void {
+    const expected: usize = switch (command) {
+        .@"charset-label" => 3,
+        .@"charset-decode", .@"snapshot-html-bytes" => 5,
+    };
+    if (args.len != expected) return error.InvalidByteInputArguments;
+    const a = init.arena.allocator();
+    var buffer: [4096]u8 = undefined;
+    var writer = std.Io.File.stdout().writer(init.io, &buffer);
+    const out = &writer.interface;
+    if (command == .@"charset-label") {
+        const encoding = html_bytes.resolveLabel(args[2]);
+        try std.json.Stringify.value(.{ .encoding = encoding, .decodable = if (encoding) |enc| html_bytes.canDecode(enc) else false }, .{}, out);
+        try out.writeByte('\n');
+        return out.flush();
+    }
+    var reader_buffer: [4096]u8 = undefined;
+    var reader = std.Io.File.stdin().reader(init.io, &reader_buffer);
+    const bytes = reader.interface.allocRemaining(a, .limited(limits.bytes + 1)) catch |err| switch (err) {
+        error.StreamTooLong => return error.InputTooLarge,
+        else => return err,
+    };
+    if (bytes.len > limits.bytes) return error.InputTooLarge;
+    switch (command) {
+        .@"charset-label" => unreachable,
+        .@"charset-decode" => {
+            const encoding = html_bytes.resolveLabel(args[2]) orelse return error.UnknownEncodingLabel;
+            const keep_bom = if (std.mem.eql(u8, args[3], "keep")) true else if (std.mem.eql(u8, args[3], "strip")) false else return error.InvalidByteInputArguments;
+            const invalid = std.meta.stringToEnum(html_bytes.InvalidMode, args[4]) orelse return error.InvalidByteInputArguments;
+            const text = try html_bytes.decode(a, bytes, encoding, keep_bom, invalid, limits.bytes);
+            try std.json.Stringify.value(.{ .encoding = encoding, .text = text }, .{}, out);
+        },
+        .@"snapshot-html-bytes" => {
+            const transport = if (std.mem.eql(u8, args[2], "-")) null else args[2];
+            const fallback = html_bytes.resolveLabel(args[3]) orelse return error.UnknownEncodingLabel;
+            const scripting = std.meta.stringToEnum(browser.ParserScripting, args[4]) orelse return error.InvalidByteInputArguments;
+            const decoded = try html_bytes.decodeDocument(a, bytes, .{ .transport_label = transport, .fallback = fallback, .max_decoded_bytes = limits.bytes });
+            const observed = try browser.observeDocumentWithParserScripting(a, decoded.utf8, limits, scripting);
+            try std.json.Stringify.value(.{ .schema = 1, .encoding = decoded.encoding, .provenance = decoded.provenance, .observation = observed }, .{}, out);
+        },
+    }
+    try out.writeByte('\n');
+    try out.flush();
 }

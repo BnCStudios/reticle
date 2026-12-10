@@ -1,0 +1,319 @@
+const std = @import("std");
+const index = @import("byte_index.zig");
+const token = @import("tokenizer.zig");
+const Allocator = std.mem.Allocator;
+pub const Encoding = index.Encoding;
+pub const InvalidMode = enum { replace, fatal };
+pub const Provenance = enum { bom, transport, meta_prescan, fallback };
+pub const max_prescan = 1024;
+const replacement: u21 = 0xfffd;
+
+pub const DecodedDocument = struct {
+    utf8: []const u8,
+    encoding: Encoding,
+    provenance: Provenance,
+};
+pub const Options = struct {
+    transport_label: ?[]const u8 = null,
+    fallback: Encoding = .@"windows-1252",
+    max_decoded_bytes: usize = 1024 * 1024,
+};
+
+pub fn resolveLabel(raw: []const u8) ?Encoding {
+    const label = std.mem.trim(u8, raw, " \t\r\n\x0c");
+    if (label.len == 0 or label.len > 64) return null;
+    // WHATWG labels are a fixed table of ASCII names, sorted for bounded lookup.
+    var lo: usize = 0;
+    var hi: usize = index.labels.len;
+    while (lo < hi) {
+        const mid = lo + (hi - lo) / 2;
+        const candidate = index.labels[mid];
+        var cmp: std.math.Order = .eq;
+        for (label[0..@min(label.len, candidate.name.len)], candidate.name[0..@min(label.len, candidate.name.len)]) |a, b| {
+            cmp = std.math.order(std.ascii.toLower(a), b);
+            if (cmp != .eq) break;
+        }
+        if (cmp == .eq) cmp = std.math.order(label.len, candidate.name.len);
+        switch (cmp) {
+            .lt => hi = mid,
+            .gt => lo = mid + 1,
+            .eq => return candidate.encoding,
+        }
+    }
+    return null;
+}
+
+pub fn canDecode(encoding: Encoding) bool {
+    return switch (encoding) {
+        .@"utf-8", .@"utf-16le", .@"utf-16be", .@"x-user-defined" => true,
+        else => index.singleByteIndex(encoding) != null,
+    };
+}
+
+/// Decode one complete input buffer. The max output size applies equally to
+/// borrowed, valid UTF-8 and to allocated output for all other encodings.
+pub fn decode(a: Allocator, bytes: []const u8, encoding: Encoding, ignore_bom: bool, invalid: InvalidMode, limit: usize) ![]const u8 {
+    const start = if (ignore_bom) 0 else matchingBom(bytes, encoding);
+    return decodePayload(a, bytes[start..], encoding, invalid, limit);
+}
+
+/// Offline HTML input prefix: BOM wins over transport, then the bounded
+/// prescan of declarations, then caller's chosen fallback. This does not run
+/// parser-time reload, load resources, or inherit encoding from another frame.
+pub fn decodeDocument(a: Allocator, bytes: []const u8, options: Options) !DecodedDocument {
+    const choice = choose(bytes, options);
+    const text = try decodePayload(a, bytes[choice.skip..], choice.encoding, .replace, options.max_decoded_bytes);
+    return .{ .utf8 = text, .encoding = choice.encoding, .provenance = choice.provenance };
+}
+
+const Choice = struct { encoding: Encoding, provenance: Provenance, skip: usize = 0 };
+
+fn choose(bytes: []const u8, options: Options) Choice {
+    const unicode = [_]Encoding{ .@"utf-8", .@"utf-16le", .@"utf-16be" };
+    for (unicode) |encoding| {
+        const count = matchingBom(bytes, encoding);
+        if (count != 0) return .{ .encoding = encoding, .provenance = .bom, .skip = count };
+    }
+    if (options.transport_label) |name| {
+        if (resolveLabel(name)) |encoding| {
+            if (encoding != .replacement) return .{ .encoding = encoding, .provenance = .transport };
+        }
+    }
+    if (metaPrescan(bytes[0..@min(bytes.len, max_prescan)])) |encoding| {
+        return .{ .encoding = encoding, .provenance = .meta_prescan };
+    }
+    return .{ .encoding = options.fallback, .provenance = .fallback };
+}
+
+fn matchingBom(bytes: []const u8, enc: Encoding) usize {
+    const mark: []const u8 = switch (enc) {
+        .@"utf-8" => "\xef\xbb\xbf",
+        .@"utf-16le" => "\xff\xfe",
+        .@"utf-16be" => "\xfe\xff",
+        else => return 0,
+    };
+    return if (std.mem.startsWith(u8, bytes, mark)) mark.len else 0;
+}
+
+fn decodePayload(a: Allocator, bytes: []const u8, encoding: Encoding, mode: InvalidMode, max_bytes: usize) ![]const u8 {
+    if (encoding == .@"utf-8" and std.unicode.utf8ValidateSlice(bytes)) {
+        if (bytes.len > max_bytes) return error.DecodedInputTooLarge;
+        return bytes;
+    }
+    var out: Decoded = .{ .allocator = a, .limit = max_bytes, .mode = mode };
+    errdefer out.buf.deinit(a);
+    switch (encoding) {
+        .@"utf-8" => try out.utf8(bytes),
+        .@"utf-16le" => try out.utf16(bytes, .little),
+        .@"utf-16be" => try out.utf16(bytes, .big),
+        .@"x-user-defined" => for (bytes) |b| {
+            try out.push(if (b < 0x80) b else @as(u21, b) + 0xf700);
+        },
+        else => {
+            const lookup = index.singleByteIndex(encoding) orelse return error.UnsupportedEncoding;
+            for (bytes) |b| {
+                if (b < 0x80) {
+                    try out.push(b);
+                } else {
+                    const cp = lookup[b - 0x80];
+                    if (cp == replacement) try out.fail() else try out.push(cp);
+                }
+            }
+        },
+    }
+    return out.buf.toOwnedSlice(a);
+}
+
+const Decoded = struct {
+    allocator: Allocator,
+    limit: usize,
+    mode: InvalidMode,
+    buf: std.ArrayList(u8) = .empty,
+
+    fn push(self: *Decoded, cp: u21) !void {
+        var transient: [4]u8 = undefined;
+        const n = std.unicode.utf8Encode(cp, &transient) catch unreachable;
+        if (n > self.limit - self.buf.items.len) return error.DecodedInputTooLarge;
+        try self.buf.appendSlice(self.allocator, transient[0..n]);
+    }
+
+    fn fail(self: *Decoded) !void {
+        if (self.mode == .fatal) return error.InvalidEncoding;
+        try self.push(replacement);
+    }
+
+    fn utf8(self: *Decoded, input: []const u8) !void {
+        var i: usize = 0;
+        while (i < input.len) {
+            const first = input[i];
+            i += 1;
+            if (first <= 0x7f) {
+                try self.push(first);
+                continue;
+            }
+            const length: usize = switch (first) {
+                0xc2...0xdf => 2,
+                0xe0...0xef => 3,
+                0xf0...0xf4 => 4,
+                else => {
+                    try self.fail();
+                    continue;
+                },
+            };
+            var lo: u8 = switch (first) {
+                0xe0 => 0xa0,
+                0xf0 => 0x90,
+                else => 0x80,
+            };
+            var hi: u8 = switch (first) {
+                0xed => 0x9f,
+                0xf4 => 0x8f,
+                else => 0xbf,
+            };
+            var cp: u21 = first & (@as(u8, 0x7f) >> @as(u3, @intCast(length)));
+            var consumed: usize = 1;
+            while (consumed < length and i < input.len) : (consumed += 1) {
+                const next = input[i];
+                if (next < lo or next > hi) break;
+                cp = (cp << 6) | (next & 0x3f);
+                i += 1;
+                lo = 0x80;
+                hi = 0xbf;
+            }
+            if (consumed != length) try self.fail() else try self.push(cp);
+        }
+    }
+
+    fn utf16(self: *Decoded, input: []const u8, endian: std.builtin.Endian) !void {
+        var i: usize = 0;
+        while (i < input.len) {
+            if (input.len - i < 2) return self.fail();
+            const first = std.mem.readInt(u16, input[i..][0..2], endian);
+            i += 2;
+            switch (first) {
+                0xd800...0xdbff => {
+                    if (input.len - i < 2) return self.fail();
+                    const low = std.mem.readInt(u16, input[i..][0..2], endian);
+                    if (low >= 0xdc00 and low <= 0xdfff) {
+                        const cp = 0x10000 + ((@as(u21, first) - 0xd800) << 10) + (@as(u21, low) - 0xdc00);
+                        try self.push(cp);
+                        i += 2;
+                    } else {
+                        try self.fail();
+                    }
+                },
+                0xdc00...0xdfff => try self.fail(),
+                else => try self.push(first),
+            }
+        }
+    }
+};
+
+fn metaPrescan(bytes: []const u8) ?Encoding {
+    // Reusing bounded token slices skips ordinary comments, incomplete tags,
+    // and quoted fake declarations. Do not resolve entities in labels.
+    var scan: token.Tokenizer = .{ .source = bytes };
+    while (scan.next()) |item| {
+        if (item.kind != .start_tag) continue;
+        const name = item.value;
+        if (token.eq(name, "meta")) {
+            if (metaLabel(item.attributes)) |encoding| return switch (encoding) {
+                .@"utf-16le", .@"utf-16be" => .@"utf-8",
+                .@"x-user-defined" => .@"windows-1252",
+                else => encoding,
+            };
+        }
+    }
+    return null;
+}
+
+const RawAttr = struct { name: []const u8, value: []const u8 };
+fn rawAttr(raw: []const u8, i: *usize) ?RawAttr {
+    while (i.* < raw.len and (token.whitespace(raw[i.*]) or raw[i.*] == '/')) i.* += 1;
+    if (i.* == raw.len) return null;
+    const start = i.*;
+    i.* += 1;
+    while (i.* < raw.len and !token.whitespace(raw[i.*]) and raw[i.*] != '/' and raw[i.*] != '=') i.* += 1;
+    const attr = raw[start..i.*];
+    while (i.* < raw.len and token.whitespace(raw[i.*])) i.* += 1;
+    if (i.* == raw.len or raw[i.*] != '=') return .{ .name = attr, .value = "" };
+    i.* += 1;
+    while (i.* < raw.len and token.whitespace(raw[i.*])) i.* += 1;
+    if (i.* == raw.len) return .{ .name = attr, .value = "" };
+    const quo = raw[i.*];
+    if (quo == '\'' or quo == '"') {
+        i.* += 1;
+        const begin = i.*;
+        while (i.* < raw.len and raw[i.*] != quo) i.* += 1;
+        const val = raw[begin..i.*];
+        if (i.* < raw.len) i.* += 1;
+        return .{ .name = attr, .value = val };
+    }
+    const begin = i.*;
+    while (i.* < raw.len and !token.whitespace(raw[i.*])) i.* += 1;
+    return .{ .name = attr, .value = raw[begin..i.*] };
+}
+fn metaLabel(raw: []const u8) ?Encoding {
+    var source: ?[]const u8 = null;
+    var content: ?[]const u8 = null;
+    var pragma: ?bool = null;
+    var i: usize = 0;
+    while (rawAttr(raw, &i)) |v| {
+        if (source == null and token.eq(v.name, "charset")) source = v.value;
+        if (content == null and token.eq(v.name, "content")) content = v.value;
+        if (pragma == null and token.eq(v.name, "http-equiv")) pragma = token.eq(v.value, "content-type");
+    }
+    const enc = if (source) |label|
+        resolveLabel(label)
+    else if ((pragma orelse false) and content != null)
+        if (contentLabel(content.?)) |label| resolveLabel(label) else null
+    else
+        null;
+    return if (enc != null and enc.? != .replacement) enc else null;
+}
+
+fn contentLabel(s: []const u8) ?[]const u8 {
+    var i: usize = 0;
+    while (s.len - i >= "charset".len) : (i += 1) {
+        if (!token.eq(s[i..][0.."charset".len], "charset")) continue;
+        var end = i + "charset".len;
+        while (end < s.len and token.whitespace(s[end])) end += 1;
+        if (end == s.len or s[end] != '=') continue;
+        end += 1;
+        while (end < s.len and token.whitespace(s[end])) end += 1;
+        if (end == s.len) return null;
+        if (s[end] == '"' or s[end] == '\'') {
+            const q = s[end];
+            end += 1;
+            const terminator = std.mem.indexOfScalarPos(u8, s, end, q) orelse return null;
+            return s[end..terminator];
+        }
+        const start = end;
+        while (end < s.len and !token.whitespace(s[end]) and s[end] != ';') end += 1;
+        return s[start..end];
+    }
+    return null;
+}
+
+test "UTF-8 reconsumes malformed continuation and UTF-16 preserves following unit" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("�<&😀", try decode(a, "\xe1\x80<&\xf0\x9f\x98\x80", .@"utf-8", false, .replace, 40));
+    try std.testing.expectEqualStrings("�A�", try decode(a, "\xff\xfe\x00\xd8A\x00\x00\xd8\xff", .@"utf-16le", false, .replace, 40));
+    try std.testing.expectEqualStrings("\xef\xbb\xbf", try decode(a, "\xef\xbb\xbf\xef\xbb\xbf", .@"utf-8", false, .replace, 40));
+    try std.testing.expectError(error.InvalidEncoding, decode(a, "\xff", .@"utf-8", false, .fatal, 40));
+    try std.testing.expectError(error.DecodedInputTooLarge, decode(a, "\x80", .@"windows-1252", false, .replace, 1));
+}
+
+test "HTML byte sniffing precedence and bounded declarations" {
+    try std.testing.expectEqual(Encoding.@"windows-1252", resolveLabel(" \tLATIN1\n").?);
+    try std.testing.expectEqual(Encoding.@"utf-8", choose("\xef\xbb\xbf<meta charset=latin1>", .{ .transport_label = "latin1" }).encoding);
+    try std.testing.expectEqual(Encoding.@"iso-8859-15", choose("<meta charset=utf-8>", .{ .transport_label = "iso-8859-15" }).encoding);
+    try std.testing.expectEqual(Encoding.@"iso-8859-15", choose("<!-- <meta charset=latin1> --><meta content=\"text/html; charset='iso-8859-15'\" http-equiv=content-type>", .{}).encoding);
+    try std.testing.expectEqual(Encoding.@"utf-8", choose("<meta charset=utf-16be>", .{}).encoding);
+    var late: [1100]u8 = @splat(' ');
+    const hint = "<meta charset=utf-8>";
+    @memcpy(late[max_prescan..][0..hint.len], hint);
+    try std.testing.expectEqual(Encoding.@"windows-1252", choose(&late, .{}).encoding);
+}

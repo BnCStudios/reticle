@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+  "rule_offset": 55208,
+  "rule_sha256": "9865a63c62d08c632c9d814f36650b03b513bf77dba43aabe8dc0412105f8c96",
+  "rule": ".btn.disabled,.btn:disabled,fieldset:disabled .btn{color:var(--bs-btn-disabled-color);pointer-events:none;background-color:var(--bs-btn-disabled-bg);border-color:var(--bs-btn-disabled-border-color);opacity:var(--bs-btn-disabled-opacity)}",
+  "measurements": {
+    "1280": {
+      "requests": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "blocked_requests": [],
+      "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+      "png_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+      "scripts_enabled": false,
+      "network_mode": "offline",
+      "observations": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "counts": {
+          ".btn.disabled": 0,
+          ".btn:disabled": 0,
+          "fieldset:disabled .btn": 0
+        },
+        "controls": [
+          {
+            "tag": "button",
+            "id": "bd-theme",
+            "nativeDisabled": false,
+            "selfDisabled": false,
+            "arms": [],
+            "pointer": "auto",
+            "opacity": "1",
+            "rectCount": 1
+          },
+          {
+            "tag": "button",
+            "id": "",
+            "nativeDisabled": false,
+            "selfDisabled": false,
+            "arms": [],
+            "pointer": "auto",
+            "opacity": "1",
+            "rectCount": 1
+          },
+          {
+            "tag": "button",
+            "id": "",
+            "nativeDisabled": false,
+            "selfDisabled": false,
+            "arms": [],
+            "pointer": "auto",
+            "opacity": "1",
+            "rectCount": 1
+          },
+          {
+            "tag": "button",
+            "id": "",
+            "nativeDisabled": false,
+            "selfDisabled": false,
+            "arms": [],
+            "pointer": "auto",
+            "opacity": "1",
+            "rectCount": 1
+          }
+        ]
+      }
+    },
+    "390": {
+      "requests": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "blocked_requests": [],
+      "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+      "png_sha256": "28f500bf3d3329ebebc50c50b5fee35f8720222f056fc7be581145c0a24812f3",
+      "scripts_enabled": false,
+      "network_mode": "offline",
+      "observations": {
+        "viewport": [
+          390,
+          800
+        ],
+        "counts": {
+          ".btn.disabled": 0,
+          ".btn:disabled": 0,
+          "fieldset:disabled .btn": 0
+        },
+        "controls": [
+          {
+            "tag": "button",
+            "id": "bd-theme",
+            "nativeDisabled": false,
+            "selfDisabled": false,
+            "arms": [],
+            "pointer": "auto",
+            "opacity": "1",
+            "rectCount": 1
+          },
+          {
+            "tag": "button",
+            "id": "",
+            "nativeDisabled": false,
+            "selfDisabled": false,
+            "arms": [],
+            "pointer": "auto",
+            "opacity": "1",
+            "rectCount": 1
+          },
+          {
+            "tag": "button",
+            "id": "",
+            "nativeDisabled": false,
+            "selfDisabled": false,
+            "arms": [],
+            "pointer": "auto",
+            "opacity": "1",
+            "rectCount": 1
+          },
+          {
+            "tag": "button",
+            "id": "",
+            "nativeDisabled": false,
+            "selfDisabled": false,
+            "arms": [],
+            "pointer": "auto",
+            "opacity": "1",
+            "rectCount": 1
+          }
+        ]
+      }
+    }
+  },
+  "authored_control": {
+    "viewport": [
+      320,
+      120
+    ],
+    "counts": {
+      ".btn.disabled": 1,
+      ".btn:disabled": 2,
+      "fieldset:disabled .btn": 3
+    },
+    "controls": [
+      {
+        "tag": "button",
+        "id": "plain",
+        "nativeDisabled": false,
+        "selfDisabled": false,
+        "arms": [],
+        "pointer": "auto",
+        "opacity": "1",
+        "rectCount": 1
+      },
+      {
+        "tag": "button",
+        "id": "direct",
+        "nativeDisabled": true,
+        "selfDisabled": true,
+        "arms": [
+          ".btn:disabled"
+        ],
+        "pointer": "none",
+        "opacity": "0.65",
+        "rectCount": 1
+      },
+      {
+        "tag": "div",
+        "id": "classed",
+        "nativeDisabled": false,
+        "selfDisabled": false,
+        "arms": [
+          ".btn.disabled"
+        ],
+        "pointer": "none",
+        "opacity": "0.65",
+        "rectCount": 1
+      },
+      {
+        "tag": "button",
+        "id": "legend",
+        "nativeDisabled": false,
+        "selfDisabled": false,
+        "arms": [
+          "fieldset:disabled .btn"
+        ],
+        "pointer": "none",
+        "opacity": "0.65",
+        "rectCount": 1
+      },
+      {
+        "tag": "button",
+        "id": "inherited",
+        "nativeDisabled": true,
+        "selfDisabled": false,
+        "arms": [
+          ".btn:disabled",
+          "fieldset:disabled .btn"
+        ],
+        "pointer": "none",
+        "opacity": "0.65",
+        "rectCount": 1
+      },
+      {
+        "tag": "div",
+        "id": "noncontrol",
+        "nativeDisabled": false,
+        "selfDisabled": false,
+        "arms": [
+          "fieldset:disabled .btn"
+        ],
+        "pointer": "none",
+        "opacity": "0.65",
+        "rectCount": 1
+      }
+    ]
+  }
+}

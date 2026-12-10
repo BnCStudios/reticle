@@ -2794,8 +2794,8 @@ fn borderShort(tokens: []const []const u8, name: []const u8) Fault!Serial {
             if (width != null) return error.Invalid;
             width = value;
         } else |err| {
-            if (err == error.Unsupported or color != null) return err;
-            color = try colorToken(token);
+            if (color != null) return error.Invalid;
+            color = colorToken(token) catch |color_err| return if (err == error.Unsupported and color_err == error.Invalid) err else color_err;
         }
     }
     var out: Serial = .{};
@@ -2813,7 +2813,7 @@ fn borderShort(tokens: []const []const u8, name: []const u8) Fault!Serial {
         // string (setting an empty value removes the declaration).
         if (width == null and style == null and color == null) return error.Unsupported;
     }
-    const slices = [_]?Serial{ width, style, color };
+    const slices = if (same(name, "outline")) [_]?Serial{ color, style, width } else [_]?Serial{ width, style, color };
     for (slices) |maybe| if (maybe) |value| {
         if (out.len != 0) try out.add(" ");
         try out.add(value.slice());
@@ -3903,11 +3903,14 @@ fn cornerRadius(property: []const u8, raw: []const u8) Fault!Serial {
 const CssList = struct {
     rest: []const u8,
     exhausted: bool = false,
+    string_terms: bool = false,
 
     fn next(self: *CssList) Fault!?[]const u8 {
         if (self.exhausted) return null;
         var depth: usize = 0;
-        for (self.rest, 0..) |ch, i| {
+        var i: usize = 0;
+        while (i < self.rest.len) : (i += 1) {
+            const ch = self.rest[i];
             switch (ch) {
                 '(' => {
                     depth += 1;
@@ -3923,7 +3926,14 @@ const CssList = struct {
                     self.rest = self.rest[i + 1 ..];
                     return item;
                 },
-                '"', '\'', '\\' => return error.Unsupported,
+                '"', '\'' => if (self.string_terms) {
+                    var consumed: usize = 0;
+                    _ = try decodeQuoted(self.rest[i..], &consumed);
+                    i += consumed - 1;
+                } else return error.Unsupported,
+                '\\' => if (self.string_terms and i + 1 < self.rest.len) {
+                    i += 1;
+                } else return error.Unsupported,
                 else => {},
             }
         }
@@ -6012,7 +6022,25 @@ pub fn gridPlacement(name: []const u8, raw: []const u8, context: ?LengthContext)
 }
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    if (prop.kind == .text_overflow) {
+        var rest = input;
+        const item = (try generatedComponent(&rest)) orelse return error.Invalid;
+        if (try generatedComponent(&rest)) |other| {
+            if (try generatedComponent(&rest) != null) return error.Invalid;
+            return textOverflow(&.{ item, other });
+        }
+        if (word(item, common_keywords ++ " clip ellipsis")) |kw| return one(kw);
+        if (item[0] == '"' or item[0] == '\'') return valueString(item);
+        return textOverflow(&.{item});
+    }
     if (prop.kind == .counter_value) return counterValue(prop.name, input, null);
+    if (prop.kind == .font_alternates) {
+        const closed = try finishTransformMath(input);
+        var list: [8][]const u8 = undefined;
+        const toks = try valueTokens(closed.slice(), &list);
+        if (toks.len == 1) if (word(toks[0], common_keywords)) |kw| return one(kw);
+        return fontAlternates(toks);
+    }
     if (prop.kind == .dynamic_range_limit) return dynamicRangeLimit(input, null);
     if (prop.kind == .transform_list or prop.kind == .filter_list) {
         if (word(std.mem.trim(u8, input, css_space), "initial inherit unset revert revert-layer")) |w| return one(w);
@@ -6195,7 +6223,417 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
     };
 }
 
+// CSS Content 3 and Lists 3 values. This is CSSOM syntax/serialization only:
+// it neither finds counters in the DOM nor triggers any image fetch.
+fn valueString(raw: []const u8) Fault!Serial {
+    var cursor: usize = 0;
+    const value = try decodeQuoted(raw, &cursor);
+    if (cursor != raw.len) return error.Invalid;
+    var result: Serial = .{};
+    try emitQuoted(&result, value.slice());
+    return result;
+}
+
+fn emitGeneratedTerm(out: *Serial, term: []const u8) Fault!void {
+    if (out.len != 0) try out.add(" ");
+    try out.add(term);
+}
+
+/// CSS lexer for the small generated-value families. Slashes are separators
+/// only outside strings and functions; optional escape whitespace is handled
+/// by the quoted-string lexer rather than by splitting the source on spaces.
+fn generatedComponent(remaining: *[]const u8) Fault!?[]const u8 {
+    remaining.* = try trackSkip(remaining.*);
+    const raw = remaining.*;
+    if (raw.len == 0) return null;
+    if (raw[0] == '/') {
+        remaining.* = raw[1..];
+        return raw[0..1];
+    }
+    if (raw[0] == '"' or raw[0] == '\'') {
+        var end: usize = 0;
+        _ = try decodeQuoted(raw, &end);
+        remaining.* = raw[end..];
+        return raw[0..end];
+    }
+    var i: usize = 0;
+    var depth: usize = 0;
+    while (i < raw.len) : (i += 1) {
+        const ch = raw[i];
+        if (depth == 0 and (std.mem.indexOfScalar(u8, css_space, ch) != null or ch == '/' or std.mem.startsWith(u8, raw[i..], "/*"))) break;
+        if (depth != 0 and std.mem.startsWith(u8, raw[i..], "/*")) {
+            const end = std.mem.indexOfPos(u8, raw, i + 2, "*/") orelse return error.Invalid;
+            i = end + 1;
+        } else if (ch == '\\') {
+            i += 1;
+            if (i == raw.len or std.mem.indexOfScalar(u8, "\n\r\x0c", raw[i]) != null) return error.Invalid;
+        } else if (ch == '"' or ch == '\'') {
+            var end: usize = 0;
+            _ = try decodeQuoted(raw[i..], &end);
+            i += end - 1;
+        } else if (ch == '(') {
+            if (depth == 8) return error.Unsupported;
+            depth += 1;
+        } else if (ch == ')') {
+            if (depth == 0) return error.Invalid;
+            depth -= 1;
+        }
+    }
+    if (depth != 0 or i == 0) return error.Invalid;
+    remaining.* = raw[i..];
+    return raw[0..i];
+}
+
+pub fn quotePairs(raw: []const u8) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords ++ " none auto match-parent")) |kw| return one(kw);
+    var rest = raw;
+    var count: usize = 0;
+    var out: Serial = .{};
+    while (try generatedComponent(&rest)) |token| {
+        if (count == 24) return error.Unsupported;
+        const quote = try valueString(token);
+        try emitGeneratedTerm(&out, quote.slice());
+        count += 1;
+    }
+    if (count == 0 or count % 2 != 0) return error.Invalid;
+    return out;
+}
+
+fn generatedUrl(raw: []const u8) Fault!Serial {
+    const body = trackFunction(raw, "url") orelse return error.Invalid;
+    const inside = std.mem.trim(u8, body, css_space);
+    // The adapter has no URL base or fetch capability. Only fully quoted
+    // strings that can be serialized without resolving are supported here.
+    const encoded = try valueString(inside);
+    var result = try one("url(");
+    try result.add(encoded.slice());
+    try result.add(")");
+    return result;
+}
+
+fn generatedCounterStyle(raw: []const u8) Fault!Serial {
+    if (trackFunction(raw, "symbols")) |inside| {
+        var rest = inside;
+        var style: []const u8 = "symbolic";
+        var count: usize = 0;
+        var result = try one("symbols(");
+        var token = (try generatedComponent(&rest)) orelse return error.Invalid;
+        var had_system = false;
+        if (word(token, "cyclic numeric alphabetic symbolic fixed")) |system| {
+            style = system;
+            had_system = !same(system, "symbolic");
+            if (had_system) try result.add(system);
+            token = (try generatedComponent(&rest)) orelse return error.Invalid;
+        }
+        while (true) {
+            if (count == 16) return error.Unsupported;
+            if (trackFunction(token, "url") != null) return error.Invalid; // symbols() image values are not supported in Chromium's closed lane.
+            const text = try valueString(token);
+            if (count != 0 or had_system) try result.add(" ");
+            try result.add(text.slice());
+            count += 1;
+            token = (try generatedComponent(&rest)) orelse break;
+        }
+        const minimum: usize = if (same(style, "numeric") or same(style, "alphabetic")) 2 else 1;
+        if (count < minimum) return error.Invalid;
+        try result.add(")");
+        return result;
+    }
+    const builtins = "disc circle square disclosure-open disclosure-closed decimal decimal-leading-zero lower-roman upper-roman lower-greek lower-latin upper-latin armenian georgian lower-alpha upper-alpha";
+    if (word(raw, builtins)) |builtin| return one(builtin);
+    return counterIdent(raw);
+}
+
+pub fn markerTypeValue(raw: []const u8) Fault!Serial {
+    const text = std.mem.trim(u8, raw, css_space);
+    if (word(text, common_keywords ++ " none")) |kw| return one(kw);
+    var rest = text;
+    const item = (try generatedComponent(&rest)) orelse return error.Invalid;
+    if (try generatedComponent(&rest) != null) return error.Invalid;
+    return if (item[0] == '"' or item[0] == '\'') valueString(item) else generatedCounterStyle(item);
+}
+
+fn listMarkerShorthand(raw: []const u8) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords)) |kw| return one(kw);
+    var rest = raw;
+    var style: ?Serial = null;
+    var image: ?Serial = null;
+    var position: ?[]const u8 = null;
+    var none_count: usize = 0;
+    while (try generatedComponent(&rest)) |token| {
+        if (same(token, "none")) {
+            none_count += 1;
+        } else if (word(token, "inside outside")) |pos| {
+            if (position == null) position = pos else {
+                if (style != null) return error.Invalid;
+                style = try generatedCounterStyle(token);
+            }
+        } else if (std.ascii.startsWithIgnoreCase(token, "url(") or isColorImage(token)) {
+            if (image != null) return error.Invalid;
+            image = if (trackFunction(token, "url") != null) try generatedUrl(token) else try computedImage(token, null);
+        } else {
+            if (style != null or word(token, common_keywords) != null) return error.Invalid;
+            style = try markerTypeValue(token);
+        }
+    }
+    if (none_count > @as(usize, @intFromBool(style == null)) + @as(usize, @intFromBool(image == null))) return error.Invalid;
+    if (none_count > 0 and style == null) style = try one("none");
+    var result: Serial = .{};
+    if (position) |pos| if (!same(pos, "outside") or (style != null and same(style.?.slice(), "outside"))) try emitGeneratedTerm(&result, pos);
+    if (image) |v| try emitGeneratedTerm(&result, v.slice());
+    if (style) |v| if (!same(v.slice(), "disc")) try emitGeneratedTerm(&result, v.slice());
+    if (result.len != 0) return result;
+    if (position != null or style != null) return one("outside");
+    return error.Invalid;
+}
+
+fn generatedImageValue(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    if (trackFunction(raw, "url") != null) {
+        const url = try generatedUrl(raw);
+        if (context != null and !std.ascii.startsWithIgnoreCase(url.slice(), "url(\"https://") and
+            !std.ascii.startsWithIgnoreCase(url.slice(), "url(\"http://")) return error.Unsupported;
+        return url;
+    }
+    if (isColorImage(raw)) return computedImage(raw, context);
+    return error.Invalid;
+}
+
+pub fn listMarkerImage(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords ++ " none")) |kw| return one(kw);
+    var rest = raw;
+    const term = (try generatedComponent(&rest)) orelse return error.Invalid;
+    if (try generatedComponent(&rest) != null) return error.Invalid;
+    return generatedImageValue(term, context);
+}
+
+fn cssContentCounter(raw: []const u8, plural: bool) Fault!Serial {
+    const arg_body = trackFunction(raw, if (plural) "counters" else "counter") orelse return error.Invalid;
+    var args: CssList = .{ .rest = arg_body, .string_terms = true };
+    const name = try counterIdent((try args.next()) orelse return error.Invalid);
+    var result = try one(if (plural) "counters(" else "counter(");
+    try result.add(name.slice());
+    if (plural) {
+        const delimiter = try valueString((try args.next()) orelse return error.Invalid);
+        try result.add(", ");
+        try result.add(delimiter.slice());
+    }
+    if (try args.next()) |raw_style| {
+        const style = try generatedCounterStyle(raw_style);
+        if (!same(style.slice(), "decimal")) {
+            try result.add(", ");
+            try result.add(style.slice());
+        }
+    }
+    if (try args.next() != null) return error.Invalid;
+    try result.add(")");
+    return result;
+}
+
+pub fn cssContentValue(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords ++ " none normal")) |kw| return one(kw);
+    const closed = if (isColorImage(raw) and std.mem.indexOfScalar(u8, raw, '"') == null and std.mem.indexOfScalar(u8, raw, '\'') == null)
+        try finishTransformMath(raw)
+    else
+        try one(raw);
+    var rest = closed.slice();
+    var out: Serial = .{};
+    var alt = false;
+    var count: usize = 0;
+    var after: usize = 0;
+    while (try generatedComponent(&rest)) |token| {
+        if (count + after >= 24) return error.Unsupported;
+        if (std.mem.eql(u8, token, "/")) {
+            if (alt or count == 0) return error.Invalid;
+            alt = true;
+            try out.add(" /");
+            continue;
+        }
+        const term = if (token[0] == '"' or token[0] == '\'')
+            try valueString(token)
+        else if (trackFunction(token, "counter") != null)
+            try cssContentCounter(token, false)
+        else if (trackFunction(token, "counters") != null)
+            try cssContentCounter(token, true)
+        else if (!alt) blk: {
+            if (word(token, "open-quote close-quote no-open-quote no-close-quote")) |q| break :blk try one(q);
+            if (trackFunction(token, "url") != null or isColorImage(token)) break :blk try generatedImageValue(token, context);
+            if (trackFunction(token, "attr")) |inside| {
+                if (std.mem.trim(u8, inside, css_space).len == 0) return error.Invalid;
+                return error.Unsupported; // DOM attribute substitutions require separate context.
+            }
+            return error.Invalid;
+        } else return error.Invalid;
+        try emitGeneratedTerm(&out, term.slice());
+        if (alt) after += 1 else count += 1;
+    }
+    if (count == 0 or (alt and after == 0)) return error.Invalid;
+    return out;
+}
+
+fn fontVariantValue(raw: []const u8) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords ++ " normal none")) |kw| return one(kw);
+    const groups = [_][]const u8{
+        "common-ligatures no-common-ligatures",
+        "discretionary-ligatures no-discretionary-ligatures",
+        "historical-ligatures no-historical-ligatures",
+        "contextual no-contextual",
+        "small-caps all-small-caps petite-caps all-petite-caps unicase titling-caps",
+        "", // typed alternates collected independently
+        "lining-nums oldstyle-nums",
+        "proportional-nums tabular-nums",
+        "diagonal-fractions stacked-fractions",
+        "ordinal",
+        "slashed-zero",
+        "jis78 jis83 jis90 jis04 simplified traditional",
+        "full-width proportional-width",
+        "ruby",
+        "sub super",
+        "text emoji unicode",
+    };
+    var present: [groups.len]?[]const u8 = @splat(null);
+    var alternates: [7][]const u8 = undefined;
+    var count: usize = 0;
+    var rest = raw;
+    while (try generatedComponent(&rest)) |tok| {
+        if (word(tok, common_keywords ++ " normal none") != null) return error.Invalid;
+        for (groups, 0..) |group, i| {
+            if (word(tok, group)) |kw| {
+                if (present[i] != null) return error.Invalid;
+                present[i] = kw;
+                break;
+            }
+        } else {
+            if (count == alternates.len) return error.Invalid;
+            if (std.ascii.startsWithIgnoreCase(tok, "var(") or std.ascii.startsWithIgnoreCase(tok, "env(")) return error.Unsupported;
+            alternates[count] = tok;
+            count += 1;
+        }
+    }
+    const normalized_alt = if (count > 0) try fontAlternates(alternates[0..count]) else null;
+    var result: Serial = .{};
+    for (present, 0..) |component, i| {
+        if (i == 5) if (normalized_alt) |alt| try emitGeneratedTerm(&result, alt.slice());
+        if (component) |v| try emitGeneratedTerm(&result, v);
+    }
+    return if (result.len == 0) error.Invalid else result;
+}
+
+fn fontShorthandValue(raw: []const u8) Fault!Serial {
+    const text = std.mem.trim(u8, raw, css_space);
+    if (word(text, common_keywords)) |kw| return one(kw);
+    if (word(text, "caption icon menu message-box small-caption status-bar") != null)
+        return error.Unsupported; // system font serialization needs the host font state
+    var rest = text;
+    var style: ?Serial = null;
+    var variant: ?[]const u8 = null;
+    var weight: ?Serial = null;
+    var stretch: ?[]const u8 = null;
+    var defaults: usize = 0;
+    var size: Serial = undefined;
+    while (true) {
+        const tok = (try generatedComponent(&rest)) orelse return error.Invalid;
+        if (same(tok, "normal")) {
+            defaults += 1;
+        } else if (word(tok, "italic oblique")) |kw| {
+            if (style != null) return error.Invalid;
+            const after_style = rest;
+            if (same(kw, "oblique")) {
+                if (try generatedComponent(&rest)) |angle_token| {
+                    if (cssAngle(angle_token) != null) {
+                        style = try specifiedFontStyle(&.{ kw, angle_token });
+                    } else {
+                        rest = after_style;
+                    }
+                }
+            }
+            if (style == null) style = try one(kw);
+        } else if (same(tok, "small-caps")) {
+            if (variant != null) return error.Invalid;
+            variant = "small-caps";
+        } else if (word(tok, "ultra-condensed extra-condensed condensed semi-condensed semi-expanded expanded extra-expanded ultra-expanded")) |kw| {
+            if (stretch != null) return error.Invalid;
+            stretch = kw;
+        } else if (word(tok, "bold bolder lighter")) |kw| {
+            if (weight != null) return error.Invalid;
+            weight = try one(kw);
+        } else if (number(tok)) |n| {
+            if (n == 0) {
+                size = try one("0px");
+                break;
+            }
+            if (n < 1 or n > 1000 or weight != null) return error.Invalid;
+            weight = try fontWeightCanonical(tok);
+        } else {
+            size = try length(tok, false, "xx-small x-small small medium large x-large xx-large xxx-large larger smaller math");
+            break;
+        }
+        if (defaults + @intFromBool(style != null) + @intFromBool(variant != null) + @intFromBool(weight != null) + @intFromBool(stretch != null) > 4)
+            return error.Invalid;
+    }
+    var leading: ?Serial = null;
+    {
+        const after_size = rest;
+        const next = (try generatedComponent(&rest)) orelse return error.Invalid;
+        if (same(next, "/")) {
+            const token = (try generatedComponent(&rest)) orelse return error.Invalid;
+            leading = try numberOrLength(token, "line-height");
+        } else {
+            rest = after_size;
+        }
+    }
+    const family = try fontFamilyValue(rest);
+    var out: Serial = .{};
+    if (style) |v| if (!same(v.slice(), "normal")) try emitGeneratedTerm(&out, v.slice());
+    if (variant) |v| try emitGeneratedTerm(&out, v);
+    if (weight) |v| if (!same(v.slice(), "400")) try emitGeneratedTerm(&out, v.slice());
+    if (stretch) |v| try emitGeneratedTerm(&out, v);
+    try emitGeneratedTerm(&out, size.slice());
+    if (leading) |v| if (!same(v.slice(), "normal")) {
+        try out.add(" / ");
+        try out.add(v.slice());
+    };
+    try emitGeneratedTerm(&out, family.slice());
+    return out;
+}
+
+fn fontWeightCanonical(raw: []const u8) Fault!Serial {
+    const n = number(raw) orelse return error.Invalid;
+    var out: Serial = .{};
+    try out.num(n);
+    return out;
+}
+
+// Closed computed shorthand: all three longhands explicit. Omitted or
+// context-derived outline color/style require a separate cascade profile.
+pub fn computedOutline(raw: []const u8, context: LengthContext) Fault!Serial {
+    var raw_parts: [4][]const u8 = undefined;
+    const canonical = try borderShort(try valueTokens(raw, &raw_parts), "outline");
+    var parts: [3][]const u8 = undefined;
+    const values = try valueTokens(canonical.slice(), &parts);
+    if (values.len != 3) return error.Unsupported;
+    const style = word(values[1], border_styles ++ " auto") orelse return error.Unsupported;
+    if (word(style, "none hidden auto") != null or word(values[0], "auto currentcolor") != null) return error.Unsupported;
+    const width = if (same(values[2], "thin")) try one("1px") else if (same(values[2], "medium")) try one("3px") else if (same(values[2], "thick")) try one("5px") else try noPercentLength(values[2], context, "");
+    const color = switch (@import("color_cssom.zig").computed(values[0], .{ .font_px = context.em })) {
+        .valid => |v| v,
+        .invalid => return error.Invalid,
+        .unsupported => return error.Unsupported,
+    };
+    var out = try one(color.slice());
+    try emitGeneratedTerm(&out, style);
+    try emitGeneratedTerm(&out, width.slice());
+    return out;
+}
+
 pub fn specified(property: []const u8, value: []const u8) Answer {
+    if (word(property, "list-style list-style-type list-style-image content quotes font-variant font") != null) {
+        if (value.len > max_input or !std.unicode.utf8ValidateSlice(value)) return .unsupported;
+        const result = if (same(property, "list-style")) listMarkerShorthand(value) else if (same(property, "list-style-type")) markerTypeValue(value) else if (same(property, "list-style-image")) listMarkerImage(value, null) else if (same(property, "content")) cssContentValue(value, null) else if (same(property, "font")) fontShorthandValue(value) else if (same(property, "font-variant")) fontVariantValue(value) else quotePairs(value);
+        return .{ .valid = result catch |err| return switch (err) {
+            error.Invalid => .invalid,
+            error.Unsupported => .unsupported,
+        } };
+    }
     if (gridPlacementName(property)) {
         if (value.len > max_input or !std.unicode.utf8ValidateSlice(value)) return .unsupported;
         return .{ .valid = gridPlacement(property, value, null) catch |err| return switch (err) {
@@ -6799,4 +7237,25 @@ test "grid placement validates adjacent span operands and expands shorthand defa
     const c: LengthContext = .{ .container_width = 100, .sibling_index = 1, .sibling_count = 2 };
     try std.testing.expectEqualStrings("span 1", (try gridPlacement("grid-row-start", "span calc(sibling-index() - 2)", c)).slice());
     try std.testing.expectEqualStrings("5 marker", (try gridPlacement("grid-row-start", "calc(10 + (sign(2cqw - 10px) * 5)) marker", c)).slice());
+}
+
+test "generated content preserves quote pairs, typed counters and separate alternative text" {
+    try expect("content", "'part' counters(\u{0391}, '.', DeCiMal) / counter(label)", "\"part\" counters(\u{0391}, \".\") / counter(label)");
+    try expect("content", "counter(counter-name, symbols(symbolic 'α' 'β'))", "counter(counter-name, symbols(\"α\" \"β\"))");
+    try expect("content", "open-quote 'word' close-quote / 'spoken'", "open-quote \"word\" close-quote / \"spoken\"");
+    try expect("quotes", "'«' '»' \"‘\" \"’\"", "\"«\" \"»\" \"‘\" \"’\"");
+    try expect("list-style-type", "symbols(numeric 'zero' 'one')", "symbols(numeric \"zero\" \"one\")");
+    try expect("list-style", "symbols(cyclic 'a') inside", "inside symbols(cyclic \"a\")");
+    try expect("text-overflow", "'marker string'", "\"marker string\"");
+    for ([_][]const u8{ "counter()", "counters(id)", "\"spoken\" / close-quote", "\"spoken\" /", "counter(id, symbols(numeric 'zero'))" }) |raw|
+        try std.testing.expect(specified("content", raw) == .invalid);
+    try std.testing.expect(specified("quotes", "'a' 'b' 'c'") == .invalid);
+}
+
+test "font variants keep mutually exclusive groups and outline shorthand follows pinned CSSOM order" {
+    try expect("font-variant", "super tabular-nums historical-forms no-contextual small-caps", "no-contextual small-caps historical-forms tabular-nums super");
+    try expect("font", "small-caps italic bold 18px/1.5 serif", "italic small-caps bold 18px / 1.5 serif");
+    try expect("outline", "4px dotted rgba(10, 20, 30, .4)", "rgba(10, 20, 30, 0.4) dotted 4px");
+    try std.testing.expect(specified("font-variant", "small-caps normal") == .invalid);
+    try std.testing.expect(specified("font", "small-caps small-caps medium/normal sans-serif") == .invalid);
 }

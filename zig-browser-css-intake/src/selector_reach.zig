@@ -20,6 +20,7 @@ pub const Index = struct {
     containsExactAttribute: ?*const fn (*const anyopaque, []const u8, []const u8) bool = null,
     /// Only a stateless first frame whose host guarantees no pointer target.
     initial_pointer_outside: bool = false,
+    initial_press_absent: bool = false,
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
     initial_focus_absent: bool = false,
     stock_chromium_datetime_hosts_absent: bool = false,
@@ -232,6 +233,25 @@ pub fn projectPositiveHoverList(
     max_branches: usize,
     supports_prefix: *const fn ([]const u8) bool,
 ) ?HoverProjection {
+    const result = projectInitialInteractionList(selector, output, max_branches, supports_prefix, true, false, false) orelse return null;
+    return .{ .written = result.written, .removed = result.hover };
+}
+
+pub const InitialInteractionProjection = struct {
+    written: usize = 0,
+    hover: usize = 0,
+    press: usize = 0,
+};
+
+pub fn projectInitialInteractionList(
+    selector: []const u8,
+    output: []u8,
+    max_branches: usize,
+    supports_prefix: *const fn ([]const u8) bool,
+    hover: bool,
+    press: bool,
+    focus: bool,
+) ?InitialInteractionProjection {
     if (selector.len == 0 or selector.len > max_bytes or output.len < selector.len) return null;
     for (selector) |ch| if (ch >= 0x80 or ch == 0 or ch == '\\') return null;
     if (std.mem.indexOf(u8, selector, "/*") != null) return null;
@@ -242,7 +262,7 @@ pub fn projectPositiveHoverList(
     var start: usize = 0;
     var branches: usize = 0;
     var retained: usize = 0;
-    var state: HoverProjection = .{ .written = 0, .removed = 0 };
+    var state: InitialInteractionProjection = .{};
     for (0..selector.len + 1) |i| {
         const end = i == selector.len;
         if (end and (depth != 0 or quote != 0)) return null;
@@ -269,8 +289,10 @@ pub fn projectPositiveHoverList(
                 const bytes = selector[start..i];
                 const branch = std.mem.trim(u8, bytes, " \t\r\n\x0c");
                 if (branch.len == 0) return null;
-                if (terminalHover(branch, supports_prefix)) {
-                    state.removed += 1;
+                if (hover and terminalHover(branch, supports_prefix)) {
+                    state.hover += 1;
+                } else if (press and terminalPressed(branch, supports_prefix, focus)) {
+                    state.press += 1;
                 } else {
                     if (retained != 0) {
                         output[state.written] = ',';
@@ -285,7 +307,7 @@ pub fn projectPositiveHoverList(
             else => {},
         }
     }
-    return if (state.removed != 0) state else null;
+    return if (state.hover != 0 or state.press != 0) state else null;
 }
 
 fn terminalHover(branch: []const u8, supports_prefix: *const fn ([]const u8) bool) bool {
@@ -295,6 +317,29 @@ fn terminalHover(branch: []const u8, supports_prefix: *const fn ([]const u8) boo
     if (prefix.len == 0) return true;
     // Whitespace immediately before the pseudo starts another compound.
     return !space(prefix[prefix.len - 1]) and supports_prefix(prefix);
+}
+
+/// Press-state absence is separate from the spelling of an authored class.
+/// Permit a supported host compound, optionally one ordinary adjacent
+/// relationship. No :active argument, negation or pseudo-element borrowing.
+fn terminalPressed(raw: []const u8, supports_prefix: *const fn ([]const u8) bool, focus: bool) bool {
+    const active = ":active";
+    const focus_visible = ":focus-visible";
+    const branch = if (focus and std.ascii.endsWithIgnoreCase(raw, focus_visible))
+        raw[0 .. raw.len - focus_visible.len]
+    else
+        raw;
+    if (!std.ascii.endsWithIgnoreCase(branch, active)) return false;
+    const prefix = branch[0 .. branch.len - active.len];
+    if (prefix.len == 0) return true;
+    if (space(prefix[prefix.len - 1])) return false;
+    if (supports_prefix(prefix)) return true;
+    const adjacent = std.mem.indexOfScalar(u8, prefix, '+') orelse return false;
+    const left = std.mem.trim(u8, prefix[0..adjacent], " \t\r\n\x0c");
+    const right = std.mem.trimStart(u8, prefix[adjacent + 1 ..], " \t\r\n\x0c");
+    const simple_negative_class = left.len > ":not()".len and
+        std.ascii.startsWithIgnoreCase(left, ":not(") and left[left.len - 1] == ')' and singleClassPrefix(left[5 .. left.len - 1]);
+    return left.len != 0 and right.len != 0 and (supports_prefix(left) or simple_negative_class) and supports_prefix(right);
 }
 
 fn space(ch: u8) bool {

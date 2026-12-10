@@ -1,0 +1,92 @@
+{
+  "baseline_sha": "1d3480ae78c6497e11d527b26f3528d5a1661f6ffd9086fad3187d21d5ab79b7",
+  "candidate_sha": "c4bebc689a136142d47d7ac4258f5ac3dbd3d5b76890ee2ea840794ca2edac5d",
+  "chromium_sha": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "refusals": {
+    "inline-flex-neighbor-requires-real-line-formatting": "CSS admission did not certify the frame: UnsupportedInlineFlexScope",
+    "nested-inline-flex-should-not-be-aliased": "CSS admission did not certify the frame: UnsupportedInlineFlexScope",
+    "no-marker-proof-for-missing-own-box-reset": "CSS admission did not certify the frame: UnsupportedMarkerFreeListScope",
+    "pointer-outside-fixed-scope": "CSS admission did not certify the frame: UnsupportedPointerEventsScope",
+    "pointer-svg-grammar-not-admitted": "CSS admission refused: normalized rule 3, byte 113: UnsupportedValue",
+    "radio-selection-is-unproved": "CSS admission did not certify the frame: UnsupportedSelector",
+    "visible-generated-caret-unmodeled": "CSS admission did not certify the frame: UnsupportedGeneratedBox"
+  },
+  "rows": [
+    {
+      "chromium_hits": [],
+      "chromium_rgb_sha": "a9188b65649b551b172a51d0aed084af0985847c8ade4a9f0253b019461354f1",
+      "html_sha": "755e530ddaeb0e74f1ddc1afec90bc67b91c40df00a7a803d714f42b556505cc",
+      "name": "noninteractive-painted",
+      "native_actions": [],
+      "native_rgb_sha": "a9188b65649b551b172a51d0aed084af0985847c8ade4a9f0253b019461354f1"
+    },
+    {
+      "chromium_hits": [
+        20
+      ],
+      "chromium_rgb_sha": "e3b7760ba31229f85a17d0b44e642bdda146b3861a7189bd45227350a592676a",
+      "html_sha": "a5e15981fdbabb90bd6b58e7397523575190029393052ea947487eab8f9b47d3",
+      "name": "inherited-with-an-explicit-override",
+      "native_actions": [
+        20
+      ],
+      "native_rgb_sha": "e3b7760ba31229f85a17d0b44e642bdda146b3861a7189bd45227350a592676a"
+    },
+    {
+      "chromium_hits": [],
+      "chromium_rgb_sha": "a9188b65649b551b172a51d0aed084af0985847c8ade4a9f0253b019461354f1",
+      "html_sha": "8ba0fcb2556f94808cd13515cbdac340bf15446e14f5f059da04df1af275a924",
+      "name": "variable-pointer-none",
+      "native_actions": [],
+      "native_rgb_sha": "a9188b65649b551b172a51d0aed084af0985847c8ade4a9f0253b019461354f1"
+    },
+    {
+      "chromium_hits": [],
+      "chromium_rgb_sha": "e2827cbd29d412670a4521450fb61b62c0f7e318ed86365f98416afc6224f06a",
+      "html_sha": "eb9cb760825c62f39de92e33c365e32993f728f5ed3a5fa4bd03f639b5d0a00c",
+      "name": "marker-free-blocks",
+      "native_actions": [],
+      "native_rgb_sha": "e2827cbd29d412670a4521450fb61b62c0f7e318ed86365f98416afc6224f06a"
+    },
+    {
+      "chromium_hits": [],
+      "chromium_rgb_sha": "5730de6fce37c3fe93c77a2c4bbbb76629405f0cd69ea3183f1a66e316a5a35a",
+      "html_sha": "ff7817f7d7c464e9a57cd0a2f185948cf6990fc738decd39bdf4bd9207aa332d",
+      "name": "marker-free-blocks-text",
+      "native_actions": [],
+      "native_rgb_sha": "5730de6fce37c3fe93c77a2c4bbbb76629405f0cd69ea3183f1a66e316a5a35a"
+    },
+    {
+      "chromium_hits": [],
+      "chromium_rgb_sha": "eec1754ca1aa6ed9a279dbe930e09d4f16a6af8314fa9f65125c15e6711505a2",
+      "html_sha": "bf5b62a3290f661833a237cfc6280732446b0e713d95d47615c2db2874e7ecba",
+      "name": "relative-vertical-align-em",
+      "native_actions": [],
+      "native_rgb_sha": "eec1754ca1aa6ed9a279dbe930e09d4f16a6af8314fa9f65125c15e6711505a2"
+    },
+    {
+      "chromium_hits": [],
+      "chromium_rgb_sha": "c9058cf18edb082c4adeaa2d239a77c826d127baf8796beed646f41974a44501",
+      "html_sha": "caf3718a8e64e17e11318f8d7dab78b2db18b539b43fcdd6419511125640dc1d",
+      "name": "relative-vertical-align-negative-rem",
+      "native_actions": [],
+      "native_rgb_sha": "c9058cf18edb082c4adeaa2d239a77c826d127baf8796beed646f41974a44501"
+    },
+    {
+      "chromium_hits": [],
+      "chromium_rgb_sha": "060a43f6904246a196fe1d69625ab4aae2a6d9baaa849753ad94f05b27c725d4",
+      "html_sha": "e17137feb30c7774106e4eccf1b7100dc92ac274d62944f0142e35ac2aa5b16a",
+      "name": "isolated-top-aligned-inline-flex",
+      "native_actions": [],
+      "native_rgb_sha": "060a43f6904246a196fe1d69625ab4aae2a6d9baaa849753ad94f05b27c725d4"
+    },
+    {
+      "chromium_hits": [],
+      "chromium_rgb_sha": "eec1754ca1aa6ed9a279dbe930e09d4f16a6af8314fa9f65125c15e6711505a2",
+      "html_sha": "3dbe779379215bbdaacdfe6acf4a349c8617bef34464c70fa38f10f05396e193",
+      "name": "relative-vertical-align-deferred",
+      "native_actions": [],
+      "native_rgb_sha": "eec1754ca1aa6ed9a279dbe930e09d4f16a6af8314fa9f65125c15e6711505a2"
+    }
+  ]
+}

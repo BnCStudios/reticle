@@ -55,7 +55,7 @@ pub const ParseError = error{
 pub const Float = enum { none, left, right };
 pub const Clear = enum { none, left, right, both };
 
-pub const Display = enum { block, inline_box, inline_block, none, flex, grid, flow_root };
+pub const Display = enum { block, inline_box, inline_block, none, flex, inline_flex, grid, flow_root };
 pub const Grid = @import("grid_values.zig");
 const Flex = @import("flex_values.zig");
 pub const FlexDirection = Flex.Direction;
@@ -168,7 +168,7 @@ pub const MarginLength = union(enum) {
 
 pub const AspectRatio = @import("aspect_ratio.zig").Value;
 
-pub const VerticalAlign = union(enum) { baseline, middle, top, bottom, px: i32 };
+pub const VerticalAlign = union(enum) { baseline, middle, top, bottom, px: i32, px64: i32 };
 pub const BorderCollapse = enum { separate, collapse };
 pub const CaptionSide = enum { top, bottom };
 /// Canonical computed CSS value. Native theme selection is a separate step.
@@ -199,6 +199,8 @@ pub const Style = struct {
     content: ?GeneratedContent = null,
     // Used palette of an authored or inherited scheme; null preserves legacy defaults.
     color_scheme: ?ColorScheme.Scheme = null,
+    pointer_events: ?PointerEvents = null,
+    list_style: ?ListStyle = null,
     display: ?Display = null,
     grid_template_columns: ?Grid.List = null,
     grid_template_rows: ?Grid.List = null,
@@ -301,6 +303,10 @@ pub const max_program_selectors = 64;
 pub const max_program_parts = 128;
 const max_tests = 4;
 
+pub const PointerEvents = enum { auto, none };
+/// The explicitly marker-free shorthand only.
+pub const ListStyle = enum { none };
+
 pub const Element = struct {
     tag: []const u8,
     xml_names: bool = false,
@@ -311,6 +317,7 @@ pub const Element = struct {
     disabled: bool = false,
     enabled: bool = false,
     checked: bool = false,
+    checked_unproved: bool = false,
     first_child: bool = false,
     last_child: bool = false,
     previous_element: ?*const Element = null,
@@ -508,7 +515,7 @@ const Compound = struct {
                     .empty => if (element.relational_tree_complete) !element.has_text_child and element.first_element_child == null else return error.UnsupportedSelector,
                     .enabled => element.enabled,
                     .disabled => element.disabled,
-                    .checked => element.checked,
+                    .checked => if (element.checked_unproved) return error.UnsupportedSelector else element.checked,
                     .first_child => element.first_child,
                     .last_child => element.last_child,
                     .only_child => element.first_child and element.last_child,
@@ -805,7 +812,7 @@ pub const Program = struct {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
-        var out: Style = .{ .text_transform = parent.style.text_transform };
+        var out: Style = .{ .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .list_style = parent.style.list_style };
         var priorities: [field_count]Importance = @splat(.{});
         var pending: [field_count]?Deferred = @splat(null);
         var text_color_inherits = false;
@@ -2024,6 +2031,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "column_rule_color")) return .{ .color = .current_color };
     if (comptime isGap(field)) return 0;
     if (comptime cornerIndex(field) != null) return .{};
+    if (comptime std.mem.eql(u8, field, "pointer_events")) return .auto;
     if (comptime std.mem.eql(u8, field, "appearance")) return .none;
     if (comptime std.mem.eql(u8, field, "container_type")) return .normal;
     if (comptime std.mem.eql(u8, field, "background_clip")) return .border_box;
@@ -2106,7 +2114,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             .{ .px = try signedPixels(value) },
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
         Display => try keyword(value, Display, &.{
-            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "grid", .grid }, .{ "flow-root", .flow_root },
+            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "flow-root", .flow_root },
         }),
         OverflowWrap => try keyword(value, OverflowWrap, &.{
             .{ "normal", .normal }, .{ "anywhere", .anywhere }, .{ "break-word", .break_word },
@@ -2128,6 +2136,8 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
         BoxShadow => try insetBoxShadow(value),
+        PointerEvents => try keyword(value, PointerEvents, &.{ .{ "auto", .auto }, .{ "none", .none } }),
+        ListStyle => try keyword(value, ListStyle, &.{.{ "none", .none }}),
         BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
         Width => blk: {
             if (std.ascii.eqlIgnoreCase(value, "stretch")) break :blk .stretch;
@@ -2210,7 +2220,7 @@ fn gapLength(raw: []const u8) ParseError!font.Length {
 
 fn isLengthField(comptime field: []const u8) bool {
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
-    return T == Height or T == MarginLength or T == PaddingLength or T == Width or T == Columns.Width or T == Columns.Gap or T == u32 or T == i32 or T == f64;
+    return T == Height or T == MarginLength or T == VerticalAlign or T == PaddingLength or T == Width or T == Columns.Width or T == Columns.Gap or T == u32 or T == i32 or T == f64;
 }
 
 fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
@@ -2224,6 +2234,12 @@ fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
         return null;
     };
     const preferred_absolute_height = comptime std.mem.eql(u8, field, "height");
+    if (T == VerticalAlign) {
+        // Preserve the historical exact pixel and zero-percent paths.
+        if (length.unit == .em or length.unit == .rem) return length;
+        if (length.unit == .px and length.magnitude != @trunc(length.magnitude)) return length;
+        return null;
+    }
     const exact_box_zero = is_box_size and length.unit == .px and length.magnitude == 0;
     if (T != f64 and physical == null and length.unit != .em and length.unit != .rem and
         !(preferred_absolute_height and length.unit == .px) and !exact_box_zero) return null;
@@ -2236,6 +2252,12 @@ fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBa
     if (!std.math.isFinite(px) or @abs(px) > font.max_px) return error.ComputedLengthLimit;
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     if (T == f64) return px;
+    if (T == VerticalAlign) {
+        if (@abs(px) > 1024) return error.ComputedLengthLimit;
+        // Chromium converts the resolved signed displacement to layout
+        // coordinates by truncating toward zero in CSS px64.
+        return .{ .px64 = @intFromFloat(px * 64) };
+    }
     const integral = @round(px);
     // Only eliminate insignificant binary64 noise, not actual subpixel lengths.
     if (@abs(px - integral) > 1e-9) {
@@ -2726,6 +2748,8 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
+        if (comptime std.mem.eql(u8, field, "pointer_events")) return parent.style.pointer_events;
+        if (comptime std.mem.eql(u8, field, "list_style")) return parent.style.list_style;
         if (comptime std.mem.eql(u8, field, "appearance")) return .none;
         if (color_inherits) |flag| flag.* = true;
         if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
@@ -2743,6 +2767,8 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         return initialLonghand(field);
     }
     if (std.ascii.eqlIgnoreCase(value, "unset")) {
+        if (comptime std.mem.eql(u8, field, "pointer_events")) return parent.style.pointer_events;
+        if (comptime std.mem.eql(u8, field, "list_style")) return parent.style.list_style;
         if (comptime std.mem.eql(u8, field, "appearance")) return .none;
         if (color_inherits) |flag| flag.* = true;
         if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
@@ -2910,6 +2936,13 @@ fn widthReset(comptime field: []const u8, raw: []const u8) bool {
 }
 
 fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
+    if (comptime std.mem.eql(u8, field, "list_style")) {
+        if (std.ascii.eqlIgnoreCase(value, "unset")) return declarations.putInherit(field, index, important);
+    }
+    if (comptime std.mem.eql(u8, field, "pointer_events")) {
+        if (std.ascii.eqlIgnoreCase(value, "unset")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, PointerEvents.auto, important);
+    }
     if (comptime std.mem.eql(u8, field, "text_decoration_line"))
         return putDecoration(declarations, value, false, deferred, important);
     if (comptime std.mem.eql(u8, field, "appearance")) {

@@ -11,10 +11,85 @@ const Fault = values.Fault;
 const one = values.one;
 const number = @import("font_length.zig").number;
 
+const SafeArea = [4]u16;
+
+fn atEnvStart(raw: []const u8, cursor: usize) bool {
+    if (cursor != 0) {
+        const preceding = raw[cursor - 1];
+        if (std.ascii.isAlphanumeric(preceding) or preceding == '_' or preceding == '-' or preceding >= 0x80) return false;
+    }
+    return std.ascii.startsWithIgnoreCase(raw[cursor..], "env(");
+}
+
+/// The bounded computed environment path has only an explicitly supplied
+/// four-sided safe-area snapshot. An indexed name cannot select a scalar;
+/// absent names yield their fallback (or make the declaration invalid).
+fn substituteEnvironment(raw: []const u8, safe_area: SafeArea, depth: usize) Fault!?S {
+    if (depth > 4 or raw.len > values.max_input) return error.Unsupported;
+    var out: S = .{};
+    var cursor: usize = 0;
+    while (cursor < raw.len) {
+        if (atEnvStart(raw, cursor)) {
+            const start = cursor + 4;
+            cursor = start;
+            var nested: usize = 0;
+            var comma: ?usize = null;
+            while (cursor < raw.len) : (cursor += 1) switch (raw[cursor]) {
+                '(' => {
+                    if (nested == 8) return error.Unsupported;
+                    nested += 1;
+                },
+                ')' => {
+                    if (nested == 0) break;
+                    nested -= 1;
+                },
+                ',' => if (nested == 0 and comma == null) {
+                    comma = cursor;
+                },
+                '"', '\'', '\\', '{', '}' => return error.Unsupported,
+                else => {},
+            };
+            if (cursor == raw.len) return error.Invalid;
+            const prefix = input(raw[start .. comma orelse cursor]);
+            const parts = try pieces(prefix);
+            const items = parts.slice();
+            if (items.len > 5) return error.Unsupported;
+            const name = items[0];
+            for (name, 0..) |byte, i| {
+                if (!(std.ascii.isAlphabetic(byte) or byte == '-' or byte == '_' or i > 0 and std.ascii.isDigit(byte))) return error.Unsupported;
+            }
+            for (items[1..]) |index| {
+                if (index.len == 0) return error.Unsupported;
+                for (index) |byte| if (!std.ascii.isDigit(byte)) return error.Unsupported;
+            }
+            const names = [_][]const u8{ "safe-area-inset-top", "safe-area-inset-right", "safe-area-inset-bottom", "safe-area-inset-left" };
+            const px: ?u16 = if (items.len == 1) for (names, safe_area) |side, n| {
+                // Environment names are custom identifiers, not CSS keywords.
+                if (std.mem.eql(u8, side, name)) break n;
+            } else null else null;
+            if (px) |n| {
+                try out.num(@floatFromInt(n));
+                try out.add("px");
+            } else if (comma) |delimiter| {
+                const replaced = (try substituteEnvironment(input(raw[delimiter + 1 .. cursor]), safe_area, depth + 1)) orelse return null;
+                try out.add(replaced.slice());
+            } else return null;
+            cursor += 1;
+            continue;
+        }
+        if (raw[cursor] == '\\' or raw[cursor] == '"' or raw[cursor] == '\'' or
+            std.mem.startsWith(u8, raw[cursor..], "/*")) return error.Unsupported;
+        try out.add(raw[cursor..][0..1]);
+        cursor += 1;
+    }
+    return out;
+}
+
 pub const Declaration = struct { selector: []const u8, property: []const u8, value: []const u8, @"inline": bool = false };
 pub const Context = struct {
     viewport_width: u32 = 1280,
     viewport_height: u32 = 720,
+    safe_area_css_px: ?SafeArea = null,
     target_tag: []const u8 = "div",
     target_sibling_index: ?u32 = null,
     target_sibling_count: ?u32 = null,
@@ -302,7 +377,7 @@ fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
         .justification => alignment(p, raw),
         .wrap => wrap(raw),
         .font_style => fontStyle(raw, ctx),
-        .list_style_type => listStyleType(raw),
+        .list_style_type => values.markerTypeValue(raw),
         .text_justify => if (same(raw, "distribute")) one("inter-character") else canonical(p, raw),
         .color_scheme => scheme(raw),
         .decor_line, .underline_position => decor(raw, p.mode),
@@ -484,6 +559,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             if (same(d.property, "direction") and same(d.value, "ltr")) continue;
             // text-fit serialization preserves percentages and never uses the
             // line-height to derive a length; these witnesses are safe here.
+            if (same(prop.name, "content") and same(d.property, "display") and same(input(d.value), "none") and path.nodeFor(d.selector).? + 1 == path.count) continue;
             if (same(prop.name, "text-fit") and same(d.property, "line-height") and
                 (same(d.value, "normal") or (number(d.value) orelse -1) >= 0)) continue;
             if (query_basis and path.nodeFor(d.selector).? + 1 < path.count and
@@ -649,7 +725,18 @@ fn computedColor(name: []const u8, initial: []const u8, raw: []const u8, ctx: Co
 pub fn computed(name: []const u8, raw: []const u8, ctx: Context) Result {
     if (colorInitial(name)) |initial| return computedColor(name, initial, raw, ctx);
     const p = property(name) orelse return .{ .status = .unsupported };
-    const primary = computedCore(p, raw, ctx) catch |err| return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
+    var environment: ?S = null;
+    if (contains(raw, "env(")) {
+        if (word(p.name, "margin margin-top margin-right margin-bottom margin-left") == null) return .{ .status = .unsupported, .computed_property_exposed = true };
+        const safe_area = ctx.safe_area_css_px orelse return .{ .status = .unsupported, .computed_property_exposed = true };
+        environment = substituteEnvironment(raw, safe_area, 0) catch return .{ .status = .unsupported, .computed_property_exposed = true };
+    }
+    const target = if (environment) |*e| if (e.len == 0) p.initial else e.slice() else if (contains(raw, "env(")) p.initial else raw;
+    const value = computedCore(p, target, ctx);
+    const primary = value catch |err| if (environment != null and err == error.Invalid)
+        computedCore(p, p.initial, ctx) catch return .{ .status = .unsupported, .computed_property_exposed = true }
+    else
+        return .{ .status = if (err == error.Invalid) .invalid else .unsupported, .computed_property_exposed = true };
     const roundtrip = computedCore(p, primary.slice(), ctx) catch return .{ .status = .unsupported, .supported = true, .computed_property_exposed = true, .computed = primary };
     return .{ .status = .valid, .supported = true, .computed_property_exposed = true, .computed = primary, .computed_roundtrip = roundtrip };
 }
@@ -726,100 +813,6 @@ fn fontStyle(raw: []const u8, ctx: values.LengthContext) Fault!S {
     var out = try one("oblique ");
     try out.num(resolved);
     try out.add("deg");
-    return out;
-}
-
-const MarkerToken = union(enum) { text: []const u8, ident: []const u8 };
-const Marker = struct {
-    raw: []const u8,
-    pos: usize = 0,
-    fn next(m: *Marker) Fault!?MarkerToken {
-        while (m.pos < m.raw.len and std.ascii.isWhitespace(m.raw[m.pos])) m.pos += 1;
-        if (m.pos == m.raw.len) return null;
-        const start = m.pos;
-        const leading = m.raw[m.pos];
-        m.pos += 1;
-        if (leading == '"' or leading == '\'') {
-            while (m.pos < m.raw.len and m.raw[m.pos] != leading) : (m.pos += 1) {
-                const c = m.raw[m.pos];
-                if (c == '\n' or c == '\r' or c == '\x0c' or c == 0) return error.Invalid;
-            }
-            if (m.pos == m.raw.len) return error.Invalid;
-            defer m.pos += 1;
-            return .{ .text = m.raw[start + 1 .. m.pos] };
-        }
-        if (!std.ascii.isAlphabetic(leading) and leading != '_' and leading != '-' and leading < 128) return error.Unsupported;
-        while (m.pos < m.raw.len and !std.ascii.isWhitespace(m.raw[m.pos])) : (m.pos += 1) {
-            const c = m.raw[m.pos];
-            if (!(std.ascii.isAlphanumeric(c) or c == '_' or c == '-' or c >= 128)) return error.Unsupported;
-        }
-        const id = m.raw[start..m.pos];
-        if (id.len == 1 and leading == '-') return error.Invalid;
-        if (id.len >= 2 and leading == '-' and std.ascii.isDigit(id[1])) return error.Invalid;
-        return .{ .ident = id };
-    }
-};
-fn markerString(out: *S, raw: []const u8) Fault!void {
-    try out.add("\"");
-    for (raw, 0..) |c, i| {
-        if (c == '"') {
-            // Quotes need CSS escaping; the next profile will share the full
-            // tokenizer escape path and roundtrip that serialized spelling.
-            _ = i;
-            return error.Unsupported;
-        }
-    }
-    try out.add(raw);
-    try out.add("\"");
-}
-fn listStyleType(raw: []const u8) Fault!S {
-    const symbolic = raw.len > 8 and same(raw[0..8], "symbols(");
-    var m: Marker = .{ .raw = if (symbolic and raw[raw.len - 1] == ')') raw[8 .. raw.len - 1] else raw };
-    const first = (try m.next()) orelse return error.Invalid;
-    var out: S = .{};
-    if (!symbolic) {
-        if ((try m.next()) != null) return error.Invalid;
-        switch (first) {
-            .ident => |id| {
-                if (same(id, "none")) return one("none");
-                if (word(id, "default initial inherit unset revert revert-layer") != null) return error.Invalid;
-                return one(id);
-            },
-            .text => |t| {
-                try markerString(&out, t);
-                return out;
-            },
-        }
-    }
-    try out.add("symbols(");
-    var count: usize = 0;
-    var min_symbols: usize = 1;
-    var continuation = false;
-    switch (first) {
-        .text => |t| {
-            try markerString(&out, t);
-            count = 1;
-        },
-        .ident => |id| {
-            const syntax = word(id, "cyclic numeric alphabetic symbolic fixed") orelse return error.Unsupported;
-            if (!same(syntax, "symbolic")) {
-                try out.add(syntax);
-                continuation = true;
-            }
-            if (same(syntax, "numeric") or same(syntax, "alphabetic")) min_symbols = 2;
-        },
-    }
-    while (try m.next()) |token| {
-        if (count == 16) return error.Unsupported;
-        if (continuation or count > 0) try out.add(" ");
-        switch (token) {
-            .text => |t| try markerString(&out, t),
-            .ident => return error.Unsupported,
-        }
-        count += 1;
-    }
-    if (count < min_symbols) return error.Invalid;
-    try out.add(")");
     return out;
 }
 
@@ -1007,4 +1000,23 @@ test "bounded cqw context reaches dependent computed property families" {
     try std.testing.expectEqual(Status.unsupported, computed("zoom", "calc(1 + sign(2cqw - 10px))", .{}).status);
     try std.testing.expectEqual(Status.unsupported, computed("transition-timing-function", "steps(sibling-index())", .{}).status);
     try std.testing.expectEqual(Status.invalid, computed("zoom", "calc(1 + sign(2deg - 1px))", .{}).status);
+}
+
+test "computed generated value grammar and stock explicit outline serialization" {
+    try check("quotes", "'«' '»'", .{}, "\"«\" \"»\"");
+    try check("text-overflow", "'marker string'", .{}, "\"marker string\"");
+    try check("list-style-type", "symbols(cyclic '●')", .{}, "symbols(cyclic \"●\")");
+    try check("outline", "4px dotted blue", .{}, "rgb(0, 0, 255) dotted 4px");
+    try check("outline", "solid 1em #b41", .{}, "rgb(187, 68, 17) solid 16px");
+    try std.testing.expectEqual(Status.unsupported, computed("outline", "blue", .{}).status);
+}
+
+test "indexed environment lookups preserve supplied scalar values and exact fallback semantics" {
+    const context: Context = .{ .safe_area_css_px = .{ 13, 7, 3, 5 } };
+    try check("margin-left", "calc(100px + env(safe-area-inset-top, 50px))", context, "113px");
+    try check("margin-left", "calc(100px + env(safe-area-inset-top 0, 50px))", context, "150px");
+    try check("margin-left", "calc(100px + env(safe-area-inset-top 0 0, 50px))", context, "150px");
+    try check("margin-left", "calc(100px + env(safe-area-inset-top 0))", context, "0px");
+    try check("margin-left", "env(unknown 0 1, env(safe-area-inset-left))", context, "5px");
+    try std.testing.expectEqual(Status.unsupported, computed("margin-left", "env(safe-area-inset-top)", .{}).status);
 }

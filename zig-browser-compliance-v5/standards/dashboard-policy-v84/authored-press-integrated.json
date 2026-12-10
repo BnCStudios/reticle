@@ -1,0 +1,227 @@
+{
+  "baseline_sha": "1d3480ae78c6497e11d527b26f3528d5a1661f6ffd9086fad3187d21d5ab79b7",
+  "candidate_sha": "eebeabb92406f207cdcf6afad00e7546e07e3786fe73bae348a485ce179496c5",
+  "chromium_sha": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "refusals": {
+    "active-as-ancestor-unproven": "CSS admission refused: normalized rule 3, byte 78: UnsupportedSelector",
+    "has-autofocus": "CSS admission refused: normalized rule 3, byte 78: UnsupportedSelector",
+    "negated-press-not-projected": "CSS admission refused: normalized rule 3, byte 78: UnsupportedSelector",
+    "no-fixed-press-proof": "CSS admission refused: normalized rule 3, byte 78: UnsupportedSelector",
+    "pseudo-after-body-state-unproven": "CSS admission refused: normalized rule 3, byte 78: UnsupportedSelector",
+    "pseudo_function_never_pruned": "CSS admission refused: normalized rule 3, byte 78: UnsupportedSelector",
+    "unsafe-prefix-never-pruned": "CSS admission refused: normalized rule 3, byte 78: UnsupportedSelector"
+  },
+  "rows": [
+    {
+      "certificate": {
+        "absent_rule_numbers": [],
+        "absent_rule_offsets": [],
+        "absent_trace_truncated": false,
+        "custom_declarations_examined": 0,
+        "custom_declarations_retained": 0,
+        "document_sha256": "16dd1a6479553904f95ca80287047f87e38ecc0e0885cc0e36123cd554d2ad01",
+        "exact_compact_rules": 0,
+        "initial_pointer_outside": true,
+        "rules_admitted": 3,
+        "rules_examined": 3,
+        "rules_proven_absent": 0,
+        "scope": "static-css-admission-v1/standards-body/fixed-scroll-offset",
+        "selector_branches_pruned_for_initial_press": 2,
+        "source_sha256": "2f352643f899b6aa3772fff7746128a3ba59d9f5dd82059c346fa01563106829"
+      },
+      "chromium_rgb_sha": "fb9e4304acff96351e480965208084ea07b032890d2d07125e23987b78c3a43d",
+      "held": {
+        "active": [
+          "rgb(0, 102, 51)",
+          false
+        ],
+        "checked": [
+          "rgb(0, 102, 51)",
+          false
+        ],
+        "held": [
+          "rgb(0, 102, 51)",
+          true
+        ],
+        "show": [
+          "rgb(0, 102, 51)",
+          false
+        ],
+        "still": [
+          "rgb(220, 50, 47)",
+          false
+        ]
+      },
+      "html_sha": "16dd1a6479553904f95ca80287047f87e38ecc0e0885cc0e36123cd554d2ad01",
+      "name": "independent-three-live-branches",
+      "native_rgb_sha": "fb9e4304acff96351e480965208084ea07b032890d2d07125e23987b78c3a43d",
+      "normal": {
+        "active": [
+          "rgb(0, 102, 51)",
+          false
+        ],
+        "checked": [
+          "rgb(0, 102, 51)",
+          false
+        ],
+        "held": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "show": [
+          "rgb(0, 102, 51)",
+          false
+        ],
+        "still": [
+          "rgb(220, 50, 47)",
+          false
+        ]
+      }
+    },
+    {
+      "certificate": {
+        "absent_rule_numbers": [
+          3
+        ],
+        "absent_rule_offsets": [
+          78
+        ],
+        "absent_trace_truncated": false,
+        "custom_declarations_examined": 0,
+        "custom_declarations_retained": 0,
+        "document_sha256": "dab15f700ad55cb4fbb434405c6d81bdb86ebfcfe04a28e287f3fc310facb99b",
+        "exact_compact_rules": 0,
+        "initial_focus_absent": true,
+        "initial_pointer_outside": true,
+        "rules_admitted": 2,
+        "rules_examined": 3,
+        "rules_proven_absent": 1,
+        "rules_requiring_initial_focus_absence": 1,
+        "scope": "static-css-admission-v1/standards-body/fixed-scroll-offset",
+        "source_sha256": "aa7f5284c6ca3d36a7f3cdc69149fa2bdca54b835d1a598e6cc56b706e8b6fb3"
+      },
+      "chromium_rgb_sha": "9ca9eb1c5b38db909bed2d5f336d59255696f8043c98cd3b873e894d4d23072d",
+      "held": null,
+      "html_sha": "dab15f700ad55cb4fbb434405c6d81bdb86ebfcfe04a28e287f3fc310facb99b",
+      "name": "pressed-and-focused",
+      "native_rgb_sha": "9ca9eb1c5b38db909bed2d5f336d59255696f8043c98cd3b873e894d4d23072d",
+      "normal": {
+        "active": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "checked": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "held": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "show": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "still": [
+          "rgb(220, 50, 47)",
+          false
+        ]
+      }
+    },
+    {
+      "certificate": {
+        "absent_rule_numbers": [],
+        "absent_rule_offsets": [],
+        "absent_trace_truncated": false,
+        "custom_declarations_examined": 0,
+        "custom_declarations_retained": 0,
+        "document_sha256": "2aabf4ae20c44d093cb527ccbda6ba6870834c2028e68d6a134f538224db821d",
+        "exact_compact_rules": 0,
+        "initial_pointer_outside": true,
+        "rules_admitted": 3,
+        "rules_examined": 3,
+        "rules_proven_absent": 0,
+        "scope": "static-css-admission-v1/standards-body/fixed-scroll-offset",
+        "selector_branches_pruned_for_initial_pointer": 1,
+        "selector_branches_pruned_for_initial_press": 1,
+        "source_sha256": "822cb650ed61d26304c4d4736e16b954c2102af4296424aa959ce6ffc2b6dfba"
+      },
+      "chromium_rgb_sha": "11a770d02843e65ff759a8f661278299aef69392fdaffffd7bff53e4496dedc4",
+      "held": null,
+      "html_sha": "2aabf4ae20c44d093cb527ccbda6ba6870834c2028e68d6a134f538224db821d",
+      "name": "pressed-and-hovered-list",
+      "native_rgb_sha": "11a770d02843e65ff759a8f661278299aef69392fdaffffd7bff53e4496dedc4",
+      "normal": {
+        "active": [
+          "rgb(128, 128, 0)",
+          false
+        ],
+        "checked": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "held": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "show": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "still": [
+          "rgb(220, 50, 47)",
+          false
+        ]
+      }
+    },
+    {
+      "certificate": {
+        "absent_rule_numbers": [
+          3
+        ],
+        "absent_rule_offsets": [
+          78
+        ],
+        "absent_trace_truncated": false,
+        "custom_declarations_examined": 0,
+        "custom_declarations_retained": 0,
+        "document_sha256": "67ca2f4ca09c15c942fd9c78de49b6beb02cef7b1e3055b86440021f83ec1f6f",
+        "exact_compact_rules": 0,
+        "initial_pointer_outside": true,
+        "rules_admitted": 2,
+        "rules_examined": 3,
+        "rules_proven_absent": 1,
+        "rules_requiring_initial_press_absence": 1,
+        "scope": "static-css-admission-v1/standards-body/fixed-scroll-offset",
+        "source_sha256": "cfe9786be791792212a29de91c52f00e9b39224cc9b3682d2b5c2eff76520aa3"
+      },
+      "chromium_rgb_sha": "9ca9eb1c5b38db909bed2d5f336d59255696f8043c98cd3b873e894d4d23072d",
+      "held": null,
+      "html_sha": "67ca2f4ca09c15c942fd9c78de49b6beb02cef7b1e3055b86440021f83ec1f6f",
+      "name": "pressed-alone-not-ancestor",
+      "native_rgb_sha": "9ca9eb1c5b38db909bed2d5f336d59255696f8043c98cd3b873e894d4d23072d",
+      "normal": {
+        "active": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "checked": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "held": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "show": [
+          "rgb(220, 50, 47)",
+          false
+        ],
+        "still": [
+          "rgb(220, 50, 47)",
+          false
+        ]
+      }
+    }
+  ]
+}

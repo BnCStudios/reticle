@@ -1,0 +1,381 @@
+{
+  "cases": [
+    {
+      "chromium": {
+        "boxClass": "ÃœÃ€Ãš",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "The character encoding of a page can be set using the HTTP header charset declaration.",
+            true
+          ]
+        ],
+        "encoding": "iso-8859-15",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-15.css"
+        ]
+      },
+      "content_type": "text/html; charset=iso-8859-15",
+      "css": [
+        {
+          "path": "support/encodingtests-15.css",
+          "sha256": "a45a2b121f097240566fe89af886bf303b1eacb76ceeba00c891be4a715fe821"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-001.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "d443f87826efefa101ba12e47a0052a9911ec102994de1743f90333a94d0f1ac",
+      "zig": {
+        "box_class": "ÃœÃ€Ãš",
+        "encoding": "iso-8859-15",
+        "parent_class": "test",
+        "provenance": "transport"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ÃœÃ€Ãš",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "A page with no encoding declarations, but with a UTF-16 little-endian BOM will be recognized as UTF-16.",
+            true
+          ]
+        ],
+        "encoding": "utf-16le",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-15.css"
+        ]
+      },
+      "content_type": "text/html",
+      "css": [
+        {
+          "path": "support/encodingtests-15.css",
+          "sha256": "a45a2b121f097240566fe89af886bf303b1eacb76ceeba00c891be4a715fe821"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-003.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "0c11132b3a831946ccde806f6db26984486c33361082fe8e70418338fadcfbb7",
+      "zig": {
+        "box_class": "ÃœÃ€Ãš",
+        "encoding": "utf-16le",
+        "parent_class": "test",
+        "provenance": "bom"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ÃœÃ€Ãš",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "A page with no encoding declarations, but with a UTF-16 big-endian BOM will be recognized as UTF-16.",
+            true
+          ]
+        ],
+        "encoding": "utf-16be",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-15.css"
+        ]
+      },
+      "content_type": "text/html",
+      "css": [
+        {
+          "path": "support/encodingtests-15.css",
+          "sha256": "a45a2b121f097240566fe89af886bf303b1eacb76ceeba00c891be4a715fe821"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-004.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "643fc4af68357ca02c2fa9e90a9cf24383d3b7097bec418d0933583b9731b2e3",
+      "zig": {
+        "box_class": "ÃœÃ€Ãš",
+        "encoding": "utf-16be",
+        "parent_class": "test",
+        "provenance": "bom"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ÃœÃ€Ãš",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "The character encoding of the page can be set by a meta element with http-equiv and content attributes.",
+            true
+          ]
+        ],
+        "encoding": "iso-8859-15",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-15.css"
+        ]
+      },
+      "content_type": "text/html",
+      "css": [
+        {
+          "path": "support/encodingtests-15.css",
+          "sha256": "a45a2b121f097240566fe89af886bf303b1eacb76ceeba00c891be4a715fe821"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-007.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "9c9dad479ae634cf434c10a3ddc27dbc437defe037b2f6eacab12e54a4b6f133",
+      "zig": {
+        "box_class": "ÃœÃ€Ãš",
+        "encoding": "iso-8859-15",
+        "parent_class": "test",
+        "provenance": "meta_prescan"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ÃœÃ€Ãš",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "The character encoding of the page can be set by a meta element with charset attribute.",
+            true
+          ]
+        ],
+        "encoding": "iso-8859-15",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-15.css"
+        ]
+      },
+      "content_type": "text/html",
+      "css": [
+        {
+          "path": "support/encodingtests-15.css",
+          "sha256": "a45a2b121f097240566fe89af886bf303b1eacb76ceeba00c891be4a715fe821"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-009.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "6bbd0137e33400bf9c0c7df5d66173997b3f8a81de78d20d1135ce98fd175f4e",
+      "zig": {
+        "box_class": "ÃœÃ€Ãš",
+        "encoding": "iso-8859-15",
+        "parent_class": "test",
+        "provenance": "meta_prescan"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ÃœÃ€Ãš",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "The HTTP header has a higher precedence than an encoding declaration in a meta content attribute.",
+            true
+          ]
+        ],
+        "encoding": "iso-8859-15",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-15.css"
+        ]
+      },
+      "content_type": "text/html; charset=iso-8859-15",
+      "css": [
+        {
+          "path": "support/encodingtests-15.css",
+          "sha256": "a45a2b121f097240566fe89af886bf303b1eacb76ceeba00c891be4a715fe821"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-016.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "4b3e70cb0278a2a0004fad37bb92b9e77215af0c395f1fe7773861354c9d745e",
+      "zig": {
+        "box_class": "ÃœÃ€Ãš",
+        "encoding": "iso-8859-15",
+        "parent_class": "test",
+        "provenance": "transport"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ÃœÃ€Ãš",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "The HTTP header has a higher precedence than an encoding declaration in a meta charset attribute.",
+            true
+          ]
+        ],
+        "encoding": "iso-8859-15",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-15.css"
+        ]
+      },
+      "content_type": "text/html; charset=iso-8859-15",
+      "css": [
+        {
+          "path": "support/encodingtests-15.css",
+          "sha256": "a45a2b121f097240566fe89af886bf303b1eacb76ceeba00c891be4a715fe821"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-018.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "d417780d7d6324bb1a238fb8298ca380639ece2ff6de4b65215dc41bc826fe17",
+      "zig": {
+        "box_class": "ÃœÃ€Ãš",
+        "encoding": "iso-8859-15",
+        "parent_class": "test",
+        "provenance": "transport"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ÃœÃ€Ãš",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "An encoding declaration in a meta charset attribute has a higher precedence than a following encoding declaration in a meta charset attribute.",
+            true
+          ]
+        ],
+        "encoding": "iso-8859-15",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-15.css"
+        ]
+      },
+      "content_type": "text/html",
+      "css": [
+        {
+          "path": "support/encodingtests-15.css",
+          "sha256": "a45a2b121f097240566fe89af886bf303b1eacb76ceeba00c891be4a715fe821"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-030.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "8e837c4c168850583efc73e46e6dc381e8a25e32a57a8d223a524c0225d142e5",
+      "zig": {
+        "box_class": "ÃœÃ€Ãš",
+        "encoding": "iso-8859-15",
+        "parent_class": "test",
+        "provenance": "meta_prescan"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ýäè",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "A character encoding set in the HTTP header has lower precedence than the UTF-8 signature.",
+            true
+          ]
+        ],
+        "encoding": "utf-8",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-utf8.css"
+        ]
+      },
+      "content_type": "text/html; charset=iso-8859-15",
+      "css": [
+        {
+          "path": "support/encodingtests-utf8.css",
+          "sha256": "97945ad1153652c294b8143520c434b3d771fcf58225ed63de1ba8cb1abf57bb"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-034.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "d6c2a644935d08072663e6c332b17fb2af20821658bb7c2951d576c54e84e80c",
+      "zig": {
+        "box_class": "ýäè",
+        "encoding": "utf-8",
+        "parent_class": "test",
+        "provenance": "bom"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ýäè",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "A page with a UTF-8 BOM will be recognized as UTF-8 even if the meta content attribute declares a different encoding.",
+            true
+          ]
+        ],
+        "encoding": "utf-8",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-utf8.css"
+        ]
+      },
+      "content_type": "text/html",
+      "css": [
+        {
+          "path": "support/encodingtests-utf8.css",
+          "sha256": "97945ad1153652c294b8143520c434b3d771fcf58225ed63de1ba8cb1abf57bb"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-037.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "05db56720b9fdba7b2649e8680b7b7a5ae643de96d0ad7623933e54dcd02b7cc",
+      "zig": {
+        "box_class": "ýäè",
+        "encoding": "utf-8",
+        "parent_class": "test",
+        "provenance": "bom"
+      }
+    },
+    {
+      "chromium": {
+        "boxClass": "ýäè",
+        "boxWidth": 100,
+        "checks": [
+          [
+            "A page with a UTF-8 BOM will be recognized as UTF-8 even if the meta charset attribute declares a different encoding.",
+            true
+          ]
+        ],
+        "encoding": "utf-8",
+        "parentClasses": "test",
+        "sheet": [
+          "support/encodingtests-utf8.css"
+        ]
+      },
+      "content_type": "text/html",
+      "css": [
+        {
+          "path": "support/encodingtests-utf8.css",
+          "sha256": "97945ad1153652c294b8143520c434b3d771fcf58225ed63de1ba8cb1abf57bb"
+        }
+      ],
+      "file": "html/syntax/parsing-html-fragments/the-input-byte-stream-038.html",
+      "matches_encoding_and_tree": true,
+      "matches_original_css_predicate": true,
+      "source_sha256": "1e9f0adc5b023a8b191b157de40aaf57570eaf2cfa6b39a51946b70f5438a765",
+      "zig": {
+        "box_class": "ýäè",
+        "encoding": "utf-8",
+        "parent_class": "test",
+        "provenance": "bom"
+      }
+    }
+  ],
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_is_layout_test": false,
+  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32"
+}

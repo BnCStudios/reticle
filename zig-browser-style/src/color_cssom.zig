@@ -686,9 +686,19 @@ fn parse(out: *Serial, raw: []const u8, context: ?Context, depth: u8) Fault!void
             try out.add("alpha(from ");
             try parse(out, input.origin, null, depth + 1);
             if (input.channel) |channel| {
-                if (try knownChannel(channel, alpha_keys)) |c| try validateChannel(.color, 3, c);
-                try out.add(" / ");
-                try specifyChannel(out, channel, alpha_keys);
+                if (std.ascii.startsWithIgnoreCase(channel, "var(") and channel[channel.len - 1] == ')') {
+                    const custom = trim(channel[4 .. channel.len - 1]);
+                    if (!Variables.isName(custom)) return error.Unsupported;
+                    // Declaration parsing preserves substitution, while the
+                    // computed path below resolves against actual variables.
+                    try out.add(" / var(");
+                    try out.add(custom);
+                    try out.add(")");
+                } else {
+                    if (try knownChannel(channel, alpha_keys)) |c| try validateChannel(.color, 3, c);
+                    try out.add(" / ");
+                    try specifyChannel(out, channel, alpha_keys);
+                }
             }
             return out.add(")");
         }
@@ -1598,4 +1608,12 @@ test "nested relative components, alpha and selected contrast are computed" {
     try std.testing.expectEqual(@as(?[3]u8, @splat(255)), paintFunction("contrast-color(contrast-color(white))"));
     try std.testing.expectEqual(@as(?[3]u8, null), paintFunction("contrast-color(currentcolor)"));
     try std.testing.expect(specified("alpha(from red / 1deg)") == .invalid);
+}
+
+test "specified relative alpha retains a bounded direct custom property without inventing its value" {
+    const pending = specified("alpha(from red / VAR( --a ))");
+    try std.testing.expect(pending == .valid);
+    try std.testing.expectEqualStrings("alpha(from red / var(--a))", pending.valid.slice());
+    try std.testing.expect(computed("alpha(from red / var(--a))", .{}) == .unsupported);
+    try std.testing.expect(specified("alpha(from red / var(notaCustomProperty))") == .unsupported);
 }

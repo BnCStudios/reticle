@@ -25,6 +25,8 @@ pub const Receipt = struct {
     rules_requiring_attribute_name_absence: usize = 0,
     rules_requiring_initial_pointer_absence: usize = 0,
     selector_branches_pruned_for_initial_pointer: usize = 0,
+    rules_requiring_initial_press_absence: usize = 0,
+    selector_branches_pruned_for_initial_press: usize = 0,
     initial_pointer_outside: bool = false,
     initial_focus_absent: bool = false,
     rules_requiring_initial_focus_absence: usize = 0,
@@ -93,6 +95,8 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         index.stock_html_type_search_absent = false;
         index.stock_html_type_color_absent = false;
         index.stock_html_type_file_absent = false;
+        index.stock_html_type_range_absent = false;
+        index.initial_press_absent = false;
     }
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
@@ -170,6 +174,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         var open = boundary.open;
         var close = boundary.close;
         var pointer_pruned: usize = 0;
+        var press_pruned: usize = 0;
         rest = trim(rest[boundary.close + 1 ..]);
         if (cascade.definitelyMalformedSelectorListFor(selector, selector_profile)) {
             receipt.rules_discarded_invalid_selector += 1;
@@ -191,13 +196,17 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             }
             continue;
         }
-        if (index.initial_pointer_outside and std.ascii.findIgnoreCase(selector, ":hover") != null) {
+        const project_hover = index.initial_pointer_outside and std.ascii.findIgnoreCase(selector, ":hover") != null;
+        const project_press = index.initial_press_absent and index.initial_pointer_outside and
+            index.initial_focus_absent and std.ascii.findIgnoreCase(selector, ":active") != null;
+        if (project_hover or project_press) {
             if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
             const projected_rule = rule_scratch.?;
-            if (reach.projectPositiveHoverList(selector, projected_rule, cascade.max_selector_list, cascade.isSupportedElementCompoundSelector)) |projection| {
+            if (reach.projectInitialInteractionList(selector, projected_rule, cascade.max_selector_list, cascade.isSupportedElementCompoundSelector, project_hover, project_press, index.initial_focus_absent)) |projection| {
                 if (projection.written == 0) {
                     receipt.rules_proven_absent += 1;
-                    receipt.rules_requiring_initial_pointer_absence += 1;
+                    if (projection.hover != 0) receipt.rules_requiring_initial_pointer_absence += 1;
+                    if (projection.press != 0) receipt.rules_requiring_initial_press_absence += 1;
                     if (receipt.absent_count < receipt.absent.len) {
                         receipt.absent[receipt.absent_count] = trace;
                         receipt.absent_count += 1;
@@ -209,7 +218,8 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 open = projection.written;
                 rule = projected_rule[0 .. open + body_and_braces.len];
                 close = rule.len - 1;
-                pointer_pruned = projection.removed;
+                pointer_pruned = projection.hover;
+                press_pruned = projection.press;
             }
         }
         if (layers) |l| try l.publish(written, rank);
@@ -238,6 +248,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                     written += rule.len;
                     receipt.rules_admitted += 1;
                     receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
+                    receipt.selector_branches_pruned_for_initial_press += press_pruned;
                     receipt.exact_compact_rules += 1;
                     _ = scratch.reset(.free_all);
                     continue;
@@ -265,6 +276,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         }
         receipt.rules_admitted += 1;
         receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
+        receipt.selector_branches_pruned_for_initial_press += press_pruned;
     }
     if (layers) |l| if (next_mark != l.plan.marked) return error.UncertifiedStylesheet;
     if (offsets) |entries| if (next_offset != entries.len) return error.UncertifiedStylesheet;

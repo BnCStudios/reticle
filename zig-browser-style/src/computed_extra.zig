@@ -117,6 +117,11 @@ const enums = [_]Entry{
     .{ .prop = "word-wrap", .initial = "normal", .words = "normal break-word anywhere", .inherited = true },
 };
 pub fn descriptor(name: []const u8) ?Descriptor {
+    if (eq(name, "outline")) return .{ .initial = "0px none currentcolor" };
+    if (eq(name, "font-variant")) return .{ .initial = "normal", .inherited = true };
+    if (eq(name, "content")) return .{ .initial = "normal" };
+    if (eq(name, "list-style-image")) return .{ .initial = "none", .inherited = true };
+    if (eq(name, "quotes")) return .{ .initial = "auto", .inherited = true };
     if (V.isFilterProperty(name) or eq(name, "background-image")) return .{ .initial = "none" };
     if (eq(name, "dynamic-range-limit")) return .{ .initial = "no-limit", .inherited = true };
     if (word(name, "position-try position-try-fallbacks") != null) return .{ .initial = "none" };
@@ -651,7 +656,16 @@ fn classNames(raw: []const u8, single: bool) F!S {
 }
 
 pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing_inline_px: ?f64) F!S {
-    if (!V.gridPlacementName(name) and std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "animation-name grid-template-areas hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings") == null) return error.Unsupported;
+    if (eq(name, "outline")) return V.computedOutline(raw, c);
+    if (eq(name, "font-variant")) return switch (V.specified(name, raw)) {
+        .valid => |v| v,
+        .unsupported => error.Unsupported,
+        .invalid => error.Invalid,
+    };
+    if (eq(name, "content")) return V.cssContentValue(raw, c);
+    if (eq(name, "list-style-image")) return V.listMarkerImage(raw, c);
+    if (eq(name, "quotes")) return V.quotePairs(raw);
+    if (!V.gridPlacementName(name) and std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "animation-name grid-template-areas hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings content quotes list-style-image") == null) return error.Unsupported;
     if (eq(name, "animation-iteration-count")) return V.animationIterationCount(raw, c);
     if (eq(name, "-webkit-line-clamp")) return intValue(raw, c, "none", 1);
     if (word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);

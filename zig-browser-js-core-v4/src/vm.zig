@@ -102,6 +102,9 @@ pub const CallableRef = struct {
     const uri_native_base: u16 = 0xd000;
     const boxed_value_native_base: u16 = 0xe000;
     const string_native_base: u16 = 0xe100;
+    const math_native_base: u16 = 0xe200;
+    const number_native_base: u16 = 0xe300;
+    const boolean_native_base: u16 = 0xe400;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -257,6 +260,12 @@ pub const State = struct {
     reflect_functions: [@typeInfo(Parser.ReflectOperation).@"enum".field_names.len]?heap.Ref = @splat(null),
     uri_functions: [@typeInfo(uri.Operation).@"enum".field_names.len]?heap.Ref = @splat(null),
     string_functions: [@typeInfo(StringMember).@"enum".field_names.len]?heap.Ref = @splat(null),
+    array_functions: [@typeInfo(Parser.ArrayMember).@"enum".field_names.len]?heap.Ref = @splat(null),
+    math_functions: [@typeInfo(MathMember).@"enum".field_names.len]?heap.Ref = @splat(null),
+    number_functions: [@typeInfo(NumberMember).@"enum".field_names.len]?heap.Ref = @splat(null),
+    boolean_to_string: ?heap.Ref = null,
+    boxed_value_functions: [@typeInfo(Parser.BoxedValueOf).@"enum".field_names.len]?heap.Ref = @splat(null),
+    math_namespace: ?heap.Ref = null,
     collection_prototypes: [2]?heap.Ref = @splat(null),
     collection_iterator_prototypes: [2]?heap.Ref = @splat(null),
     collection_iterators: [heap.max_objects]?CollectionCursor = @splat(null),
@@ -2369,6 +2378,18 @@ const Parser = struct {
             try self.charge(true);
             return self.primitiveBoxMethod(native.constructor(), receiver, .valueOf, args);
         }
+        if (ref.methodAs(MathMember, CallableRef.math_native_base)) |native| {
+            try self.charge(true);
+            return self.mathIntrinsic(native, args);
+        }
+        if (ref.methodAs(NumberMember, CallableRef.number_native_base)) |native| {
+            try self.charge(true);
+            return self.numberIntrinsic(native, receiver, args);
+        }
+        if (ref.index == CallableRef.boolean_native_base and ref.epoch == 0) {
+            try self.charge(true);
+            return self.primitiveBoxMethod(.Boolean, receiver, .toString, args);
+        }
         if (ref.methodAs(StringMember, CallableRef.string_native_base)) |native| {
             try self.charge(true);
             return self.stringIntrinsic(native, receiver, args);
@@ -2842,7 +2863,7 @@ const Parser = struct {
         while (tok.kind == .lparen) : (groups += 1) tok = try tokens.next();
         if (tok.kind != .name or self.findBinding(tok.bytes) != null or numberConstant(tok.bytes) != null) return null;
         const root = tok.bytes;
-        if (std.mem.eql(u8, root, "Reflect")) return null;
+        if (std.mem.eql(u8, root, "Reflect") or std.mem.eql(u8, root, "Math")) return null;
         var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null;
         if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
         if (std.meta.stringToEnum(heap.ErrorClass, tok.bytes)) |class|
@@ -3309,19 +3330,20 @@ const Parser = struct {
             const arguments = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
             if (!active) return .undefined;
             if (target != .callable) return self.raiseNative(.TypeError);
-            if (target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
-                target.callable.methodAs(StringMember, CallableRef.string_native_base) != null) return self.raiseNative(.TypeError);
+            if (nonConstructibleIntrinsic(target.callable)) return self.raiseNative(.TypeError);
             if (!isClassCallable(target.callable)) return error.UnsupportedSyntax;
             return self.instantiateClass(target.callable, arguments, target.callable);
         }
         if (self.tok.kind != .name) return error.UnsupportedSyntax;
         const name = (try self.advance()).bytes;
-        if (try self.stringPrototypeMember(name)) |_| {
+        if (try self.nativeConstructorMember(name, active)) |target| {
             if (self.tok.kind == .dot or self.tok.kind == .lbracket) return error.UnsupportedSyntax;
-            var ignored: [max_args]Value = undefined;
-            if (try self.eat(.lparen)) _ = try self.callArgs(&ignored, active);
-            if (active) return self.raiseNative(.TypeError);
-            return .undefined;
+            var storage: [max_args]Value = undefined;
+            const arguments = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
+            if (!active) return .undefined;
+            if (target != .callable or nonConstructibleIntrinsic(target.callable)) return self.raiseNative(.TypeError);
+            if (!isClassCallable(target.callable)) return error.UnsupportedSyntax;
+            return self.instantiateClass(target.callable, arguments, target.callable);
         }
         const is_array = std.mem.eql(u8, name, "Array");
         const class = std.meta.stringToEnum(heap.ErrorClass, name);
@@ -3338,8 +3360,7 @@ const Parser = struct {
         if (!active) return .undefined;
         if (bound) |target| {
             if (target != .callable) return self.raiseNative(.TypeError);
-            if (target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
-                target.callable.methodAs(StringMember, CallableRef.string_native_base) != null) return self.raiseNative(.TypeError);
+            if (nonConstructibleIntrinsic(target.callable)) return self.raiseNative(.TypeError);
             if (!isClassCallable(target.callable)) return error.UnsupportedSyntax;
             return self.instantiateClass(target.callable, args, target.callable);
         }
@@ -4438,6 +4459,7 @@ const Parser = struct {
             .callable => "Function",
             .object => tag: {
                 const ref = receiver.object;
+                if (self.state.math_namespace) |math| if (math.identity(ref)) break :tag "Math";
                 if (self.state.collections[ref.slot] != null or try self.hasCollectionTagPrototype(ref))
                     return error.UnsupportedSyntax;
                 if (try self.state.objects.kind(ref) == .array) break :tag "Array";
@@ -5076,7 +5098,42 @@ const Parser = struct {
         return .{ .object = obj };
     }
 
+    fn nonConstructibleIntrinsic(ref: CallableRef) bool {
+        return ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
+            ref.methodAs(StringMember, CallableRef.string_native_base) != null or
+            ref.methodAs(ArrayMember, CallableRef.array_native_base) != null or
+            ref.methodAs(MathMember, CallableRef.math_native_base) != null or
+            ref.methodAs(NumberMember, CallableRef.number_native_base) != null or
+            ref.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base) != null or
+            (ref.epoch == 0 and ref.index == CallableRef.boolean_native_base);
+    }
+
+    fn nativeFunctionProperties(self: *Parser, slot: *?heap.Ref, name: []const u8, arity: f64) Error!heap.Ref {
+        if (slot.*) |obj| return obj;
+        const obj = try self.state.objects.create(.ordinary);
+        try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("length"), .{
+            .value = .{ .number = arity },
+            .configurable = true,
+        });
+        try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("name"), .{
+            .value = .{ .string = try String.init(name) },
+            .configurable = true,
+        });
+        slot.* = obj;
+        return obj;
+    }
+
     fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
+        if (ref.methodAs(MathMember, CallableRef.math_native_base)) |method|
+            return try self.nativeFunctionProperties(&self.state.math_functions[@backingInt(method)], @tagName(method), method.arity());
+        if (ref.methodAs(ArrayMember, CallableRef.array_native_base)) |method|
+            return try self.nativeFunctionProperties(&self.state.array_functions[@backingInt(method)], @tagName(method), arrayMethodLength(method));
+        if (ref.methodAs(NumberMember, CallableRef.number_native_base)) |method|
+            return try self.nativeFunctionProperties(&self.state.number_functions[@backingInt(method)], @tagName(method), 1);
+        if (ref.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base)) |method|
+            return try self.nativeFunctionProperties(&self.state.boxed_value_functions[@backingInt(method)], "valueOf", 0);
+        if (ref.epoch == 0 and ref.index == CallableRef.boolean_native_base)
+            return try self.nativeFunctionProperties(&self.state.boolean_to_string, "toString", 0);
         if (isClassCallable(ref)) return (try self.classRecord(ref)).properties;
         if (ref.epoch != 0) {
             const fun = (try self.getClosure(ref)).function;
@@ -5116,21 +5173,8 @@ const Parser = struct {
                 return obj;
             }
         }
-        if (ref.methodAs(StringMember, CallableRef.string_native_base)) |method| {
-            const i: usize = @backingInt(method);
-            if (self.state.string_functions[i]) |obj| return obj;
-            const obj = try self.state.objects.create(.ordinary);
-            try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("length"), .{
-                .value = .{ .number = stringMethodLength(method) },
-                .configurable = true,
-            });
-            try self.applyOwnDescriptor(obj, try heap.Key.fromAscii("name"), .{
-                .value = .{ .string = try String.init(@tagName(method)) },
-                .configurable = true,
-            });
-            self.state.string_functions[i] = obj;
-            return obj;
-        }
+        if (ref.methodAs(StringMember, CallableRef.string_native_base)) |method|
+            return try self.nativeFunctionProperties(&self.state.string_functions[@backingInt(method)], @tagName(method), stringMethodLength(method));
         const id = ref.methodAs(ReflectOperation, CallableRef.reflect_native_base) orelse return null;
         const n: usize = @backingInt(id);
         if (self.state.reflect_functions[n]) |obj| return obj;
@@ -5158,10 +5202,8 @@ const Parser = struct {
             const list = if (args.len > 1) args[1] else .undefined;
             const new_target = if (args.len > 2) args[2] else target;
             if (target != .callable or new_target != .callable or list != .object) return self.raiseNative(.TypeError);
-            if (target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
-                new_target.callable.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
-                target.callable.methodAs(StringMember, CallableRef.string_native_base) != null or
-                new_target.callable.methodAs(StringMember, CallableRef.string_native_base) != null) return self.raiseNative(.TypeError);
+            if (nonConstructibleIntrinsic(target.callable) or nonConstructibleIntrinsic(new_target.callable))
+                return self.raiseNative(.TypeError);
             for ([_]CallableRef{ target.callable, new_target.callable }) |ref| if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |op| {
                 if (op != .Map and op != .Set) return self.raiseNative(.TypeError);
             };
@@ -5994,7 +6036,7 @@ const Parser = struct {
         } else if (source == .object) {
             const iterator = (try self.state.objects.kind(source.object)) == .array and (try self.actualPrototypeRoots(source.object)).array;
             const raw_length = try self.propertyGet(.{ .object = source.object, .key = try heap.Key.fromAscii("length") });
-            const length = @max(0, try arrayInteger(raw_length));
+            const length = @max(0, try self.arrayInteger(raw_length));
             if (length > 4294967295) return self.raiseNative(.RangeError);
             const snapshot: u32 = @intFromFloat(length);
             var index: u32 = 0;
@@ -6056,15 +6098,18 @@ const Parser = struct {
         flatMap,
     };
 
-    fn arrayInteger(value: Value) Error!f64 {
-        if (value == .object or value == .callable) return error.UnsupportedSyntax;
-        if (value == .bigint) return error.BigIntTypeError;
-        const n = toNumber(value);
+    fn arrayInteger(self: *Parser, value: Value) Error!f64 {
+        const n = try self.ordinaryNumber(value);
         return if (std.math.isNan(n)) 0 else @trunc(n);
     }
 
-    fn arrayClamp(value: Value, length: u32) Error!u32 {
-        const n = try arrayInteger(value);
+    fn arrayLikeLength(self: *Parser, receiver: heap.Ref) Error!f64 {
+        const raw = try self.propertyGet(.{ .object = receiver, .key = try heap.Key.fromAscii("length") });
+        return @min(@max(0, try self.arrayInteger(raw)), 9007199254740991);
+    }
+
+    fn arrayClamp(self: *Parser, value: Value, length: u32) Error!u32 {
+        const n = try self.arrayInteger(value);
         const end: f64 = @floatFromInt(length);
         return @intFromFloat(if (n < 0) @max(end + n, 0) else @min(n, end));
     }
@@ -6079,6 +6124,11 @@ const Parser = struct {
 
     fn arrayElement(self: *Parser, receiver: heap.Ref, index: u32) Error!?Value {
         const property: Property = .{ .object = receiver, .key = .{ .index = index } };
+        if (try self.state.objects.boxedPrimitive(receiver)) |boxed| {
+            if (boxed == .string) {
+                if (try stringOwnDescriptor(boxed.string, property.key)) |own| return own.value;
+            }
+        }
         if (try self.locateProperty(property, false)) |present| return try self.getLocated(present, property.object);
         return null;
     }
@@ -6127,8 +6177,7 @@ const Parser = struct {
                 .at, .indexOf, .lastIndexOf, .includes, .slice, .join, .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex, .toSpliced, .toReversed, .with, .toSorted, .flat, .flatMap => {},
                 else => return error.UnsupportedSyntax,
             }
-            const raw_length = try self.propertyGet(.{ .object = receiver, .key = try heap.Key.fromAscii("length") });
-            const n = @max(try arrayInteger(raw_length), 0);
+            const n = try self.arrayLikeLength(receiver);
             if (n > 4294967295) return error.UnsupportedSyntax;
             break :blk @as(u32, @intFromFloat(n));
         };
@@ -6146,7 +6195,7 @@ const Parser = struct {
             .flat, .flatMap => return self.arrayFlat(receiver, method, length, first, second),
             .map, .filter, .reduce, .reduceRight, .every, .some, .forEach, .find, .findIndex, .findLast, .findLastIndex => return self.arrayCallbacks(receiver, method, length, args),
             .at => {
-                const n = try arrayInteger(first);
+                const n = try self.arrayInteger(first);
                 const index = if (n < 0) end + n else n;
                 if (index < 0 or index >= end) return .undefined;
                 return try self.arrayElement(receiver, @intFromFloat(index)) orelse .undefined;
@@ -6155,7 +6204,7 @@ const Parser = struct {
                 const not_found: Value = if (method == .includes) .{ .boolean = false } else .{ .number = -1 };
                 if (length == 0) return not_found;
                 const backward = method == .lastIndexOf;
-                const n: f64 = if (backward and args.len < 2) end - 1 else try arrayInteger(second);
+                const n: f64 = if (backward and args.len < 2) end - 1 else try self.arrayInteger(second);
                 const initial = if (n < 0) end + n else n;
                 if ((backward and initial < 0) or (!backward and initial >= end)) return not_found;
                 var index: u32 = @intFromFloat(@min(@max(initial, 0), end - 1));
@@ -6179,8 +6228,8 @@ const Parser = struct {
                 return not_found;
             },
             .slice => {
-                const begin = try arrayClamp(first, length);
-                const finish = if (second == .undefined) length else try arrayClamp(second, length);
+                const begin = try self.arrayClamp(first, length);
+                const finish = if (second == .undefined) length else try self.arrayClamp(second, length);
                 const result = try objects.create(.array);
                 _ = try self.appendArrayRange(result, receiver, begin, finish, 0);
                 return .{ .object = result };
@@ -6263,8 +6312,8 @@ const Parser = struct {
             },
             .fill => {
                 const third: Value = if (args.len > 2) args[2] else .undefined;
-                const begin = try arrayClamp(second, length);
-                const finish = if (third == .undefined) length else try arrayClamp(third, length);
+                const begin = try self.arrayClamp(second, length);
+                const finish = if (third == .undefined) length else try self.arrayClamp(third, length);
                 var i = begin;
                 while (i < finish) : (i += 1) {
                     try self.charge(true);
@@ -6273,10 +6322,10 @@ const Parser = struct {
                 return .{ .object = receiver };
             },
             .copyWithin => {
-                const target = try arrayClamp(first, length);
-                const begin = try arrayClamp(second, length);
+                const target = try self.arrayClamp(first, length);
+                const begin = try self.arrayClamp(second, length);
                 const third: Value = if (args.len > 2) args[2] else .undefined;
-                const finish = if (third == .undefined) length else try arrayClamp(third, length);
+                const finish = if (third == .undefined) length else try self.arrayClamp(third, length);
                 const count = @min(finish -| begin, length - target);
                 const backward = begin < target and target - begin < count;
                 for (0..count) |i| {
@@ -6291,12 +6340,12 @@ const Parser = struct {
 
     fn arraySplice(self: *Parser, receiver: heap.Ref, copy: bool, length: u32, args: []const Value) Error!Value {
         const first: Value = if (args.len > 0) args[0] else .undefined;
-        const begin = try arrayClamp(first, length);
+        const begin = try self.arrayClamp(first, length);
         const available = length - begin;
         const deleting: u32 = switch (args.len) {
             0 => 0,
             1 => available,
-            else => @intFromFloat(@min(@max(try arrayInteger(args[1]), 0), @as(f64, @floatFromInt(available)))),
+            else => @intFromFloat(@min(@max(try self.arrayInteger(args[1]), 0), @as(f64, @floatFromInt(available)))),
         };
         const items = if (args.len > 2) args[2..] else &[_]Value{};
         const insert: u32 = @intCast(items.len);
@@ -6334,7 +6383,7 @@ const Parser = struct {
 
     fn arrayDenseCopy(self: *Parser, receiver: heap.Ref, method: ArrayMember, length: u32, first: Value, second: Value) Error!Value {
         const index: ?u32 = if (method == .with) blk: {
-            const relative = try arrayInteger(first);
+            const relative = try self.arrayInteger(first);
             const end: f64 = @floatFromInt(length);
             const real = if (relative < 0) end + relative else relative;
             if (real < 0 or real >= end) return self.raiseNative(.RangeError);
@@ -6420,7 +6469,7 @@ const Parser = struct {
 
     fn arrayFlat(self: *Parser, receiver: heap.Ref, method: ArrayMember, length: u32, first: Value, second: Value) Error!Value {
         if (method == .flatMap and first != .callable) return self.raiseNative(.TypeError);
-        const depth = if (method == .flatMap or first == .undefined) 1 else @max(0, try arrayInteger(first));
+        const depth = if (method == .flatMap or first == .undefined) 1 else @max(0, try self.arrayInteger(first));
         const result = try self.state.objects.create(.array);
         var count: u32 = 0;
         for (0..length) |i| {
@@ -6492,8 +6541,7 @@ const Parser = struct {
     fn applyArguments(self: *Parser, list: Value, storage: *[max_args]Value) Error![]const Value {
         if (list == .undefined or list == .null) return storage[0..0];
         if (list != .object) return self.raiseNativeException(.TypeError);
-        const size = try self.propertyGet(.{ .object = list.object, .key = try heap.Key.fromAscii("length") });
-        const n = @max(0, try arrayInteger(size));
+        const n = try self.arrayLikeLength(list.object);
         if (n > storage.len) return error.ArgumentLimit;
         const count: usize = @intFromFloat(n);
         for (storage[0..count], 0..) |*arg, index|
@@ -6617,6 +6665,27 @@ const Parser = struct {
                     }
                 }
                 if (active and receiver == .callable and key == .name and
+                    (std.mem.eql(u8, key.name.slice(), "hasOwnProperty") or
+                        std.mem.eql(u8, key.name.slice(), "propertyIsEnumerable")))
+                {
+                    if (try self.reflectFunctionProperties(receiver.callable)) |owner| {
+                        const location: Property = .{ .object = owner, .key = key };
+                        const method = if (try self.locateProperty(location, false)) |prop|
+                            if (!prop.accessor) prop.value else if (prop.getter == .undefined)
+                                .undefined
+                            else
+                                try self.callFunction(prop.getter.callable, &.{}, receiver)
+                        else
+                            (try self.standardMember(location)) orelse return error.UnsupportedSyntax;
+                        _ = try self.advance();
+                        var arguments: [max_args]Value = undefined;
+                        const args = try self.callArgs(&arguments, true);
+                        if (method != .callable) return self.raiseNative(.TypeError);
+                        receiver = try self.callFunction(method.callable, args, receiver);
+                        continue;
+                    }
+                }
+                if (active and receiver == .callable and key == .name and
                     (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply")))
                 {
                     const ref = receiver.callable;
@@ -6651,7 +6720,7 @@ const Parser = struct {
                             // and zero length while only these names are admitted.
                             receiver = if (key.isLength()) .{ .number = 0 } else .{ .string = .{} };
                         } else if (std.mem.eql(u8, key.name.slice(), "prototype") and
-                            receiver.callable.methodAs(StringMember, CallableRef.string_native_base) != null)
+                            nonConstructibleIntrinsic(receiver.callable))
                         {
                             receiver = .undefined;
                         } else return error.UnsupportedSyntax;
@@ -6713,6 +6782,9 @@ const Parser = struct {
                     } else if (std.mem.eql(u8, key.name.slice(), "name")) {
                         receiver = .{ .string = try String.init(func.name) };
                     } else return error.UnsupportedSyntax;
+                } else if ((receiver == .number or receiver == .boolean) and key == .name) {
+                    const callable = primitiveCallable(receiver == .number, key.name.slice()) orelse return error.InvalidOperands;
+                    receiver = .{ .callable = callable };
                 } else if (receiver == .string and key == .name and !key.isLength()) {
                     const method = std.meta.stringToEnum(StringMember, key.name.slice()) orelse return error.InvalidOperands;
                     receiver = intrinsicString(method);
@@ -6795,7 +6867,7 @@ const Parser = struct {
         return self.jsString(primitive);
     }
 
-    fn stringNumber(self: *Parser, value: Value) Error!f64 {
+    fn ordinaryNumber(self: *Parser, value: Value) Error!f64 {
         if (value == .object and (self.state.collections[value.object.slot] != null or
             try self.hasCollectionTagPrototype(value.object))) return error.UnsupportedSyntax;
         const primitive = try self.hostedOrdinaryPrimitive(value, .number);
@@ -6835,7 +6907,7 @@ const Parser = struct {
                 return .{ .string = result };
             },
             .padStart, .padEnd => {
-                const n = try self.stringNumber(first);
+                const n = try self.ordinaryNumber(first);
                 const units = string_units.length(raw) catch return error.InvalidString;
                 const goal = if (std.math.isNan(n) or n < 0) 0 else @trunc(n);
                 if (goal <= @as(f64, @floatFromInt(units))) return base;
@@ -6866,7 +6938,7 @@ const Parser = struct {
             },
             .at, .charAt, .charCodeAt, .codePointAt => {
                 const units = string_units.length(raw) catch return error.InvalidString;
-                const i = (stringIndex(try self.stringNumber(first), units, member == .at)) orelse
+                const i = (stringIndex(try self.ordinaryNumber(first), units, member == .at)) orelse
                     return switch (member) {
                         .charAt => .{ .string = .{} },
                         .charCodeAt => .{ .number = std.math.nan(f64) },
@@ -6892,7 +6964,7 @@ const Parser = struct {
                 return .{ .string = joined };
             },
             .repeat => {
-                const n = try self.stringNumber(first);
+                const n = try self.ordinaryNumber(first);
                 const count = if (std.math.isNan(n)) 0 else @trunc(n);
                 if (count < 0 or !std.math.isFinite(count)) return self.raiseNative(.RangeError);
                 if (raw.len == 0 or count == 0) return .{ .string = .{} };
@@ -6923,14 +6995,14 @@ const Parser = struct {
         if (member == .split) return self.splitString(hay, first, second);
         if (member == .replace or member == .replaceAll) return self.replaceString(hay, first, second, member == .replaceAll);
         if (member == .substr) {
-            const begin = stringPosition(try self.stringNumber(first), hay.len, true, false);
-            const count = if (second == .undefined) hay.len - begin else stringPosition(try self.stringNumber(second), hay.len - begin, false, false);
+            const begin = stringPosition(try self.ordinaryNumber(first), hay.len, true, false);
+            const count = if (second == .undefined) hay.len - begin else stringPosition(try self.ordinaryNumber(second), hay.len - begin, false, false);
             return .{ .string = try fromUnits(hay[begin..][0..count]) };
         }
         if (member == .slice or member == .substring) {
             const is_slice = member == .slice;
-            var begin = stringPosition(try self.stringNumber(first), hay.len, is_slice, false);
-            var end = if (second == .undefined) hay.len else stringPosition(try self.stringNumber(second), hay.len, is_slice, false);
+            var begin = stringPosition(try self.ordinaryNumber(first), hay.len, is_slice, false);
+            var end = if (second == .undefined) hay.len else stringPosition(try self.ordinaryNumber(second), hay.len, is_slice, false);
             if (end < begin) {
                 if (is_slice) end = begin else std.mem.swap(usize, &begin, &end);
             }
@@ -6948,7 +7020,7 @@ const Parser = struct {
         const pos = if (member == .endsWith and second == .undefined)
             hay.len
         else
-            stringPosition(try self.stringNumber(second), hay.len, false, member == .lastIndexOf);
+            stringPosition(try self.ordinaryNumber(second), hay.len, false, member == .lastIndexOf);
         if (member == .startsWith or member == .endsWith) {
             if (member == .endsWith and needle.len > pos) return .{ .boolean = false };
             const offset = if (member == .startsWith) pos else pos - needle.len;
@@ -6994,7 +7066,7 @@ const Parser = struct {
     }
 
     fn splitString(self: *Parser, text: []const u16, separator: Value, limit_arg: Value) Error!Value {
-        const limit: u32 = if (limit_arg == .undefined) std.math.maxInt(u32) else @bitCast(toInt32(try self.stringNumber(limit_arg)));
+        const limit: u32 = if (limit_arg == .undefined) std.math.maxInt(u32) else @bitCast(toInt32(try self.ordinaryNumber(limit_arg)));
         // ToUint32(limit), then ToString(separator), precede the
         // zero-limit shortcut; separator conversion can still throw.
         const sep = try self.stringArgument(separator);
@@ -7217,18 +7289,114 @@ const Parser = struct {
         } };
     }
 
-    fn stringPrototypeMember(self: *Parser, initial: []const u8) Error!?StringMember {
-        if (self.findBinding(initial) != null or self.declarations.findFunction(initial) != null or
-            !std.mem.eql(u8, initial, "String") or self.tok.kind != .dot) return null;
+    fn staticMemberLookahead(self: *const Parser) Error!?[]const u8 {
+        if (self.tok.kind != .dot) return null;
+        var look = self.tokens;
+        const member = try look.next();
+        return if (identifierName(member)) member.bytes else null;
+    }
+
+    fn prototypeMemberLookahead(self: *const Parser) Error!?[]const u8 {
+        if (self.tok.kind != .dot) return null;
         var look = self.tokens;
         const prototype = try look.next();
         if (prototype.kind != .name or !std.mem.eql(u8, prototype.bytes, "prototype")) return null;
         if ((try look.next()).kind != .dot) return null;
         const token = try look.next();
-        const method = std.meta.stringToEnum(StringMember, token.bytes) orelse return null;
-        if (method == .length or token.kind != .name) return null;
+        return if (identifierName(token)) token.bytes else null;
+    }
+
+    fn stringPrototypeMember(self: *Parser, initial: []const u8) Error!?StringMember {
+        if (self.findBinding(initial) != null or self.declarations.findFunction(initial) != null or
+            !std.mem.eql(u8, initial, "String")) return null;
+        const member = (try self.prototypeMemberLookahead()) orelse return null;
+        const method = std.meta.stringToEnum(StringMember, member) orelse return null;
+        if (method == .length) return null;
         for (0..4) |_| _ = try self.advance();
         return method;
+    }
+
+    const PrimitivePrototypeMember = struct { callable: Value, receiver: Value };
+
+    fn primitivePrototypeMember(self: *Parser, initial: []const u8) Error!?PrimitivePrototypeMember {
+        if (self.findBinding(initial) != null or self.declarations.findFunction(initial) != null) return null;
+        const is_number = std.mem.eql(u8, initial, "Number");
+        if (!is_number and !std.mem.eql(u8, initial, "Boolean")) return null;
+        const member = (try self.prototypeMemberLookahead()) orelse return null;
+        const receiver: Value = if (is_number) .{ .number = 0 } else .{ .boolean = false };
+        const ref = primitiveCallable(is_number, member) orelse return null;
+        for (0..4) |_| _ = try self.advance();
+        return .{ .callable = .{ .callable = ref }, .receiver = receiver };
+    }
+
+    fn primitiveCallable(is_number: bool, member: []const u8) ?CallableRef {
+        if (std.mem.eql(u8, member, "valueOf"))
+            return CallableRef.method(BoxedValueOf, if (is_number) .Number else .Boolean, CallableRef.boxed_value_native_base);
+        if (is_number)
+            return CallableRef.method(NumberMember, std.meta.stringToEnum(NumberMember, member) orelse return null, CallableRef.number_native_base);
+        if (std.mem.eql(u8, member, "toString")) return .{ .index = CallableRef.boolean_native_base, .epoch = 0 };
+        return null;
+    }
+
+    fn mathIntrinsic(self: *Parser, op: MathMember, args: []const Value) Error!Value {
+        if (op == .random) return error.UnsupportedSyntax; // The deterministic VM grants no entropy source.
+        var name: [max_name]u8 = undefined;
+        const path = std.fmt.bufPrint(&name, "Math.{s}", .{@tagName(op)}) catch unreachable;
+        return (try self.builtin(path, args)) orelse unreachable;
+    }
+
+    fn mathCallable(op: MathMember) Value {
+        return .{ .callable = CallableRef.method(MathMember, op, CallableRef.math_native_base) };
+    }
+
+    fn mathNamespace(self: *Parser) Error!Value {
+        if (self.state.math_namespace) |ref| return .{ .object = ref };
+        const ref = try self.state.objects.create(.ordinary);
+        // Order is observable in Object.getOwnPropertyNames. This member
+        // inventory is the pinned Chromium/ES ordinary string-key surface.
+        inline for (.{ "abs", "acos", "acosh", "asin", "asinh", "atan", "atanh", "atan2", "ceil", "cbrt", "expm1", "clz32", "cos", "cosh", "exp", "floor", "f16round", "fround", "hypot", "imul", "log", "log1p", "log2", "log10", "max", "min", "pow", "random", "round", "sign", "sin", "sinh", "sqrt", "sumPrecise", "tan", "tanh", "trunc" }) |name| {
+            try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(name), mathCallable(@field(MathMember, name)));
+        }
+        inline for (.{ "E", "LN10", "LN2", "LOG10E", "LOG2E", "PI", "SQRT1_2", "SQRT2" }) |name| {
+            const constant = numberConstant("Math." ++ name).?;
+            try self.applyOwnDescriptor(ref, try heap.Key.fromAscii(name), .{ .value = constant });
+        }
+        self.state.math_namespace = ref;
+        return .{ .object = ref };
+    }
+
+    fn numberIntrinsic(self: *Parser, method: NumberMember, receiver: Value, args: []const Value) Error!Value {
+        if (method == .toString) return self.primitiveBoxMethod(.Number, receiver, .toString, args);
+        return self.numberDecimalMethod(receiver, switch (method) {
+            .toFixed => .toFixed,
+            .toExponential => .toExponential,
+            .toPrecision => .toPrecision,
+            .toString => unreachable,
+        }, args);
+    }
+
+    fn nativeConstructorMember(self: *Parser, initial: []const u8, active: bool) Error!?Value {
+        if (self.findBinding(initial) != null or self.declarations.findFunction(initial) != null) return null;
+        if (std.mem.eql(u8, initial, "Math")) {
+            const member = (try self.staticMemberLookahead()) orelse return null;
+            const op = std.meta.stringToEnum(MathMember, member) orelse return null;
+            for (0..2) |_| _ = try self.advance();
+            if (active) if (self.state.math_namespace) |ref| {
+                return try self.propertyGet(.{ .object = ref, .key = try heap.Key.fromAscii(member) });
+            };
+            return mathCallable(op);
+        }
+        if (std.mem.eql(u8, initial, "Array")) {
+            const member = (try self.prototypeMemberLookahead()) orelse return null;
+            const op = std.meta.stringToEnum(ArrayMember, member) orelse return null;
+            for (0..4) |_| _ = try self.advance();
+            if (!active) return intrinsicArray(op);
+            const proto = try self.prototypeRoot(.array);
+            return try self.propertyGet(.{ .object = proto, .key = try heap.Key.fromAscii(member) });
+        }
+        if (try self.stringPrototypeMember(initial)) |method| return intrinsicString(method);
+        if (try self.primitivePrototypeMember(initial)) |member| return member.callable;
+        return null;
     }
 
     fn reference(self: *Parser, initial: []const u8, active: bool) Error!Value {
@@ -7260,6 +7428,34 @@ const Parser = struct {
                 return self.valuePostfix(.{ .callable = CallableRef.errorConstructor(class) }, true);
             }
             if (self.tok.kind == .lbracket) return error.MissingBinding;
+        }
+        if (std.mem.eql(u8, initial, "Math")) {
+            if (active and (self.state.math_namespace != null or self.tok.kind != .dot))
+                return self.valuePostfix(try self.mathNamespace(), true);
+            if (try self.staticMemberLookahead()) |name| {
+                if (std.meta.stringToEnum(MathMember, name)) |op| {
+                    for (0..2) |_| _ = try self.advance();
+                    if (try self.eat(.lparen)) {
+                        // Keep the direct-call budget identical to the
+                        // built-in path. Indirect callable dispatch has
+                        // its own additional operation charge.
+                        var arguments: [max_args]Value = undefined;
+                        const args = try self.callArgs(&arguments, active);
+                        const result = if (active) try self.mathIntrinsic(op, args) else .undefined;
+                        return self.valuePostfix(result, active);
+                    }
+                    return self.valuePostfix(mathCallable(op), active);
+                }
+            }
+        }
+        if (try self.primitivePrototypeMember(initial)) |member| {
+            if (try self.eat(.lparen)) {
+                var arguments: [max_args]Value = undefined;
+                const args = try self.callArgs(&arguments, active);
+                const result = if (active) try self.callFunction(member.callable.callable, args, member.receiver) else .undefined;
+                return self.valuePostfix(result, active);
+            }
+            return self.valuePostfix(member.callable, active);
         }
         if (try self.stringPrototypeMember(initial)) |method| {
             if (try self.eat(.lparen)) {
@@ -7325,6 +7521,56 @@ const Parser = struct {
         return self.valuePostfix(result, active);
     }
 };
+
+const MathMember = enum {
+    abs,
+    acos,
+    acosh,
+    asin,
+    asinh,
+    atan,
+    atan2,
+    atanh,
+    cbrt,
+    ceil,
+    clz32,
+    cos,
+    cosh,
+    exp,
+    expm1,
+    f16round,
+    floor,
+    fround,
+    hypot,
+    imul,
+    log,
+    log10,
+    log1p,
+    log2,
+    max,
+    min,
+    pow,
+    random,
+    round,
+    sign,
+    sin,
+    sinh,
+    sqrt,
+    sumPrecise,
+    tan,
+    tanh,
+    trunc,
+
+    fn arity(method: MathMember) f64 {
+        return switch (method) {
+            .random => 0,
+            .atan2, .hypot, .imul, .max, .min, .pow => 2,
+            else => 1,
+        };
+    }
+};
+
+const NumberMember = enum { toString, toFixed, toExponential, toPrecision };
 
 const StringMember = enum {
     length,
@@ -9869,6 +10115,52 @@ test "string algorithms coerce inputs in spec order and do not convert irrelevan
             "let count=0;try{'x'.repeat(-1);}catch(e){if(e instanceof RangeError)count++;}" ++
             "try{''.repeat(Infinity);}catch(e){if(e instanceof RangeError)count++;}" ++
             "seen&&noPad==='abc'&&noSplit.length===0&&count===2&&order==='rsprrs';",
+        null,
+    );
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "Math native identity and live descriptor operations share known namespace properties" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "const f=Math.abs;const m=Math;const d=Object.getOwnPropertyDescriptor(f,'length');" ++
+            "const p=Object.getOwnPropertyDescriptor(m,'PI');const a=Object.getOwnPropertyNames(m);" ++
+            "let rejected=false;try{new Math.abs();}catch(e){rejected=e instanceof TypeError;}" ++
+            "rejected&&f===m.abs&&f(-5)===5&&Object.prototype.toString.call(m)==='[object Math]'&&" ++
+            "typeof m.random==='function'&&m.random.length===0&&m.hypot.length===2&&f.hasOwnProperty('length')&&" ++
+            "!f.propertyIsEnumerable('length')&&!d.writable&&!d.enumerable&&d.configurable&&" ++
+            "p.value===Math.PI&&!p.writable&&!p.enumerable&&!p.configurable&&a.length===45&&a[16]==='f16round';",
+        null,
+    );
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "Array Number and Boolean detached intrinsics carry real native identity and brands" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "const s=[].slice;const n=Number.prototype.toFixed;const b=Boolean.prototype.valueOf;" ++
+            "const d=Object.getOwnPropertyDescriptor(s,'length');let rejected=0;" ++
+            "try{n.call('1',2);}catch(e){if(e instanceof TypeError)rejected++;}" ++
+            "try{b.call(1);}catch(e){if(e instanceof TypeError)rejected++;}" ++
+            "try{new Array.prototype.slice();}catch(e){if(e instanceof TypeError)rejected++;}" ++
+            "s===Array.prototype.slice&&s.call({length:1,0:'a'},0)[0]==='a'&&d.value===2&&d.configurable&&" ++
+            "n===(1).toFixed&&b===true.valueOf&&rejected===3&&n.call(new Number(1.25),2)==='1.25'&&" ++
+            "b.call(new Boolean(false))===false&&Boolean.prototype.toString()==='false';",
+        null,
+    );
+    try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test "generic array length and position coercion follow observable order and keep sparse properties" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "let events='';const length={valueOf(){events+='l';return 2.9;}};" ++
+            "const pos={valueOf(){events+='p';return -1;}};" ++
+            "const source=Object.create({1:21});source.length=length;" ++
+            "const last=Array.prototype.at.call(source,pos);" ++
+            "const result=Array.prototype.map.call(source,function(item){return item+1;});" ++
+            "const text=Array.prototype.slice.call('ab',1)[0];" ++
+            "last===21&&events==='lpl'&&result.length===2&&!(0 in result)&&result[1]===22&&text==='b';",
         null,
     );
     try std.testing.expect(result == .boolean and result.boolean);
