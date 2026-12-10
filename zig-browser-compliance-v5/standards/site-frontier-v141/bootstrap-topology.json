@@ -1,0 +1,104 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "rule": {
+    "ordinal": 589,
+    "raw_offset": 70928,
+    "normalized_offset": 66523,
+    "rule": ".btn-group-vertical>.btn-check:checked+.btn,.btn-group-vertical>.btn-check:focus+.btn,.btn-group-vertical>.btn.active,.btn-group-vertical>.btn:active,.btn-group-vertical>.btn:focus,.btn-group-vertical>.btn:hover,.btn-group>.btn-check:checked+.btn,.btn-group>.btn-check:focus+.btn,.btn-group>.btn.active,.btn-group>.btn:active,.btn-group>.btn:focus,.btn-group>.btn:hover{z-index:1}"
+  },
+  "archive_files": {
+    "/docs/5.3/examples/dashboard/": [
+      "new-dashboard.html",
+      "text/html",
+      "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c"
+    ],
+    "/docs/5.3/dist/css/bootstrap.min.css": [
+      "bootstrap.min.css",
+      "text/css",
+      "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d"
+    ],
+    "/docs/5.3/examples/dashboard/dashboard.css": [
+      "dashboard.css",
+      "text/css",
+      "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d"
+    ]
+  },
+  "requests": [
+    "/docs/5.3/examples/dashboard/",
+    "/docs/5.3/dist/css/bootstrap.min.css",
+    "/docs/5.3/examples/dashboard/dashboard.css"
+  ],
+  "archive": {
+    "matches": [],
+    "activeLabels": 2,
+    "activeDirect": 0,
+    "sameElementActive": 0,
+    "groups": 1,
+    "check": 0
+  },
+  "controls": {
+    "actual_literal_active": {
+      "matches": [
+        "<button class=\"btn active\">go</button>"
+      ],
+      "activeLabels": 1,
+      "activeDirect": 1,
+      "sameElementActive": 1,
+      "groups": 1,
+      "check": 0
+    },
+    "active_elsewhere": {
+      "matches": [],
+      "activeLabels": 1,
+      "activeDirect": 0,
+      "sameElementActive": 0,
+      "groups": 1,
+      "check": 0
+    },
+    "not_a_direct_child": {
+      "matches": [],
+      "activeLabels": 1,
+      "activeDirect": 0,
+      "sameElementActive": 1,
+      "groups": 1,
+      "check": 0
+    },
+    "matching_checked_adjacent": {
+      "matches": [
+        "<button class=\"btn\">go</button>"
+      ],
+      "activeLabels": 0,
+      "activeDirect": 0,
+      "sameElementActive": 0,
+      "groups": 1,
+      "check": 1
+    },
+    "different_parent_not_adjacent": {
+      "matches": [],
+      "activeLabels": 0,
+      "activeDirect": 0,
+      "sameElementActive": 0,
+      "groups": 1,
+      "check": 1
+    },
+    "actual_focused": {
+      "matches": [
+        "<button class=\"btn\">go</button>"
+      ],
+      "activeLabels": 0,
+      "activeDirect": 0,
+      "sameElementActive": 0,
+      "groups": 1,
+      "check": 0
+    },
+    "upper_case_unrelated": {
+      "matches": [],
+      "activeLabels": 0,
+      "activeDirect": 0,
+      "sameElementActive": 0,
+      "groups": 1,
+      "check": 0
+    }
+  },
+  "scope": "Exact archive selector truth plus authored controls; no new native frame."
+}

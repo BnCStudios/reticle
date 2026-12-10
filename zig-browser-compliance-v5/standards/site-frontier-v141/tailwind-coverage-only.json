@@ -1,0 +1,43 @@
+{
+  "scope": "exact original first path, local measured geometry (content x24/18, crop x22/15), standalone pure Zig CPU mask/paint, no site frame",
+  "path_sha256": "3339aaee6887b372d0f8b4499c6b64043ae46a371a27525320ff9109a0709572",
+  "partial_native_px": 145,
+  "cases": [
+    {
+      "authored_backdrop": "#ffffff",
+      "native_sha256": "9b88822f8a7fa3c603ce134b6c921e0998dc3657cd66fab45d6df9495e9c9570",
+      "chromium_sha256": "41aec430e43d6c8ffac0033f2bceac015104f443f98c850c5a18b001fb4a8b3b",
+      "exact_pixels": 848,
+      "diff_pixels": 140,
+      "diff_over_one": 125,
+      "max_channel_delta": 58,
+      "full_coverage_interior_mismatches": 0,
+      "maximum_clipped_hex_channel_delta_in_chromium": 1,
+      "clipped_hex_diff_pixels_in_chromium": 34
+    },
+    {
+      "authored_backdrop": "#161b22",
+      "native_sha256": "e2d4b006923de0a075b3112b46a2abb9dcdd373606604b946ac2826a09a087cf",
+      "chromium_sha256": "600d3a33e1d275422d5ba0805f3ea061fc438a5c510f424de004eef2701d1893",
+      "exact_pixels": 847,
+      "diff_pixels": 141,
+      "diff_over_one": 125,
+      "max_channel_delta": 50,
+      "full_coverage_interior_mismatches": 0,
+      "maximum_clipped_hex_channel_delta_in_chromium": 2,
+      "clipped_hex_diff_pixels_in_chromium": 113
+    },
+    {
+      "authored_backdrop": "#0d80e8",
+      "native_sha256": "309bf87c8930b05b85bdec335b9f8af47410dd630721eef8d1ba544b526ccc7d",
+      "chromium_sha256": "d035e7774af8420cb28e87cd937040e48cc89506927a9d5c24bed2e7d49593b6",
+      "exact_pixels": 853,
+      "diff_pixels": 135,
+      "diff_over_one": 99,
+      "max_channel_delta": 14,
+      "full_coverage_interior_mismatches": 0,
+      "maximum_clipped_hex_channel_delta_in_chromium": 1,
+      "clipped_hex_diff_pixels_in_chromium": 110
+    }
+  ]
+}

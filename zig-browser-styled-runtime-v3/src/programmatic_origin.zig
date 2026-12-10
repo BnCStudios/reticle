@@ -3,6 +3,8 @@
 //! substitute for the navigation and input facts checked here.
 const std = @import("std");
 
+pub const SelectionObservation = enum { unknown, fresh_collapsed, populated };
+
 pub const Observation = struct {
     cause: enum { host_instant_root_probe, wheel, navigation_restore, document_script },
     scripts_disabled: bool,
@@ -12,6 +14,8 @@ pub const Observation = struct {
     host_pointer_outside: bool,
     dispatched_user_input: bool,
     live_or_resumable_session: bool,
+    document_selection: SelectionObservation = .unknown,
+    control_selection: SelectionObservation = .unknown,
 };
 
 /// This witness grants no declaration absence and does not authorize
@@ -34,6 +38,8 @@ pub fn verify(observed: Observation, source: []const u8) !void {
 /// for this immutable no-input operation. No fact transfers to a later frame.
 pub const QuietDocument = struct {
     source_sha256: [32]u8,
+    document_selection: SelectionObservation,
+    control_selection: SelectionObservation,
 
     pub fn binds(self: QuietDocument, source: []const u8) bool {
         return std.mem.eql(u8, &self.source_sha256, &sourceDigest(source));
@@ -48,7 +54,11 @@ fn sourceDigest(source: []const u8) [32]u8 {
 
 pub fn proveQuietDocument(observed: Observation, source: []const u8) !QuietDocument {
     try verify(observed, source);
-    return .{ .source_sha256 = sourceDigest(source) };
+    return .{
+        .source_sha256 = sourceDigest(source),
+        .document_selection = observed.document_selection,
+        .control_selection = observed.control_selection,
+    };
 }
 
 const fresh: Observation = .{
@@ -99,4 +109,18 @@ test "only a proved quiet receipt for the exact document bytes can be reused" {
     var refresh = fresh;
     refresh.refresh_header_present = true;
     try std.testing.expectError(error.UnsupportedProgrammaticRootOrigin, proveQuietDocument(refresh, fixture));
+}
+
+test "quiet navigation receipt does not invent fresh document or control selection" {
+    const unobserved = try proveQuietDocument(fresh, fixture);
+    try std.testing.expectEqual(SelectionObservation.unknown, unobserved.document_selection);
+    try std.testing.expectEqual(SelectionObservation.unknown, unobserved.control_selection);
+    var observed = fresh;
+    observed.document_selection = .fresh_collapsed;
+    observed.control_selection = .populated;
+    const quiet = try proveQuietDocument(observed, fixture);
+    try std.testing.expectEqual(SelectionObservation.fresh_collapsed, quiet.document_selection);
+    try std.testing.expectEqual(SelectionObservation.populated, quiet.control_selection);
+    observed.cause = .navigation_restore;
+    try std.testing.expectError(error.UnsupportedProgrammaticRootOrigin, proveQuietDocument(observed, fixture));
 }

@@ -1,0 +1,49 @@
+{
+  "renderer_sha256": "a1eb896beca8634d1802592c383a9e1f2f7133dd9b34d91b1dea12954be92096",
+  "cases": [
+    {
+      "offset_y": 0,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: SelectorLimit\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: SelectorLimit"
+    },
+    {
+      "offset_y": 160,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: SelectorLimit\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: SelectorLimit"
+    },
+    {
+      "offset_y": 228,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: SelectorLimit\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: SelectorLimit"
+    },
+    {
+      "offset_y": 229,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: SelectorLimit\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: SelectorLimit"
+    }
+  ]
+}

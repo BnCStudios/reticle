@@ -32,6 +32,9 @@ pub const Index = struct {
     stock_archived_interaction_attachment: bool = false,
     stock_html_rtl_attr_absent: bool = false,
     matchesBoundedChain: ?*const fn (*const anyopaque, BoundedChain) bool = null,
+    /// Necessary same-element class co-occurrence for the quiet source.
+    /// Provider ignores all relationships and state, including checkedness.
+    matchesQuietBoundedClasses: ?*const fn (*const anyopaque, BoundedChain) bool = null,
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
     initial_focus_absent: bool = false,
     programmatic_positive_focus_absent: bool = false,
@@ -199,7 +202,14 @@ pub fn staticHtmlMayContainAttribute(source: []const u8, name: []const u8) bool 
 /// suffixes without assuming a preceding name boundary; references,
 /// ambiguous adjacency and unfamiliar spelling never buy absence.
 pub fn staticHtmlRtlAttributeAbsent(source: []const u8) bool {
-    if (source.len == 0 or source.len > 128 * 1024 or !std.unicode.utf8ValidateSlice(source) or
+    return staticHtmlRtlAttributeAbsentWithBudget(source, false);
+}
+
+/// A larger route is reserved for an authenticated fixed capture. This
+/// changes only the scanning bound, not which raw spellings buy certainty.
+pub fn staticHtmlRtlAttributeAbsentWithBudget(source: []const u8, authenticated_archive: bool) bool {
+    const limit: usize = if (authenticated_archive) 256 * 1024 else 128 * 1024;
+    if (source.len == 0 or source.len > limit or !std.unicode.utf8ValidateSlice(source) or
         std.mem.indexOfScalar(u8, source, 0) != null) return false;
     var rest = source;
     while (std.ascii.findIgnoreCase(rest, "dir")) |hit| {
@@ -647,6 +657,34 @@ fn rangeThumbPrefix(raw: []const u8) bool {
 // element roster as the actual cascade. The grammar is intentionally not a
 // second general selector parser. In particular an unknowable branch in an
 // unforgiving list must keep the entire rule, not activate its siblings.
+/// This proof never rewrites the selector or normalizes its specificity.
+/// Every comma arm must fit the existing bounded compound-chain grammar.
+/// A potentially matching checked subject counts as live, never as unchecked.
+pub fn quietBoundedListAbsent(selector: []const u8, index: Index) bool {
+    const matches = index.matchesQuietBoundedClasses orelse return false;
+    if (selector.len == 0 or selector.len > max_bytes) return false;
+    var arms = std.mem.splitScalar(u8, selector, ',');
+    var count: usize = 0;
+    while (arms.next()) |spelled| {
+        if (count == 24) return false;
+        count += 1;
+        const arm = std.mem.trim(u8, spelled, " \t\r\n\x0c");
+        const chain = BoundedChain.parse(arm) orelse return false;
+        if (chain.count == 0) return false;
+        var state_absent = false;
+        for (chain.parts[0..chain.count]) |part| {
+            state_absent = state_absent or switch (part.state) {
+                .hover => index.programmatic_positive_terminal_hover_absent,
+                .press => index.programmatic_positive_press_absent,
+                .focus => index.programmatic_positive_focus_absent,
+                .checked, .none => false,
+            };
+        }
+        if (!state_absent and matches(index.ctx, chain)) return false;
+    }
+    return count != 0;
+}
+
 pub const BoundedChain = struct {
     pub const Relation = enum { root, child, adjacent };
     pub const State = enum { none, checked, focus, hover, press };
@@ -817,10 +855,14 @@ const Parser = struct {
     }
 
     fn exactTypeSelector(self: *const Parser, body: []const u8, wanted: []const u8) bool {
+        return self.plainExactAttribute(body, "type", wanted);
+    }
+
+    fn plainExactAttribute(self: *const Parser, body: []const u8, key: []const u8, wanted: []const u8) bool {
         var entry: Parser = .{ .source = body, .index = self.index };
         entry.skipSpace();
         const name = entry.ident() orelse return false;
-        if (!std.ascii.eqlIgnoreCase(name, "type")) return false;
+        if (!std.ascii.eqlIgnoreCase(name, key)) return false;
         entry.skipSpace();
         if (entry.peek() != '=') return false;
         entry.pos += 1;
@@ -835,6 +877,32 @@ const Parser = struct {
         }
         entry.skipSpace();
         return entry.pos == body.len;
+    }
+
+    /// Narrow positive :is()/:where() disjunction. Each arm must be the
+    /// absent direction attribute itself or a universal descendant of it.
+    /// Never remove a single arm (that would also change :is specificity).
+    /// A live, invalid, negated or unknown arm keeps the original rule.
+    fn allPositiveRtlAttributeArmsAbsent(self: *const Parser, raw: []const u8) bool {
+        if (!self.index.stock_html_rtl_attr_absent) return false;
+        var group: Parser = .{ .source = raw, .index = self.index };
+        var arms: usize = 0;
+        while (true) {
+            group.skipSpace();
+            if (group.peek() != '[' or arms == 16) return false;
+            arms += 1;
+            const begin = group.pos + 1;
+            if (!group.skipOpaque() or !group.plainExactAttribute(raw[begin .. group.pos - 1], "dir", "rtl")) return false;
+            const end = group.pos;
+            group.skipSpace();
+            if (group.peek() == '*' and group.pos != end) {
+                group.pos += 1;
+                group.skipSpace();
+            }
+            if (group.pos == raw.len) return true;
+            if (group.peek() != ',') return false;
+            group.pos += 1;
+        }
     }
 
     fn plainAttributeAbsent(self: *const Parser, body: []const u8) bool {
@@ -1092,6 +1160,8 @@ const Parser = struct {
                         if (!self.skipOpaque()) return null;
                         if (self.index.stock_archived_interaction_attachment and std.ascii.eqlIgnoreCase(name, "has"))
                             absent = absent or self.impossibleRelativeState(self.source[inside .. self.pos - 1]);
+                        if (std.ascii.eqlIgnoreCase(name, "is") or std.ascii.eqlIgnoreCase(name, "where"))
+                            absent = absent or self.allPositiveRtlAttributeArmsAbsent(self.source[inside .. self.pos - 1]);
                     } else if (std.ascii.eqlIgnoreCase(name, "focus") or std.ascii.eqlIgnoreCase(name, "focus-visible") or
                         ((self.subject_form_control or self.index.stock_archived_interaction_attachment) and std.ascii.eqlIgnoreCase(name, "focus-within")))
                     {
@@ -2089,4 +2159,62 @@ test "after certified metadata projection only physically empty declarations can
     for ([_][]const u8{ "", " ", "  ;  ;\n\t" }) |body| try std.testing.expect(paintOnlyEmptyDeclarations(body));
     for ([_][]const u8{ "--state: ;", "color:red", "/*...*/", ": ;", "{ }", "@starting-style{}", "\x00", "cursor:var(--cursor)" }) |body|
         try std.testing.expect(!paintOnlyEmptyDeclarations(body));
+}
+
+test "frozen large stylesheet can use only an independent source-bound RTL witness" {
+    const raw = "<!--" ++ @as([140000]u8, @splat(120)) ++ "--><html dir=ltr>";
+    try std.testing.expect(!staticHtmlRtlAttributeAbsent(raw));
+    try std.testing.expect(staticHtmlRtlAttributeAbsentWithBudget(raw, true));
+    try std.testing.expect(!staticHtmlRtlAttributeAbsentWithBudget(raw ++ "<i dir='&#114;tl'>", true));
+    try std.testing.expect(!staticHtmlRtlAttributeAbsentWithBudget(raw ++ "<i dir=RtL>", true));
+}
+
+test "absent exact direction makes every positive where arm unreachable and no others" {
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = test_data.contains, .stock_html_rtl_attr_absent = true };
+    const exact = "[class*=space-x-]:where([dir=rtl],[dir=rtl] *)>:not([hidden])~:not([hidden])";
+    try std.testing.expect(definitelyAbsent(exact, idx));
+    try std.testing.expect(definitelyAbsent("body:is([DiR='RtL'], [dir=rtl] *)", idx));
+    for ([_][]const u8{
+        "body:where([dir=rtl],body)", "body:where([dir=rtl], :dir(rtl))",
+        "body:not(:where([dir=rtl],[dir=rtl] *))", "body:where([dir=rtl i])",
+        "body:where([dir=rtl] > *)", "body:where([dir=rtl],)",
+        "body:where([dir=rtl]* )", "body:where([|dir=rtl])",
+        "body:where([dir=rtl],[dir=rtl] *), body",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, idx));
+    idx.stock_html_rtl_attr_absent = false;
+    try std.testing.expect(!definitelyAbsent(exact, idx));
+}
+
+test "quiet bounded branches distinguish literal active from independent state" {
+    const fixture = struct {
+        fn contains(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+        fn matches(_: *const anyopaque, chain: BoundedChain) bool {
+            for (chain.parts[0..chain.count]) |part| {
+                for (part.classes[0..part.class_count]) |class|
+                    if (std.mem.eql(u8, class, "no-cooccurrence")) return false;
+            }
+            return true;
+        }
+    };
+    const ctx: u8 = 0;
+    var owner: Index = .{ .ctx = &ctx, .contains = fixture.contains, .matchesQuietBoundedClasses = fixture.matches,
+        .programmatic_positive_terminal_hover_absent = true, .programmatic_positive_focus_absent = true,
+        .programmatic_positive_press_absent = true };
+    const valid = ".g>.b.no-cooccurrence,.g>.b:active,.g>.b:hover,.g>.check:focus+.b,.g>.no-cooccurrence:checked+.b";
+    try std.testing.expect(quietBoundedListAbsent(valid, owner));
+    for ([_][]const u8{ ".g>.b.active", ".g>.check:checked+.b", ".g>.b:not(:active)", ".g>.b:hover:focus", ".g>.b:active,", ".g>.b:active,.g .b", ".g/**/>.b:active" }) |raw|
+        try std.testing.expect(!quietBoundedListAbsent(raw, owner));
+    owner.programmatic_positive_press_absent = false;
+    try std.testing.expect(!quietBoundedListAbsent(valid, owner));
+    owner.programmatic_positive_press_absent = true;
+    owner.programmatic_positive_terminal_hover_absent = false;
+    try std.testing.expect(!quietBoundedListAbsent(valid, owner));
+    owner.programmatic_positive_terminal_hover_absent = true;
+    owner.programmatic_positive_focus_absent = false;
+    try std.testing.expect(!quietBoundedListAbsent(valid, owner));
+    owner.matchesQuietBoundedClasses = null;
+    try std.testing.expect(!quietBoundedListAbsent(".g>.b.no-cooccurrence", owner));
 }

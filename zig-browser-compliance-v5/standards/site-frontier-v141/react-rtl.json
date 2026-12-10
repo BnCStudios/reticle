@@ -1,0 +1,68 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "html_sha256": "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e",
+  "css_sha256": "06357322880878857a585dd29a81d8d3d7f32875f39532d903d39557d1c96c45",
+  "raw_offset": 66676,
+  "cases": {
+    "default": {
+      "matches": 0,
+      "value": ""
+    },
+    "host-uppercase": {
+      "matches": 1,
+      "value": "1"
+    },
+    "ancestor-encoded": {
+      "matches": 1,
+      "value": "1"
+    },
+    "css-rtl-only": {
+      "matches": 0,
+      "value": ""
+    },
+    "ancestor-auto": {
+      "matches": 0,
+      "value": ""
+    },
+    "live-second-arm": {
+      "matches": 1,
+      "value": "1"
+    },
+    "negated": {
+      "matches": 1,
+      "value": "1"
+    },
+    "ordinary-is-rtl": {
+      "matches": 1,
+      "value": "1"
+    }
+  },
+  "exact": {
+    "attrs": [
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr",
+      "ltr"
+    ],
+    "matching": 0,
+    "ancestorHosts": 20,
+    "rgb_sha256": "36ce80476eb7f85a383aec808091aa2192f3ca6c17cf4987c0d5e5cc196754e9",
+    "viewport": [
+      1280,
+      800
+    ],
+    "material": false,
+    "reason": "reference screenshot only; no native bytes"
+  }
+}

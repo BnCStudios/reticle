@@ -2,7 +2,7 @@
 //! consume only the fact required by the projection; DOM shape is separate.
 const std = @import("std");
 
-pub const CssUse = enum { cursor_paint, terminal_hover, positive_focus, terminal_press, immutable_html, literal_inert_metadata };
+pub const CssUse = enum { cursor_paint, terminal_hover, positive_focus, terminal_press, immutable_html, literal_inert_metadata, selection_paint_absent };
 
 pub const Proof = struct {
     source_sha256: [32]u8,
@@ -11,6 +11,8 @@ pub const Proof = struct {
     press: enum { unknown, absent } = .unknown,
     document: enum { unknown, immutable } = .unknown,
     timing: enum { unknown, instantaneous_snapshot } = .unknown,
+    document_ranges: enum { unknown, absent_or_collapsed, noncollapsed } = .unknown,
+    control_ranges: enum { unknown, absent_or_collapsed, noncollapsed } = .unknown,
 
     pub fn matchesSource(self: Proof, source: []const u8) bool {
         var actual: [32]u8 = undefined;
@@ -27,6 +29,8 @@ pub const Proof = struct {
             .positive_focus => self.focus == .absent,
             .terminal_press => self.press == .absent,
             .immutable_html => true,
+            .selection_paint_absent => self.document_ranges == .absent_or_collapsed and
+                self.control_ranges == .absent_or_collapsed and self.timing == .instantaneous_snapshot,
             .literal_inert_metadata => self.pointer == .outside and self.focus == .absent and
                 self.press == .absent and self.timing == .instantaneous_snapshot,
         };
@@ -55,4 +59,13 @@ test "outside pointer does not prove focus, press or inert timing" {
     try std.testing.expect(!proof.permits(.literal_inert_metadata));
     proof.timing = .instantaneous_snapshot;
     try std.testing.expect(proof.permits(.literal_inert_metadata));
+    try std.testing.expect(!proof.permits(.selection_paint_absent));
+    proof.document_ranges = .absent_or_collapsed;
+    try std.testing.expect(!proof.permits(.selection_paint_absent));
+    proof.control_ranges = .noncollapsed;
+    try std.testing.expect(!proof.permits(.selection_paint_absent));
+    proof.control_ranges = .absent_or_collapsed;
+    try std.testing.expect(proof.permits(.selection_paint_absent));
+    proof.document_ranges = .noncollapsed;
+    try std.testing.expect(!proof.permits(.selection_paint_absent));
 }

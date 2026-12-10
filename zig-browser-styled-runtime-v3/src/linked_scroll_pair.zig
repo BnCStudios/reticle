@@ -124,6 +124,11 @@ pub fn run(init: std.process.Init, args: []const [:0]const u8, diagnostics: *std
         .host_pointer_outside = true,
         .dispatched_user_input = false,
         .live_or_resumable_session = false,
+        // This entry point constructs a new offline candidate directly from
+        // the fetched HTML. No persistent document ranges, text-control
+        // ranges, restored history/find state, or input can enter it.
+        .document_selection = .fresh_collapsed,
+        .control_selection = .fresh_collapsed,
     }, response.body);
     // Each successful body occupies its own stable interval in one bounded
     // aggregate buffer. Prior response memory is never used as scratch.
@@ -143,6 +148,16 @@ pub fn run(init: std.process.Init, args: []const [:0]const u8, diagnostics: *std
             .press = .absent,
             .document = .immutable,
             .timing = .instantaneous_snapshot,
+            .document_ranges = switch (quiet.document_selection) {
+                .unknown => .unknown,
+                .fresh_collapsed => .absent_or_collapsed,
+                .populated => .noncollapsed,
+            },
+            .control_ranges = switch (quiet.control_selection) {
+                .unknown => .unknown,
+                .fresh_collapsed => .absent_or_collapsed,
+                .populated => .noncollapsed,
+            },
         },
         .on_admission_failure = Capture.onAdmissionFailure,
     }, &frame.writer);

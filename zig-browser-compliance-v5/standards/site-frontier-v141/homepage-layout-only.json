@@ -1,0 +1,64 @@
+{
+  "scope": "Public production Zig layout entry point, pinned archived DOM IDs and font, projected computed roles and authentic passive geometry. No whole-page codec, intake, paint, or site credit.",
+  "inputs": {
+    "html": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+    "woff2": "9d3f980121659e323f3a19a62eb3821864664b33064d5e75ac457ad9b5e29955",
+    "sfnt": "b00bebab1bbda6c19a982b6bbda267b213bdefdadf363a514a810449d6b7a68c"
+  },
+  "shared_menu_size_px64": [
+    16256,
+    2464
+  ],
+  "shared_title_inline_px64": [
+    5120,
+    4992
+  ],
+  "shared_title_block_px64": 1440,
+  "viewport_css_px": {
+    "768": {
+      "menu_xy_px64": [
+        16460,
+        4352
+      ],
+      "title_x_px64": [
+        17996,
+        26188
+      ]
+    },
+    "1280": {
+      "menu_xy_px64": [
+        32844,
+        4352
+      ],
+      "title_x_px64": [
+        34380,
+        42572
+      ]
+    },
+    "1600": {
+      "menu_xy_px64": [
+        43084,
+        4352
+      ],
+      "title_x_px64": [
+        44620,
+        52812
+      ]
+    }
+  },
+  "native_layout_units": 102,
+  "causal_holdouts": [
+    "true shrink",
+    "separate wrapper sibling",
+    "relative title width changed to 95%",
+    "nonzero title padding"
+  ],
+  "evidence_sha256": {
+    "layout.zig": "a484033b23181837b69cb774f56c6939dd3535e1342112c24863077f032e6a2a",
+    "owned-relative-title.patch": "7344a55ead484a42a4d4f58b69c86d8797b557347ffbbe549c0d39f4c892a16a",
+    "owned-row-and-relative-title.patch": "3517886b4476c941a221927b07ca8951e203059f8696493070bcf85cb6933327",
+    "archive-production-proof.patch": "9dca51215d57a12310c79d880a506952d656906a461699f9e1ee10fbf25e7372",
+    "archive-production.log": "1bae8f07ae4705ff7b33e76d62466e745383d68f3b465319038de2cbf6cb2a20",
+    "full-final.log": "69b02a1ee8f20e82721fe742ddebd2df01846293d340dab8ff6fcadc848a1c69"
+  }
+}

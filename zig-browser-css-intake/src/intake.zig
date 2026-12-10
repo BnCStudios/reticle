@@ -2847,9 +2847,10 @@ const QuietMetadata = struct {
     unregistered_scroll_physics: usize = 0,
     unregistered_gecko_appearance: usize = 0,
     unregistered_gecko_selection: usize = 0,
+    known_selection_declarations: usize = 0,
 };
 
-fn projectQuietPaintMetadataBody(body: []u8) !QuietMetadata {
+fn projectQuietPaintMetadataBody(body: []u8, selection_paint_absent: bool) !QuietMetadata {
     var removed: QuietMetadata = .{};
     var rest = body;
     while (rest.len != 0) {
@@ -2876,12 +2877,26 @@ fn projectQuietPaintMetadataBody(body: []u8) !QuietMetadata {
                 .legacy_gecko_appearance => removed.unregistered_gecko_appearance += 1,
                 .legacy_gecko_selection => removed.unregistered_gecko_selection += 1,
             }
+        } else if (selection_paint_absent and selectionNone(key, value)) {
+            // These are real Chromium properties. This projection grants
+            // no selection semantics to a resumed frame or a script.
+            @memset(raw, ' ');
+            removed.known_selection_declarations += 1;
         }
     }
     return removed;
 }
 
+fn selectionNone(key: []const u8, value: []const u8) bool {
+    return (std.ascii.eqlIgnoreCase(key, "user-select") or
+        std.ascii.eqlIgnoreCase(key, "-webkit-user-select")) and std.ascii.eqlIgnoreCase(value, "none");
+}
+
 fn projectQuietPaintMetadataSheet(sheet: []u8) !QuietMetadata {
+    return projectQuietPaintMetadataSheetWithSelection(sheet, false);
+}
+
+fn projectQuietPaintMetadataSheetWithSelection(sheet: []u8, selection_paint_absent: bool) !QuietMetadata {
     var skipped: QuietMetadata = .{};
     var rest = sheet;
     while (true) {
@@ -2893,12 +2908,13 @@ fn projectQuietPaintMetadataSheet(sheet: []u8) !QuietMetadata {
             continue;
         }
         const hit = try cascade.findRule(rest);
-        const got = try projectQuietPaintMetadataBody(rest[hit.open + 1 .. hit.close]);
+        const got = try projectQuietPaintMetadataBody(rest[hit.open + 1 .. hit.close], selection_paint_absent);
         skipped.transitions += got.transitions;
         skipped.invalid_legacy_position += got.invalid_legacy_position;
         skipped.unregistered_scroll_physics += got.unregistered_scroll_physics;
         skipped.unregistered_gecko_appearance += got.unregistered_gecko_appearance;
         skipped.unregistered_gecko_selection += got.unregistered_gecko_selection;
+        skipped.known_selection_declarations += got.known_selection_declarations;
         rest = rest[hit.close + 1 ..];
     }
 }
@@ -3445,13 +3461,15 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 return err;
             };
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
+            const selection_paint_absent = prefs.allowsProgrammaticCss(.selection_paint_absent);
             if (prefs.allowsProgrammaticCss(.literal_inert_metadata) and (std.ascii.findIgnoreCase(part, "transition") != null or
                 std.ascii.findIgnoreCase(part, "-webkit-sticky") != null or
                 stock_css_compat.mayContain(part, .legacy_scroll_physics) or
                 stock_css_compat.mayContain(part, .legacy_gecko_appearance) or
-                stock_css_compat.mayContain(part, .legacy_gecko_selection)))
+                stock_css_compat.mayContain(part, .legacy_gecko_selection) or
+                (selection_paint_absent and std.ascii.findIgnoreCase(part, "user-select") != null)))
             {
-                const removed = projectQuietPaintMetadataSheet(part) catch |err| {
+                const removed = projectQuietPaintMetadataSheetWithSelection(part, selection_paint_absent) catch |err| {
                     if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
                     return err;
                 };
@@ -3460,6 +3478,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     trace.stock_touch_scroll_declarations += removed.invalid_legacy_position + removed.unregistered_scroll_physics;
                     trace.stock_gecko_appearance_declarations += removed.unregistered_gecko_appearance;
                     trace.stock_gecko_selection_declarations += removed.unregistered_gecko_selection;
+                    trace.initial_user_select_declarations += removed.known_selection_declarations;
                 }
             }
             if (prefs.noCursorPaint()) {
@@ -3841,6 +3860,25 @@ const Presence = struct {
             }
         }
         return false;
+    }
+
+    fn matchesQuietBoundedClasses(ptr: *const anyopaque, chain: @import("selector_reach.zig").BoundedChain) bool {
+        const self: *const Presence = @ptrCast(@alignCast(ptr));
+        // Necessary condition only: every class conjunction occurs on
+        // some element. Never assume the legacy tree's parent or adjacency
+        // relationships, and never inspect form checkedness here.
+        for (chain.parts[0..chain.count]) |part| {
+            const found = for (self.nodes) |node| {
+                const element = node.element orelse continue;
+                for (part.classes[0..part.class_count]) |name| {
+                    for (element.classes) |value| {
+                        if (std.ascii.eqlIgnoreCase(name, value)) break;
+                    } else break;
+                } else break true;
+            } else false;
+            if (!found) return false;
+        }
+        return true;
     }
 
     fn matchesBoundedChain(ptr: *const anyopaque, chain: @import("selector_reach.zig").BoundedChain) bool {
@@ -5211,6 +5249,20 @@ fn pxFixedInset(value: ?cascade.Offset) !u32 {
     };
 }
 
+fn isAnyFlexJustify(value: cascade.JustifyContent) bool {
+    return value == .flex_start or value == .start or value == .space_between;
+}
+
+fn ownedIntrinsicFlowStyle(style: cascade.Style) bool {
+    return (style.position orelse .static) == .static and (style.float orelse .none) == .none and
+        (style.opacity orelse 1) == 1 and !hasTranslation(style) and !style.hasCornerPaint() and
+        !style.hasColumns() and !hasBackgroundImage(style) and style.box_shadow == null and style.z_index == null and
+        style.width == null and style.height == null and style.min_width == null and style.max_width == null and
+        style.min_height == null and style.max_height == null and style.clip == null and
+        (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible and
+        zeroRowMargins(style);
+}
+
 fn zeroRowMargins(style: cascade.Style) bool {
     return cascade.MarginLength.isZero(style.margin_left) and cascade.MarginLength.isZero(style.margin_right) and
         cascade.MarginLength.isZero(style.margin_top) and cascade.MarginLength.isZero(style.margin_bottom);
@@ -5732,6 +5784,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             prefs.scroll_behavior == .static_fixed_offset and
             prefs.body_geometry == .standards_block_fixture and attrs == null and
             (initialFocusAbsent(prefs, source) or prefs.allowsProgrammaticCss(.immutable_html)), fixed_stock_interaction and fixed_capture_attributes, archive_class_reference != null);
+        const quiet_compounds = selector_index.nodes.len == doc.nodes.len and attrs == null and loader != null and
+            prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
+            prefs.scroll_behavior == .static_fixed_offset and prefs.allowsProgrammaticCss(.immutable_html) and
+            !selector_index.classes_unknown and !prefs.recovered_static_html and !prefs.recovered_static_xhtml;
         if (fixed_stock_interaction and implied_shell == .none and !selector_index.classes_unknown and
             !prefs.recovered_static_html and !prefs.recovered_static_xhtml)
             selector_index.topology = doc;
@@ -5762,9 +5818,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .programmatic_positive_press_absent = prefs.allowsProgrammaticCss(.terminal_press),
             .initial_press_absent = fixed_stock_interaction,
             .stock_archived_interaction_attachment = bound_html_state,
-            .stock_html_rtl_attr_absent = bound_html_state and @import("selector_reach.zig").staticHtmlRtlAttributeAbsent(source),
+            .stock_html_rtl_attr_absent = (bound_html_state or
+                (authenticated_archive and fixed_stock_interaction and !prefs.recovered_static_html and !prefs.recovered_static_xhtml)) and
+                @import("selector_reach.zig").staticHtmlRtlAttributeAbsentWithBudget(source, authenticated_archive),
             .prune_wide_type_lists = fixed_stock_interaction and fixed_capture_attributes,
             .matchesBoundedChain = if (selector_index.topology != null) Presence.matchesBoundedChain else null,
+            .matchesQuietBoundedClasses = if (quiet_compounds) Presence.matchesQuietBoundedClasses else null,
             .markerAncestryPossible = if (selector_index.archive_marker_topology != null) Presence.markerAncestryPossible else null,
             .descendantAncestryPossible = if (selector_index.archive_marker_topology != null) Presence.descendantAncestryPossible else null,
             .initial_focus_absent = initialFocusAbsent(prefs, source),
@@ -14691,4 +14750,26 @@ test "quiet projection keeps live selection and aliases without assuming absent 
     try std.testing.expectEqualStrings(source[0..start], candidate[0..start]);
     for (candidate[start..end]) |byte| try std.testing.expectEqual(@as(u8, ' '), byte);
     try std.testing.expectEqualStrings(source[end..], candidate[end..]);
+}
+
+test "actual selection declarations require explicit paint absence and known literal grammar" {
+    const source = "p{-webkit-user-select:none;user-select:none;user-select:text}" ++
+        "input{-webkit-user-select:none!important;user-select:var(--select)}";
+    var unknown = source[0..].*;
+    const unaudited = try projectQuietPaintMetadataSheetWithSelection(&unknown, false);
+    try std.testing.expectEqual(@as(usize, 0), unaudited.known_selection_declarations);
+    try std.testing.expectEqualStrings(source, &unknown);
+
+    var fresh = source[0..].*;
+    const receipt = try projectQuietPaintMetadataSheetWithSelection(&fresh, true);
+    try std.testing.expectEqual(@as(usize, 2), receipt.known_selection_declarations);
+    try std.testing.expectEqual(@as(usize, 0), receipt.unregistered_gecko_selection);
+    const actual = "-webkit-user-select:none;user-select:none;";
+    const start = std.mem.indexOf(u8, source, actual).?;
+    const end = start + actual.len;
+    try std.testing.expectEqualStrings(source[0..start], fresh[0..start]);
+    for (source[start..end], fresh[start..end]) |raw, byte| {
+        try std.testing.expectEqual(if (raw == ';') @as(u8, ';') else ' ', byte);
+    }
+    try std.testing.expectEqualStrings(source[end..], fresh[end..]);
 }

@@ -815,8 +815,16 @@ fn containerLeavesAbsent(source: []const u8, classes: ClassPresence, depth: usiz
         const end = closing(rest, open) catch return false;
         if (rest[0] == '@') {
             var nested_query = rest[1..open];
-            if (!eq(word(&nested_query), "container") or @import("container_values.zig").parse(nested_query) == null)
-                return false;
+            const kind = word(&nested_query);
+            if (eq(kind, "container")) {
+                if (@import("container_values.zig").parse(nested_query) == null) return false;
+            } else if (eq(kind, "supports") or eq(kind, "media")) {
+                // These conditional groups can only apply their children.
+                // If every leaf is impossible regardless of condition truth,
+                // no feature-support claim is needed. Do not accept layers,
+                // registrations or any child that has independent effects.
+                if (nested_query.len == 0 or nested_query.len > 1024) return false;
+            } else return false;
             if (!containerLeavesAbsent(rest[open + 1 .. end], classes, depth + 1)) return false;
         } else {
             const body = rest[open + 1 .. end];
@@ -1543,4 +1551,22 @@ test "bounded stock nesting preserves child lists and declaration runs in author
         roster = layer.Plan.init(&storage);
         try std.testing.expectError(error.UnsupportedNestedQualifiedRule, flattenCertifiedWithLayers(invalid, 1280, 800, &out, allow, .no_preference, .light, spec, &roster, 0));
     }
+}
+
+test "absence traverses conditional groups but does not project a live or effectful child" {
+    const inventory = struct {
+        fn contains(_: *const anyopaque, value: []const u8) bool {
+            return std.mem.eql(u8, value, "live");
+        }
+    };
+    const witness: u8 = 0;
+    const classes: ClassPresence = .{ .ctx = &witness, .contains = inventory.contains };
+    const nested = "@supports (background-image:linear-gradient(in lab, red, red)){";
+    try std.testing.expect(containerLeavesAbsent(nested ++ ".missing{color:red}}", classes, 0));
+    try std.testing.expect(containerLeavesAbsent("@media(max-width:800px){" ++ nested ++ ".missing{color:red}}}", classes, 0));
+    try std.testing.expect(!containerLeavesAbsent(nested ++ ".missing,.live{color:red}}", classes, 0));
+    try std.testing.expect(!containerLeavesAbsent(nested ++ "body{color:red}}", classes, 0));
+    try std.testing.expect(!containerLeavesAbsent(nested ++ "@property --x{syntax:'*';inherits:false}}", classes, 0));
+    try std.testing.expect(!containerLeavesAbsent(nested ++ "@layer alpha{.missing{color:red}}}", classes, 0));
+    try std.testing.expect(!containerLeavesAbsent("@supports{.missing{color:red}}", classes, 0));
 }

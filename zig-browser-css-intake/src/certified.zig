@@ -298,6 +298,23 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             receipt.rules_discarded_invalid_selector += 1;
             continue;
         }
+        if (!escaped and reach.quietBoundedListAbsent(selector, index)) {
+            receipt.rules_proven_absent += 1;
+            var without = index;
+            without.programmatic_positive_terminal_hover_absent = false;
+            if (!reach.quietBoundedListAbsent(selector, without)) receipt.rules_requiring_initial_pointer_absence += 1;
+            without = index;
+            without.programmatic_positive_press_absent = false;
+            if (!reach.quietBoundedListAbsent(selector, without)) receipt.rules_requiring_initial_press_absence += 1;
+            without = index;
+            without.programmatic_positive_focus_absent = false;
+            if (!reach.quietBoundedListAbsent(selector, without)) receipt.rules_requiring_initial_focus_absence += 1;
+            if (receipt.absent_count < receipt.absent.len) {
+                receipt.absent[receipt.absent_count] = trace;
+                receipt.absent_count += 1;
+            }
+            continue;
+        }
         if (!escaped and reach.quietPositiveFocusAbsent(selector, index)) {
             receipt.rules_proven_absent += 1;
             receipt.rules_requiring_initial_focus_absence += 1;
