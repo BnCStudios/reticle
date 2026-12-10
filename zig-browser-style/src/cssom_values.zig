@@ -1297,7 +1297,11 @@ fn shorthandAlign(kind: Kind, raw: []const []const u8) Fault!Serial {
     };
     if (alignParts(left, raw)) |single| {
         if (alignParts(right, raw)) |_| return single else |_| {}
-        if (left == .align_content and (same(single.slice(), "baseline") or same(single.slice(), "last baseline"))) return single;
+        if (left == .align_content and (same(single.slice(), "baseline") or same(single.slice(), "last baseline"))) {
+            var out = single;
+            try out.add(" start");
+            return out;
+        }
     } else |_| {}
     for (1..raw.len) |at| {
         const a = alignParts(left, raw[0..at]) catch continue;
@@ -6987,7 +6991,159 @@ pub fn cornerShapeValue(name: []const u8, value: []const u8, ctx: ?LengthContext
     return emitSides(segments[0..t.len], true);
 }
 
+const stretch_keywords = [_][]const u8{
+    "ultra-condensed", "extra-condensed", "condensed",      "semi-condensed", "normal",
+    "semi-expanded",   "expanded",        "extra-expanded", "ultra-expanded",
+};
+const stretch_percentages = [_][]const u8{ "50%", "62.5%", "75%", "87.5%", "100%", "112.5%", "125%", "150%", "200%" };
+
+/// Chromium exposes the legacy property name font-stretch. Do not pretend
+/// that the separate CSS Fonts draft property name font-width is exposed.
+pub fn fontStretchValue(input: []const u8, context: ?LengthContext) Fault!Serial {
+    if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    const raw = gapTrim(input);
+    if (word(raw, common_keywords)) |wide| return one(wide);
+    for (stretch_keywords, stretch_percentages) |keyword, percentage| {
+        if (same(raw, keyword)) return one(if (context == null) keyword else percentage);
+    }
+    if (try calc(raw)) |e| {
+        const mask: u64 = @as(u64, 1) << @backingInt(Unit.percent);
+        if (!e.had_percent or (e.used_units & ~mask) != 0) return error.Invalid;
+        for (e.symbols[0..e.symbol_count]) |term| if (term.unit != .percent) return error.Invalid;
+        var out: Serial = .{};
+        if (context) |c| {
+            const value = try resolveExpr(e, c, null, 0);
+            try out.num(@max(0, value.percent orelse 0));
+            try out.add("%");
+        } else try e.emit(&out, true);
+        return out;
+    }
+    if (raw.len == 0 or raw[raw.len - 1] != '%') return if (deferred(raw)) error.Unsupported else error.Invalid;
+    const n = number(raw[0 .. raw.len - 1]) orelse return error.Invalid;
+    if (n < 0) return error.Invalid;
+    var out: Serial = .{};
+    try out.num(n);
+    try out.add("%");
+    return out;
+}
+
+test "font stretch grammar retains percentage math without admitting dimensional results" {
+    try expect("font-stretch", "ExTrA-Condensed", "extra-condensed");
+    try expect("font-stretch", "calc(120% - 20%)", "calc(100%)");
+    try std.testing.expect(specified("font-stretch", "calc(1px - 1px + 20%)") == .invalid);
+    try std.testing.expect(specified("font-stretch", "-5%") == .invalid);
+    try std.testing.expect(specified("font-width", "125%") == .unsupported);
+}
+
+pub fn containerInitial(property: []const u8) ?[]const u8 {
+    if (same(property, "container-type")) return "normal";
+    if (word(property, "container container-name") != null) return "none";
+    return null;
+}
+
+fn containerType(raw: []const u8) Fault!Serial {
+    var rest = raw;
+    var size: ?[]const u8 = null;
+    var scroll = false;
+    var anchor = false;
+    while (try counterToken(&rest)) |tok| {
+        if (word(tok, "size inline-size")) |kind| {
+            if (size != null) return error.Invalid;
+            size = kind;
+        } else if (same(tok, "scroll-state")) {
+            if (scroll) return error.Invalid;
+            scroll = true;
+        } else if (same(tok, "anchored")) {
+            if (anchor) return error.Invalid;
+            anchor = true;
+        } else if (same(tok, "normal")) {
+            if (size != null or scroll or anchor or try counterToken(&rest) != null) return error.Invalid;
+            return one("normal");
+        } else return if (deferred(tok) or std.mem.indexOfScalar(u8, tok, '\\') != null) error.Unsupported else error.Invalid;
+    }
+    if (size == null and !scroll and !anchor) return error.Invalid;
+    var out: Serial = .{};
+    if (size) |kind| try out.add(kind);
+    if (scroll) {
+        if (out.len != 0) try out.add(" ");
+        try out.add("scroll-state");
+    }
+    if (anchor) {
+        if (out.len != 0) try out.add(" ");
+        try out.add("anchored");
+    }
+    return out;
+}
+
+fn containerNames(raw: []const u8) Fault!Serial {
+    var rest = raw;
+    var out: Serial = .{};
+    while (try counterToken(&rest)) |tok| {
+        if (same(tok, "none")) {
+            if (out.len != 0 or try counterToken(&rest) != null) return error.Invalid;
+            return one("none");
+        }
+        if (trackFunction(tok, "var") != null or trackFunction(tok, "env") != null or trackFunction(tok, "attr") != null or trackFunction(tok, "ident") != null) return error.Unsupported;
+        if (trackFunction(tok, "calc") != null) return error.Invalid;
+        const ident = try counterIdent(tok);
+        if (word(ident.slice(), "and or not") != null) return error.Invalid;
+        if (out.len != 0) try out.add(" ");
+        try out.add(ident.slice());
+    }
+    if (out.len == 0) return error.Invalid;
+    return out;
+}
+
+pub fn containerValue(property: []const u8, input: []const u8) Fault!Serial {
+    if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
+    const raw = gapTrim(input);
+    if (word(raw, common_keywords)) |wide| return one(wide);
+    if (same(property, "container-type")) return containerType(raw);
+    if (same(property, "container-name")) return containerNames(raw);
+    if (!same(property, "container")) return error.Unsupported;
+    // Only an unescaped slash between the name list and type list separates
+    // the two longhands. An escaped slash can be part of a custom identifier.
+    var cursor: usize = 0;
+    while (cursor < raw.len) : (cursor += 1) {
+        if (raw[cursor] == '\\') {
+            cursor += 1;
+        } else if (std.mem.startsWith(u8, raw[cursor..], "/*")) {
+            const end = std.mem.indexOf(u8, raw[cursor + 2 ..], "*/") orelse return error.Invalid;
+            cursor += end + 3;
+        } else if (raw[cursor] == '/') {
+            var out = try containerNames(raw[0..cursor]);
+            const kind = try containerType(raw[cursor + 1 ..]);
+            if (!same(kind.slice(), "normal")) {
+                try out.add(" / ");
+                try out.add(kind.slice());
+            }
+            return out;
+        }
+    }
+    return containerNames(raw);
+}
+
+test "container declarations keep name case and duplicates and order independent types" {
+    try expect("container", "MoD MoD/anchored scroll-state inline-size", "MoD MoD / inline-size scroll-state anchored");
+    try expect("container", "MoD / normal", "MoD");
+    try expect("container", "foo\\/bar/size", "foo\\/bar / size");
+    try expect("container-name", "\\!escaped", "\\!escaped");
+    try expect("container-type", "scroll-state /**/ Size", "size scroll-state");
+    for ([_][]const u8{ "normal scroll-state", "size inline-size", "anchored anchored" }) |bad|
+        try std.testing.expect(specified("container-type", bad) == .invalid);
+    for ([_][]const u8{ "not", "A oR", "none foo", "3px" }) |bad|
+        try std.testing.expect(specified("container-name", bad) == .invalid);
+}
+
 pub fn specified(property: []const u8, value: []const u8) Answer {
+    if (same(property, "font-stretch")) return .{ .valid = fontStretchValue(value, null) catch |err| return switch (err) {
+        error.Invalid => .invalid,
+        error.Unsupported => .unsupported,
+    } };
+    if (containerInitial(property) != null) return .{ .valid = containerValue(property, value) catch |err| return switch (err) {
+        error.Invalid => .invalid,
+        error.Unsupported => .unsupported,
+    } };
     if (word(property, "zoom border-shape") != null or cornerShapeArity(property) != null) {
         if (value.len > max_input or !std.unicode.utf8ValidateSlice(value)) return .unsupported;
         return .{ .valid = (if (same(property, "zoom")) zoomSpecified(value) else if (same(property, "border-shape")) borderShapeValue(value, null) else cornerShapeValue(property, value, null)) catch |err| return switch (err) {
@@ -7240,6 +7396,46 @@ pub fn resolveLength(raw: []const u8, ctx: LengthContext, nonnegative: bool, per
         try out.num(if (nonnegative) @max(0, r.px) else r.px);
         try out.add("px");
     }
+    return out;
+}
+
+/// Resolve length/percentage line heights at the declaration's font size.
+/// A unitless multiplier stays a number for inheritance by a smaller/larger child.
+pub fn computedLineHeight(raw: []const u8, ctx: LengthContext) Fault!Serial {
+    if (same(raw, "normal")) return one("normal");
+    var parsed = try calc(raw);
+    if (parsed == null) for ([_][]const u8{ "min", "max", "clamp" }) |function| {
+        if (trackFunction(raw, function) == null) continue;
+        var p: Calc = .{ .raw = raw };
+        parsed = try p.primary();
+        _ = try p.white();
+        if (p.pos != raw.len) return error.Invalid;
+        break;
+    };
+    const e = parsed orelse atom(raw) orelse return error.Unsupported;
+    if (e.tag == .number) {
+        const n = try resolveNumber(e, ctx, null, 0);
+        if (parsed == null and n < 0) return error.Invalid;
+        var out: Serial = .{};
+        try out.num(@max(0, n));
+        return out;
+    }
+    if (e.tag != .length_percent) return error.Invalid;
+    if (parsed == null and e.coeff[@backingInt(e.first_unit)] < 0) return error.Invalid;
+    const percent_mask = @as(u64, 1) << @backingInt(Unit.percent);
+    const has_nonpercentage_symbol = for (e.symbols[0..e.symbol_count]) |term| {
+        if (term.unit != .percent) break true;
+    } else false;
+    const px = if (e.had_percent and e.used_units & ~percent_mask == 0 and !has_nonpercentage_symbol) blk: {
+        // Chromium CSSOM currently takes an integer-percent representation
+        // for pure percentages but preserves fraction when mixed with a
+        // length term (even 0px); this distinction is not a layout rule.
+        const r = try resolveExpr(e, ctx, null, 0);
+        break :blk @trunc(r.percent orelse 0) * ctx.em / 100;
+    } else (try resolveExpr(e, ctx, ctx.em, 0)).px;
+    var out: Serial = .{};
+    try out.num(@max(0, px));
+    try out.add("px");
     return out;
 }
 

@@ -9,6 +9,7 @@ const viewport_media = @import("media.zig");
 const integrity = @import("integrity.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
+const sticky = @import("sticky.zig");
 pub const Certification = certified.Receipt;
 pub const AhemRegistration = @import("ahem_resource.zig").Registration;
 const ahem_resource = @import("ahem_resource.zig");
@@ -42,6 +43,8 @@ pub const TextMetricsProvider = struct {
     /// Whether sizing may separate the primary strut from a styled prefix.
     punctuation_fallback: bool = false,
 };
+pub const CharacterReference = struct { consumed: usize, utf8_len: u4 };
+pub const CharacterReferenceResolver = *const fn ([]const u8, bool, *[8]u8) ?CharacterReference;
 pub const Preferences = struct {
     motion: MotionPreference = .no_preference,
     color: ColorPreference = .light,
@@ -69,6 +72,10 @@ pub const Preferences = struct {
     // Only the bounded HTTP document-byte profile supplies this proof. A
     // legacy document can set a non-UTF-8 fallback for external stylesheets.
     linked_css_byte_input: enum { legacy, utf8_document, other_document_encoding } = .legacy,
+    /// In the strict HTTP document-byte profile, share the WHATWG character
+    /// reference tokenizer with the full tree builder. Predecoded staging
+    /// must leave this null: a second pass would change text meaning.
+    html_character_reference: ?CharacterReferenceResolver = null,
     /// Opt-in authored one-sheet first frame, revision-bound end to end.
     authored_container_generation: ?u32 = null,
 };
@@ -356,6 +363,7 @@ const AttributeBuffer = struct {
     used: usize = 0,
     decoded: []u8,
     decoded_used: usize = 0,
+    html_character_reference: ?CharacterReferenceResolver = null,
 
     fn append(self: *AttributeBuffer, start: usize, key: []const u8, value: []const u8) !void {
         for (self.storage[start..self.used]) |attribute| {
@@ -367,6 +375,27 @@ const AttributeBuffer = struct {
     }
 
     fn decode(self: *AttributeBuffer, raw: []const u8) ![]const u8 {
+        if (self.html_character_reference) |resolve| {
+            if (std.mem.indexOfAny(u8, raw, "&\r") == null) return raw;
+            const start = self.decoded_used;
+            var i: usize = 0;
+            while (i < raw.len) {
+                if (raw[i] == '&') {
+                    var utf8: [8]u8 = undefined;
+                    if (resolve(raw[i..], true, &utf8)) |ref| {
+                        try self.appendDecoded(utf8[0..ref.utf8_len]);
+                        i += ref.consumed;
+                        continue;
+                    }
+                }
+                if (raw[i] == '\r') {
+                    if (i + 1 < raw.len and raw[i + 1] == '\n') i += 1;
+                    try self.appendDecoded("\n");
+                } else try self.appendDecoded(raw[i..][0..1]);
+                i += 1;
+            }
+            return self.decoded[start..self.decoded_used];
+        }
         if (std.mem.indexOfScalar(u8, raw, '&') == null) return raw;
         const start = self.decoded_used;
         var i: usize = 0;
@@ -385,6 +414,12 @@ const AttributeBuffer = struct {
             i += 1;
         }
         return self.decoded[start..self.decoded_used];
+    }
+
+    fn appendDecoded(self: *AttributeBuffer, bytes: []const u8) !void {
+        if (bytes.len > self.decoded.len - self.decoded_used) return error.AttributeLimit;
+        @memcpy(self.decoded[self.decoded_used..][0..bytes.len], bytes);
+        self.decoded_used += bytes.len;
     }
 };
 
@@ -620,19 +655,32 @@ fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const 
         // Walk real DOM parents, not a paint parent or the most recently
         // measured host. The subject itself is never its own candidate.
         var nearest: ?stages.Host = null;
+        var block: ?stages.Host = null;
         var ancestor = doc.nodes[index].parent;
         while (ancestor) |p| : (ancestor = doc.nodes[p].parent) {
             if (current.sourceHost(p)) |host| {
-                nearest = host;
-                break;
+                if (nearest == null) nearest = host;
+                if (host.block != null) {
+                    block = host;
+                    break;
+                }
             }
         }
         var subject: stages.Subject = .{
             .stage = current,
             .eligible_host = nearest,
+            .block_host = block,
             .root_font_px = inherited.root_font_px,
         };
-        break :computed try program.computeAtFrontier(current.generation, subject.frontier(program), element, parents, inline_source, inherited, allocator, scratch_allocator);
+        var computed = try program.computeAtFrontier(current.generation, subject.frontier(program), element, parents, inline_source, inherited, allocator, scratch_allocator);
+        if (inline_source != null and computed.style.container_type != .size) return error.UnprovenContainerFrame;
+        if (computed.style.height) |h| if (h == .container_length) {
+            // Only the fixed-height ordinary block path can consume this
+            // witness. It may not escape into a form, flex, or writing mode.
+            if (!normalBlockTag(element.tag) or positionForHeightProjection(computed.style)) return error.UnprovenContainerFrame;
+            computed.style.height = .{ .px = try subject.height(h.container_length) };
+        };
+        break :computed computed;
     } else try program.computeResolvedWithScratch(element, parents, inline_source, inherited, allocator, scratch_allocator);
     if (!indexes[index].attrs.hidden and resolved.style.display != .none)
         boxes.* = try observeGenerated(program, element, parents, resolved, scratch_allocator);
@@ -693,7 +741,7 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
                 .suppressed => {},
                 .empty => {
                     if (generated.style.appearance != null) return error.UnsupportedAuthorAppearanceScope;
-                    if (generated.style.container_type == .inline_size) return error.UnprovenContainerFrame;
+                    if (sizeContainer(generated.style)) return error.UnprovenContainerFrame;
                     @field(result, @tagName(target)) = generated.style;
                 },
                 .unrepresented => return error.UnsupportedGeneratedBox,
@@ -1274,7 +1322,7 @@ fn heightBound(height: ?cascade.Height) ?layout.Width {
     return switch (height orelse return null) {
         .px => |n| .{ .px = n },
         .percent => |n| .{ .percent = n },
-        .auto, .none, .fractional_px, .stretch => null,
+        .auto, .none, .fractional_px, .stretch, .container_length => null,
     };
 }
 
@@ -1305,6 +1353,36 @@ fn projectBlockHeight(tentative: f64, min_height: ?cascade.Height, max_height: ?
     }
     if (tentative <= @as(f64, @floatFromInt(minimum))) return minimum;
     return error.UnsupportedFractionalGeometry;
+}
+
+fn sizeContainer(style: cascade.Style) bool {
+    return style.container_type == .size or style.container_type == .inline_size;
+}
+
+fn unresolvedContainerHeight(style: cascade.Style) bool {
+    return style.height != null and style.height.? == .container_length;
+}
+
+/// Same definite box and absolute bounds used by ordinary block layout.
+/// The inline witness has already excluded percent padding and dependent
+/// horizontal inputs. Never use available height or children as the basis.
+fn measureDefiniteContainerBlock(block: layout.Block) !stages.BlockMeasurement {
+    const preferred = block.content_height orelse return error.UnprovenContainerFrame;
+    if (block.percent_padding.any() or block.relative_height != null or
+        (block.min_height != null and block.min_height.? != .px) or
+        (block.max_height != null and block.max_height.? != .px))
+        return error.UnprovenContainerFrame;
+    const border = block.border_edges orelse layout.Insets{
+        .top = block.border_width,
+        .right = block.border_width,
+        .bottom = block.border_width,
+        .left = block.border_width,
+    };
+    const padding = block.padding orelse layout.Insets{};
+    const inset = padding.top + padding.bottom + border.top + border.bottom;
+    const bounds = try layout.HeightBounds.resolve(block.min_height, block.max_height, null, block.box_sizing, inset);
+    const content = bounds.definite(try layout.resolveHeightBound(.{ .px = preferred }, null, block.box_sizing, inset)).?;
+    return .{ .content_px = content, .border_box_px = content + inset };
 }
 
 fn fixedHeight(height: ?cascade.Height) ?u32 {
@@ -1384,13 +1462,21 @@ fn emitByte(bytes: []u8, span: *Span, ch: u8) !void {
     span.len += 1;
 }
 
-fn normalize(bytes: []u8, span: *Span, raw: []const u8, mode: layout.WhiteSpace, decoded: bool) !void {
+fn normalize(bytes: []u8, span: *Span, raw: []const u8, mode: layout.WhiteSpace, decoded: bool, resolver: ?CharacterReferenceResolver) !void {
     const preserve = mode == .pre or mode == .pre_wrap or mode == .break_spaces;
     var i: usize = 0;
     while (i < raw.len) {
         var ch = raw[i];
         if (ch == '&' and !decoded) {
-            if (try asciiEntity(raw[i..])) |entity| {
+            if (resolver) |resolve| {
+                var utf8: [8]u8 = undefined;
+                if (resolve(raw[i..], false, &utf8)) |ref| {
+                    for (utf8[0..ref.utf8_len]) |byte| try emitNormalizedByte(bytes, span, byte, mode, preserve);
+                    i += ref.consumed;
+                    continue;
+                }
+                i += 1;
+            } else if (try asciiEntity(raw[i..])) |entity| {
                 ch = entity.byte;
                 i += entity.consumed;
             } else i += 1;
@@ -1398,27 +1484,30 @@ fn normalize(bytes: []u8, span: *Span, raw: []const u8, mode: layout.WhiteSpace,
             i += if (i + 1 < raw.len and raw[i + 1] == '\n') @as(usize, 2) else 1;
             ch = '\n';
         } else i += 1;
-        if (preserve) {
-            if (ch == '\r' or ch == '\x0c') ch = '\n';
-            if (ch == '\t') return error.UnsupportedPreservedTab;
-            try emitByte(bytes, span, ch);
-            continue;
-        }
-        if (mode == .pre_line and ch == '\n') {
-            span.pending = false;
-            try emitByte(bytes, span, ch);
-            continue;
-        }
-        if (whitespace(ch)) {
-            if (span.len != 0 and bytes[span.len - 1] != '\n') span.pending = true;
-            continue;
-        }
-        if (span.pending) {
-            try emitByte(bytes, span, ' ');
-            span.pending = false;
-        }
-        try emitByte(bytes, span, ch);
+        try emitNormalizedByte(bytes, span, ch, mode, preserve);
     }
+}
+
+fn emitNormalizedByte(bytes: []u8, span: *Span, ch: u8, mode: layout.WhiteSpace, preserve: bool) !void {
+    if (preserve) {
+        if (ch == '\t') return error.UnsupportedPreservedTab;
+        try emitByte(bytes, span, if (ch == '\r' or ch == '\x0c') '\n' else ch);
+        return;
+    }
+    if (mode == .pre_line and ch == '\n') {
+        span.pending = false;
+        try emitByte(bytes, span, ch);
+        return;
+    }
+    if (whitespace(ch)) {
+        if (span.len != 0 and bytes[span.len - 1] != '\n') span.pending = true;
+        return;
+    }
+    if (span.pending) {
+        try emitByte(bytes, span, ' ');
+        span.pending = false;
+    }
+    try emitByte(bytes, span, ch);
 }
 
 fn languageAttribute(element: cascade.Element, xhtml: bool) ?[]const u8 {
@@ -1475,9 +1564,13 @@ fn asciiEntity(source: []const u8) !?struct { byte: u8, consumed: usize } {
     return .{ .byte = byte, .consumed = end + 1 };
 }
 
-fn styleTag(source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, index: usize) !Opening {
+fn styleTag(source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, index: usize, decoded: ?*AttributeBuffer) !Opening {
     if (parsed) |nodes| return .{ .attrs = nodes[index].attrs, .after = 0 };
-    return opening(source, doc.nodes[index].value, null);
+    if (decoded) |sink| {
+        sink.used = 0;
+        sink.decoded_used = 0;
+    }
+    return opening(source, doc.nodes[index].value, decoded);
 }
 
 const author_layers = @import("layer_plan.zig");
@@ -1627,7 +1720,8 @@ fn initialTransitionSyntax(value: []const u8) bool {
 fn projectStockInitialSheet(sheet: []u8) !StockInitialProjection {
     if (std.ascii.findIgnoreCase(sheet, "-webkit-overflow-scrolling") == null and
         std.ascii.findIgnoreCase(sheet, "-moz-appearance") == null and
-        std.ascii.findIgnoreCase(sheet, "transition") == null and std.ascii.findIgnoreCase(sheet, "user-select") == null) return .{};
+        std.ascii.findIgnoreCase(sheet, "transition") == null and std.ascii.findIgnoreCase(sheet, "user-select") == null and
+        std.ascii.findIgnoreCase(sheet, "-webkit-sticky") == null) return .{};
     var rules = sheet;
     var count: StockInitialProjection = .{};
     while (true) {
@@ -1658,6 +1752,8 @@ fn projectStockInitialSheet(sheet: []u8) !StockInitialProjection {
                 // in this fresh profile; do not claim mutable selection.
                 if (!std.ascii.eqlIgnoreCase(value, "none")) continue;
                 count.user_selection += 1;
+            } else if (std.ascii.eqlIgnoreCase(key, "position") and std.ascii.eqlIgnoreCase(value, "-webkit-sticky")) {
+                // This exact legacy spelling is not recognized by the pinned Chromium.
             } else if (std.ascii.eqlIgnoreCase(key, "transition")) {
                 if (!initialTransitionSyntax(value)) continue; // leave unproven declarations to the selector gate
                 count.transitions += 1;
@@ -1742,16 +1838,27 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         else
             max_captured_linked_stylesheets;
     } else max_linked_stylesheets;
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const scratch = arena.allocator();
+    // The early stylesheet pass must see the same decoded attributes as
+    // selectors do. Never decode stylesheet bodies or reparse emitted text.
+    var resource_attrs: AttributeBuffer = undefined;
+    const decoded: ?*AttributeBuffer = if (prefs.html_character_reference) |resolve| decode: {
+        resource_attrs = .{
+            .storage = try scratch.alloc(cascade.Attribute, @min(source.len, max_attributes)),
+            .decoded = try scratch.alloc(u8, 2 * source.len),
+            .html_character_reference = resolve,
+        };
+        break :decode &resource_attrs;
+    } else null;
     var has_base = false;
     for (doc.nodes, 0..) |node, i| {
         ignored[i] = (if (node.parent) |p| ignored[p] else false) or (node.kind == .element and inert(node.value));
         if (loader != null and !ignored[i] and node.kind == .element and dom.eq(node.value, "base")) {
-            if ((try styleTag(source, doc, parsed, i)).attrs.href != null) has_base = true;
+            if ((try styleTag(source, doc, parsed, i, decoded)).attrs.href != null) has_base = true;
         }
     }
-    var arena: std.heap.ArenaAllocator = .init(allocator);
-    defer arena.deinit();
-    const scratch = arena.allocator();
     var admitted: std.ArrayList([]const u8) = .empty;
     // Proof mode allocated this buffer. Consume the raw aggregate in tree order.
     const source_limit = css.len;
@@ -1759,7 +1866,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var imported: usize = 0;
     for (doc.nodes, 0..) |node, i| {
         if (ignored[i] or node.kind != .element or !isAny(node.value, &.{ "link", "style" })) continue;
-        const tag = try styleTag(source, doc, parsed, i);
+        const tag = try styleTag(source, doc, parsed, i, decoded);
         const link = dom.eq(node.value, "link");
         const stock_ahem = link and prefs.pinned_ahem != null and
             std.mem.eql(u8, tag.attrs.href orelse "", ahem_resource.stylesheet_route) and
@@ -2092,6 +2199,10 @@ fn isolateDocumentScopes(allocator: std.mem.Allocator, source: []const u8, doc: 
 
 pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
     if (prefs.recovered_static_html or prefs.recovered_static_xhtml) return error.InvalidStageTree;
+    if (prefs.html_character_reference != null and
+        (prefs.linked_css_byte_input == .legacy or receipt == null or loader == null or
+            prefs.initial_focus != .unproved or prefs.navigation_links))
+        return error.UnsupportedCharacterReferenceScope;
     if (prefs.initial_pointer_outside and
         (receipt == null or prefs.scroll_behavior != .static_fixed_offset or options.scroll_y != 0))
         return error.UnsupportedInitialPointerScope;
@@ -2424,6 +2535,7 @@ const BodyFlow = struct {
     width: u32,
     fixed_height: ?u32,
     height_bounds: layout.HeightBounds,
+    viewport_overflow_visible: bool,
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
         if (style.height != null and style.height.? == .fractional_px) return error.UnsupportedFractionalGeometry;
@@ -2476,7 +2588,14 @@ const BodyFlow = struct {
         // therefore has no definite root height basis for percentage sizing.
         const bounds = try layout.HeightBounds.resolve(heightBound(style.min_height), heightBound(style.max_height), null, sizing, extra_height);
         const specified_height = try layout.resolveHeightBound(heightBound(style.height), null, sizing, extra_height);
-        return .{ .margin = margin, .padding = padding, .width = width, .fixed_height = bounds.definite(specified_height), .height_bounds = bounds };
+        return .{
+            .margin = margin,
+            .padding = padding,
+            .width = width,
+            .fixed_height = bounds.definite(specified_height),
+            .height_bounds = bounds,
+            .viewport_overflow_visible = (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible,
+        };
     }
 
     fn apply(self: BodyFlow, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !layout.Result {
@@ -2586,6 +2705,47 @@ const BodyFlow = struct {
         return hypothetical.rect;
     }
 
+    fn stickyContentBand(block: layout.Block, box: layout.Box, padding: bool) sticky.Interval {
+        const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+        const edges = block.border_edges orelse positioned.uniformInsets(block.border_width);
+        const pads = if (padding) layout.Insets{} else block.padding orelse layout.Insets{};
+        return .{ .start = @as(i64, v.y_64) + (edges.top + pads.top) * layout.subpixels_per_px, .end = @as(i64, v.y_64) + v.height_64 - (edges.bottom + pads.bottom) * layout.subpixels_per_px };
+    }
+
+    fn stickyDisplacement(self: BodyFlow, index: usize, blocks: []const layout.Block, placements: []const positioned.Placement, boxes: []const layout.Box, opt: layout.Options, body_v: layout.VerticalGeometry, result: layout.Result) !i64 {
+        const p = placements[index];
+        const block = blocks[index];
+        if (!self.viewport_overflow_visible or !isAutoPositionInset(p.left) or !isAutoPositionInset(p.right) or
+            !std.meta.eql(block.margin, layout.Margins{}) or !std.meta.eql(block.auto_margin, layout.AutoMargins{}) or
+            p.sticky_port != .visible) return error.UnsupportedStickyScope;
+        const unit = layout.subpixels_per_px;
+        const flow_end = result.document_height_64 orelse result.document_height * unit;
+        if (opt.scroll_y * unit > flow_end -| (opt.height * unit)) return error.UnsupportedStickyScrollOffset;
+        const containing = if (block.flow_parent) |parent| stickyContentBand(blocks[parent], boxes[parent], false) else sticky.Interval{ .start = @as(i64, body_v.y_64) + self.padding.top * unit, .end = @as(i64, body_v.y_64) + body_v.height_64 - self.padding.bottom * unit };
+        var port: sticky.Interval = .{ .start = @as(i64, opt.scroll_y) * unit, .end = (@as(i64, opt.scroll_y) + opt.height) * unit };
+        var ancestor = block.flow_parent;
+        while (ancestor) |i| : (ancestor = blocks[i].flow_parent) switch (placements[i].sticky_port) {
+            .visible, .clip => {},
+            .hidden => {
+                // Inner programmatic scroll is never restored or dispatched
+                // here: the hidden scrollport retains its zero offset.
+                // Pinned Chromium contracts the clipping rectangle by
+                // scroll container padding before applying sticky insets.
+                port = stickyContentBand(blocks[i], boxes[i], false);
+                break;
+            },
+            .unproved => return error.UnsupportedStickyScrollport,
+        };
+        const height_64 = port.end - port.start;
+        if (height_64 <= 0 or @mod(height_64, unit) != 0) return error.UnsupportedStickyGeometry;
+        const before = try positioned.used(p.top, @intCast(@divExact(height_64, unit)));
+        const after = try positioned.used(p.bottom, @intCast(@divExact(height_64, unit)));
+        const v = boxes[index].precise orelse layout.VerticalGeometry.fromRect(boxes[index].rect);
+        const shift = try sticky.displacement(.{ .start = v.y_64, .end = @as(i64, v.y_64) + v.height_64 }, containing, port, if (before) |value| value * unit else null, if (after) |value| value * unit else null);
+        if (@mod(shift, unit) != 0) return error.UnsupportedStickyGeometry;
+        return @divExact(shift, unit);
+    }
+
     fn applyPositioned(self: BodyFlow, blocks: []const layout.Block, placements: []const positioned.Placement, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry) !layout.Result {
         if (blocks.len != placements.len or boxes.len < blocks.len) return error.UnsupportedPositionScope;
         var normal_blocks: [layout.max_blocks]layout.Block = undefined;
@@ -2616,7 +2776,7 @@ const BodyFlow = struct {
         var shifts: [layout.max_blocks]Offset = @splat(.{});
         var definite_content_heights: [layout.max_blocks]?u32 = @splat(null);
         for (placements, blocks, 0..) |placement, block, index| switch (placement.position) {
-            .static, .relative => {
+            .static, .relative, .sticky => {
                 const ancestor: Offset = if (block.flow_parent) |parent| shifts[parent] else .{};
                 var offset = ancestor;
                 const basis_height = if (block.flow_parent) |parent| definite_content_heights[parent] else self.fixed_height;
@@ -2643,6 +2803,10 @@ const BodyFlow = struct {
                     const b = try positioned.used(placement.bottom, basis_height);
                     offset.x += positioned.delta(l, r);
                     offset.y += positioned.delta(t, b);
+                }
+                if (placement.position == .sticky) {
+                    const rect = body.* orelse return error.UnsupportedStickyGeometry;
+                    offset.y += try self.stickyDisplacement(index, blocks, placements, boxes, opt, body_precise.* orelse layout.VerticalGeometry.fromRect(rect), result);
                 }
                 shifts[index] = offset;
                 if (offset.x != 0 or offset.y != 0)
@@ -2716,6 +2880,28 @@ const BodyFlow = struct {
                 boxes[index] = box;
             },
         };
+        const has_sticky = for (placements) |p| {
+            if (p.position == .sticky) break true;
+        } else false;
+        // No inner clipping renderer is claimed. Hidden and clip boxes
+        // used for sticky comparisons must contain the entire visible ink
+        // of this text-free descendant subtree, both before and after shift.
+        if (has_sticky) for (blocks, placements, 0..) |_, p, i| {
+            var ancestor = blocks[i].flow_parent;
+            while (ancestor) |j| : (ancestor = blocks[j].flow_parent) {
+                if (placements[j].sticky_port != .clip and placements[j].sticky_port != .hidden) continue;
+                // Existing positioned profiles still reject these ancestors.
+                const port = stickyContentBand(blocks[j], boxes[j], true);
+                const v = boxes[i].precise orelse layout.VerticalGeometry.fromRect(boxes[i].rect);
+                const x = boxes[j].horizontal;
+                const edges = blocks[j].border_edges orelse positioned.uniformInsets(blocks[j].border_width);
+                if (p.position == .absolute or v.y_64 < port.start or @as(i64, v.y_64) + v.height_64 > port.end or
+                    x != null or boxes[i].horizontal != null or
+                    boxes[i].rect.x < boxes[j].rect.x + edges.left or
+                    boxes[i].rect.x + boxes[i].rect.width > boxes[j].rect.x + boxes[j].rect.width - edges.right or
+                    blocks[i].text.len != 0) return error.UnsupportedStickyClipping;
+            }
+        };
         result.boxes_written = blocks.len;
         // Body box itself remains in-flow; only scroll extent can grow.
         for (boxes[0..blocks.len], placements, shifts[0..blocks.len]) |box, placement, offset| if (placement.position != .static or offset.y != 0) {
@@ -2730,6 +2916,10 @@ const BodyFlow = struct {
         return result;
     }
 };
+
+fn stickyViewportVisible(style: cascade.Style) bool {
+    return (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible;
+}
 
 fn standardsRootBackground(style: cascade.Style) !?cascade.Color {
     if (hasTranslation(style)) return error.UnsupportedTranslationScope;
@@ -2949,9 +3139,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     defer allocator.free(indexes);
     const attr_storage = try allocator.alloc(cascade.Attribute, if (attrs != null) max_attributes else @min(max_attributes, source.len));
     defer allocator.free(attr_storage);
-    const decoded_attributes = try allocator.alloc(u8, source.len);
+    const decoded_attributes = try allocator.alloc(u8, if (prefs.html_character_reference != null) 2 * source.len else source.len);
     defer allocator.free(decoded_attributes);
-    var attribute_buffer: AttributeBuffer = .{ .storage = attr_storage, .decoded = decoded_attributes };
+    var attribute_buffer: AttributeBuffer = .{
+        .storage = attr_storage,
+        .decoded = decoded_attributes,
+        .html_character_reference = prefs.html_character_reference,
+    };
     const implied_shell = if (attrs == null) impliedShell(doc) else .none;
     const previous_element = try allocator.alloc(?usize, doc.nodes.len);
     defer allocator.free(previous_element);
@@ -3027,7 +3221,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     };
     const candidate: ?collector.Candidate = if (container_source) |raw| collected: {
         for (indexes, ignored, doc.nodes) |entry, skip, node| {
-            if (entry.attrs.style != null or (skip and node.kind == .element and isAny(node.value, &.{ "style", "link" })))
+            if (entry.attrs.style) |inline_height| {
+                if (!cascade.definiteInlineHostHeight(inline_height)) return error.UnprovenContainerFrame;
+            }
+            if (skip and node.kind == .element and isAny(node.value, &.{ "style", "link" }))
                 return error.UnprovenContainerFrame;
         }
         const proof_alloc = proof_storage.allocator();
@@ -3043,7 +3240,6 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .contains = Presence.contains,
             .containsExactAttribute = Presence.containsExactAttribute,
         });
-        if (compiled.original_guard_candidates == 0) return error.UnprovenContainerFrame;
         const scope = receipt.?.scope;
         const doc_hash = receipt.?.document_sha256;
         receipt.?.* = compiled.certificate;
@@ -3172,11 +3368,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     next.* = .{};
     if (receipt) |trace| next.certification = trace.*;
     var container_stage: ?stages.Stage = if (candidate) |compiled| initialized: {
-        if (implied_shell != .none) return error.UnprovenContainerFrame;
+        if (implied_shell != .none and compiled.original_guard_candidates != 0) return error.UnprovenContainerFrame;
         break :initialized try stages.Stage.init(&compiled, container_source.?, sheet, prefs.authored_container_generation.?);
     } else null;
     if (container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
-        try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
+        try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
     {
         out.* = next.*;
         return;
@@ -3190,6 +3386,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var body_index: ?usize = null;
     var body_seen = implied_shell == .html_and_body;
     var root_background: ?cascade.Color = null;
+    var root_viewport_overflow_visible = true;
     var body_background: ?cascade.Color = null;
     // Contiguous inline siblings share one anonymous body-level layout
     // block, including text nodes split by comments or inline elements.
@@ -3201,6 +3398,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             try sheet.computeResolvedWithScratch(fragment_body, &.{fragment_html}, null, html_style, variable_storage.allocator(), allocator)
         else
             html_style;
+        if (container_stage != null and (sizeContainer(html_style.style) or sizeContainer(fragment_state.computed.style) or
+            unresolvedContainerHeight(html_style.style) or unresolvedContainerHeight(fragment_state.computed.style))) return error.UnprovenContainerFrame;
         if (html_style.style.display != .none) {
             if (html_style.style.appearance != null or
                 (fragment_state.computed.style.display != .none and fragment_state.computed.style.appearance != null))
@@ -3228,6 +3427,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         fragment_state.computed.style.white_space = fragment_state.ws;
         if (standards_body) {
             if (live_root) {
+                root_viewport_overflow_visible = stickyViewportVisible(html_style.style);
                 root_background = try standardsRootBackground(html_style.style);
                 if (root_background) |color| next.canvas_color = color;
             }
@@ -3309,7 +3509,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         plans[owner].style.width.? != .px) break :host null;
                     break :host candidate_host;
                 } else null;
-                if (style.container_type == .inline_size and (container_stage == null or node_attrs.hidden or style.display != .block or
+                if (sizeContainer(style) and (container_stage == null or node_attrs.hidden or
+                    (style.display != .block and !(style.container_type == .size and style.display == null)) or
                     !normalBlockTag(tag) or (!isDirectBodyChild(doc, i, body_index) and measured_parent == null) or grid_item or flex_item or
                     (style.position orelse .static) != .static or (style.float orelse .none) != .none or
                     (style.clear orelse .none) != .none or style.hasColumns() or hasTranslation(style) or
@@ -3373,6 +3574,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (standards_body and dom.eq(tag, "html")) {
                     if (node.parent != null) return error.UnsupportedBodyGeometryDocument;
                     if (!state.hidden) {
+                        root_viewport_overflow_visible = stickyViewportVisible(style);
                         root_background = try standardsRootBackground(style);
                         if (root_background) |color| next.canvas_color = color;
                     }
@@ -3428,8 +3630,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const is_flex = style.display == .flex or is_grid;
                     const overflow_x = style.overflow_x orelse .visible;
                     const overflow_y = style.overflow_y orelse .visible;
+                    const sticky_profile = standards_body and receipt != null and
+                        prefs.scroll_behavior == .static_fixed_offset and prefs.reference_runtime == .chromium_158_linux_headless_stock;
+                    const sticky_clip = sticky_profile and !flex_item and overflow_x == .clip and overflow_y == .clip;
                     const hidden_bfc = !flex_item and overflow_x == .hidden and overflow_y == .hidden;
-                    if ((overflow_x != .visible or overflow_y != .visible) and !hidden_bfc and
+                    if ((overflow_x != .visible or overflow_y != .visible) and !hidden_bfc and !sticky_clip and
                         (!flex_item or grid_item or overflow_x == .scroll or overflow_y == .scroll or style.hasCornerPaint()))
                         return error.UnsupportedFlexOverflow;
                     if (is_grid and (opacity != 1 or generated_scope_count != 0 or shapeUnsupportedInGrid(style)))
@@ -3509,6 +3714,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (requiresHeightFlow(style) and (!standards_body or unproved_direction or is_flex or flex_item or
                         state.within_flex_item or position == .relative or button or generated.active() or generated_scope_count != 0))
                         return error.UnsupportedHeightScope;
+                    if (position == .sticky and !sticky_profile) return error.UnsupportedStickyScope;
                     if (position != .static) {
                         if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
@@ -3522,7 +3728,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             position_parent = parent;
                             state.owner = null;
                         }
-                        if (position == .relative and (style.display == .inline_box or (dom.eq(tag, "span") and style.display != .block)))
+                        if ((position == .relative or position == .sticky) and (style.display == .inline_box or (dom.eq(tag, "span") and style.display != .block)))
                             return error.UnsupportedPositionScope;
                         if (position == .absolute and
                             ((isAutoPositionInset(style.left) and isAutoPositionInset(style.right)) or
@@ -3714,7 +3920,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         (state.owner == null and ((trusted and standards_body and style.display == .block) or (hasBoxStyle(style) and
                             (style.display == .block or (standards_body and normalBlockTag(tag)) or isAny(tag, &.{ "div", "section", "article", "main", "header", "footer" }))))))
                     {
-                        if (position == .relative and !isDirectBodyChild(doc, i, body_index) and nested_parent == null)
+                        if ((position == .relative or position == .sticky) and !isDirectBodyChild(doc, i, body_index) and nested_parent == null)
                             return error.UnsupportedPositionContainingBlock;
                         if (isDirectBodyChild(doc, i, body_index)) {
                             // In-flow inline controls and out-of-flow boxes
@@ -3749,13 +3955,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         plans[state.owner.?].flow_parent = nested_parent;
                         // Inline-size containment independently formats children,
                         // without replacing the author-computed display value.
-                        plans[state.owner.?].flow_root = is_flow_root or style.container_type == .inline_size;
+                        plans[state.owner.?].flow_root = is_flow_root or sizeContainer(style);
                         plans[state.owner.?].overflow_hidden_bfc = hidden_bfc;
-                        if (style.container_type == .inline_size) {
+                        if (sizeContainer(style)) {
                             const sizing = if (container_stage) |*active| active else unreachable;
                             const flow = body_flow orelse return error.UnprovenContainerFrame;
                             if (flex_item or grid_item or is_multicol or
                                 button or generated.active() or generated.first_letter != null or
+                                (style.container_type == .size and options.padding != 0) or
                                 (style.width == null or switch (style.width.?) {
                                     .px, .fractional_px, .fractional_percent => false,
                                     else => true,
@@ -3801,7 +4008,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 .containing = containing,
                                 .ordinary_unfragmented_no_scrollbar = true,
                             })) orelse return error.UnprovenContainerFrame;
-                            try sizing.addHost(.{ .source_node = i, .width = witness });
+                            try sizing.addHost(.{
+                                .source_node = i,
+                                .width = witness,
+                                .block = if (style.container_type == .size) try measureDefiniteContainerBlock(authored) else null,
+                            });
                         }
                         if (is_multicol) plans[state.owner.?].columns = try mapColumns(style, computed.font_px);
                         plans[state.owner.?].flex_item = flex_item;
@@ -3929,7 +4140,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             const start = next.used + spans[owner].len;
             const old_pending = spans[owner].pending;
             const old_weight = spans[owner].pending_weight;
-            try normalize(next.labels[next.used..], &spans[owner], node.value, plans[owner].white_space, attrs != null);
+            try normalize(next.labels[next.used..], &spans[owner], node.value, plans[owner].white_space, attrs != null, prefs.html_character_reference);
             try mapVisualText(next.labels[start .. next.used + spans[owner].len], state.computed.style.text_transform orelse .none, state.turkic_case);
             // The fixed glyph rasterizer has no authored font metrics. Do not
             // return a convincing-looking but wrongly sized text frame.
@@ -3997,6 +4208,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (anonymous_line and (anonymous_control_sibling or out_of_flow)) return error.UnsupportedBodyAnonymousLine;
         if (any_vertical_margin and anonymous_control_sibling) return error.UnsupportedBodyMarginCollapse;
     }
+    const has_scope_sticky = for (plans[0..count]) |plan| {
+        if (plan.style.position == .sticky) break true;
+    } else false;
     var weights_to_advances: ?[]u32 = null;
     for (plans[0..count], spans[0..count], blocks[0..count], mixed_runs[0..count], 0..) |plan, span, *block, mixed, plan_index| {
         const intrinsic: ?layout.IntrinsicWidth = if (plan.style.width) |w| switch (w) {
@@ -4016,7 +4230,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
         const text = next.labels[span.start..][0..span.len];
-        if (plan.overflow_hidden_bfc and (text.len != 0 or nested_owner[plan_index]))
+        if (plan.overflow_hidden_bfc and (text.len != 0 or (nested_owner[plan_index] and !has_scope_sticky)))
             return error.UnsupportedFloatBfcClipping;
         if (plan.navigation_href != null and text.len == 0) return error.EmptyNavigationLinkLabel;
         if (plan.flex_item and text.len != 0 and !trusted) return error.UnsupportedFlexItemMetrics;
@@ -4157,7 +4371,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 plan.style.border_width == null and (plan.style.opacity orelse 1) == 1 and
                 plan.style.text_decoration_line != .underline,
             .flex_item = plan.flex_item,
-            .flex_overflow = if (plan.overflow_hidden_bfc)
+            .flex_overflow = if (plan.overflow_hidden_bfc or (has_scope_sticky and !plan.flex_item and plan.style.overflow_x == .clip and plan.style.overflow_y == .clip))
                 .visible
             else if ((plan.style.overflow_x orelse cascade.Overflow.visible).scrollable())
                 .scrollable
@@ -4218,6 +4432,26 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         placement.* = positioned.Placement.fromStyle(plan.style, plan.positioned_parent);
         any_positioned = any_positioned or placement.position != .static;
     }
+    const any_sticky = for (placements[0..count]) |p| {
+        if (p.position == .sticky) break true;
+    } else false;
+    if (any_sticky) {
+        if (!root_viewport_overflow_visible) return error.UnsupportedStickyScrollport;
+        // Separate ordinary block/stacking proof. A sticky ancestor or
+        // mixed positioned/fragmented geometry requires a paint tree.
+        for (plans[0..count], blocks[0..count], placements[0..count]) |plan, block, placement| {
+            if (placement.sticky_port == .unproved or hasTranslation(plan.style) or
+                (placement.sticky_port != .visible and plan.style.hasCornerPaint()) or block.flex_item or
+                block.flex_row != null or block.grid_template != null or block.grid_item != null or
+                (placement.position != .static and placement.position != .sticky))
+                return error.UnsupportedStickyScope;
+            if (block.flow_parent) |parent| {
+                if (placements[parent].position == .sticky) return error.UnsupportedStickyScope;
+            }
+        }
+    } else for (placements[0..count], plans[0..count]) |p, plan| {
+        if (p.sticky_port == .clip and !plan.flex_item) return error.UnsupportedFlexOverflow;
+    }
     for (plans[0..count]) |plan| if (plan.style.box_shadow) |shadow| {
         if (shadow != .none and (!standards_body or any_positioned or receipt == null or !prefs.initial_pointer_outside or
             prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock or
@@ -4234,7 +4468,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         for (plans[0..count]) |plan| if (hasTranslation(plan.style)) return error.UnsupportedFractionalWidthScope;
     }
     if (any_positioned) for (plans[0..count]) |plan| {
-        if (plan.generated or plan.columns != null or plan.flow_root or (plan.style.float orelse .none) != .none or
+        if (plan.generated or plan.columns != null or (plan.flow_root and !(any_sticky and
+            plan.style.overflow_x == .hidden and plan.style.overflow_y == .hidden)) or (plan.style.float orelse .none) != .none or
             (plan.style.clear orelse .none) != .none or (plan.style.opacity orelse 1) != 1)
             return error.UnsupportedPositionScope;
         if (plan.flex_item and plan.style.z_index != null)
@@ -4332,9 +4567,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const confirmed = try sizing.confirm(actual[0..count]);
         // Empty formatting contexts can interact with the outer collapsing
         // sibling strut; do not certify that boundary in this profile.
+        var has_size = false;
         for (sizing.entries()) |host| {
-            if (geometry[host.width.flow_index].rect.height == 0) return error.UnprovenContainerFrame;
+            const box = geometry[host.width.flow_index];
+            if (box.rect.height == 0) return error.UnprovenContainerFrame;
+            if (host.block) |block| {
+                has_size = true;
+                const completed = blocks[host.width.flow_index];
+                if (!std.meta.eql(try measureDefiniteContainerBlock(completed), block) or
+                    box.id != host.width.owner_id or box.rect.height != block.border_box_px or
+                    (box.precise != null and box.precise.?.height_64 != block.border_box_px * layout.subpixels_per_px))
+                    return error.UnprovenContainerFrame;
+            }
         }
+        if (candidate.?.original_guard_candidates == 0 and !has_size) return error.UnprovenContainerFrame;
         receipt.?.container_frame = confirmed;
         next.certification = receipt.?.*;
         break :measured laid;
@@ -6447,14 +6693,14 @@ fn tableBackground(next: *Frame, raw: auto_table.Rect, left: u32, top: u32, sour
 fn tableCompute(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, index: usize, parent: cascade.Computed) !cascade.Computed {
     var gen: GeneratedBoxes = .{};
     const result = try compute(sheet, doc, indexes, index, parent, arena, alloc, shell, &gen, null);
-    if (gen.active() or gen.first_letter != null or result.style.container_type == .inline_size or
+    if (gen.active() or gen.first_letter != null or sizeContainer(result.style) or
         (result.style.display != .none and result.style.appearance != null)) return error.UnsupportedTableStyle;
     return result;
 }
 
 /// Narrow standalone normal-flow table. Verify actual styles and structure;
 /// all scratch boxes remain private until native text and paint succeed.
-fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, opt: layout.Options, provider: TextMetricsProvider, ahem: bool, decoded: bool, stock_shadow: bool, next: *Frame) !bool {
+fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, opt: layout.Options, provider: TextMetricsProvider, ahem: bool, decoded: bool, resolver: ?CharacterReferenceResolver, stock_shadow: bool, next: *Frame) !bool {
     var root: ?u16 = null;
     var body: ?u16 = null;
     var table: ?u16 = null;
@@ -6622,7 +6868,7 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
             for (doc.nodes[i + 1 ..]) |child| {
                 if (child.parent != @as(u16, @intCast(i))) break;
                 if (child.kind != .text) return error.UnsupportedTableShape;
-                try normalize(next.labels[next.used..], &span, child.value, .normal, decoded);
+                try normalize(next.labels[next.used..], &span, child.value, .normal, decoded, resolver);
             }
             next.used += span.len;
             const label = next.labels[span.start..][0..span.len];
@@ -7208,4 +7454,56 @@ test "fractional content witness binds actual authored action geometry and faile
     try std.testing.expect(receipt.container_frame == null);
     try std.testing.expectEqual(@as(?u32, target), frame.hit(40, 4));
     try std.testing.expectEqual(@as(u32, 52), frame.certification.?.container_frame.?.generation);
+}
+
+test "size hosts resolve the same cqh declarations independently through the complete frame" {
+    const prefix = "<!doctype html><meta charset=utf-8><style>body{margin:0}" ++
+        ".size{container-type:size;width:100px}.half{height:50cqh;background:green}";
+    const boxes = "</style><div class=size style='height:20px'><div class=half></div></div>" ++
+        "<div class=size style='height:40px'><div class=half></div></div>";
+    var prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .authored_container_generation = 51,
+    };
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, prefix ++ boxes, body_fixture_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 4), frame.result.boxes_written);
+    try std.testing.expectEqual(@as(u32, 10), frame.boxes[1].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 20), frame.boxes[3].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 20), frame.boxes[3].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 51), frame.certification.?.container_frame.?.generation);
+
+    prefs.authored_container_generation = 52;
+    receipt = .{};
+    // A late unresolved unit (outside every host) may not publish either
+    // the earlier tentative boxes or the new generation.
+    try std.testing.expectError(error.UnprovenContainerFrame, buildWithPreferences(a, prefix ++ boxes ++
+        "<div class=half></div>", body_fixture_options, prefs, null, &receipt, &frame));
+    try std.testing.expect(receipt.container_frame == null);
+    try std.testing.expectEqual(@as(u32, 51), frame.certification.?.container_frame.?.generation);
+    try std.testing.expectEqual(@as(u32, 20), frame.boxes[3].geometry.rect.height);
+}
+
+test "size host witness reads post-border and bound-clamped content height" {
+    const border: layout.Insets = .{ .top = 2, .bottom = 3, .left = 7, .right = 11 };
+    var block: layout.Block = .{
+        .id = 1,
+        .text = "",
+        .content_height = 120,
+        .padding = .{ .top = 17, .bottom = 18, .left = 9, .right = 10 },
+        .border_edges = border,
+        .box_sizing = .border_box,
+        .min_height = .{ .px = 110 },
+        .max_height = .{ .px = 100 },
+    };
+    try std.testing.expectEqual(stages.BlockMeasurement{ .content_px = 70, .border_box_px = 110 }, try measureDefiniteContainerBlock(block));
+    block.box_sizing = .content_box;
+    try std.testing.expectEqual(stages.BlockMeasurement{ .content_px = 110, .border_box_px = 150 }, try measureDefiniteContainerBlock(block));
+    block.content_height = null;
+    try std.testing.expectError(error.UnprovenContainerFrame, measureDefiniteContainerBlock(block));
 }

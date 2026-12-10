@@ -471,8 +471,10 @@ fn ratioNumerator(raw: []const u8, c: V.LengthContext) F!f64 {
 }
 fn ratio(raw: []const u8, c: V.LengthContext) F!S {
     if (eq(raw, "auto")) return V.one("auto");
-    const has_auto = raw.len >= 5 and eq(raw[0..4], "auto") and std.ascii.isWhitespace(raw[4]);
-    const expr = if (has_auto) trim(raw[5..]) else raw;
+    const lead_auto = raw.len >= 5 and eq(raw[0..4], "auto") and std.ascii.isWhitespace(raw[4]);
+    const tail_auto = raw.len >= 5 and eq(raw[raw.len - 4 ..], "auto") and std.ascii.isWhitespace(raw[raw.len - 5]);
+    if (lead_auto and tail_auto) return error.Invalid;
+    const expr = if (lead_auto) trim(raw[5..]) else if (tail_auto) trim(raw[0 .. raw.len - 4]) else raw;
     var list: Span = .{ .raw = expr, .sep = '/' };
     const lhs = (try list.next()) orelse return error.Invalid;
     const rhs = try list.next();
@@ -481,7 +483,7 @@ fn ratio(raw: []const u8, c: V.LengthContext) F!S {
     const b = if (rhs) |r| try ratioNumerator(r, c) else 1;
     if (a < 0 or b < 0) return error.Invalid;
     var out: S = .{};
-    if (has_auto) try out.add("auto ");
+    if (lead_auto or tail_auto) try out.add("auto ");
     try out.num(a);
     try out.add(" / ");
     try out.num(b);
@@ -676,15 +678,18 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
         const parsed = try words(raw);
         const t = parsed.slice();
         if (t.len > 2) return error.Invalid;
-        const height = try V.numeric(t[0], c);
-        if (height < 1 and !std.ascii.startsWithIgnoreCase(t[0], "calc(")) return error.Invalid;
+        const reverse = t.len == 2 and word(t[0], "drop raise") != null;
+        const size = t[@intFromBool(reverse)];
+        const height = try V.numeric(size, c);
+        if (height < 1 and !std.ascii.startsWithIgnoreCase(size, "calc(")) return error.Invalid;
         var out = try numberSerial(@max(height, 1));
         if (t.len == 2) {
             try out.add(" ");
-            if (word(t[1], "drop raise")) |w| {
+            const position = t[@intFromBool(!reverse)];
+            if (word(position, "drop raise")) |w| {
                 try out.add(w);
             } else {
-                const sink = try intValue(t[1], c, "", 1);
+                const sink = try intValue(position, c, "", 1);
                 try out.add(sink.slice());
             }
         }

@@ -1,0 +1,322 @@
+{
+  "schema": 1,
+  "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+  "scope": "Pinned Chromium stock Dashboard scripts off and a separate authored keyboard fixture with exact archived utility CSS. No native claim.",
+  "utility_raw_byte_offset": 160975,
+  "rule_group_sha256": "821e402c08214ea46704dffebdc15501840ee7415d40b727cf5cec7fa55dc0ef",
+  "archival": {
+    "requests": [
+      "/docs/5.3/examples/dashboard/",
+      "/docs/5.3/dist/css/bootstrap.min.css",
+      "/docs/5.3/examples/dashboard/dashboard.css"
+    ],
+    "blocked_requests": [],
+    "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "png_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+    "scripts_enabled": false,
+    "network_mode": "offline",
+    "observations": {
+      "label": {
+        "text": "Toggle theme",
+        "ariaLabel": "Toggle theme (auto)",
+        "tag": "button",
+        "focusableCount": 0,
+        "alwaysHiddenCount": 1
+      },
+      "original": {
+        "rectPx64": [
+          78203,
+          48800,
+          64,
+          64
+        ],
+        "parentRectPx64": [
+          77435,
+          47488,
+          3461,
+          2688
+        ],
+        "position": "absolute",
+        "clip": "rect(0px, 0px, 0px, 0px)",
+        "overflow": "hidden",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": false
+      },
+      "revealed_diagnostic": {
+        "rectPx64": [
+          72322,
+          48064,
+          6969,
+          1536
+        ],
+        "parentRectPx64": [
+          70466,
+          47488,
+          10430,
+          2688
+        ],
+        "position": "static",
+        "clip": "auto",
+        "overflow": "visible",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": true
+      },
+      "revealed_png_sha256": "b624666065a573960e6cab000a4184f6df3e6bdf6ee36237d28efbf7cad299f5"
+    }
+  },
+  "keyboard_fixture": [
+    {
+      "active": "",
+      "single": {
+        "rectPx64": [
+          3131,
+          448,
+          64,
+          64
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          1344
+        ],
+        "position": "absolute",
+        "clip": "rect(0px, 0px, 0px, 0px)",
+        "overflow": "hidden",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": false
+      },
+      "group": {
+        "rectPx64": [
+          448,
+          1792,
+          64,
+          64
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          1344
+        ],
+        "position": "absolute",
+        "clip": "rect(0px, 0px, 0px, 0px)",
+        "overflow": "hidden",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": false
+      }
+    },
+    {
+      "active": "first",
+      "single": {
+        "rectPx64": [
+          3131,
+          448,
+          64,
+          64
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          1344
+        ],
+        "position": "absolute",
+        "clip": "rect(0px, 0px, 0px, 0px)",
+        "overflow": "hidden",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": false
+      },
+      "group": {
+        "rectPx64": [
+          448,
+          1792,
+          64,
+          64
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          1344
+        ],
+        "position": "absolute",
+        "clip": "rect(0px, 0px, 0px, 0px)",
+        "overflow": "hidden",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": false
+      }
+    },
+    {
+      "active": "single",
+      "single": {
+        "rectPx64": [
+          3195,
+          512,
+          3396,
+          1344
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          1344
+        ],
+        "position": "static",
+        "clip": "auto",
+        "overflow": "visible",
+        "whiteSpace": "normal",
+        "display": "inline-block",
+        "focus": true,
+        "focusWithin": true,
+        "visible": "visible",
+        "hit": true
+      },
+      "group": {
+        "rectPx64": [
+          448,
+          1792,
+          64,
+          64
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          1344
+        ],
+        "position": "absolute",
+        "clip": "rect(0px, 0px, 0px, 0px)",
+        "overflow": "hidden",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": false
+      }
+    },
+    {
+      "active": "child",
+      "single": {
+        "rectPx64": [
+          3131,
+          448,
+          64,
+          64
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          4032
+        ],
+        "position": "absolute",
+        "clip": "rect(0px, 0px, 0px, 0px)",
+        "overflow": "hidden",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": false
+      },
+      "group": {
+        "rectPx64": [
+          512,
+          1856,
+          24576,
+          1344
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          4032
+        ],
+        "position": "static",
+        "clip": "auto",
+        "overflow": "visible",
+        "whiteSpace": "normal",
+        "display": "block",
+        "focus": false,
+        "focusWithin": true,
+        "visible": "visible",
+        "hit": true
+      }
+    },
+    {
+      "active": "last",
+      "single": {
+        "rectPx64": [
+          3131,
+          448,
+          64,
+          64
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          1344
+        ],
+        "position": "absolute",
+        "clip": "rect(0px, 0px, 0px, 0px)",
+        "overflow": "hidden",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": false
+      },
+      "group": {
+        "rectPx64": [
+          448,
+          1792,
+          64,
+          64
+        ],
+        "parentRectPx64": [
+          512,
+          512,
+          24576,
+          1344
+        ],
+        "position": "absolute",
+        "clip": "rect(0px, 0px, 0px, 0px)",
+        "overflow": "hidden",
+        "whiteSpace": "nowrap",
+        "display": "block",
+        "focus": false,
+        "focusWithin": false,
+        "visible": "visible",
+        "hit": false
+      }
+    }
+  ]
+}

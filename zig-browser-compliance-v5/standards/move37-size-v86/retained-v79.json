@@ -1,0 +1,466 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "8514c8751bfe2cb8234c2190e616ab063b81e0155337f014eddd60725f3419b6",
+  "baseline_sha256": "79fe501aa08f05a39a9a4ad9f02e217522ab85c7acbac4ad1b0ad3d417bfc970",
+  "positive": {
+    "border_box_not_content": {
+      "original_html_sha256": "80910fc4ab141f99cf5007f76d579d161cef7c8ec165270b0eba199cbda2ea4d",
+      "original_sheet_sha256": "bba7fa1f038e4f7a390acca808f879733f43124977e07b2680767a0e264657ca",
+      "rgb_sha256": "a7f88086fe8073ec85b73b1af7aaac8192cfef6be58262fde218cd3376359314",
+      "chromium": {
+        "content": 100,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 30,
+        "childColor": "rgb(255, 0, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 6400,
+        "applied": 0,
+        "not_matched": 1,
+        "compiler_sha256": "b2064141a223c5280c30dbf537fe12948b3638b5c472bdf3f4a577b23b3d88f1"
+      }
+    },
+    "above_threshold": {
+      "original_html_sha256": "6561935b7827739019fa147743f4f26e7edf15a2a3a56ee01d6fbb196bd9b774",
+      "original_sheet_sha256": "c4ec76b28b310c8f641efea7c3b8b1f5bb7c1171d8b104e27d75bf4ab75bc579",
+      "rgb_sha256": "aa7194cbd291d786dd862a047721505cbfde4c0b6563e11aa01c0f55408fad48",
+      "chromium": {
+        "content": 115,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 55,
+        "childColor": "rgb(0, 128, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7360,
+        "applied": 1,
+        "not_matched": 0,
+        "compiler_sha256": "17382079d91acc65f33f046b5985f8535de9cc95b32801d1468520544027b091"
+      }
+    },
+    "equal_threshold": {
+      "original_html_sha256": "5710a84791d4f4fb115d85d880ecd8a0d1206a9dc7bd124eef0c42c3c5de5d99",
+      "original_sheet_sha256": "581ccb3468025ca257ed9427cb63f284ccafaead53d7f406fc13544fb6e78812",
+      "rgb_sha256": "73b222f875ca54bc1cf42a6f3df83714f014035915cc224ea66f9c1ed7dc0574",
+      "chromium": {
+        "content": 110,
+        "hostY": 0,
+        "hostHeight": 66,
+        "childY": 3,
+        "childWidth": 55,
+        "childColor": "rgb(0, 128, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7040,
+        "applied": 1,
+        "not_matched": 0,
+        "compiler_sha256": "2f5220f37a59255c8c7188fe4e1b3822727265cb488e678985ba7f7fadcb6700"
+      }
+    },
+    "ordinary_later_winner": {
+      "original_html_sha256": "5d409e205e434d42520c2815dd660a553473c3de75353342f956066e81d1830f",
+      "original_sheet_sha256": "c45fa1afcb1080d8382f1cc6baaf3892da97e0f518c649f22a47bf32058b39cf",
+      "rgb_sha256": "54e830e5b903062cbf96ce6a0f68977b1ccfd13f06d86243ca95b9be081ffd33",
+      "chromium": {
+        "content": 115,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 41,
+        "childColor": "rgb(0, 0, 255)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7360,
+        "applied": 1,
+        "not_matched": 0,
+        "compiler_sha256": "17d1092ab5a6cfaea1bf518b1305c69c175e531235e88e443af2bb93c20a3511"
+      }
+    },
+    "actual_body_basis": {
+      "original_html_sha256": "60d651ddb1a5213507a394be0e9ee67579eb85ddeaffc7058a964b0eafff1193",
+      "original_sheet_sha256": "acfc3ac00115f2dfe47672fedeb0a0b31874b4114cd6cf93e9285c10d4e8f568",
+      "rgb_sha256": "93c43bdfdc95f40d4ab8ec159d1d950a51d2e52224a4cd91e924e322cffbd9c4",
+      "chromium": {
+        "content": 95,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 30,
+        "childColor": "rgb(255, 0, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 6080,
+        "applied": 0,
+        "not_matched": 1,
+        "compiler_sha256": "8c6142202d14f3305a4ae61fb75486338b6f649064383d9f74ed2ad7da14e74a"
+      }
+    },
+    "actual_root_rem": {
+      "original_html_sha256": "d892be8b18831ac1806314a6447d9c1f9dbbc7e13241a66a267e38c188d18649",
+      "original_sheet_sha256": "47fb07758a5283a95c533c9599cb0e954be54db421d006094c059a9e738641d7",
+      "rgb_sha256": "acbfeeb30cfb2190353ea6f324993fa78d6da923e18d57be9e499e0afc5c6707",
+      "chromium": {
+        "content": 115,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 30,
+        "childColor": "rgb(255, 0, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7360,
+        "applied": 0,
+        "not_matched": 1,
+        "compiler_sha256": "f6aca23fc76fa2c66903b9a973d386a09c917e0b1b732dc9e1cd387b7812f027"
+      }
+    },
+    "repeated_layer_media_wide": {
+      "original_html_sha256": "81c578446137b4c10651eb0d0966e53f914c83081e83c593e27a502393ecfd58",
+      "original_sheet_sha256": "c950ec86014e2533e343c3b903d607cc824a458b8cdd7ca09473b7be94218513",
+      "rgb_sha256": "aa7194cbd291d786dd862a047721505cbfde4c0b6563e11aa01c0f55408fad48",
+      "chromium": {
+        "content": 115,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 55,
+        "childColor": "rgb(0, 128, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7360,
+        "applied": 1,
+        "not_matched": 1,
+        "compiler_sha256": "ca4117468997fbf24edd550392f3ff115e55b488fc224095768369ba7d34b322"
+      }
+    },
+    "repeated_layer_media_narrow": {
+      "original_html_sha256": "81c578446137b4c10651eb0d0966e53f914c83081e83c593e27a502393ecfd58",
+      "original_sheet_sha256": "c950ec86014e2533e343c3b903d607cc824a458b8cdd7ca09473b7be94218513",
+      "rgb_sha256": "b993d473f9d7c27ebb2ce5eb0adad2a94bcb2bcb05a5e225f910b4160025cdc6",
+      "chromium": {
+        "content": 115,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 41,
+        "childColor": "rgb(0, 0, 255)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7360,
+        "applied": 0,
+        "not_matched": 1,
+        "compiler_sha256": "247f186b415ec57383acd4f20cfe7a597ffb307a516a49765cfe50bd1a1f84b2"
+      }
+    },
+    "all_guards_cut_by_media": {
+      "original_html_sha256": "5ee1320d3fc4bfc6016a511481def5ed43c9ab5cd04eb31fbeed113b31e1a4ff",
+      "original_sheet_sha256": "b9f7fbc59a89884161d3ede7204b7407600a993bffeeb917a36bbf5f7c8ef78f",
+      "rgb_sha256": "acbfeeb30cfb2190353ea6f324993fa78d6da923e18d57be9e499e0afc5c6707",
+      "chromium": {
+        "content": 115,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 30,
+        "childColor": "rgb(255, 0, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7360,
+        "applied": 0,
+        "not_matched": 0,
+        "compiler_sha256": "977925904416bf48a3e1f47413196661e2e99a6e6e1958a0ae2e8553bb9e0a09"
+      }
+    },
+    "bfc_auto_child_margin": {
+      "original_html_sha256": "bfbae0728093ace3f444e309f934e46ee405f33d60fb3f23e3418b7123f7b9fe",
+      "original_sheet_sha256": "2a47aae1a0032f857df4fef0b4e50317f2804c0b46a48078b5e0942b79a89722",
+      "rgb_sha256": "01d9caf4bcc66b7641c7e2a1157adbc82002f8866b5b6100037922b1778d55b7",
+      "chromium": {
+        "content": 130,
+        "hostY": 0,
+        "hostHeight": 40,
+        "childY": 20,
+        "childWidth": 55,
+        "childColor": "rgb(0, 128, 0)",
+        "siblingY": 40
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 8320,
+        "applied": 1,
+        "not_matched": 0,
+        "compiler_sha256": "4c7c696696ca95fa856930975c0585bbf9afdbb7ca7af140d44394288d0a0919"
+      }
+    },
+    "bfc_fixed_child_margin": {
+      "original_html_sha256": "c6fcf23509f1c8bc83d2cda94381e1d721305f0cbdd9af66b7f643311db3d20c",
+      "original_sheet_sha256": "5a40158ce1fb0df0a3c38bc16e80cecb2e42b9a386a1a805935ac18f19df333d",
+      "rgb_sha256": "01d9caf4bcc66b7641c7e2a1157adbc82002f8866b5b6100037922b1778d55b7",
+      "chromium": {
+        "content": 130,
+        "hostY": 0,
+        "hostHeight": 40,
+        "childY": 20,
+        "childWidth": 55,
+        "childColor": "rgb(0, 128, 0)",
+        "siblingY": 40
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 8320,
+        "applied": 1,
+        "not_matched": 0,
+        "compiler_sha256": "9ba9a41f6d9b017edd345ece560d608ecff668115d997a5290c505be4649c7f6"
+      }
+    },
+    "bfc_guarded_child_margin": {
+      "original_html_sha256": "876273e42dd57baa50b38cb3fb5a90ac2d1422639f3890b175ec109099f5f9a4",
+      "original_sheet_sha256": "e04151f9dee551560319ef515782522c5cb3e324f84e2267b95401a45085bf74",
+      "rgb_sha256": "c20f2d11eee580c453c0fb96dbec5967f80f03eb864b5a8e8e196f17ba5bd190",
+      "chromium": {
+        "content": 130,
+        "hostY": 0,
+        "hostHeight": 40,
+        "childY": 20,
+        "childWidth": 30,
+        "childColor": "rgb(0, 128, 0)",
+        "siblingY": 40
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 8320,
+        "applied": 1,
+        "not_matched": 0,
+        "compiler_sha256": "24fde042605ab68d97de8f44dc73a813709dc73c1865c1bb4778d211b8d5a3bd"
+      }
+    },
+    "bfc_nested_descendant_margin": {
+      "original_html_sha256": "4f0c0fd60e906ca6854b496b84bac484053abc32a587551d9628a7cc0be92474",
+      "original_sheet_sha256": "96603c861d07a484b6280e5fb18ed68c59dadf32a42caa9bff35b92f3729b85b",
+      "rgb_sha256": "01d9caf4bcc66b7641c7e2a1157adbc82002f8866b5b6100037922b1778d55b7",
+      "chromium": {
+        "content": 130,
+        "hostY": 0,
+        "hostHeight": 40,
+        "childY": 20,
+        "childWidth": 55,
+        "childColor": "rgb(0, 128, 0)",
+        "siblingY": 40
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 8320,
+        "applied": 1,
+        "not_matched": 0,
+        "compiler_sha256": "0505af3621363fa1033bc8b38b5dcd66bf47652b89a94e36ef68f1ef241c9304"
+      }
+    },
+    "opposite_guard_provenance": {
+      "original_html_sha256": "8a1cc66f6e76e99a168ef13910dca11ce1e47aa363379f3bab91ae32c19631ed",
+      "original_sheet_sha256": "22dab150b1cfefac79d42eadec4e06cf83c5346c02561f62a936ab4e839169d7",
+      "rgb_sha256": "acbfeeb30cfb2190353ea6f324993fa78d6da923e18d57be9e499e0afc5c6707",
+      "chromium": {
+        "content": 115,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 30,
+        "childColor": "rgb(255, 0, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7360,
+        "applied": 0,
+        "not_matched": 1,
+        "compiler_sha256": "17382079d91acc65f33f046b5985f8535de9cc95b32801d1468520544027b091"
+      }
+    },
+    "previous_multiple_hosts_now_verified": {
+      "original_html_sha256": "a2113e0033ed63752fa79c7980106853bfa4173407a337f4198d5c6a13f125cb",
+      "original_sheet_sha256": "c4ec76b28b310c8f641efea7c3b8b1f5bb7c1171d8b104e27d75bf4ab75bc579",
+      "rgb_sha256": "b4f1c476366d5e6df05eb5880ff6ac7c7b2b0d7ce0b213b56d19dde12acbc41d",
+      "chromium": {
+        "content": 115,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 55,
+        "childColor": "rgb(0, 128, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7360,
+        "applied": 1,
+        "not_matched": 0,
+        "compiler_sha256": "17382079d91acc65f33f046b5985f8535de9cc95b32801d1468520544027b091"
+      }
+    },
+    "previous_inner_media_now_verified": {
+      "original_html_sha256": "290bea99720a860cfa4d46a19ffd96da4b9657b1eeb52846b18a2322d267b959",
+      "original_sheet_sha256": "feb263705906b1d6ae77d00b5374f007a4dee153a2dd7fc80ac3baa44d0c6415",
+      "rgb_sha256": "aa7194cbd291d786dd862a047721505cbfde4c0b6563e11aa01c0f55408fad48",
+      "chromium": {
+        "content": 115,
+        "hostY": 0,
+        "hostHeight": 60,
+        "childY": 3,
+        "childWidth": 55,
+        "childColor": "rgb(0, 128, 0)",
+        "siblingY": null
+      },
+      "receipt": {
+        "generation": 1,
+        "owner": 5,
+        "used_inline_px64": 7360,
+        "applied": 1,
+        "not_matched": 0,
+        "compiler_sha256": "17382079d91acc65f33f046b5985f8535de9cc95b32801d1468520544027b091"
+      }
+    }
+  },
+  "negative": {
+    "no_ancestor": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenConditionalRule\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenConditionalRule\n",
+      "stdout": 0
+    },
+    "block_axis": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenConditionalRule\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenConditionalRule\n",
+      "stdout": 0
+    },
+    "no_host_type": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenConditionalRule\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenConditionalRule\n",
+      "stdout": 0
+    },
+    "nested_host": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+      "stdout": 0
+    },
+    "hidden_host": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+      "stdout": 0
+    },
+    "oversize_body": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: InvalidMetrics\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: InvalidMetrics\n",
+      "stdout": 0
+    },
+    "named_host": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+      "stdout": 0
+    },
+    "dependent_width": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+      "stdout": 0
+    },
+    "inline_style": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nzig-styled-browser: UnprovenContainerFrame\n",
+      "stdout": 0
+    },
+    "second_stylesheet": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nzig-styled-browser: UnprovenContainerFrame\n",
+      "stdout": 0
+    },
+    "unproven_empty_outer_strut": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnprovenContainerFrame\nCSS admission progress: 4 rules admitted (0 exact compact), 2 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenContainerFrame\n",
+      "stdout": 0
+    },
+    "unproved_float": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedFloatScope\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFloatScope\n",
+      "stdout": 0
+    },
+    "v77_default_raw": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+      "stdout": 0
+    },
+    "candidate_opt_out_raw": {
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UnsupportedAtRule\nzig-styled-browser: UnsupportedAtRule\n",
+      "stdout": 0
+    },
+    "legacy_container_type_inline-size": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 2, byte 32: UnsupportedProperty\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout": 0
+    },
+    "legacy_container_type_normal": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 2, byte 32: UnsupportedProperty\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout": 0
+    },
+    "legacy_container_type_initial": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 2, byte 32: UnsupportedProperty\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout": 0
+    },
+    "legacy_container_type_inherit": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 2, byte 32: UnsupportedProperty\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout": 0
+    },
+    "legacy_container_type_normal!important": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 2, byte 32: UnsupportedProperty\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout": 0
+    },
+    "legacy_container_type_var(--mode,normal)": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 2, byte 32: UnsupportedProperty\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout": 0
+    },
+    "legacy_container_type_inline-size;container-type:normal": {
+      "exit": 1,
+      "stderr": "CSS admission refused: normalized rule 2, byte 32: UnsupportedProperty\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet\n",
+      "stdout": 0
+    }
+  }
+}

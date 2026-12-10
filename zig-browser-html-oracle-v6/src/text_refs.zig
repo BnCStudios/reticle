@@ -4,6 +4,27 @@ const names = @import("text_named.zig");
 pub const Mode = enum { data, rcdata, raw_text, attribute };
 const replacement = "\xef\xbf\xbd";
 
+pub const Reference = struct {
+    consumed: usize,
+    utf8_len: u4,
+};
+
+/// Resolve exactly one ampersand-led reference in tokenizer context. The
+/// caller owns the scratch and decides how the emitted scalar(s) are used.
+/// In particular, decoded text is never scanned again as HTML or as refs.
+pub fn consumeReference(input: []const u8, mode: Mode, scratch: *[8]u8) ?Reference {
+    if (mode == .raw_text or input.len < 2 or input[0] != '&') return null;
+    const tail = input[1..];
+    if (tail[0] == '#') {
+        const ref = numeric(tail) orelse return null;
+        const len = std.unicode.utf8Encode(ref.scalar, scratch) catch unreachable;
+        return .{ .consumed = 1 + ref.len, .utf8_len = @intCast(len) };
+    }
+    const ref = named(tail, mode) orelse return null;
+    @memcpy(scratch[0..ref.value.len], ref.value);
+    return .{ .consumed = 1 + ref.name.len, .utf8_len = @intCast(ref.value.len) };
+}
+
 /// Owns the returned bytes. Applies HTML newline normalization. Character
 /// references are interpreted in data, RCDATA, and attribute text, never raw text.
 pub fn decode(allocator: std.mem.Allocator, input: []const u8, mode: Mode) std.mem.Allocator.Error![]u8 {
@@ -33,21 +54,11 @@ fn decodeImpl(allocator: std.mem.Allocator, input: []const u8, mode: Mode, ignor
                 i += 1;
             },
             '&' => {
-                if (mode != .raw_text and i + 1 < input.len) {
-                    const tail = input[i + 1 ..];
-                    if (tail[0] == '#') {
-                        if (numeric(tail)) |ref| {
-                            var utf8: [4]u8 = undefined;
-                            const size = std.unicode.utf8Encode(ref.scalar, &utf8) catch unreachable;
-                            try output.appendSlice(allocator, utf8[0..size]);
-                            i += 1 + ref.len;
-                            continue;
-                        }
-                    } else if (named(tail, mode)) |ref| {
-                        try output.appendSlice(allocator, ref.value);
-                        i += 1 + ref.name.len;
-                        continue;
-                    }
+                var utf8: [8]u8 = undefined;
+                if (consumeReference(input[i..], mode, &utf8)) |ref| {
+                    try output.appendSlice(allocator, utf8[0..ref.utf8_len]);
+                    i += ref.consumed;
+                    continue;
                 }
                 try output.append(allocator, '&');
                 i += 1;
@@ -143,6 +154,7 @@ test "exact table completeness order and strategy" {
     var max: usize = 0;
     for (names.entries, 0..) |row, i| {
         max = @max(max, row.name.len);
+        try std.testing.expect(row.value.len <= 8);
         if (i != 0) try std.testing.expectEqual(.lt, std.mem.order(u8, names.entries[i - 1].name, row.name));
     }
     try std.testing.expectEqual(@as(usize, 32), max);

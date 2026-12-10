@@ -95,7 +95,9 @@ pub const DecimalWidth = struct {
 };
 pub const Width = union(enum) { px: u32, percent: u32, fractional_px: DecimalWidth, fractional_percent: DecimalWidth, min_content, max_content, fit_content, stretch };
 pub const PaddingLength = union(enum) { px: u32, percent: f64 };
-pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, auto, none, stretch };
+pub const ContainerAxis = enum { inline_axis, block_axis, min_axis, max_axis };
+pub const ContainerLength = struct { axis: ContainerAxis, units: f64 };
+pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, container_length: ContainerLength, auto, none, stretch };
 
 pub const GeneratedTarget = enum { before, after, first_letter, placeholder };
 pub const directPunctuation = @import("unicode_punctuation.zig").directPunctuation;
@@ -118,7 +120,7 @@ pub const BackgroundClip = enum { border_box, padding_box, content_box };
 pub const Filter = enum { none };
 
 pub const Translate = @import("translate_values.zig");
-pub const Position = enum { static, relative, absolute };
+pub const Position = enum { static, relative, absolute, sticky };
 pub const Offset = union(enum) { auto, px: i32, percent: i32, length_percentage: font.LengthPercentage };
 pub const Stack = union(enum) { auto, level: i32 };
 pub const Overflow = enum {
@@ -177,7 +179,7 @@ pub const BorderCollapse = enum { separate, collapse };
 pub const CaptionSide = enum { top, bottom };
 /// Canonical computed CSS value. Native theme selection is a separate step.
 pub const Appearance = enum { none, auto, button };
-pub const ContainerType = enum { normal, inline_size };
+pub const ContainerType = enum { normal, inline_size, size };
 
 pub const Style = struct {
     vertical_align: ?VerticalAlign = null,
@@ -2104,7 +2106,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         ColumnRuleColor => try parseBorderColor(value),
         Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) try Translate.list(value) else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
-        ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "initial", .normal }, .{ "unset", .normal } }),
+        ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "size", .size }, .{ "initial", .normal }, .{ "unset", .normal } }),
         Appearance => try keyword(value, Appearance, &.{ .{ "none", .none }, .{ "auto", .auto }, .{ "button", .button }, .{ "initial", .none }, .{ "unset", .none } }),
         Filter => try keyword(value, Filter, &.{.{ "none", .none }}),
         TextDecorationColor => if (std.ascii.eqlIgnoreCase(value, "currentcolor")) .current_color else ink: {
@@ -2116,7 +2118,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         },
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
         Overflow => try overflowValue(value),
-        Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute } }),
+        Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute }, .{ "sticky", .sticky } }),
         PaddingLength => blk: {
             if (!std.mem.endsWith(u8, value, "%")) break :blk .{ .px = try pixels(value, true) };
             const percent = font.number(value[0 .. value.len - 1]) orelse return error.UnsupportedValue;
@@ -3352,6 +3354,33 @@ fn parseDeclarations(body: []const u8) ParseError!Declarations {
     return parseDeclarationsWithStorage(body, null, false);
 }
 
+fn containerLength(raw: []const u8) ?ContainerLength {
+    const value = LineHeight.singleToken(raw) catch return null;
+    for ([_]struct { []const u8, ContainerAxis }{
+        .{ "cqw", .inline_axis }, .{ "cqi", .inline_axis },
+        .{ "cqh", .block_axis },  .{ "cqb", .block_axis },
+        .{ "cqmin", .min_axis },  .{ "cqmax", .max_axis },
+    }) |unit| {
+        if (value.len <= unit[0].len or !std.ascii.eqlIgnoreCase(value[value.len - unit[0].len ..], unit[0])) continue;
+        const units = font.number(value[0 .. value.len - unit[0].len]) orelse return null;
+        if (units < 0 or units > 32768) return null;
+        return .{ .axis = unit[1], .units = units };
+    }
+    return null;
+}
+
+/// First-frame containment only permits inline definite pixel heights. The
+/// actual inline declaration still enters normal cascade ordering.
+pub fn definiteInlineHostHeight(raw: []const u8) bool {
+    var entries: DeclarationEntries = .{ .rest = raw };
+    const first = (entries.next() catch return false) orelse return false;
+    const entry = DeclarationEntry.split(first) catch return false;
+    if (!std.ascii.eqlIgnoreCase(entry.name, "height")) return false;
+    if ((entries.next() catch return false) != null) return false;
+    const height = parseLonghand("height", entry.value) catch return false;
+    return height == .px;
+}
+
 fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool) ParseError!Declarations {
     @setEvalBranchQuota(10000);
     var declarations: Declarations = .{};
@@ -3423,6 +3452,12 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         if (!deferred and try definitelyInvalidBoxSize(name, value)) continue;
         const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
         if (!containers and std.ascii.eqlIgnoreCase(name, "container-type")) return error.UnsupportedProperty;
+        if (containers and !deferred and std.ascii.eqlIgnoreCase(name, "height")) {
+            if (containerLength(value)) |cq| {
+                declarations.put("height", fieldIndex("height"), Height{ .container_length = cq }, important);
+                continue;
+            }
+        }
         if (std.ascii.eqlIgnoreCase(name, "font")) {
             if (deferred) return error.UnsupportedValue;
             try putFontShorthand(&declarations, value, important);
@@ -4146,7 +4181,8 @@ test "relative and absolute widths share a declaration slot and cascade normally
     const elem: Element = .{ .tag = "button", .id = "go" };
     const computed = try sheet.computeWithContext(elem, &.{}, "width:50%;min-width:0");
     try std.testing.expectEqual(Style{ .width = .{ .px = 90 }, .min_width = .{ .px = 0 }, .max_width = .{ .percent = 75 } }, computed);
-    try std.testing.expectError(error.UnsupportedValue, parse("button{width:12.5%}"));
+    const fractional = try (try parse("button{width:12.5%}")).compute(elem);
+    try std.testing.expectEqual(@as(?Width, .{ .fractional_percent = .{ .significand = 125, .scale = 1 } }), fractional.width);
     try std.testing.expectEqual(@as(?Width, null), (try (try parse("button{min-width:-10%}")).compute(elem)).min_width);
     try std.testing.expect(!supportsDeclaration("min-width:-10%"));
 }
@@ -4994,7 +5030,9 @@ test "flex and gap shorthands resolve variables as one recipe with real font bas
 }
 
 test "unsupported flex properties and gap effects refuse rather than falling through ordinary layout" {
-    for ([_][]const u8{ "display:inline-flex", "gap:12%", "row-gap:calc(10px + 4%)", "justify-content:safe center", "align-items:last baseline" }) |unsupported| {
+    const inline_flex = try (try parse("span{display:inline-flex}")).compute(.{ .tag = "span" });
+    try std.testing.expectEqual(@as(?Display, .inline_flex), inline_flex.display);
+    for ([_][]const u8{ "gap:12%", "row-gap:calc(10px + 4%)", "justify-content:safe center", "align-items:last baseline" }) |unsupported| {
         try std.testing.expectError(error.UnsupportedValue, checkInline(unsupported));
     }
     for ([_][]const u8{ "flex:1 2 3 4", "flex-grow:-2", "order:1.1", "flex-shrink:negative", "flex-basis:max-content" }) |unsupported| {

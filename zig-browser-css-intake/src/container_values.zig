@@ -63,6 +63,14 @@ pub const Query = struct {
     op: Operator = .one,
     negated: bool = false,
 
+    /// Physical height eligibility in the renderer's horizontal writing-mode scope.
+    pub fn needsBlockAxis(self: Query) bool {
+        for (self.atoms[0..self.count]) |atom| {
+            if (atom.axis.physical(.horizontal) == .height) return true;
+        }
+        return false;
+    }
+
     pub fn evaluate(self: Query, ancestors: []const Ancestor, root_font_px: ?f64) State {
         if (ancestors.len > max_ancestors or self.count == 0 or self.count > max_atoms) return .unknown;
         for (ancestors) |ancestor| {

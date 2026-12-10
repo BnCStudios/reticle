@@ -174,6 +174,23 @@ pub fn build(b: *std.Build) void {
     native_css_step.dependOn(&native_css.step);
 
     const styled_baseline = b.option([]const u8, "styled-baseline", "Immutable prior zig-styled-browser for controlled boundary comparisons") orelse "";
+    const retention_dir = "../zig-browser-compliance-v5/standards/";
+    const render_retention = b.addSystemCommand(&.{ python, "-B" });
+    render_retention.addFileArg(b.path(retention_dir ++ "move37-container-v79/diff-optout.py"));
+    render_retention.addArg("--ledger");
+    render_retention.addFileArg(b.path(retention_dir ++ "goal-css77/render-retention.json.gz"));
+    render_retention.addArgs(&.{ "--wpt", wpt_source, "--baseline" });
+    render_retention.addFileArg(.{ .cwd_relative = styled_baseline });
+    render_retention.addArg("--candidate");
+    render_retention.addFileArg(.{ .cwd_relative = styled_candidate });
+    render_retention.addArgs(&.{ "--jobs", b.fmt("{d}", .{css_jobs}), "--output" });
+    const retention_report = render_retention.addOutputFileArg("static-render-retention.json");
+    // The driver verifies the Git object ID of every WPT input. Do not reuse a
+    // cached result when the extracted corpus (or the system font) has changed.
+    render_retention.has_side_effects = true;
+    const retain_renders = b.step("test-static-render-retention", "Check 2067 pinned default-profile inputs against the prior native renderer");
+    retain_renders.dependOn(&b.addInstallFileWithDir(retention_report, .prefix, "upstream/static-render-retention.json").step);
+
     const snapshot_nodes_gate = b.addSystemCommand(&.{
         python,          "--",                                   "../zig-browser-compliance-v5/standards/document_nodes_v20.py",
         "--chromium",    browser,                                "--old-zig",

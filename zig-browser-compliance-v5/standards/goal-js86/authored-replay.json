@@ -1,0 +1,768 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "e5ed0aca2f77b645ae42b6e452abbe83a3f385c6e3a86d8e14d458e324fd34b6",
+  "modes": 40,
+  "matches": 40,
+  "results": [
+    {
+      "id": "string-own-keys-integer-sort-before-length::sloppy",
+      "source": "const s=new String('ab');s[9]='i';s.z=6;s[4]='y';Object.getOwnPropertyNames(s).join(',')==='0,1,4,9,length,z'&&Object.keys(s).join(',')==='0,1,4,9,z';",
+      "target": true,
+      "chromium": {
+        "id": "string-own-keys-integer-sort-before-length::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-own-keys-integer-sort-before-length::strict",
+      "source": "\"use strict\";\nconst s=new String('ab');s[9]='i';s.z=6;s[4]='y';Object.getOwnPropertyNames(s).join(',')==='0,1,4,9,length,z'&&Object.keys(s).join(',')==='0,1,4,9,z';",
+      "target": true,
+      "chromium": {
+        "id": "string-own-keys-integer-sort-before-length::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-utf16-index-vs-code-point::sloppy",
+      "source": "const d=Object.getOwnPropertyDescriptors(new String('\ud83d\ude00'));d.length.value===2&&d[0].value.charCodeAt(0)===55357&&d[1].value.charCodeAt(0)===56832&&d[0].enumerable&&!d[0].configurable&&!d[0].writable;",
+      "target": true,
+      "chromium": {
+        "id": "string-utf16-index-vs-code-point::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-utf16-index-vs-code-point::strict",
+      "source": "\"use strict\";\nconst d=Object.getOwnPropertyDescriptors(new String('\ud83d\ude00'));d.length.value===2&&d[0].value.charCodeAt(0)===55357&&d[1].value.charCodeAt(0)===56832&&d[0].enumerable&&!d[0].configurable&&!d[0].writable;",
+      "target": true,
+      "chromium": {
+        "id": "string-utf16-index-vs-code-point::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-own-define-same-value-and-reject-incompatible::sloppy",
+      "source": "const s=new String('ab');const accepted=Reflect.defineProperty(s,0,{value:'a',enumerable:true});const denied=Reflect.defineProperty(s,0,{value:'x'});accepted&&!denied&&!Reflect.deleteProperty(s,0)&&s[0]==='a';",
+      "target": true,
+      "chromium": {
+        "id": "string-own-define-same-value-and-reject-incompatible::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-own-define-same-value-and-reject-incompatible::strict",
+      "source": "\"use strict\";\nconst s=new String('ab');const accepted=Reflect.defineProperty(s,0,{value:'a',enumerable:true});const denied=Reflect.defineProperty(s,0,{value:'x'});accepted&&!denied&&!Reflect.deleteProperty(s,0)&&s[0]==='a';",
+      "target": true,
+      "chromium": {
+        "id": "string-own-define-same-value-and-reject-incompatible::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-copy-keeps-order-and-new-descriptors::sloppy",
+      "source": "const s=new String('a');s.b=4;s[3]='z';const dest=Object.assign({},s);Object.keys(dest).join(',')==='0,3,b'&&dest[3]==='z'&&Object.getOwnPropertyDescriptor(dest,0).writable;",
+      "target": true,
+      "chromium": {
+        "id": "string-copy-keeps-order-and-new-descriptors::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-copy-keeps-order-and-new-descriptors::strict",
+      "source": "\"use strict\";\nconst s=new String('a');s.b=4;s[3]='z';const dest=Object.assign({},s);Object.keys(dest).join(',')==='0,3,b'&&dest[3]==='z'&&Object.getOwnPropertyDescriptor(dest,0).writable;",
+      "target": true,
+      "chromium": {
+        "id": "string-copy-keeps-order-and-new-descriptors::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-descriptor-source-converts-before-mutation::sloppy",
+      "source": "const out={};let failed=false;try{Object.defineProperties(out,'abc');}catch(e){failed=e instanceof TypeError;}failed&&Object.keys(out).length===0;",
+      "target": true,
+      "chromium": {
+        "id": "string-descriptor-source-converts-before-mutation::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-descriptor-source-converts-before-mutation::strict",
+      "source": "\"use strict\";\nconst out={};let failed=false;try{Object.defineProperties(out,'abc');}catch(e){failed=e instanceof TypeError;}failed&&Object.keys(out).length===0;",
+      "target": true,
+      "chromium": {
+        "id": "string-descriptor-source-converts-before-mutation::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "array-length-conversion-is-observed-twice::sloppy",
+      "source": "const a=[1,2,3];let n=0;const len={valueOf(){n++;return n===1?4:2;}};let bad=false;try{Object.defineProperty(a,'length',{value:len});}catch(e){bad=e instanceof RangeError;}bad&&n===2&&a.length===3;",
+      "target": true,
+      "chromium": {
+        "id": "array-length-conversion-is-observed-twice::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "array-length-conversion-is-observed-twice::strict",
+      "source": "\"use strict\";\nconst a=[1,2,3];let n=0;const len={valueOf(){n++;return n===1?4:2;}};let bad=false;try{Object.defineProperty(a,'length',{value:len});}catch(e){bad=e instanceof RangeError;}bad&&n===2&&a.length===3;",
+      "target": true,
+      "chromium": {
+        "id": "array-length-conversion-is-observed-twice::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "array-length-mutates-between-coercions::sloppy",
+      "source": "const a=[1,2,3];let n=0;const len={valueOf(){if(++n===2)a[4]=5;return 2;}};Object.defineProperty(a,'length',{value:len});n===2&&a.length===2&&!(4 in a);",
+      "target": true,
+      "chromium": {
+        "id": "array-length-mutates-between-coercions::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "array-length-mutates-between-coercions::strict",
+      "source": "\"use strict\";\nconst a=[1,2,3];let n=0;const len={valueOf(){if(++n===2)a[4]=5;return 2;}};Object.defineProperty(a,'length',{value:len});n===2&&a.length===2&&!(4 in a);",
+      "target": true,
+      "chromium": {
+        "id": "array-length-mutates-between-coercions::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "array-length-shrink-keeps-higher-deletions-and-readonly-on-failure::sloppy",
+      "source": "const a=[1,2,3,4];Object.defineProperty(a,2,{configurable:false});let bad=false;try{Object.defineProperty(a,'length',{value:1,writable:false});}catch(e){bad=e instanceof TypeError;}bad&&a.length===3&&!(3 in a)&&!Object.getOwnPropertyDescriptor(a,'length').writable;",
+      "target": true,
+      "chromium": {
+        "id": "array-length-shrink-keeps-higher-deletions-and-readonly-on-failure::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "array-length-shrink-keeps-higher-deletions-and-readonly-on-failure::strict",
+      "source": "\"use strict\";\nconst a=[1,2,3,4];Object.defineProperty(a,2,{configurable:false});let bad=false;try{Object.defineProperty(a,'length',{value:1,writable:false});}catch(e){bad=e instanceof TypeError;}bad&&a.length===3&&!(3 in a)&&!Object.getOwnPropertyDescriptor(a,'length').writable;",
+      "target": true,
+      "chromium": {
+        "id": "array-length-shrink-keeps-higher-deletions-and-readonly-on-failure::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "actual-array-push-observes-inherited-setter::sloppy",
+      "source": "let seen=0;const p={};Object.defineProperty(p,0,{set(v){seen=v;}});const a=[];Object.setPrototypeOf(a,p);Array.prototype.push.call(a,7)===1&&a.length===1&&seen===7&&!Object.hasOwn(a,0);",
+      "target": true,
+      "chromium": {
+        "id": "actual-array-push-observes-inherited-setter::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "actual-array-push-observes-inherited-setter::strict",
+      "source": "\"use strict\";\nlet seen=0;const p={};Object.defineProperty(p,0,{set(v){seen=v;}});const a=[];Object.setPrototypeOf(a,p);Array.prototype.push.call(a,7)===1&&a.length===1&&seen===7&&!Object.hasOwn(a,0);",
+      "target": true,
+      "chromium": {
+        "id": "actual-array-push-observes-inherited-setter::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "actual-array-pop-reads-getter-before-denied-deletion::sloppy",
+      "source": "let seen=0;const a=[1,2];Object.defineProperty(a,1,{get(){seen++;return 6;},configurable:false});let bad=false;try{a.pop();}catch(e){bad=e instanceof TypeError;}bad&&seen===1&&a.length===2;",
+      "target": true,
+      "chromium": {
+        "id": "actual-array-pop-reads-getter-before-denied-deletion::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "actual-array-pop-reads-getter-before-denied-deletion::strict",
+      "source": "\"use strict\";\nlet seen=0;const a=[1,2];Object.defineProperty(a,1,{get(){seen++;return 6;},configurable:false});let bad=false;try{a.pop();}catch(e){bad=e instanceof TypeError;}bad&&seen===1&&a.length===2;",
+      "target": true,
+      "chromium": {
+        "id": "actual-array-pop-reads-getter-before-denied-deletion::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "actual-array-shift-honors-write-then-abrupt-delete::sloppy",
+      "source": "let seen=0;const a=[1,2];Object.defineProperty(a,0,{set(v){seen=v;}});Object.defineProperty(a,1,{configurable:false});let bad=false;try{a.shift();}catch(e){bad=e instanceof TypeError;}bad&&seen===2&&a.length===2;",
+      "target": true,
+      "chromium": {
+        "id": "actual-array-shift-honors-write-then-abrupt-delete::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "actual-array-shift-honors-write-then-abrupt-delete::strict",
+      "source": "\"use strict\";\nlet seen=0;const a=[1,2];Object.defineProperty(a,0,{set(v){seen=v;}});Object.defineProperty(a,1,{configurable:false});let bad=false;try{a.shift();}catch(e){bad=e instanceof TypeError;}bad&&seen===2&&a.length===2;",
+      "target": true,
+      "chromium": {
+        "id": "actual-array-shift-honors-write-then-abrupt-delete::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "reverse-delete-precedes-denied-creation::sloppy",
+      "source": "const a=[5,,,];Object.preventExtensions(a);let bad=false;try{a.reverse();}catch(e){bad=e instanceof TypeError;}bad&&!Object.hasOwn(a,0)&&!Object.hasOwn(a,2);",
+      "target": true,
+      "chromium": {
+        "id": "reverse-delete-precedes-denied-creation::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "reverse-delete-precedes-denied-creation::strict",
+      "source": "\"use strict\";\nconst a=[5,,,];Object.preventExtensions(a);let bad=false;try{a.reverse();}catch(e){bad=e instanceof TypeError;}bad&&!Object.hasOwn(a,0)&&!Object.hasOwn(a,2);",
+      "target": true,
+      "chromium": {
+        "id": "reverse-delete-precedes-denied-creation::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "array-fill-coercion-can-lock-destination::sloppy",
+      "source": "const a=[1,2,3];let denied=false;const start={valueOf(){Object.defineProperty(a,1,{writable:false});return 0;}};try{a.fill(7,start);}catch(e){denied=e instanceof TypeError;}denied&&a[0]===7&&a[1]===2&&a[2]===3;",
+      "target": true,
+      "chromium": {
+        "id": "array-fill-coercion-can-lock-destination::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "array-fill-coercion-can-lock-destination::strict",
+      "source": "\"use strict\";\nconst a=[1,2,3];let denied=false;const start={valueOf(){Object.defineProperty(a,1,{writable:false});return 0;}};try{a.fill(7,start);}catch(e){denied=e instanceof TypeError;}denied&&a[0]===7&&a[1]===2&&a[2]===3;",
+      "target": true,
+      "chromium": {
+        "id": "array-fill-coercion-can-lock-destination::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "ordinary-constructor-this-prototype-and-return-override::sloppy",
+      "source": "function C(x){this.x=x;if(x===2)return {replacement:true};}C.prototype.z=4;const a=new C(1);const b=new C(2);a.x===1&&a.z===4&&a.constructor===C&&(a instanceof C)&&b.replacement&&!(b instanceof C);",
+      "target": true,
+      "chromium": {
+        "id": "ordinary-constructor-this-prototype-and-return-override::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "ordinary-constructor-this-prototype-and-return-override::strict",
+      "source": "\"use strict\";\nfunction C(x){this.x=x;if(x===2)return {replacement:true};}C.prototype.z=4;const a=new C(1);const b=new C(2);a.x===1&&a.z===4&&a.constructor===C&&(a instanceof C)&&b.replacement&&!(b instanceof C);",
+      "target": true,
+      "chromium": {
+        "id": "ordinary-constructor-this-prototype-and-return-override::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "ordinary-constructor-live-prototype-replacement::sloppy",
+      "source": "const C=function(){};const old=new C();C.prototype={y:5};const item=new C();item.y===5&&Object.getPrototypeOf(item)===C.prototype&&!(old instanceof C)&&(item instanceof C)&&C.name==='C';",
+      "target": true,
+      "chromium": {
+        "id": "ordinary-constructor-live-prototype-replacement::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "ordinary-constructor-live-prototype-replacement::strict",
+      "source": "\"use strict\";\nconst C=function(){};const old=new C();C.prototype={y:5};const item=new C();item.y===5&&Object.getPrototypeOf(item)===C.prototype&&!(old instanceof C)&&(item instanceof C)&&C.name==='C';",
+      "target": true,
+      "chromium": {
+        "id": "ordinary-constructor-live-prototype-replacement::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "ordinary-constructor-falls-back-for-primitive-prototype::sloppy",
+      "source": "function C(){}C.prototype=123;const x=new C();let bad=false;try{x instanceof C;}catch(e){bad=e instanceof TypeError;}bad&&Object.getPrototypeOf(x)===Object.prototype;",
+      "target": true,
+      "chromium": {
+        "id": "ordinary-constructor-falls-back-for-primitive-prototype::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "ordinary-constructor-falls-back-for-primitive-prototype::strict",
+      "source": "\"use strict\";\nfunction C(){}C.prototype=123;const x=new C();let bad=false;try{x instanceof C;}catch(e){bad=e instanceof TypeError;}bad&&Object.getPrototypeOf(x)===Object.prototype;",
+      "target": true,
+      "chromium": {
+        "id": "ordinary-constructor-falls-back-for-primitive-prototype::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "reflect-construct-live-new-target-prototype-after-arg-getter::sloppy",
+      "source": "function C(x){this.x=x;}function N(){}const args={length:1};Object.defineProperty(args,0,{get(){N.prototype={a:8};return 7;}});const result=Reflect.construct(C,args,N);result.x===7&&result.a===8&&(result instanceof N)&&!(result instanceof C);",
+      "target": true,
+      "chromium": {
+        "id": "reflect-construct-live-new-target-prototype-after-arg-getter::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "reflect-construct-live-new-target-prototype-after-arg-getter::strict",
+      "source": "\"use strict\";\nfunction C(x){this.x=x;}function N(){}const args={length:1};Object.defineProperty(args,0,{get(){N.prototype={a:8};return 7;}});const result=Reflect.construct(C,args,N);result.x===7&&result.a===8&&(result instanceof N)&&!(result instanceof C);",
+      "target": true,
+      "chromium": {
+        "id": "reflect-construct-live-new-target-prototype-after-arg-getter::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "arrow-is-not-constructor-before-reading-argument-list::sloppy",
+      "source": "const fn=()=>1;let reads=0;const args={};Object.defineProperty(args,'length',{get(){reads++;return 0;}});let bad=false;try{Reflect.construct(fn,args);}catch(e){bad=e instanceof TypeError;}bad&&reads===0&&fn.name==='fn';",
+      "target": true,
+      "chromium": {
+        "id": "arrow-is-not-constructor-before-reading-argument-list::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "arrow-is-not-constructor-before-reading-argument-list::strict",
+      "source": "\"use strict\";\nconst fn=()=>1;let reads=0;const args={};Object.defineProperty(args,'length',{get(){reads++;return 0;}});let bad=false;try{Reflect.construct(fn,args);}catch(e){bad=e instanceof TypeError;}bad&&reads===0&&fn.name==='fn';",
+      "target": true,
+      "chromium": {
+        "id": "arrow-is-not-constructor-before-reading-argument-list::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "function-own-method-keeps-callable-receiver::sloppy",
+      "source": "function f(){}; f.call=function(){return this===f;};f.call();",
+      "target": true,
+      "chromium": {
+        "id": "function-own-method-keeps-callable-receiver::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "function-own-method-keeps-callable-receiver::strict",
+      "source": "\"use strict\";\nfunction f(){}; f.call=function(){return this===f;};f.call();",
+      "target": true,
+      "chromium": {
+        "id": "function-own-method-keeps-callable-receiver::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "function-define-properties-honors-live-descriptor-source::sloppy",
+      "source": "function f(x){};f.x={value:5};const o=Object.defineProperties({},f);o.x===5&&!Object.getOwnPropertyDescriptor(o,'x').writable;",
+      "target": true,
+      "chromium": {
+        "id": "function-define-properties-honors-live-descriptor-source::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "function-define-properties-honors-live-descriptor-source::strict",
+      "source": "\"use strict\";\nfunction f(x){};f.x={value:5};const o=Object.defineProperties({},f);o.x===5&&!Object.getOwnPropertyDescriptor(o,'x').writable;",
+      "target": true,
+      "chromium": {
+        "id": "function-define-properties-honors-live-descriptor-source::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    }
+  ]
+}

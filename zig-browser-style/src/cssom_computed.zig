@@ -108,7 +108,7 @@ pub const Result = struct {
     computed_roundtrip: S = .{},
 };
 
-const Mode = enum { identity, justification, text_justify, wrap, length, gap, indent, font_size, font_weight, factor, opacity, integer, color_scheme, decor_line, underline_position, font_style, list_style_type, time_list, clip_rect, scroll_spacing, extra };
+const Mode = enum { identity, container_value, justification, text_justify, wrap, length, gap, indent, font_size, font_stretch, line_height, font_weight, factor, opacity, integer, color_scheme, decor_line, underline_position, font_style, list_style_type, time_list, clip_rect, scroll_spacing, extra };
 const Property = struct { name: []const u8, initial: []const u8, inherited: bool = false, mode: Mode = .identity };
 const properties = [_]Property{
     .{ .name = "clip", .initial = "auto", .mode = .clip_rect },
@@ -141,6 +141,8 @@ const properties = [_]Property{
     .{ .name = "flex-shrink", .initial = "1", .mode = .factor },
     .{ .name = "font-style", .initial = "normal", .inherited = true, .mode = .font_style },
     .{ .name = "font-size", .initial = "16px", .inherited = true, .mode = .font_size },
+    .{ .name = "line-height", .initial = "normal", .inherited = true, .mode = .line_height },
+    .{ .name = "font-stretch", .initial = "100%", .inherited = true, .mode = .font_stretch },
     .{ .name = "font-weight", .initial = "400", .inherited = true, .mode = .font_weight },
     .{ .name = "font-kerning", .initial = "auto", .inherited = true },
     .{ .name = "font-optical-sizing", .initial = "auto", .inherited = true },
@@ -232,6 +234,7 @@ fn word(raw: []const u8, list: []const u8) ?[]const u8 {
     return null;
 }
 fn property(name: []const u8) ?Property {
+    if (values.containerInitial(name)) |initial| return .{ .name = name, .initial = initial, .mode = .container_value };
     if (same(name, "border-shape")) return .{ .name = name, .initial = "none", .mode = .extra };
     if (values.cornerShapeArity(name) != null) return .{ .name = name, .initial = "superellipse(1)", .mode = .extra };
     if (values.gapRuleInitial(name)) |initial| return .{ .name = name, .initial = initial, .mode = .extra };
@@ -370,9 +373,10 @@ fn contains(raw: []const u8, token: []const u8) bool {
 }
 
 fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
-    if (raw.len > values.max_input or (p.mode != .extra and std.mem.indexOfScalar(u8, raw, '\\') != null) or contains(raw, "var(") or contains(raw, "env(")) return error.Unsupported;
+    if (raw.len > values.max_input or (p.mode != .extra and p.mode != .container_value and std.mem.indexOfScalar(u8, raw, '\\') != null) or contains(raw, "var(") or contains(raw, "env(")) return error.Unsupported;
     return switch (p.mode) {
         .time_list => values.timeValueWithContext(raw, p.name, ctx),
+        .container_value => values.containerValue(p.name, raw),
         .clip_rect => values.computeClipRect(raw, ctx),
         .scroll_spacing => values.computedScrollSpacing(p.name, raw, ctx),
         .extra => if (same(p.name, "border-shape")) values.borderShapeValue(raw, ctx) else if (values.cornerShapeArity(p.name) != null) values.cornerShapeValue(p.name, raw, ctx) else if (values.gapRuleInitial(p.name) != null) values.gapRuleValue(p.name, raw, ctx) else Extra.compute(p.name, raw, ctx, null),
@@ -390,6 +394,8 @@ fn ordinary(p: Property, raw: []const u8, ctx: values.LengthContext) Fault!S {
             break :blk values.resolveLength(raw, ctx, !same(p.name, "text-underline-offset") and !same(p.name, "letter-spacing") and !same(p.name, "word-spacing") and !same(p.name, "text-decoration-thickness"), null);
         },
         .font_size => fontSize(raw, ctx),
+        .line_height => values.computedLineHeight(raw, ctx),
+        .font_stretch => values.fontStretchValue(raw, ctx),
         .gap, .indent => blk: {
             const syntax = try canonical(p, raw);
             const list = try pieces(syntax.slice());
@@ -543,7 +549,7 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const contextual_timing = prop.mode == .time_list or same(prop.name, "animation-iteration-count");
     // These evaluators share finite typed math and can resolve cqw
     // against a witnessed, definite content width on an eligible ancestor.
-    const query_basis = active_filter or transform or contextual_timing or values.gridPlacementName(prop.name) or word(prop.name, "perspective -webkit-perspective border-image-outset border-image-slice border-image-width " ++
+    const query_basis = prop.mode == .font_stretch or prop.mode == .line_height or active_filter or transform or contextual_timing or values.gridPlacementName(prop.name) or word(prop.name, "perspective -webkit-perspective border-image-outset border-image-slice border-image-width " ++
         "counter-increment counter-reset counter-set font-feature-settings font-variation-settings zoom tab-size flex " ++
         "transition-timing-function animation-timing-function") != null;
     // Each helper leaves a target inline declaration behind. An admitted family
@@ -652,6 +658,14 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
             return Extra.compute(prop.name, input(raw), lengths, basis);
         }
         parent_style = if (prop.mode == .font_size) node_font else cascadeValue(prop, chosen, parent_style, lengths) catch |err| return if (node + 1 == path.count) err else error.Unsupported;
+        if (prop.mode == .line_height and node + 1 == path.count) {
+            if (number(parent_style.slice())) |multiplier| {
+                var resolved: S = .{};
+                try resolved.num(multiplier * lengths.em);
+                try resolved.add("px");
+                return resolved;
+            }
+        }
         parent_font = node_font;
     }
     if (values.isTransformOrigin(prop.name) and lookupWide(input(raw)) != null) {
@@ -1036,4 +1050,43 @@ test "indexed environment lookups preserve supplied scalar values and exact fall
     try check("margin-left", "calc(100px + env(safe-area-inset-top 0))", context, "0px");
     try check("margin-left", "env(unknown 0 1, env(safe-area-inset-left))", context, "5px");
     try std.testing.expectEqual(Status.unsupported, computed("margin-left", "env(safe-area-inset-top)", .{}).status);
+}
+
+test "computed line height freezes percentages but inherits unitless factors" {
+    const setup = [_]Declaration{
+        .{ .selector = "body", .property = "font-size", .value = "40px" },
+        .{ .selector = "#target", .property = "font-size", .value = "20px" },
+        .{ .selector = "body", .property = "line-height", .value = "calc(1.5 + .5)" },
+    };
+    try check("line-height", "inherit", .{ .setup = &setup }, "40px");
+    var percent = setup;
+    percent[2].value = "calc(100% + 5px)";
+    try check("line-height", "inherit", .{ .setup = &percent }, "45px");
+    try check("line-height", "calc(5px - 1em)", .{ .setup = &setup }, "0px");
+    try check("line-height", ".5%", .{ .setup = &setup }, "0px");
+    try check("line-height", "137.5%", .{ .setup = &setup }, "27.4px");
+    try check("line-height", "calc(.5%)", .{ .setup = &setup }, "0px");
+    try check("line-height", "calc(.5% + 0px)", .{ .setup = &setup }, "0.1px");
+    try check("line-height", "min(137.5%, 200%)", .{ .setup = &setup }, "27.4px");
+    try check("line-height", "normal", .{ .setup = &setup }, "normal");
+    try std.testing.expectEqual(Status.invalid, computed("line-height", "-.1", .{}).status);
+}
+
+test "container CSSOM initial and inherit do not turn noninherited declarations into inherited ones" {
+    const ctx: Context = .{ .setup = &.{.{ .selector = "body", .property = "container", .value = "Parent / size" }} };
+    try check("container", "inherit", ctx, "Parent / size");
+    try check("container", "unset", ctx, "none");
+    try check("container-type", "scroll-state size", .{}, "size scroll-state");
+    try check("container-name", "\\!Query FoO", .{}, "\\!Query FoO");
+}
+
+test "font stretch computes keywords and contextual percentages on an explicit query container" {
+    const a: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
+        .{ .selector = "#container", .property = "container-type", .value = "inline-size" },
+        .{ .selector = "#container", .property = "width", .value = "100px" },
+        .{ .selector = "#container", .property = "font-stretch", .value = "extra-condensed" },
+    } };
+    try check("font-stretch", "inherit", a, "62.5%");
+    try check("font-stretch", "calc(-50%)", .{}, "0%");
+    try check("font-stretch", "calc(100% + (5% * sign(2cqw - 10px)))", a, "95%");
 }

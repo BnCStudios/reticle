@@ -8,7 +8,14 @@ const raw_plan = @import("rule_plan.zig");
 
 pub const max_hosts = 8;
 
-pub const Host = struct { source_node: usize, width: layout.InlineMeasurement };
+pub const BlockMeasurement = struct { content_px: u32, border_box_px: u32 };
+pub const Host = struct {
+    source_node: usize,
+    width: layout.InlineMeasurement,
+    // A definite size-contained host is independent of descendant layout.
+    // An inline-size host deliberately carries no block-axis witness.
+    block: ?BlockMeasurement = null,
+};
 pub const Receipt = struct {
     generation: u32,
     owner: u32,
@@ -103,29 +110,60 @@ pub const Stage = struct {
 pub const Subject = struct {
     stage: *Stage,
     eligible_host: ?Host,
+    block_host: ?Host = null,
     root_font_px: ?f64,
 
     pub fn frontier(self: *Subject, sheet: *const cascade.Program) cascade.RuleFrontier {
         return .{ .program = sheet, .generation = self.stage.generation, .ctx = self, .state = state };
     }
+    /// cqmin/cqmax compare the two axis lengths separately. They may
+    /// legitimately come from different eligible ancestors.
+    pub fn height(self: *const Subject, length: cascade.ContainerLength) !u32 {
+        const inline_host = self.eligible_host;
+        const block_host = self.block_host;
+        const inline_px: ?f64 = if (inline_host) |host| measure: {
+            if (host.width.generation != self.stage.generation) return error.UnprovenContainerFrame;
+            break :measure @as(f64, @floatFromInt(host.width.content_px64)) / layout.subpixels_per_px;
+        } else null;
+        const block_px: ?f64 = if (block_host) |host| measure: {
+            if (host.width.generation != self.stage.generation or host.block == null) return error.UnprovenContainerFrame;
+            break :measure @floatFromInt(host.block.?.content_px);
+        } else null;
+        const used = switch (length.axis) {
+            .inline_axis => inline_px,
+            .block_axis => block_px,
+            .min_axis => @min(inline_px orelse return error.UnprovenContainerFrame, block_px orelse return error.UnprovenContainerFrame),
+            .max_axis => @max(inline_px orelse return error.UnprovenContainerFrame, block_px orelse return error.UnprovenContainerFrame),
+        } orelse return error.UnprovenContainerFrame;
+        // Restrict the existing whole-pixel preferred-height renderer.
+        // Compare the mathematical result with the browser's float path
+        // and refuse instead of truncating an unproved fractional result.
+        const exact = used * length.units / 100;
+        const rounded: f32 = @as(f32, @floatCast(used)) * @as(f32, @floatCast(length.units)) / 100;
+        if (!std.math.isFinite(exact) or exact < 0 or exact > layout.max_viewport_axis or
+            @trunc(exact) != exact or exact != @as(f64, rounded)) return error.UnprovenContainerFrame;
+        return @intFromFloat(exact);
+    }
+
     fn state(ptr: *const anyopaque, identity: cascade.RuleIdentity) cascade.RuleState {
         const self: *Subject = @ptrCast(@alignCast(@constCast(ptr)));
         for (self.stage.rules[0..self.stage.count]) |slot| {
             if (slot.identity.ordinal != identity.ordinal) continue;
             if (!std.meta.eql(slot.identity, identity)) return .unproven;
-            const host = self.eligible_host orelse return .unproven;
-            if (host.width.generation != self.stage.generation) return .unproven;
-            const width = @as(f64, @floatFromInt(host.width.content_px64)) / layout.subpixels_per_px;
-            // Both syntactic scopes apply to this same element, rather
-            // than recursively querying the container chosen by another.
-            // A false guard never masks a separate unproved axis/context.
-            const ancestor: values.Ancestor = .{
-                .containment = .inline_size,
-                .content_box = .{ .width = width, .height = std.math.nan(f64) },
-            };
             var all_match = true;
             for (slot.scopes.entries()) |scope| {
-                switch (self.stage.queries[scope].evaluate(&.{ancestor}, self.root_font_px)) {
+                const query = self.stage.queries[scope];
+                const host = (if (query.needsBlockAxis()) self.block_host else self.eligible_host) orelse return .unproven;
+                if (host.width.generation != self.stage.generation) return .unproven;
+                const width = @as(f64, @floatFromInt(host.width.content_px64)) / layout.subpixels_per_px;
+                const height_px: f64 = if (host.block) |block| @floatFromInt(block.content_px) else std.math.nan(f64);
+                // The selected ancestor is independently eligible for all
+                // axes in this scope. A false guard never hides an unproved scope.
+                const ancestor: values.Ancestor = .{
+                    .containment = if (host.block != null) .size else .inline_size,
+                    .content_box = .{ .width = width, .height = height_px },
+                };
+                switch (query.evaluate(&.{ancestor}, self.root_font_px)) {
                     .unknown => return .unproven,
                     .does_not_match => all_match = false,
                     .matches => {},

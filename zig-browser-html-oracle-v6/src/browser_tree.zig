@@ -1,7 +1,8 @@
 const std = @import("std");
 const dom = @import("dom");
 const token = @import("tokenizer.zig");
-const refs = @import("text_refs.zig");
+pub const character_refs = @import("text_refs.zig");
+const refs = character_refs;
 pub const byte_input = @import("html_bytes.zig");
 
 pub const Document = dom.Document;

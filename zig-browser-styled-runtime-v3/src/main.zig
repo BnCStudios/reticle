@@ -1,7 +1,13 @@
 const std = @import("std");
 const paint = @import("painter");
 const transport = @import("transport");
-const html_bytes = @import("browser_tree").byte_input;
+const oracle = @import("browser_tree");
+const html_bytes = oracle.byte_input;
+
+fn htmlReference(source: []const u8, attribute: bool, utf8: *[8]u8) ?paint.CharacterReference {
+    const match = oracle.character_refs.consumeReference(source, if (attribute) .attribute else .data, utf8) orelse return null;
+    return .{ .consumed = match.consumed, .utf8_len = match.utf8_len };
+}
 const scripted = @import("scripted_page");
 const stable = @import("stable_page");
 const journey = @import("journey_http.zig");
@@ -14,7 +20,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -43,6 +49,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var color: ?paint.ColorPreference = null;
     var certify_static = false;
     var fixed_first_frame = false;
+    var sticky_scroll_snapshot = false;
     var container_first_frame = false;
     var standards_body_flow = false;
     var recover_static_html = false;
@@ -123,6 +130,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--certify-static") and !certify_static) {
             certify_static = true;
             i += 1;
+        } else if (std.mem.eql(u8, args[i], "--sticky-scroll-snapshot") and !sticky_scroll_snapshot) {
+            sticky_scroll_snapshot = true;
+            i += 1;
         } else if (std.mem.eql(u8, args[i], "--fixed-first-frame") and !fixed_first_frame) {
             fixed_first_frame = true;
             i += 1;
@@ -197,8 +207,12 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     if ((use_stable_view or use_scripted_view or count != 0) and (saw_viewport or saw_scroll)) return error.InvalidViewportArgument;
     // This invocation does not navigate a session: the transport rejects
     // fragments and redirects; it does not restore history or execute scripts.
-    // Explicit scroll (even zero) belongs to the existing, unaltered mode.
-    if ((fixed_first_frame or standards_body_flow) and (!certify_static or saw_scroll or fixture_block_flow))
+    // Explicit scroll still belongs to the legacy profile unless an
+    // independent immutable standards-body snapshot is selected.
+    if (sticky_scroll_snapshot and (!saw_scroll or !standards_body_flow or !std.mem.eql(u8, args[1], "snapshot") or
+        fixed_first_frame or recover_static_html or use_static_xhtml or container_first_frame or http_html_bytes or
+        fixture_block_flow or local_journey or ahem_css != null)) return error.InvalidViewportArgument;
+    if ((fixed_first_frame or standards_body_flow) and (!certify_static or (saw_scroll and !sticky_scroll_snapshot) or fixture_block_flow))
         return error.InvalidViewportArgument;
     if ((font_regular != null and !standards_body_flow) or (font_bold != null and font_regular == null))
         return error.InvalidViewportArgument;
@@ -311,7 +325,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         const prefs: paint.Preferences = .{
             .motion = motion orelse .no_preference,
             .color = color orelse .light,
-            .scroll_behavior = if (fixed_first_frame) .static_fixed_offset else .reject,
+            .scroll_behavior = if (fixed_first_frame or sticky_scroll_snapshot) .static_fixed_offset else .reject,
             .initial_pointer_outside = fixed_first_frame,
             // This CLI branch never restores history, accepts a fragment,
             // dispatches input, or runs page scripts.
@@ -325,6 +339,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .expanded_capture_css_budget = expanded_capture_css_budget,
             .authored_container_generation = if (container_first_frame) 1 else null,
             .linked_css_byte_input = if (!http_html_bytes) .legacy else if (decoded_document_utf8) .utf8_document else .other_document_encoding,
+            .html_character_reference = if (http_html_bytes and !fixed_first_frame) htmlReference else null,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {

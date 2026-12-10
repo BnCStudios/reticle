@@ -1,0 +1,1285 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "rows": [
+    {
+      "chromium": {
+        "computed": "Caf\u00e9 Side Side / size scroll-state anchored",
+        "specified": "Caf\u00e9 Side Side / size scroll-state anchored",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "container",
+      "native_computed": {
+        "computed": "Caf\u00e9 Side Side / size scroll-state anchored",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "Caf\u00e9 Side Side / size scroll-state anchored",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "Caf\u00e9 Side Side / size scroll-state anchored",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "Caf\u00e9 Side Side / scroll-state size anchored"
+    },
+    {
+      "chromium": {
+        "computed": "Foo Bar / inline-size",
+        "specified": "Foo Bar / inline-size",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "container",
+      "native_computed": {
+        "computed": "Foo Bar / inline-size",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "Foo Bar / inline-size",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "Foo Bar / inline-size",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "Foo/**/Bar/inline-size"
+    },
+    {
+      "chromium": {
+        "computed": "foo\\/bar / scroll-state",
+        "specified": "foo\\/bar / scroll-state",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "container",
+      "native_computed": {
+        "computed": "foo\\/bar / scroll-state",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "foo\\/bar / scroll-state",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "foo\\/bar / scroll-state",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "foo\\/bar/scroll-state"
+    },
+    {
+      "chromium": {
+        "computed": "Foo",
+        "specified": "Foo",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "container",
+      "native_computed": {
+        "computed": "Foo",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "Foo",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "Foo",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "Foo / normal"
+    },
+    {
+      "chromium": {
+        "computed": "H\u00f6st / size anchored",
+        "specified": "inherit",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "container",
+      "native_computed": {
+        "computed": "H\u00f6st / size anchored",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "H\u00f6st / size anchored",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "inherit",
+        "status": "valid"
+      },
+      "setup": [
+        {
+          "property": "container",
+          "selector": "#container",
+          "value": "H\u00f6st / size anchored"
+        }
+      ],
+      "status": "valid",
+      "value": "inherit"
+    },
+    {
+      "chromium": {
+        "computed": "none",
+        "specified": "revert",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "container",
+      "native_computed": {
+        "computed": "none",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "none",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "revert",
+        "status": "valid"
+      },
+      "setup": [
+        {
+          "property": "container",
+          "selector": "#container",
+          "value": "H\u00f6st / size anchored"
+        }
+      ],
+      "status": "valid",
+      "value": "revert"
+    },
+    {
+      "chromium": {
+        "computed": "\\!Menu Case Case",
+        "specified": "\\!Menu Case Case",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "container-name",
+      "native_computed": {
+        "computed": "\\!Menu Case Case",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "\\!Menu Case Case",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "\\!Menu Case Case",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "\\!Menu Case Case"
+    },
+    {
+      "chromium": {
+        "computed": "none",
+        "specified": "",
+        "supported": false
+      },
+      "lane": "specified",
+      "name": "container-name",
+      "native_specified": {
+        "serialized": "",
+        "status": "invalid"
+      },
+      "setup": [],
+      "status": "invalid",
+      "value": "AND"
+    },
+    {
+      "chromium": {
+        "computed": "none",
+        "specified": "",
+        "supported": false
+      },
+      "lane": "specified",
+      "name": "container-name",
+      "native_specified": {
+        "serialized": "",
+        "status": "invalid"
+      },
+      "setup": [],
+      "status": "invalid",
+      "value": "none foo"
+    },
+    {
+      "chromium": {
+        "computed": "inline-size scroll-state anchored",
+        "specified": "inline-size scroll-state anchored",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "container-type",
+      "native_computed": {
+        "computed": "inline-size scroll-state anchored",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "inline-size scroll-state anchored",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "inline-size scroll-state anchored",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "anchored inline-size scroll-state"
+    },
+    {
+      "chromium": {
+        "computed": "normal",
+        "specified": "",
+        "supported": false
+      },
+      "lane": "specified",
+      "name": "container-type",
+      "native_specified": {
+        "serialized": "",
+        "status": "invalid"
+      },
+      "setup": [],
+      "status": "invalid",
+      "value": "normal scroll-state"
+    },
+    {
+      "chromium": {
+        "computed": "normal",
+        "specified": "",
+        "supported": false
+      },
+      "lane": "specified",
+      "name": "container-type",
+      "native_specified": {
+        "serialized": "",
+        "status": "invalid"
+      },
+      "setup": [],
+      "status": "invalid",
+      "value": "size inline-size"
+    },
+    {
+      "chromium": {
+        "computed": "2.35 drop",
+        "specified": "2.35 drop",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "initial-letter",
+      "native_computed": {
+        "computed": "2.35 drop",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "2.35 drop",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "2.35 drop",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "drop 2.35"
+    },
+    {
+      "chromium": {
+        "computed": "5.6 raise",
+        "specified": "5.6 raise",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "initial-letter",
+      "native_computed": {
+        "computed": "5.6 raise",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "5.6 raise",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "5.6 raise",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "raise 5.6"
+    },
+    {
+      "chromium": {
+        "computed": "auto 16 / 9",
+        "specified": "auto 16 / 9",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "aspect-ratio",
+      "native_computed": {
+        "computed": "auto 16 / 9",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "auto 16 / 9",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "auto 16 / 9",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "16 / 9 auto"
+    },
+    {
+      "chromium": {
+        "computed": "auto 0 / 1",
+        "specified": "auto 0 / 1",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "aspect-ratio",
+      "native_computed": {
+        "computed": "auto 0 / 1",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "auto 0 / 1",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "auto 0 / 1",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "0 auto"
+    },
+    {
+      "chromium": {
+        "computed": "62.5%",
+        "specified": "extra-condensed",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "font-stretch",
+      "native_computed": {
+        "computed": "62.5%",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "62.5%",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "extra-condensed",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "extra-condensed"
+    },
+    {
+      "chromium": {
+        "computed": "112.5%",
+        "specified": "semi-expanded",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "font-stretch",
+      "native_computed": {
+        "computed": "112.5%",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "112.5%",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "semi-expanded",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "semi-expanded"
+    },
+    {
+      "chromium": {
+        "computed": "234.5%",
+        "specified": "234.5%",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "font-stretch",
+      "native_computed": {
+        "computed": "234.5%",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "234.5%",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "234.5%",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "234.5%"
+    },
+    {
+      "chromium": {
+        "computed": "0%",
+        "specified": "calc(-2%)",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "font-stretch",
+      "native_computed": {
+        "computed": "0%",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "0%",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "calc(-2%)",
+        "status": "valid"
+      },
+      "setup": [],
+      "status": "valid",
+      "value": "calc(50% - 52%)"
+    },
+    {
+      "chromium": {
+        "computed": "95%",
+        "specified": "calc(100% + (5% * sign(2cqw - 10px)))",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "font-stretch",
+      "native_computed": {
+        "computed": "95%",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "95%",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "calc(100% + (5% * sign(2cqw - 10px)))",
+        "status": "valid"
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "calc(100% + (sign(2cqw - 10px) * 5%))"
+    },
+    {
+      "chromium": {
+        "computed": "125%",
+        "specified": "inherit",
+        "supported": true
+      },
+      "lane": "both",
+      "name": "font-stretch",
+      "native_computed": {
+        "computed": "125%",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "125%",
+        "status": "valid",
+        "supported": true
+      },
+      "native_specified": {
+        "serialized": "inherit",
+        "status": "valid"
+      },
+      "setup": [
+        {
+          "property": "font-stretch",
+          "selector": "#container",
+          "value": "expanded"
+        }
+      ],
+      "status": "valid",
+      "value": "inherit"
+    },
+    {
+      "chromium": {
+        "computed": "100%",
+        "specified": "",
+        "supported": false
+      },
+      "lane": "specified",
+      "name": "font-stretch",
+      "native_specified": {
+        "serialized": "",
+        "status": "invalid"
+      },
+      "setup": [],
+      "status": "invalid",
+      "value": "-2%"
+    },
+    {
+      "chromium": {
+        "computed": "100%",
+        "specified": "",
+        "supported": false
+      },
+      "lane": "specified",
+      "name": "font-stretch",
+      "native_specified": {
+        "serialized": "",
+        "status": "invalid"
+      },
+      "setup": [],
+      "status": "invalid",
+      "value": "3px"
+    },
+    {
+      "chromium": {
+        "computed": "normal",
+        "specified": "normal",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "normal",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "normal",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "normal"
+    },
+    {
+      "chromium": {
+        "computed": "0px",
+        "specified": "0",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "0px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "0px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "0"
+    },
+    {
+      "chromium": {
+        "computed": "60px",
+        "specified": "1.5",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "60px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "60px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "1.5"
+    },
+    {
+      "chromium": {
+        "computed": "48px",
+        "specified": "1.2em",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "48px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "48px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "1.2em"
+    },
+    {
+      "chromium": {
+        "computed": "2px",
+        "specified": "0.125rem",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "2px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "2px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "0.125rem"
+    },
+    {
+      "chromium": {
+        "computed": "0px",
+        "specified": "0.5%",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "0px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "0px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "0.5%"
+    },
+    {
+      "chromium": {
+        "computed": "54.8px",
+        "specified": "137.5%",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "54.8px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "54.8px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "137.5%"
+    },
+    {
+      "chromium": {
+        "computed": "4.8px",
+        "specified": "12.9%",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "4.8px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "4.8px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "12.9%"
+    },
+    {
+      "chromium": {
+        "computed": "0px",
+        "specified": "calc(0.5%)",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "0px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "0px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "calc(0.5%)"
+    },
+    {
+      "chromium": {
+        "computed": "55px",
+        "specified": "calc(137.5% + 0px)",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "55px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "55px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "calc(137.5% + 0px)"
+    },
+    {
+      "chromium": {
+        "computed": "59px",
+        "specified": "calc(137.5% + 0.1em)",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "59px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "59px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "calc(137.5% + 0.1em)"
+    },
+    {
+      "chromium": {
+        "computed": "54.4px",
+        "specified": "calc(137.5% + (1% * sign(2cqw - 10px)))",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "54.4px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "54.4px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "calc(137.5% + (sign(2cqw - 10px) * 1%))"
+    },
+    {
+      "chromium": {
+        "computed": "54px",
+        "specified": "calc(137.5% + (1px * sign(2cqw - 10px)))",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "54px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "54px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "calc(137.5% + (sign(2cqw - 10px) * 1px))"
+    },
+    {
+      "chromium": {
+        "computed": "54.8px",
+        "specified": "min(137.5%, 200%)",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "54.8px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "54.8px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "min(137.5%, 200%)"
+    },
+    {
+      "chromium": {
+        "computed": "60px",
+        "specified": "calc(1.5)",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "60px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "60px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "calc(0.25 + 1.25)"
+    },
+    {
+      "chromium": {
+        "computed": "0px",
+        "specified": "calc(-1em + 10px)",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "0px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "0px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "container-type",
+          "selector": "#container",
+          "value": "inline-size"
+        },
+        {
+          "property": "width",
+          "selector": "#container",
+          "value": "100px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        }
+      ],
+      "status": "valid",
+      "value": "calc(10px - 1em)"
+    },
+    {
+      "chromium": {
+        "computed": "30px",
+        "specified": "inherit",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "30px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "30px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#target",
+          "value": "20px"
+        },
+        {
+          "property": "line-height",
+          "selector": "#container",
+          "value": "1.5"
+        }
+      ],
+      "status": "valid",
+      "value": "inherit"
+    },
+    {
+      "chromium": {
+        "computed": "60px",
+        "specified": "inherit",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "60px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "60px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#target",
+          "value": "20px"
+        },
+        {
+          "property": "line-height",
+          "selector": "#container",
+          "value": "150%"
+        }
+      ],
+      "status": "valid",
+      "value": "inherit"
+    },
+    {
+      "chromium": {
+        "computed": "45px",
+        "specified": "inherit",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "45px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "45px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#target",
+          "value": "20px"
+        },
+        {
+          "property": "line-height",
+          "selector": "#container",
+          "value": "calc(100% + 5px)"
+        }
+      ],
+      "status": "valid",
+      "value": "inherit"
+    },
+    {
+      "chromium": {
+        "computed": "normal",
+        "specified": "inherit",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "normal",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "normal",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#target",
+          "value": "20px"
+        },
+        {
+          "property": "line-height",
+          "selector": "#container",
+          "value": "normal"
+        }
+      ],
+      "status": "valid",
+      "value": "inherit"
+    },
+    {
+      "chromium": {
+        "computed": "54.8px",
+        "specified": "inherit",
+        "supported": true
+      },
+      "lane": "computed",
+      "name": "line-height",
+      "native_computed": {
+        "computed": "54.8px",
+        "computed_property_exposed": true,
+        "computed_roundtrip": "54.8px",
+        "status": "valid",
+        "supported": true
+      },
+      "setup": [
+        {
+          "property": "font-size",
+          "selector": "#container",
+          "value": "40px"
+        },
+        {
+          "property": "font-size",
+          "selector": "#target",
+          "value": "20px"
+        },
+        {
+          "property": "line-height",
+          "selector": "#container",
+          "value": "137.5%"
+        }
+      ],
+      "status": "valid",
+      "value": "inherit"
+    }
+  ],
+  "scope": "authored Chromium CSSOM controls, no official credit"
+}

@@ -1,0 +1,20 @@
+{
+  "population": 8020,
+  "modes": 15905,
+  "counts": {
+    "unchanged": 15905,
+    "old_error:None": 15172,
+    "old_error:HostRejected": 334,
+    "old_error:InvalidSyntax": 367,
+    "old_error:MissingBinding": 12,
+    "old_error:DuplicateBinding": 18,
+    "old_error:ScriptThrow": 2
+  },
+  "changes": [],
+  "source_commit": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+  "baseline_sha256": "fa708396f34477ee15f490c84a176af8d10a01c13badc9fee819e174f4e02296",
+  "candidate_sha256": "d7eeace67076990f47b414fd0ab3a96bc8208151c81dd2e6570c3316f3aae425",
+  "prior_sha256": "1fe282d7620825f4d1605951b6663301b8ee864aed5ad929222bce77c8779f70",
+  "sealed_mode_rows_sha256": "75ddbe8e0c9a298a1a5f65d697fa59e6bb04d7c6f31ca0d1931319af120e5b61",
+  "scope": "Exact source IDs and raw-mode diagnostic differential; not the full historical per-cohort scoring harness."
+}

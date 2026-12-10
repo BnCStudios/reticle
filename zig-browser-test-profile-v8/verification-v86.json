@@ -1,0 +1,56 @@
+{
+  "authored": {
+    "container_atomic_refusals": 11,
+    "container_rgb": 23,
+    "html_atomic_refusals_retained": 19,
+    "html_http_rgb": 9,
+    "html_legacy_capsules_retained": 19,
+    "js_strict_sloppy": 40,
+    "old_html_http_rgb_retained": 8,
+    "sticky_atomic_refusals": 10,
+    "sticky_rgb": 60
+  },
+  "baseline_commit": "55ea46f5123c00e380f496524a4e954c86d5338c",
+  "baseline_rebuild_sha256": "79fe501aa08f05a39a9a4ad9f02e217522ab85c7acbac4ad1b0ad3d417bfc970",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "css_verified": 2592,
+  "exact_upstream": {
+    "css_container_pairs_checked": 20,
+    "css_container_pairs_new": 1,
+    "cssom_variants_new": 15,
+    "html_byte_stream_full_testharness_credit": 0,
+    "html_byte_stream_rendered_and_box_semantics": 11,
+    "html_tree_credit_new": 0,
+    "test262_modes_new": 668
+  },
+  "html_tree_verified": 1950,
+  "pinned_noto_regular_sha256": "89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d",
+  "proof_sha256": {
+    "zig-browser-compliance-v5/standards/goal-css86/computed-integrated.json.gz": "f82c5777a426329411686629d692691fd0d799e15e3e7ae7bb8efd08bbd4dd84",
+    "zig-browser-compliance-v5/standards/goal-css86/release-css-all-v86.json": "aef5850cd7069e453630c1f6fb50ff4185a0dae420ebe329e275e0876004dd9a",
+    "zig-browser-compliance-v5/standards/goal-css86/specified-integrated.json.gz": "d42185aa8150f785824ba4ef9a7129623c3ce81b7f58d590ef305ab4fef450c7",
+    "zig-browser-compliance-v5/standards/goal-js86/release-js-v86.json.gz": "33224118109b028c469ec29177dae6487f12d5016d558fdfb18917d0aa9eff0d",
+    "zig-browser-compliance-v5/standards/html-char-refs-v86/original-geometry.json": "d88bdb627438097e930cb931c5c1d81c0f3bae73cad4df526a24a0e42d66fcaf",
+    "zig-browser-compliance-v5/standards/html-char-refs-v86/render-entities.json": "57bcd9120c464c9d433076632e1be8d2ced7c5e9f952ccd378b3fdd11f325296",
+    "zig-browser-compliance-v5/standards/move37-size-v86/result.json": "5a2fee47b56945e0ffb8b59ada145417e1414c61b9e1b70ef6eb5add6600030a",
+    "zig-browser-compliance-v5/standards/site-gate-v86/final-gates.json": "ae0991cd035f2d29a95e43df549717087a43dc0685af7632de22ac4a9b5c0b0a",
+    "zig-browser-compliance-v5/standards/sticky-position-v86/observations.json": "a0ce26b4c7b38c8aecedeeff5ecb05b39f6638ad0e80c25e90b2e758fb5ac020",
+    "zig-browser-test-profile-v8/static-retention-v86.json.gz": "ee9909ddd0d741f0654aa006cd630acfc3d3f884b8d8791efe56b4b4c65fa051"
+  },
+  "renderer_sha256": "c79be00b38551bb45e786a45fc9ccdb40cbde1069191bbfbcea52405f69a196a",
+  "root_tests": {
+    "cascade": 166,
+    "diagnostics_cli": 2,
+    "html_tree_unit": 49,
+    "intake": 205,
+    "loopback_http": 39,
+    "static_opt_out": 2067,
+    "static_opt_out_differences": 0,
+    "static_opt_out_exit_counts": {
+      "0": 1852,
+      "1": 215
+    },
+    "xhtml_cli": 2
+  },
+  "test262_verified": 8354
+}

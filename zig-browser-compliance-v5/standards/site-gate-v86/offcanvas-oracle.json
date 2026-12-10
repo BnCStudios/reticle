@@ -1,0 +1,573 @@
+{
+  "schema": 1,
+  "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+  "scope": "Unchanged pinned offline script-disabled page. Observer adds and removes a CSS class for a diagnostic state only. No native or WPT result.",
+  "raw_rule_offset": 142750,
+  "profiles": {
+    "320": {
+      "requests": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "blocked_requests": [],
+      "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+      "png_sha256": "8c3d044f74ffab25c68f6cd4353aba8dddf56fc57585ec26a54ae15b012a4771",
+      "scripts_enabled": false,
+      "network_mode": "offline",
+      "observations": {
+        "stock_png_sha256": "8c3d044f74ffab25c68f6cd4353aba8dddf56fc57585ec26a54ae15b012a4771",
+        "show_diagnostic_png_sha256": "4076aef70d5a0ac2a2a5f31e38620ed79b8e8c326b63a72cc98f1b3f3f037c3a",
+        "restored_png_sha256": "8c3d044f74ffab25c68f6cd4353aba8dddf56fc57585ec26a54ae15b012a4771",
+        "closed": {
+          "viewport": [
+            320,
+            800
+          ],
+          "rect_px64": [
+            20480,
+            0,
+            20480,
+            51200
+          ],
+          "body_rect_px64": [
+            20544,
+            3968,
+            20416,
+            47232
+          ],
+          "scrollY": 0,
+          "position": "fixed",
+          "visibility": "hidden",
+          "display": "flex",
+          "transform": "matrix(1, 0, 0, 1, 320, 0)",
+          "zIndex": "1045",
+          "transition": "transform 0.3s ease-in-out",
+          "panelFlow": "column",
+          "maxWidth": "100%",
+          "bottom": "0px",
+          "right": "0px",
+          "overflowY": "auto",
+          "hiddenHeader": false,
+          "hitPoint": [
+            310,
+            85
+          ],
+          "panelHit": false,
+          "headerRectPx64": [
+            0,
+            0,
+            20480,
+            3072
+          ],
+          "mainRectPx64": [
+            0,
+            3200,
+            20480,
+            43506
+          ]
+        },
+        "shown": {
+          "viewport": [
+            320,
+            800
+          ],
+          "rect_px64": [
+            0,
+            0,
+            20480,
+            51200
+          ],
+          "body_rect_px64": [
+            64,
+            3968,
+            20416,
+            47232
+          ],
+          "scrollY": 0,
+          "position": "fixed",
+          "visibility": "visible",
+          "display": "flex",
+          "transform": "none",
+          "zIndex": "1045",
+          "transition": "transform 0.3s ease-in-out",
+          "panelFlow": "column",
+          "maxWidth": "100%",
+          "bottom": "0px",
+          "right": "0px",
+          "overflowY": "auto",
+          "hiddenHeader": false,
+          "hitPoint": [
+            310,
+            85
+          ],
+          "panelHit": true,
+          "headerRectPx64": [
+            0,
+            0,
+            20480,
+            3072
+          ],
+          "mainRectPx64": [
+            0,
+            3200,
+            20480,
+            43506
+          ]
+        }
+      }
+    },
+    "390": {
+      "requests": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "blocked_requests": [],
+      "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+      "png_sha256": "28f500bf3d3329ebebc50c50b5fee35f8720222f056fc7be581145c0a24812f3",
+      "scripts_enabled": false,
+      "network_mode": "offline",
+      "observations": {
+        "stock_png_sha256": "28f500bf3d3329ebebc50c50b5fee35f8720222f056fc7be581145c0a24812f3",
+        "show_diagnostic_png_sha256": "32578dc7e24e914d8c63e5065ef0b3f2338844d63f013327194e49e02073a1ba",
+        "restored_png_sha256": "28f500bf3d3329ebebc50c50b5fee35f8720222f056fc7be581145c0a24812f3",
+        "closed": {
+          "viewport": [
+            390,
+            800
+          ],
+          "rect_px64": [
+            24960,
+            0,
+            24960,
+            51200
+          ],
+          "body_rect_px64": [
+            25024,
+            3968,
+            24896,
+            47232
+          ],
+          "scrollY": 0,
+          "position": "fixed",
+          "visibility": "hidden",
+          "display": "flex",
+          "transform": "matrix(1, 0, 0, 1, 390, 0)",
+          "zIndex": "1045",
+          "transition": "transform 0.3s ease-in-out",
+          "panelFlow": "column",
+          "maxWidth": "100%",
+          "bottom": "0px",
+          "right": "0px",
+          "overflowY": "auto",
+          "hiddenHeader": false,
+          "hitPoint": [
+            380,
+            85
+          ],
+          "panelHit": false,
+          "headerRectPx64": [
+            0,
+            0,
+            24960,
+            3072
+          ],
+          "mainRectPx64": [
+            0,
+            3200,
+            24960,
+            43602
+          ]
+        },
+        "shown": {
+          "viewport": [
+            390,
+            800
+          ],
+          "rect_px64": [
+            0,
+            0,
+            24960,
+            51200
+          ],
+          "body_rect_px64": [
+            64,
+            3968,
+            24896,
+            47232
+          ],
+          "scrollY": 0,
+          "position": "fixed",
+          "visibility": "visible",
+          "display": "flex",
+          "transform": "none",
+          "zIndex": "1045",
+          "transition": "transform 0.3s ease-in-out",
+          "panelFlow": "column",
+          "maxWidth": "100%",
+          "bottom": "0px",
+          "right": "0px",
+          "overflowY": "auto",
+          "hiddenHeader": false,
+          "hitPoint": [
+            380,
+            85
+          ],
+          "panelHit": true,
+          "headerRectPx64": [
+            0,
+            0,
+            24960,
+            3072
+          ],
+          "mainRectPx64": [
+            0,
+            3200,
+            24960,
+            43602
+          ]
+        }
+      }
+    },
+    "767": {
+      "requests": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "blocked_requests": [],
+      "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+      "png_sha256": "2c76370504a1f1c3143f87c19b72c2acdf6cabdf8185b4482b8aede88ad46391",
+      "scripts_enabled": false,
+      "network_mode": "offline",
+      "observations": {
+        "stock_png_sha256": "2c76370504a1f1c3143f87c19b72c2acdf6cabdf8185b4482b8aede88ad46391",
+        "show_diagnostic_png_sha256": "9b06b0549d2e2088edabd10811a7a8103e8e70ed695b064a27605513820ce472",
+        "restored_png_sha256": "2c76370504a1f1c3143f87c19b72c2acdf6cabdf8185b4482b8aede88ad46391",
+        "closed": {
+          "viewport": [
+            767,
+            800
+          ],
+          "rect_px64": [
+            49088,
+            0,
+            25600,
+            51200
+          ],
+          "body_rect_px64": [
+            49152,
+            3968,
+            25536,
+            47232
+          ],
+          "scrollY": 0,
+          "position": "fixed",
+          "visibility": "hidden",
+          "display": "flex",
+          "transform": "matrix(1, 0, 0, 1, 400, 0)",
+          "zIndex": "1045",
+          "transition": "transform 0.3s ease-in-out",
+          "panelFlow": "column",
+          "maxWidth": "100%",
+          "bottom": "0px",
+          "right": "0px",
+          "overflowY": "auto",
+          "hiddenHeader": false,
+          "hitPoint": [
+            757,
+            85
+          ],
+          "panelHit": false,
+          "headerRectPx64": [
+            0,
+            0,
+            49088,
+            3072
+          ],
+          "mainRectPx64": [
+            0,
+            3200,
+            49088,
+            41628
+          ]
+        },
+        "shown": {
+          "viewport": [
+            767,
+            800
+          ],
+          "rect_px64": [
+            23488,
+            0,
+            25600,
+            51200
+          ],
+          "body_rect_px64": [
+            23552,
+            3968,
+            25536,
+            47232
+          ],
+          "scrollY": 0,
+          "position": "fixed",
+          "visibility": "visible",
+          "display": "flex",
+          "transform": "none",
+          "zIndex": "1045",
+          "transition": "transform 0.3s ease-in-out",
+          "panelFlow": "column",
+          "maxWidth": "100%",
+          "bottom": "0px",
+          "right": "0px",
+          "overflowY": "auto",
+          "hiddenHeader": false,
+          "hitPoint": [
+            757,
+            85
+          ],
+          "panelHit": true,
+          "headerRectPx64": [
+            0,
+            0,
+            49088,
+            3072
+          ],
+          "mainRectPx64": [
+            0,
+            3200,
+            49088,
+            41628
+          ]
+        }
+      }
+    },
+    "768": {
+      "requests": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "blocked_requests": [],
+      "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+      "png_sha256": "8f70eb23cd5b861603802ee6cc6cdf6a9535b826f3ec35a1e2380edc10787679",
+      "scripts_enabled": false,
+      "network_mode": "offline",
+      "observations": {
+        "stock_png_sha256": "8f70eb23cd5b861603802ee6cc6cdf6a9535b826f3ec35a1e2380edc10787679",
+        "show_diagnostic_png_sha256": "8f70eb23cd5b861603802ee6cc6cdf6a9535b826f3ec35a1e2380edc10787679",
+        "restored_png_sha256": "8f70eb23cd5b861603802ee6cc6cdf6a9535b826f3ec35a1e2380edc10787679",
+        "closed": {
+          "viewport": [
+            768,
+            800
+          ],
+          "rect_px64": [
+            64,
+            3136,
+            12160,
+            33465
+          ],
+          "body_rect_px64": [
+            64,
+            3136,
+            12160,
+            33465
+          ],
+          "scrollY": 0,
+          "position": "static",
+          "visibility": "visible",
+          "display": "block",
+          "transform": "none",
+          "zIndex": "auto",
+          "transition": "all",
+          "panelFlow": "row",
+          "maxWidth": "none",
+          "bottom": "auto",
+          "right": "auto",
+          "overflowY": "auto",
+          "hiddenHeader": true,
+          "hitPoint": [
+            758,
+            85
+          ],
+          "panelHit": false,
+          "headerRectPx64": [
+            0,
+            0,
+            49152,
+            3072
+          ],
+          "mainRectPx64": [
+            12288,
+            3072,
+            36864,
+            41628
+          ]
+        },
+        "shown": {
+          "viewport": [
+            768,
+            800
+          ],
+          "rect_px64": [
+            64,
+            3136,
+            12160,
+            33465
+          ],
+          "body_rect_px64": [
+            64,
+            3136,
+            12160,
+            33465
+          ],
+          "scrollY": 0,
+          "position": "static",
+          "visibility": "visible",
+          "display": "block",
+          "transform": "none",
+          "zIndex": "auto",
+          "transition": "all",
+          "panelFlow": "row",
+          "maxWidth": "none",
+          "bottom": "auto",
+          "right": "auto",
+          "overflowY": "auto",
+          "hiddenHeader": true,
+          "hitPoint": [
+            758,
+            85
+          ],
+          "panelHit": false,
+          "headerRectPx64": [
+            0,
+            0,
+            49152,
+            3072
+          ],
+          "mainRectPx64": [
+            12288,
+            3072,
+            36864,
+            41628
+          ]
+        }
+      }
+    },
+    "1280": {
+      "requests": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "blocked_requests": [],
+      "executable_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+      "png_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+      "scripts_enabled": false,
+      "network_mode": "offline",
+      "observations": {
+        "stock_png_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+        "show_diagnostic_png_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+        "restored_png_sha256": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+        "closed": {
+          "viewport": [
+            1280,
+            800
+          ],
+          "rect_px64": [
+            64,
+            3136,
+            13525,
+            34489
+          ],
+          "body_rect_px64": [
+            64,
+            3136,
+            13525,
+            34489
+          ],
+          "scrollY": 0,
+          "position": "static",
+          "visibility": "visible",
+          "display": "block",
+          "transform": "none",
+          "zIndex": "auto",
+          "transition": "all",
+          "panelFlow": "row",
+          "maxWidth": "none",
+          "bottom": "auto",
+          "right": "auto",
+          "overflowY": "auto",
+          "hiddenHeader": true,
+          "hitPoint": [
+            1270,
+            85
+          ],
+          "panelHit": false,
+          "headerRectPx64": [
+            0,
+            0,
+            81920,
+            3072
+          ],
+          "mainRectPx64": [
+            13654,
+            3072,
+            68266,
+            42226
+          ]
+        },
+        "shown": {
+          "viewport": [
+            1280,
+            800
+          ],
+          "rect_px64": [
+            64,
+            3136,
+            13525,
+            34489
+          ],
+          "body_rect_px64": [
+            64,
+            3136,
+            13525,
+            34489
+          ],
+          "scrollY": 0,
+          "position": "static",
+          "visibility": "visible",
+          "display": "block",
+          "transform": "none",
+          "zIndex": "auto",
+          "transition": "all",
+          "panelFlow": "row",
+          "maxWidth": "none",
+          "bottom": "auto",
+          "right": "auto",
+          "overflowY": "auto",
+          "hiddenHeader": true,
+          "hitPoint": [
+            1270,
+            85
+          ],
+          "panelHit": false,
+          "headerRectPx64": [
+            0,
+            0,
+            81920,
+            3072
+          ],
+          "mainRectPx64": [
+            13654,
+            3072,
+            68266,
+            42226
+          ]
+        }
+      }
+    }
+  }
+}
