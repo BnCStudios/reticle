@@ -294,6 +294,26 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             }
             continue;
         }
+        if (escaped and css_profile.archiveEscapes()) {
+            const no_focus = index.initial_focus_absent and cascade.archiveAllArmsRequireInput(selector, .focus_visible);
+            const no_activation = index.initial_press_absent and index.initial_pointer_outside and index.initial_focus_absent and
+                cascade.archiveAllArmsRequireInput(selector, .active);
+            if (no_focus or no_activation) {
+                // Activation needs independent no-press, no-pointer-target
+                // and no-focused-element observations, not a hover alias.
+                receipt.rules_proven_absent += 1;
+                if (receipt.absent_count < receipt.absent.len) {
+                    receipt.absent[receipt.absent_count] = trace;
+                    receipt.absent_count += 1;
+                }
+                if (no_activation) {
+                    receipt.rules_requiring_initial_pointer_absence += 1;
+                    receipt.rules_requiring_initial_press_absence += 1;
+                }
+                receipt.rules_requiring_initial_focus_absence += 1;
+                continue;
+            }
+        }
         if (!escaped and cascade.definitelyMalformedSelectorListFor(selector, selector_profile)) {
             receipt.rules_discarded_invalid_selector += 1;
             continue;

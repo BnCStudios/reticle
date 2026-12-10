@@ -596,7 +596,7 @@ pub const Element = struct {
     }
 };
 
-const Pseudo = enum { root, archive_document_unmatched_host, proof_hover, empty, disabled, enabled, checked, placeholder_shown, required, optional, focus, focus_within, fragment_target, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
+const Pseudo = enum { root, archive_document_unmatched_host, proof_hover, proof_focus_visible, proof_active, empty, disabled, enabled, checked, placeholder_shown, required, optional, focus, focus_within, fragment_target, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
 const Nth = struct {
     a: i32,
     b: i32,
@@ -672,6 +672,7 @@ const class_escape = @import("css_name_escape.zig");
 const ParsedScope = struct {
     escaped_classes: bool = false,
     proof_allow_hover: bool = false,
+    proof_extra_input: ?ArchivedInputState = null,
     depth: u8 = 0,
     inside_has: bool = false,
     history_free: bool = false,
@@ -679,7 +680,7 @@ const ParsedScope = struct {
     fn enter(scope: ParsedScope, is_has: bool) ParseError!ParsedScope {
         if (scope.depth == max_logical_depth) return error.SelectorLimit;
         if (is_has and scope.inside_has) return error.UnsupportedSelector;
-        return .{ .depth = scope.depth + 1, .inside_has = scope.inside_has or is_has, .history_free = scope.history_free, .escaped_classes = scope.escaped_classes, .proof_allow_hover = scope.proof_allow_hover };
+        return .{ .depth = scope.depth + 1, .inside_has = scope.inside_has or is_has, .history_free = scope.history_free, .escaped_classes = scope.escaped_classes, .proof_allow_hover = scope.proof_allow_hover, .proof_extra_input = scope.proof_extra_input };
     }
 };
 const FunctionalArgs = struct {
@@ -766,7 +767,7 @@ const Compound = struct {
                 .pseudo => |p| switch (p) {
                     .root => element.root,
                     .archive_document_unmatched_host => false,
-                    .proof_hover => return error.UnsupportedSelector,
+                    .proof_hover, .proof_focus_visible, .proof_active => return error.UnsupportedSelector,
                     // The history-free capture has no provider to consult.
                     .history_free_visited => false,
                     .history_free_link => if (element.nameEqual(element.tag, "a") or element.nameEqual(element.tag, "area"))
@@ -2687,6 +2688,13 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                     out.tests_count += 1;
                     continue;
                 }
+                if (scope.proof_extra_input) |witness| {
+                    if (witness != .hover and std.ascii.eqlIgnoreCase(name, witness.name()) and (i.* == s.len or s[i.*] != '(')) {
+                        out.tests[out.tests_count] = .{ .pseudo = witness.pseudo() };
+                        out.tests_count += 1;
+                        continue;
+                    }
+                }
                 for (nth_kinds, 0..) |nth_name, n| {
                     if (!std.ascii.eqlIgnoreCase(name, nth_name)) continue;
                     out.tests[out.tests_count] = .{ .nth = try parseNth(s, i, @fromBackingInt(@intCast(n)), scope) };
@@ -2742,16 +2750,56 @@ pub fn archivePositiveHover(source: []const u8) bool {
 /// The initial-pointer proof can admit a known CSS escape grammar without
 /// treating a quoted, escaped or nested occurrence of ":hover" as a test.
 pub fn archivePositiveHoverFor(source: []const u8, escaped_classes: bool) bool {
+    return archivePositiveInputArm(source, escaped_classes, .hover);
+}
+
+pub const ArchivedInputState = enum {
+    hover,
+    focus_visible,
+    active,
+
+    fn name(state: ArchivedInputState) []const u8 {
+        return switch (state) {
+            .hover => "hover",
+            .focus_visible => "focus-visible",
+            .active => "active",
+        };
+    }
+
+    fn pseudo(state: ArchivedInputState) Pseudo {
+        return switch (state) {
+            .hover => .proof_hover,
+            .focus_visible => .proof_focus_visible,
+            .active => .proof_active,
+        };
+    }
+};
+
+/// Require a direct parsed positive pseudo in every outer arm. Nesting,
+/// generated targets and malformed or unsupported branches buy no proof.
+pub fn archiveAllArmsRequireInput(source: []const u8, witness: ArchivedInputState) bool {
+    var at: usize = 0;
+    var count: usize = 0;
+    while (at < source.len) {
+        if (count == max_archive_positive_class_arms) return false;
+        const arm = nextArchivePositiveClassArm(source, &at) orelse return false;
+        if (!archivePositiveInputArm(arm, true, witness)) return false;
+        count += 1;
+    }
+    return count != 0;
+}
+
+fn archivePositiveInputArm(source: []const u8, escaped_classes: bool, witness: ArchivedInputState) bool {
     if (source.len == 0 or source.len > max_selector_bytes) return false;
     var i: usize = 0;
     var found = false;
     var relation: Relation = .start;
     for (0..max_selector_parts) |_| {
         var generated: ?GeneratedTarget = null;
-        const part = parseCompoundDepth(source, &i, relation, &generated, .{ .proof_allow_hover = true, .escaped_classes = escaped_classes }) catch return false;
+        const part = parseCompoundDepth(source, &i, relation, &generated, .{ .proof_allow_hover = witness == .hover, .proof_extra_input = witness, .escaped_classes = escaped_classes }) catch return false;
         if (generated != null) return false;
         for (part.tests[0..part.tests_count]) |test_| {
-            if (test_ == .pseudo and test_.pseudo == .proof_hover) found = true;
+            if (test_ == .pseudo and test_.pseudo == witness.pseudo()) found = true;
         }
         skipSelectorTrivia(source, &i) catch return false;
         if (i == source.len) return found;
@@ -9815,4 +9863,20 @@ test "gap distinguishes proven invalid tokens from held syntax in both cascade p
     try std.testing.expectError(error.UnsupportedValue, parse("div{gap:revert-layer}"));
     const held = try parse("div{--pending:10%;gap:var(--pending)}");
     try std.testing.expectError(error.UncertifiedComputedValue, held.compute(e));
+}
+
+test "archive input proofs separate escaped required focus-visible activation and hover" {
+    try std.testing.expect(archiveAllArmsRequireInput(".focus-visible\\:outline:focus-visible", .focus_visible));
+    try std.testing.expect(archiveAllArmsRequireInput(".focus-visible\\:outline:FOCUS-VISIBLE > span, .focus-visible\\:outline-link:focus-visible", .focus_visible));
+    try std.testing.expect(archiveAllArmsRequireInput(".active\\:scale-95:active,.active\\:scale-\\[\\.98\\]:active", .active));
+    for ([_][]const u8{
+        ".focus-visible\\:outline", ".a:focus", ".a:focus-within", ".a:hover",
+        ".a:focus-visible()",
+        ".a:not(:focus-visible)", ".a:is(:focus-visible,.b)", ".a:has(:focus-visible)",
+        ".a:focus-visible,.b", ".a:focus-visible,", ".a:focus-visible::before",
+    }) |bad| try std.testing.expect(!archiveAllArmsRequireInput(bad, .focus_visible));
+    try std.testing.expect(!archivePositiveHover(".a:focus-visible"));
+    try std.testing.expect(!archiveAllArmsRequireInput(".a:focus-visible", .active));
+    try std.testing.expectError(error.UnsupportedSelector, parse(".a:focus-visible{color:red}"));
+    try std.testing.expectError(error.UnsupportedSelector, parse(".a:active{color:red}"));
 }
