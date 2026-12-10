@@ -39,13 +39,13 @@ const Writer = struct {
         if (self.len > self.staged.len - extra) return null;
         var remaining = self.staged.len - extra - self.len;
         for (args) |*arg| {
-            var numeric: [32]u8 = undefined;
+            var numeric: vm.String = undefined;
             const value = writePrimitive(arg, &numeric) orelse return null;
             if (value.len > remaining) return null;
             remaining -= value.len;
         }
         for (args) |*arg| {
-            var numeric: [32]u8 = undefined;
+            var numeric: vm.String = undefined;
             const value = writePrimitive(arg, &numeric) orelse unreachable;
             @memcpy(self.staged[self.len..][0..value.len], value);
             self.len += value.len;
@@ -59,20 +59,17 @@ const Writer = struct {
 };
 
 /// Web IDL DOMString converts these primitives via ECMAScript ToString.
-/// Integers through 2^53-1 have exact fixed-decimal spelling, including
-/// negative zero as "0". Defer other finite numbers until this host can
-/// share the VM's general formatter. Never coerce an object or symbol.
-fn writePrimitive(arg: *const vm.Value, numeric: *[32]u8) ?[]const u8 {
+/// Every Number uses the VM's decimal formatter rather than a second approximation.
+/// Objects and symbols still require separate host/user-code semantics.
+fn writePrimitive(arg: *const vm.Value, numeric: *vm.String) ?[]const u8 {
     return switch (arg.*) {
         .string => arg.string.utf8() catch null,
         .undefined => "undefined",
         .null => "null",
         .boolean => |value| if (value) "true" else "false",
         .number => |value| blk: {
-            if (std.math.isNan(value)) break :blk "NaN";
-            if (std.math.isInf(value)) break :blk if (value < 0) "-Infinity" else "Infinity";
-            if (@abs(value) > 9_007_199_254_740_991 or @trunc(value) != value) break :blk null;
-            break :blk std.fmt.bufPrint(numeric, "{d}", .{@as(i64, @intFromFloat(value))}) catch null;
+            numeric.* = vm.formatDecimalNumber(value) catch break :blk null;
+            break :blk numeric.utf8() catch null;
         },
         else => null,
     };
@@ -107,10 +104,22 @@ test "document.write preflights all conversions and bytes before appending anyth
     w.len = w.staged.len - 4;
     const prior_len = w.len;
     try std.testing.expect(Writer.call(w, "document.writeln", &.{.{ .boolean = true }}) == null);
-    try std.testing.expect(Writer.call(w, "document.write", &.{ .{ .boolean = true }, .{ .number = 1.5 } }) == null);
+    try std.testing.expect(Writer.call(w, "document.write", &.{ .{ .boolean = true }, .{ .symbol = 1 } }) == null);
     try std.testing.expectEqual(prior_len, w.len);
     try std.testing.expectEqualStrings("xxxx", w.staged[prior_len..]);
     try std.testing.expect(Writer.call(w, "document.write", &.{.{ .boolean = true }}) != null);
     try std.testing.expectEqual(w.staged.len, w.len);
     try std.testing.expectEqualStrings("true", w.staged[prior_len..]);
+}
+
+test "parser writes share decimal Number conversion including exponent thresholds" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const body = "<!doctype html><body><script>document.write('<p>',1.5,'|',0.1+0.2,'|',1e-6);document.write('|',1e-7,'|',1e21,'|',1e20);document.write('|',-0,'|',9007199254740992,'</p>')</script>";
+    const result = try observe(a, body, .{});
+    for (result.rows) |row| {
+        if (row.kind == .text and std.mem.eql(u8, row.value, "1.5|0.30000000000000004|0.000001|1e-7|1e+21|100000000000000000000|0|9007199254740992")) return;
+    }
+    return error.TestUnexpectedResult;
 }

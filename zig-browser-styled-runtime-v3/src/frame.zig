@@ -134,10 +134,14 @@ pub fn linkedProgrammaticFixture(allocator: std.mem.Allocator, source: []const u
     return linkedProgrammaticObserved(allocator, source, options, loader, null, output);
 }
 
+pub const LinkedAdmissionPhase = enum { measure, paint };
 pub const LinkedPhaseObserver = struct {
     ctx: *anyopaque,
     before_repeat: *const fn (*anyopaque) anyerror!void,
     before_publish: *const fn (*anyopaque) anyerror!void,
+    // Observed by the managed host and rebound to the exact renderer input.
+    quiet_document_sha256: ?[32]u8 = null,
+    on_admission_failure: ?*const fn (*anyopaque, LinkedAdmissionPhase, anyerror, *const Certification) void = null,
 };
 
 pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, loader: StylesheetLoader, observer: ?LinkedPhaseObserver, output: *std.Io.Writer) !u32 {
@@ -146,15 +150,25 @@ pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const 
     defer allocator.destroy(page);
     page.* = .{};
     var receipt: Certification = .{};
+    const quiet_cursor = if (observer) |r| if (r.quiet_document_sha256) |proof| cursor: {
+        var actual: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(source, &actual, .{});
+        if (!std.mem.eql(u8, &proof, &actual)) return error.UnsupportedProgrammaticRootOrigin;
+        break :cursor true;
+    } else false else false;
     const prefs: Preferences = .{
         .body_geometry = .standards_block_fixture,
         .scroll_behavior = .static_fixed_offset,
         .plain_root_programmatic = true,
+        .programmatic_cursor_outside = quiet_cursor,
         .reference_runtime = .chromium_158_linux_headless_stock,
     };
     var zero = options;
     zero.scroll_y = 0;
-    try intake.buildWithPreferences(allocator, source, zero, prefs, loader, &receipt, page);
+    intake.buildWithPreferences(allocator, source, zero, prefs, loader, &receipt, page) catch |err| {
+        if (observer) |r| if (r.on_admission_failure) |cb| cb(r.ctx, .measure, err, &receipt);
+        return err;
+    };
     const body = page.body_geometry orelse return error.UnsupportedScrollFixture;
     const unit = layout.subpixels_per_px;
     const flow_end = page.result.document_height_64 orelse page.result.document_height * unit;
@@ -195,7 +209,10 @@ pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const 
         if (observer) |r| try r.before_repeat(r.ctx);
         page.* = .{};
         receipt = .{};
-        try intake.buildWithPreferences(allocator, source, options, prefs, loader, &receipt, page);
+        intake.buildWithPreferences(allocator, source, options, prefs, loader, &receipt, page) catch |err| {
+            if (observer) |r| if (r.on_admission_failure) |cb| cb(r.ctx, .paint, err, &receipt);
+            return err;
+        };
         const final_body = page.body_geometry orelse return error.UnsupportedScrollFixture;
         const final_used = page.body_geometry_precision orelse layout.VerticalGeometry.fromRect(final_body);
         const final_flow = page.result.document_height_64 orelse page.result.document_height * unit;

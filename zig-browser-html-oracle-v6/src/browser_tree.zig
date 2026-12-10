@@ -276,12 +276,15 @@ fn parserScriptKind(attributes: []const Attribute) !ParserScriptKind {
     var explicit_type: ?[]const u8 = null;
     var language: ?[]const u8 = null;
     var source_present = false;
+    var no_module_present = false;
     for (attributes) |attr| {
         if (attr.namespace != null) return error.UnsupportedParserScriptAttributes;
         if (eq(attr.name, "type")) {
             explicit_type = attr.value;
         } else if (eq(attr.name, "language")) {
             language = attr.value;
+        } else if (eq(attr.name, "nomodule")) {
+            no_module_present = true;
         } else if (eq(attr.name, "src")) {
             source_present = true;
         } else if (!eq(attr.name, "id") and !eq(attr.name, "class")) {
@@ -289,6 +292,11 @@ fn parserScriptKind(attributes: []const Attribute) !ParserScriptKind {
         }
     }
     const kind = if (explicit_type) |raw| try parserExplicitScriptKind(raw) else parserLanguageKind(language);
+    // This oracle models the modern, module-capable browser preparation
+    // rules even though active module execution remains outside its subset.
+    // nomodule is a boolean attribute: presence suppresses classic script
+    // preparation before any loading, even if its value says "false".
+    if (kind == .classic_inline and no_module_present) return .inert_data;
     // Data blocks never initiate a fetch. An active script bearing src,
     // including an empty src, still needs a loader and must refuse.
     if (kind == .classic_inline and source_present) return error.UnsupportedParserScriptAttributes;
@@ -2857,4 +2865,27 @@ test "parser retains script identity and inert src but rejects active external s
         "<script type=application/json onload='no()'>unproved</script>",
     }) |unsafe| try std.testing.expectError(error.UnsupportedParserScriptAttributes, observeDocumentWithParserTree(arena.allocator(), unsafe, .{}, executor));
     try std.testing.expectEqual(@as(usize, 1), r.hits);
+}
+
+test "modern parser does not run or load classic scripts with nomodule" {
+    const Trace = struct {
+        ran: usize = 0,
+        fn run(ctx: *anyopaque, script: []const u8, _: ScriptTree) !void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            try std.testing.expectEqualStrings("live()", script);
+            self.ran += 1;
+        }
+    };
+    var trace: Trace = .{};
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const source = "<!doctype html><script nomodule=false>skip()</script><script type=text/javascript nomodule src=/unused.js></script><script type=application/json nomodule>raw</script><script>live()</script>";
+    const result = try observeDocumentWithParserTree(arena.allocator(), source, .{}, .{ .ctx = &trace, .run = Trace.run });
+    try std.testing.expectEqual(@as(usize, 1), trace.ran);
+    var skipped: usize = 0;
+    for (result.rows) |row| if (row.kind == .text and (eq(row.value, "skip()") or eq(row.value, "raw"))) {
+        skipped += 1;
+    };
+    try std.testing.expectEqual(@as(usize, 2), skipped);
+    try std.testing.expectError(error.UnsupportedParserScriptAttributes, observeDocumentWithParserTree(arena.allocator(), "<!doctype html><script type=module nomodule>active()</script>", .{}, .{ .ctx = &trace, .run = Trace.run }));
 }

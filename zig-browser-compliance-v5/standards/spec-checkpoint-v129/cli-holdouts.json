@@ -1,0 +1,141 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cli_sha256": "a7f73617b0dcd2dc801e1d211b2a3c840ca24d67185da161eb6095fe07c8d62e",
+  "authored_total": 7,
+  "authored_matches": 7,
+  "rows": [
+    {
+      "id": "Map iterator alias uses real ordered pair cursor and observes deletion",
+      "source": "const m=new Map([[1,6],[2,7]]);\nconst i=m[Symbol.iterator]();\nconst first=i.next().value;\nm.delete(2);m.set(2,8);\nconst second=i.next().value;\nconst tagged=Object.prototype.toString.call(i);\nconst alias=Map.prototype[Symbol.iterator]===Map.prototype.entries;\nconst proto=Map.prototype;delete proto[Symbol.iterator];\nlet rejected=false;try {Object.fromEntries(m);}catch(e){rejected=e instanceof TypeError;}\nfirst[0]===1&&first[1]===6&&second[0]===2&&second[1]===8&&i.next().done&&\nalias&&i[Symbol.iterator]()===i&&tagged==='[object Map Iterator]'&&rejected&&Array.from(m).length===0;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "Map iterator alias uses real ordered pair cursor and observes deletion",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "Set iterator alias shares values method and real prototype identity",
+      "source": "const s=new Set([1,2,3]);\nconst i=s[Symbol.iterator]();\nconst x=i.next().value;\ns.delete(2);s.add(2);\nconst rest=Array.from(i);\nconst p=Object.getPrototypeOf(i);\nconst d=Object.getOwnPropertyDescriptor(p,Symbol.toStringTag);\nx===1&&rest.join()==='3,2'&&i.next().done&&Set.prototype.keys===Set.prototype.values&&\nSet.prototype.values===Set.prototype[Symbol.iterator]&&\nObject.getPrototypeOf(p)===Object.getPrototypeOf(Object.getPrototypeOf([].values()))&&\nd.value==='Set Iterator'&&!d.writable&&!d.enumerable&&d.configurable;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "Set iterator alias shares values method and real prototype identity",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "String iterator advances by canonical code point and keeps standalone surrogate halves",
+      "source": "const s=String.prototype[Symbol.iterator];\nconst a=s.call({toString(){return 'a\\uD83D\\uDE00\\uD800x\\uDC00';}});\nconst one=a.next(), pair=a.next(), hi=a.next(), x=a.next(), lo=a.next(), end=a.next();\none.value==='a'&&pair.value.length===2&&pair.value.codePointAt(0)===128512&&hi.value.charCodeAt(0)===55296&&\nx.value==='x'&&lo.value.charCodeAt(0)===56320&&end.done&&a.next().done&&\ns.name==='[Symbol.iterator]'&&s.length===0&&a[Symbol.iterator]()===a;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "String iterator advances by canonical code point and keeps standalone surrogate halves",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "String cursor and boxed string share prototype",
+      "source": "const b=new String('ab');const i=b[Symbol.iterator]();const p=Object.getPrototypeOf(i);const k=Object.getOwnPropertyDescriptor(p,'next');i.next().value==='a'&&i.next().value==='b'&&i.next().done&&k.value.name==='next'&&k.value.length===0&&p[Symbol.toStringTag]==='String Iterator';",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "String cursor and boxed string share prototype",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "String ToString coercion preserves user error",
+      "source": "const s=String.prototype[Symbol.iterator];const before={};let ok=false;try{s.call({toString(){throw before;}});}catch(e){ok=e===before;}ok;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "String ToString coercion preserves user error",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "Set alias override uses an actual returned iterator",
+      "source": "const s=new Set([1]);s[Symbol.iterator]=function(){return [6,7].values();};Array.from(s).join()==='6,7';",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "Set alias override uses an actual returned iterator",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "Map primitive-key fast path respects actual override",
+      "source": "const m=new Map([['bad',3]]);let calls=0;m[Symbol.iterator]=function(){calls++;return [['good',2]].values();};const o=Object.fromEntries(m);o.good===2&&!Object.hasOwn(o,'bad')&&calls===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "Map primitive-key fast path respects actual override",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    }
+  ]
+}

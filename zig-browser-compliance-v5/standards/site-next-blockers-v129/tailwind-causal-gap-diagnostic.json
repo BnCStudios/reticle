@@ -1,0 +1,17 @@
+{
+  "source": "https://tailwindcss.com/docs/installation/using-vite",
+  "source_sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+  "sheets": {
+    "/_next/static/chunks/017r-ibrf-le-.css": "c4870da5ca1efe37273ba6a706c47825413c72bc2c9c553623f6f7e56027a40e",
+    "/_next/static/chunks/0n9_1tq74i09x.css": "4381b1c970af2bb270f5e22caab62bb88f1c6fe88af3b7f3d8890afee6e21133"
+  },
+  "renderer_sha256": "7494ac4223a5281cc81b6669070312c889a78e2cf8648f20496029cf33c35ee2",
+  "requests": [
+    "/docs/installation/using-vite",
+    "/_next/static/chunks/017r-ibrf-le-.css",
+    "/_next/static/chunks/0n9_1tq74i09x.css"
+  ],
+  "exit": 1,
+  "stdout_bytes": 0,
+  "diagnostics": "uncertified-cascade site=cascade.zig:4618 fn=resolveDeferredInner__func_1906\nuncertified-deferred property=row_gap kind=gap_shorthand\nuncertified-deferred authored=calc(var(--spacing) * 8)\nuncertified-node index=67 tag=div id=\nuncertified-node class=flex\nuncertified-node class=h-14\nuncertified-node class=items-center\nuncertified-node class=justify-between\nuncertified-node class=gap-8\nuncertified-node class=px-4\nuncertified-node class=sm:px-6\nArchive stock fallback catalog: 14 of 14 exact unavailable descriptors\nCSS admission did not certify the frame: UncertifiedComputedValue\nCSS admission progress: 1152 rules admitted (3 exact compact), 3972 proven absent; 0 of 0 projected custom declarations retained\nCSS exact archive compiler storage: 1152 rules, 1200 selectors, 1287 compounds\nCSS absent type-selector branches: 1\nCSS initial pointer proof: 163 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedComputedValue\n"
+}

@@ -12,6 +12,9 @@ pub const Placement = struct {
     level: ?i32 = null,
     parent: ?usize = null,
     static_position_parent: ?usize = null,
+    /// Inline hypothetical box at an empty immediate padding-box owner.
+    /// The body layout resolves the vertical offset before adding margin.
+    inline_static_block_start: bool = false,
     sticky_port: enum { visible, hidden, clip, unproved } = .visible,
     margin: [4]?cascade.MarginLength = @splat(null),
     auto_top: bool = false,

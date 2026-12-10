@@ -431,7 +431,16 @@ pub const RepeatDiagonal = struct {
 
 pub fn realizeRepeatDiagonal(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, color: ?cascade.Color, ink: B.DiagonalInk, viewport: layout.Options) !RepeatDiagonal {
     const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-    if (v.y_64 % 64 != 0 or v.height_64 % 64 != 0 or box.horizontal != null or box.continuations != null or
+    // Grid layout publishes exact inline edge metadata even when both
+    // edges coincide with the existing integral border box. This repeat
+    // renderer can use that box only when no subpixel edge is discarded.
+    if (box.horizontal) |h| {
+        const unit = layout.subpixels_per_px;
+        if (h.x_px64 % unit != 0 or h.width_px64 % unit != 0 or
+            h.x_px64 / unit != box.rect.x or h.width_px64 / unit != box.rect.width)
+            return error.UnsupportedBackgroundSvg;
+    }
+    if (v.y_64 % 64 != 0 or v.height_64 % 64 != 0 or box.continuations != null or
         !cascade.PaintRadius.squareAll(style.paintRadii()) or
         (style.background_clip orelse .border_box) != .border_box or (style.box_shadow != null and style.box_shadow.? != .none))
         return error.UnsupportedBackgroundSvg;
@@ -545,4 +554,33 @@ test "closed data images reject foreign attributes and markup" {
     try std.testing.expectEqual(@as(f64, 16), original.width);
     try std.testing.expectEqual(@as(u8, 255), original.picture.paths[0].paint.g);
     try std.testing.expectError(error.UnsupportedBackgroundSvg, readSvg("%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cscript/%3E%3C/svg%3E", &scratch));
+}
+
+
+test "fixed repeat stripe accepts exact integral grid edges but not fractional projections" {
+    const style: cascade.Style = .{
+        .background_size = .{ .raw = "10px 10px" },
+        .background_position = .{ .raw = "0% 0%" },
+        .background_attachment = .fixed,
+    };
+    const border: layout.Insets = .{ .left = 1, .right = 1 };
+    const ink: B.DiagonalInk = .{ .rgba = .{ 3, 7, 18, 13 } };
+    const opt: layout.Options = .{ .width = 1280, .height = 800, .scroll_y = 137 };
+    const bounds: layout.Rect = .{ .x = 288, .y = 57, .width = 40, .height = 2490 };
+    var strip: layout.Box = .{
+        .id = 1, .rect = bounds, .visible = null, .first_line = 0, .line_count = 0, .actionable = false,
+        .precise = layout.VerticalGeometry.fromRect(bounds),
+    };
+    const old = try realizeRepeatDiagonal(style, strip, border, 16, 16, null, ink, opt);
+    strip.horizontal = .{ .x_px64 = 288 * 64, .width_px64 = 40 * 64, .content_px64 = 38 * 64 };
+    const exact = try realizeRepeatDiagonal(style, strip, border, 16, 16, null, ink, opt);
+    try std.testing.expectEqualDeep(old, exact);
+    try std.testing.expectEqualDeep(bounds, exact.clip);
+    try std.testing.expectEqual(@as(i64, 0), exact.origin_x);
+    try std.testing.expectEqual(@as(i64, 137), exact.origin_y);
+    strip.horizontal.?.x_px64 += 1;
+    try std.testing.expectError(error.UnsupportedBackgroundSvg, realizeRepeatDiagonal(style, strip, border, 16, 16, null, ink, opt));
+    strip.horizontal.?.x_px64 -= 1;
+    strip.horizontal.?.width_px64 += 1;
+    try std.testing.expectError(error.UnsupportedBackgroundSvg, realizeRepeatDiagonal(style, strip, border, 16, 16, null, ink, opt));
 }

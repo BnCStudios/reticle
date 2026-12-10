@@ -29,6 +29,28 @@ pub fn verify(observed: Observation, source: []const u8) !void {
         if (std.ascii.findIgnoreCase(source, needle) != null) return error.UnsupportedProgrammaticRootOrigin;
 }
 
+/// Source-bound receipt produced by the same one-shot managed host that
+/// observed real response metadata. It can justify an unpainted cursor only:
+/// no selectors, forms, timed styles, or later interactive revisions.
+pub const QuietDocument = struct {
+    source_sha256: [32]u8,
+
+    pub fn binds(self: QuietDocument, source: []const u8) bool {
+        return std.mem.eql(u8, &self.source_sha256, &sourceDigest(source));
+    }
+};
+
+fn sourceDigest(source: []const u8) [32]u8 {
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+    return digest;
+}
+
+pub fn proveQuietDocument(observed: Observation, source: []const u8) !QuietDocument {
+    try verify(observed, source);
+    return .{ .source_sha256 = sourceDigest(source) };
+}
+
 const fresh: Observation = .{
     .cause = .host_instant_root_probe,
     .scripts_disabled = true,
@@ -64,4 +86,17 @@ test "authored focus, nested navigation, and mixed case Refresh refuse" {
         "<META HtTp-EqUiV=refresh content='0;url=/next'>",
         "<IFRAME srcdoc='&lt;p&gt;nested'>",
     }) |source| try std.testing.expectError(error.UnsupportedProgrammaticRootOrigin, verify(fresh, source));
+}
+
+
+test "only a proved quiet receipt for the exact document bytes can be reused" {
+    const quiet = try proveQuietDocument(fresh, fixture);
+    try std.testing.expect(quiet.binds(fixture));
+    try std.testing.expect(!quiet.binds(fixture ++ " "));
+    var inside = fresh;
+    inside.host_pointer_outside = false;
+    try std.testing.expectError(error.UnsupportedProgrammaticRootOrigin, proveQuietDocument(inside, fixture));
+    var refresh = fresh;
+    refresh.refresh_header_present = true;
+    try std.testing.expectError(error.UnsupportedProgrammaticRootOrigin, proveQuietDocument(refresh, fixture));
 }

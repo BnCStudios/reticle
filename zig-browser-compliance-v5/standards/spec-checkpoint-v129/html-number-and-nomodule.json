@@ -1,0 +1,52 @@
+{
+  "scope": "Authored scripting-enabled exact trees; not WPT population credit",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "ebb17618da06c4c21a61332faec211ae84e858505c6f8ac1cb0121d6d212be20",
+  "cases": {
+    "decimal-and-thresholds": {
+      "input_sha256": "ecb5e39000968332a7c3965c0bcde92372c126c54d6d48d45c9e01b95eed9269",
+      "tree_sha256": "8d6ab5c27b313b1b90a49b4d805bc5ca928e49b26f9a8f3289caa3c753597263",
+      "nodes": 7
+    },
+    "attribute-binary64": {
+      "input_sha256": "5528ff26a1f388c7755d61fc51b0ae920f45020856fe37a7ff0890f3c68845f2",
+      "tree_sha256": "c33dd841f046a121c89f532df8e6fce2dc945a2b85988284979b3e8a943ef7f6",
+      "nodes": 7
+    },
+    "writeln-round-trip": {
+      "input_sha256": "3678d2b2099630ffafd1097937b451b9856518aafe75535e76c441e24de2c2cc",
+      "tree_sha256": "b4c56bf0688ff25e261d6966510b6cd2dbe91f4906be9878d79f945d5063783c",
+      "nodes": 10
+    },
+    "nomodule-inline-boolean-false": {
+      "input_sha256": "ba665218fb680f976d98e8d92c3546254366abd2300c34f7b2e4c880cab4f3ff",
+      "tree_sha256": "dbd5533cfda3c6abefcacd55ee95a0beef95ef6e97c5ec23f0506782b9685fb4",
+      "nodes": 9
+    },
+    "nomodule-typed-and-src": {
+      "input_sha256": "3dcbf240d6150ad842bcb3ad71238eeb81d71f8c8a309c42b4d7ca309c59c508",
+      "tree_sha256": "9b866bcf9e4ac110b3b3cca6ea6e8d2c42cfeb80e5ef09b8e1cdd7e42be5c69e",
+      "nodes": 11
+    },
+    "nomodule-legacy-language": {
+      "input_sha256": "b200286ef8831682570f7c8abced7c5e36ade9479e39e27646b15df37d21aec3",
+      "tree_sha256": "6f2b691d0b301aa57a1ba28ac1d9e321375e67ed8bfae7f0f21b292f30b094a7",
+      "nodes": 9
+    },
+    "scripted_webkit01.dat:0001": {
+      "input_sha256": "f8ccb00b13f9eedddcdf66282edc4a695870f90ed2c219051d0e04954b7c8e84",
+      "tree_sha256": "187384622c4896eb243a73f5ef17034d9a9d50b07bd9bcb4ff6ced9fe44dc99e",
+      "nodes": 7
+    },
+    "scripted_webkit01.dat:0002": {
+      "input_sha256": "2036516f9dfe59231b1f26db974fbc7a99f84f3d11c796b802b2ed06e9396b57",
+      "tree_sha256": "93300dde40c626d5b437e0f94a51b7702dd88c7b01d73384b9711dce93167f8b",
+      "nodes": 12
+    }
+  },
+  "atomic_holds": {
+    "unsupported-symbol-atomic": "HostRejected",
+    "object-conversion-still-held": "HostRejected",
+    "module-not-suppressed": "UnsupportedParserScriptAttributes"
+  }
+}
