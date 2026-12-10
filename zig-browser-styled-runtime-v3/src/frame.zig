@@ -1,3 +1,4 @@
+const conic_png = @import("conic_png.zig");
 const dashed_border = @import("dashed_border.zig");
 const std = @import("std");
 const cascade = @import("cascade");
@@ -513,6 +514,7 @@ const PaintMaterial = union(enum) {
     border: BorderPolygon,
     pattern_rect: PatternRect,
     repeat_diagonal: struct { clip: layout.Rect, x: i64, y: i64, scroll: u32, tint: [4]f32 },
+    conic: struct { paint: intake.ConicPaint, scroll: u32, id: usize },
     rounded: RoundedPaint,
     underline: Underline,
     open_group: f64,
@@ -528,6 +530,7 @@ fn addEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, be
 fn addBackgroundSvg(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before: usize, page: *const intake.Frame, box: usize, scroll: u32) !bool {
     const bg = page.background_svgs[box] orelse return false;
     switch (bg) {
+        .conic => |paint| try addEvent(events, allocator, before, .{ .conic = .{ .paint = paint, .scroll = scroll, .id = box } }),
         .svg => |image| try addEvent(events, allocator, before, .{ .svg = .{
             .graphic = image.graphic,
             .page = page,
@@ -1318,6 +1321,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
     try w.print("</defs>\n<rect width=\"{d}\" height=\"{d}\" fill=\"#{s}\"/>\n<g clip-path=\"url(#viewport)\">\n", .{ options.width, options.height, colorHex(canvas) });
     var p: usize = 0;
     var in_group = false;
+    var conic_pixels: u32 = 0;
     for (0..rects.len + 1) |i| {
         while (p < placed.len and placed[p].before_rect == i) : (p += 1) {
             switch (placed[p].material) {
@@ -1335,6 +1339,28 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("/>\n");
                 },
                 .svg => |svg| try writeSvgGraphic(w, svg),
+                .conic => |c| {
+                    const rect = c.paint.rect;
+                    conic_pixels += rect.width * rect.height;
+                    if (conic_pixels > 131072) return error.ConicRasterLimit;
+                    const png = try conic_png.encode(allocator, c.paint.gradient, rect.width, rect.height);
+                    defer allocator.free(png);
+                    const encoder = std.base64.standard.Encoder;
+                    const base64 = try allocator.alloc(u8, encoder.calcSize(png.len));
+                    defer allocator.free(base64);
+                    _ = encoder.encode(base64, png);
+                    const y = @as(i64, rect.y) - @as(i64, c.scroll);
+                    if (c.paint.radius != 0) {
+                        try w.print("<clipPath id=\"conic-clip-{d}\"><rect x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" rx=\"{d}\"/></clipPath>\n", .{
+                            c.id, rect.x, y, rect.width, rect.height, c.paint.radius,
+                        });
+                    }
+                    try w.print("<image data-kind=\"native-conic-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\"", .{ rect.x, y, rect.width, rect.height });
+                    if (c.paint.radius != 0) try w.print(" clip-path=\"url(#conic-clip-{d})\"", .{c.id});
+                    try w.writeAll(" href=\"data:image/png;base64,");
+                    try w.writeAll(base64);
+                    try w.writeAll("\"/>\n");
+                },
                 .inline_band => |stripe| {
                     const stripe_paint = stripe.paint;
                     const color: cascade.Color = .{ .r = stripe_paint.color[0], .g = stripe_paint.color[1], .b = stripe_paint.color[2], .a = stripe_paint.color[3] };

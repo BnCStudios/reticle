@@ -1,0 +1,101 @@
+{
+  "native_sha256": "cfc4a4ef5570cb6f5c6127147ff17d4db4380ddbdbbc0b00975ca67e689ee6c8",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cases": [
+    {
+      "name": "actual-paused-zero-delay",
+      "exit": 0,
+      "stderr": "",
+      "stock": [
+        "0s",
+        "paused",
+        6,
+        0,
+        40,
+        20
+      ],
+      "whole_rgb": true
+    },
+    {
+      "name": "actual-paused-invalid-falls-initial",
+      "exit": 0,
+      "stderr": "",
+      "stock": [
+        "0s",
+        "paused",
+        6,
+        0,
+        40,
+        20
+      ],
+      "whole_rgb": true
+    },
+    {
+      "name": "positive-delay-sampling-held",
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UncertifiedComputedValue\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedComputedValue\n",
+      "stock": [
+        "0.5s",
+        "paused",
+        0,
+        0,
+        40,
+        20
+      ]
+    },
+    {
+      "name": "negative-delay-sampling-held",
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UncertifiedComputedValue\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedComputedValue\n",
+      "stock": [
+        "-0.5s",
+        "paused",
+        9.5,
+        0,
+        40,
+        20
+      ]
+    },
+    {
+      "name": "running-model-held",
+      "exit": 1,
+      "stderr": "CSS admission did not certify the frame: UncertifiedComputedValue\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedComputedValue\n",
+      "stock": [
+        "0s",
+        "running",
+        6.2332611083984375,
+        0,
+        40,
+        20
+      ]
+    },
+    {
+      "name": "hidden-ordered-computed-delays",
+      "exit": 0,
+      "stderr": "",
+      "stock": [
+        "0s, 0.3s, -0.1s",
+        "paused",
+        0,
+        0,
+        0,
+        0
+      ],
+      "whole_rgb": true
+    },
+    {
+      "name": "important-priority",
+      "exit": 0,
+      "stderr": "",
+      "stock": [
+        "0s",
+        "paused",
+        6,
+        0,
+        40,
+        20
+      ],
+      "whole_rgb": true
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 //! Inert CSS data-SVG image syntax. Validating declarations never performs I/O.
 const std = @import("std");
+pub const Conic = @import("conic_gradient.zig");
 const cssom = @import("cssom_values.zig");
 const F = @import("font_length.zig");
 const Color = @import("color_cssom.zig");
@@ -18,6 +19,7 @@ pub const Decl = struct {
     unavailable: ?MissingStatus = null,
     hosted_svg: ?[]const u8 = null,
     hard_stops: ?[2]HardStop = null,
+    conic: ?Conic.Gradient = null,
     horizontal: union(enum) { untyped, image: HorizontalBands.Bands, position: HorizontalBands.Position } = .untyped,
     repeating_diagonal_315: ?DiagonalInk = null,
 };
@@ -384,6 +386,8 @@ pub fn declaration(name: []const u8, raw: []const u8) Fault!Decl {
     if (eq(name, "background-image")) {
         if (raw.len > 4096) return error.UnsupportedBackgroundImage;
         if (rootImage(raw)) |path| return .{ .raw = raw, .external_root = path };
+        if (Conic.candidate(raw))
+            return .{ .raw = raw, .conic = Conic.parse(raw) catch return error.UnsupportedBackgroundImage };
         if (hardStopPair(raw)) |stops| return .{ .raw = raw, .hard_stops = stops } else |_| {}
         if (repeatingDiagonal315(raw)) |ink| return .{ .raw = raw, .repeating_diagonal_315 = ink } else |_| {}
         if (ownedHorizontalDeclaration(name, raw)) |typed| return typed else |_| {}

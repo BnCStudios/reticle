@@ -1,0 +1,57 @@
+//! Deterministic PNG transport for an already-computed native gradient.
+//! No external image fetch, byte interpretation, or compression dependency.
+const std = @import("std");
+const cascade = @import("cascade");
+pub const max_pixels = 24_576;
+
+fn u32bytes(n: u32) [4]u8 {
+    var bytes: [4]u8 = undefined;
+    std.mem.writeInt(u32, &bytes, n, .big);
+    return bytes;
+}
+fn chunk(dst: []u8, name: *const [4]u8, bytes: []const u8) usize {
+    @memcpy(dst[0..4], &u32bytes(@intCast(bytes.len)));
+    @memcpy(dst[4..8], name);
+    @memcpy(dst[8..][0..bytes.len], bytes);
+    const range = dst[4 .. 8 + bytes.len];
+    @memcpy(dst[8 + bytes.len ..][0..4], &u32bytes(std.hash.Crc32.hash(range)));
+    return 12 + bytes.len;
+}
+pub fn encode(a: std.mem.Allocator, g: cascade.StaticBackground.Conic.Gradient, w: u32, h: u32) ![]u8 {
+    if (w == 0 or h == 0 or @as(u64, w) * h > max_pixels) return error.ConicRasterLimit;
+    const stride = w * 3 + 1;
+    const byte_count = stride * h;
+    const raw = try a.alloc(u8, byte_count);
+    defer a.free(raw);
+    for (0..h) |y| {
+        const row = raw[y * stride ..][0..stride];
+        row[0] = 0;
+        for (0..w) |x| @memcpy(row[1 + x * 3 ..][0..3], &g.pixel(w, h, @intCast(x), @intCast(y)));
+    }
+    const z = try a.alloc(u8, 2 + byte_count + 5 * ((byte_count + 65534) / 65535) + 4);
+    defer a.free(z);
+    z[0..2].* = .{ 0x78, 0x01 };
+    var src: usize = 0;
+    var at: usize = 2;
+    while (src < raw.len) {
+        const n: u16 = @intCast(@min(raw.len - src, 65535));
+        z[at] = @intFromBool(src + n == raw.len);
+        std.mem.writeInt(u16, z[at + 1 ..][0..2], n, .little);
+        std.mem.writeInt(u16, z[at + 3 ..][0..2], ~n, .little);
+        @memcpy(z[at + 5 ..][0..n], raw[src..][0..n]);
+        at += 5 + @as(usize, n);
+        src += n;
+    }
+    @memcpy(z[at..][0..4], &u32bytes(std.hash.Adler32.hash(raw)));
+    const png = try a.alloc(u8, 8 + 25 + (12 + z.len) + 12);
+    png[0..8].* = .{ 137, 80, 78, 71, 13, 10, 26, 10 };
+    var info: [13]u8 = undefined;
+    @memcpy(info[0..4], &u32bytes(w));
+    @memcpy(info[4..8], &u32bytes(h));
+    info[8..13].* = .{ 8, 2, 0, 0, 0 };
+    at = 8 + chunk(png[8..], "IHDR", &info);
+    at += chunk(png[at..], "IDAT", z);
+    at += chunk(png[at..], "IEND", "");
+    std.debug.assert(at == png.len);
+    return png;
+}

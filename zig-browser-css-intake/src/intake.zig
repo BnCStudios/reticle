@@ -239,7 +239,9 @@ pub const SvgGraphic = struct {
 pub const SvgBackground = union(enum) {
     svg: struct { graphic: SvgGraphic, rect: layout.Rect },
     diagonal: static_svg_background.RepeatDiagonal,
+    conic: ConicPaint,
 };
+pub const ConicPaint = struct { gradient: cascade.StaticBackground.Conic.Gradient, rect: layout.Rect, radius: u32 };
 const static_svg_background = @import("static_svg_background.zig");
 const html_image = @import("html_image.zig");
 
@@ -7833,6 +7835,33 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .bottom = plan.style.border_width orelse 0,
                 .left = plan.style.border_width orelse 0,
             };
+            if (plan.style.background_image.?.conic) |gradient| {
+                if (!std.meta.eql(border, layout.Insets{}) or percentagePaddingFor(plan.style).any() or
+                    (plan.style.background_clip orelse .border_box) != .border_box or
+                    (plan.style.background_attachment orelse .scroll) != .scroll or
+                    box.continuations != null or box.horizontal != null or box.precise != null or
+                    box.rect.width == 0 or box.rect.height == 0 or
+                    @as(u64, box.rect.width) * box.rect.height > 24576)
+                    return error.UnsupportedBackgroundSvgScope;
+                if (plan.style.background_size) |size| {
+                    const raw = cascade.StaticBackground.trim(size.raw);
+                    if (!std.ascii.eqlIgnoreCase(raw, "auto") and !std.ascii.eqlIgnoreCase(raw, "cover") and
+                        !std.ascii.eqlIgnoreCase(raw, "auto auto")) return error.UnsupportedBackgroundSvgScope;
+                }
+                // The gradient's image size equals its positioning area;
+                // an explicit offset is not projected onto that area.
+                if (plan.style.background_position != null) return error.UnsupportedBackgroundSvgScope;
+                if (plan.style.background_repeat) |tile_repeat| {
+                    const raw = cascade.StaticBackground.trim(tile_repeat.raw);
+                    if (!std.ascii.eqlIgnoreCase(raw, "repeat") and !std.ascii.eqlIgnoreCase(raw, "no-repeat"))
+                        return error.UnsupportedBackgroundSvgScope;
+                }
+                const radii = try cascade.PaintRadius.resolve(plan.style.paintRadii(), @floatFromInt(box.rect.width), @floatFromInt(box.rect.height));
+                for (radii) |corner| if (corner.x != radii[0].x or corner.y != corner.x or corner.x != @round(corner.x))
+                    return error.UnsupportedBackgroundSvgScope;
+                next.background_svgs[i] = .{ .conic = .{ .gradient = gradient, .rect = box.rect, .radius = @intFromFloat(radii[0].x) } };
+                break :bg null;
+            }
             if (plan.style.background_image.?.hosted_svg) |bytes|
                 break :bg try static_svg_background.realizeHosted(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, bytes, null);
             const attachment = plan.style.background_attachment orelse .scroll;

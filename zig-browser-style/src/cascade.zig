@@ -822,7 +822,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -3822,6 +3822,14 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             .line => |recipe_values| recipe_values.color, // null resets to currentColor
         };
     }
+    if (deferred == .conic_background) {
+        if (comptime !std.mem.eql(u8, field, "background_image")) unreachable;
+        const authored = deferred.conic_background;
+        var scratch: [vars.max_tokens]u8 = undefined;
+        const resolved = (try resolver.resolve(authored, 0, &scratch)) orelse return null;
+        const typed = StaticBackground.Conic.parse(resolved) catch return error.UncertifiedComputedValue;
+        return .{ .raw = authored, .conic = typed };
+    }
     if (deferred == .repeating_background) {
         if (comptime !std.mem.eql(u8, field, "background_image")) unreachable;
         const authored = deferred.repeating_background;
@@ -3835,6 +3843,20 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (deferred == .background_attachment_default) {
         if (comptime !std.mem.eql(u8, field, "background_attachment")) unreachable;
         return null;
+    }
+    if (comptime std.mem.eql(u8, field, "animation_delay")) {
+        // Understood time tokens are computed by value, not borrowed from
+        // temporary variable memory or assumed zero because a scalar is 0.
+        if (deferred != .variable) unreachable;
+        var scratch: [vars.max_tokens]u8 = undefined;
+        const raw = (try resolver.resolve(deferred.variable, 0, &scratch)) orelse return .{};
+        if (std.ascii.eqlIgnoreCase(raw, "inherit")) return parent.style.animation_delay orelse AnimationDelay{};
+        if (std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset")) return .{};
+        _ = cssom_values.timeValue(raw, "animation-delay", true) catch |err| switch (err) {
+            error.Invalid => return .{}, // CSS-invalid at computed-value time, not lower winner.
+            error.Unsupported => return error.UncertifiedComputedValue,
+        };
+        return AnimationDelay.parse(raw) catch return error.UncertifiedComputedValue;
     }
     if (deferred == .background_reset) {
         if (comptime @FieldType(Style, field) != ?StaticBackground.Decl) unreachable;
@@ -4217,6 +4239,8 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         // never the transient var() resolver buffer.
         if (deferred) {
             if (comptime std.mem.eql(u8, field, "background_image")) {
+                if (StaticBackground.Conic.candidate(value))
+                    return declarations.putDeferred(field, index, .{ .conic_background = value }, important);
                 if (std.ascii.startsWithIgnoreCase(value, "repeating-linear-gradient("))
                     return declarations.putDeferred(field, index, .{ .repeating_background = value }, important);
             }
@@ -5018,9 +5042,10 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         }
         if (std.ascii.eqlIgnoreCase(name, "animation-delay")) {
             if (!standard_adjust) return error.UnsupportedProperty;
-            if (deferred) return error.UnsupportedValue;
             const di = comptime fieldIndex("animation_delay");
-            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+            if (deferred) {
+                declarations.putDeferred("animation_delay", di, .{ .variable = value }, important);
+            } else if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
                 try putLonghand(&declarations, "animation_delay", di, value, false, important);
             } else {
                 declarations.put("animation_delay", di, try AnimationDelay.parse(value), important);
@@ -8277,4 +8302,28 @@ test "SVG stroke declaration beats presentation but presentation beats inheritan
     try std.testing.expectEqual(SvgFill.current_color, authored.stroke.?);
     try std.testing.expectEqual(@as(f64, 2), authored.stroke_width.?.scalar);
     try std.testing.expectError(error.UnsupportedValue, parse("svg{stroke:url(#retained)}"));
+}
+
+test "linked animation delays resolve typed var arithmetic, equal zero, and source order" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const program = try a.create(Program);
+    defer a.destroy(program);
+    try parseCertifiedCaptureFor("body{--base-delay:.1s}i{animation-delay:calc(var(--base-delay)*0),calc(var(--base-delay)*3),calc(-1 * var(--base-delay))}u{animation-delay:1s!important;animation-delay:calc(var(--base-delay)*2)}b{animation-delay:3s;animation-delay:var(--missing)}s{animation-delay:3s;animation-delay:calc(var(--wrong)*0);--wrong:2px}span{animation-delay:var(--inherit,inherit)}", program, a, null, .archive_certified_linked);
+    const body = try program.computeResolved(.{ .tag = "body" }, &.{}, null, .{}, a);
+    const delayed = (try program.computeResolved(.{ .tag = "i" }, &.{}, null, body, a)).style.animation_delay.?;
+    try std.testing.expectEqual(@as(u8, 3), delayed.len);
+    try std.testing.expectEqual(@as(f64, 0), delayed.seconds[0]);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.3), delayed.seconds[1], 1e-15);
+    try std.testing.expectApproxEqAbs(@as(f64, -0.1), delayed.seconds[2], 1e-15);
+    const strong = (try program.computeResolved(.{ .tag = "u" }, &.{}, null, body, a)).style.animation_delay.?;
+    try std.testing.expectEqual(@as(f64, 1), strong.seconds[0]);
+    for ([_][]const u8{ "b", "s" }) |tag| {
+        const invalid = (try program.computeResolved(.{ .tag = tag }, &.{}, null, body, a)).style.animation_delay.?;
+        try std.testing.expectEqual(@as(f64, 0), invalid.seconds[0]);
+    }
+    const src = try program.computeResolved(.{ .tag = "i" }, &.{}, null, body, a);
+    const child = (try program.computeResolved(.{ .tag = "span" }, &.{}, null, src, a)).style.animation_delay.?;
+    try std.testing.expectEqualDeep(delayed, child);
 }
