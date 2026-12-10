@@ -1,3 +1,4 @@
+pub const inline_grid_text = @import("inline_grid_text.zig");
 const std = @import("std");
 pub const AutoTable = @import("auto_table.zig");
 pub const floats = @import("float_flow.zig");
@@ -259,6 +260,14 @@ pub const TextMetrics = struct {
         return self.line_height_64 orelse self.line_height * subpixels_per_px;
     }
 
+    /// The native line strut, independent from any parent line placement.
+    pub fn strutExtents(self: *const TextMetrics) ?[2]i32 {
+        if (!self.valid()) return null;
+        const baseline_64 = self.baseline(0);
+        if (baseline_64 < 0 or baseline_64 > self.advanceY()) return null;
+        return .{ @intCast(baseline_64), @intCast(@as(i64, self.advanceY()) - baseline_64) };
+    }
+
     pub fn canFitInkInLine(self: *const TextMetrics) bool {
         if (self.advanceY() >= self.face.ascent_64 + self.face.descent_64) return true;
         const ink = self.face.ordinary_cell_extents_64 orelse return false;
@@ -387,6 +396,10 @@ pub const Block = struct {
     /// to the block strut face. Slices are borrowed for this layout only.
     inline_advances_64: []const u32 = &.{},
     inline_metric_runs: []const InlineMetricRun = &.{},
+    /// Independent containing line strut, only with one inline-grid atom and
+    /// no other inline participants (a sibling block terminates the line).
+    inline_grid_line: ?[2]i32 = null,
+    blockified_grid_text: bool = false,
     /// Preorder index of the direct normal-flow containing block.
     flow_parent: ?usize = null,
     // Transaction-internal auto cross-size from real ordinary flex-item
@@ -1395,6 +1408,7 @@ pub fn measure(blocks: []const Block, opt: Options) LayoutError!Result {
 const DeferredClear = struct { clearer: usize, floating_child: usize };
 
 const Prepared = struct {
+    inline_line: ?inline_grid_text.Used = null,
     deferred_root: ?DeferredClear = null,
     deferred_member: bool = false,
     inline_offset_px64: u6 = 0,
@@ -2586,6 +2600,32 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             model.content_width = inner / subpixels_per_px;
             model.inline_px64 = inner;
         }
+        const atomic_line: ?inline_grid_text.Used = if (block.inline_grid_line) |outer| line: {
+            if (block.content_width != null or block.relative_width != null or block.fractional_width != null or block.intrinsic_width != null or
+                block.min_width != null or block.max_width != null or block.content_height != null or block.relative_height != null or
+                block.min_height != null or block.max_height != null or block.aspect_ratio != null or block.stretch.any() or
+                block.columns != null or block.flex_item or block.flex_row != null or block.grid_template != null or
+                block.floating != null or block.clear_float != .none or block.forced_break or block.inline_metric_runs.len != 0 or
+                block.kind != .text or block.text.len == 0 or opt.margin_collapse == null or
+                !std.meta.eql(block.margin, Margins{}) or block.auto_margin.left or block.auto_margin.right or
+                block.border_width != 0 or block.border_edges != null or block.percent_padding.any())
+                return error.UnsupportedGridScope;
+            const font = block.font orelse return error.UnsupportedGridScope;
+            const inner = font.strutExtents() orelse return error.UnsupportedGridScope;
+            const shaped = try intrinsicInlineSize(block);
+            const p = model.content_inset;
+            const used = inline_grid_text.solve(.{
+                .available = @intCast(basis * subpixels_per_px),
+                .min_content = @intCast(shaped.min_64),
+                .max_content = @intCast(shaped.max_64),
+                .padding = .{ @intCast(p.top * subpixels_per_px), @intCast(p.right * subpixels_per_px), @intCast(p.bottom * subpixels_per_px), @intCast(p.left * subpixels_per_px) },
+                .inner = inner,
+                .outer = outer,
+            }) orelse return error.UnsupportedGridScope;
+            model.content_width = @intCast(@divFloor(used.track_inline, subpixels_per_px));
+            model.inline_px64 = @intCast(used.track_inline);
+            break :line used;
+        } else null;
         const columns: ?multicol.Geometry = if (block.columns) |configuration| blk: {
             if (block.flex_item or block.flex_row != null or block.grid_template != null or block.kind != .text or
                 block.aspect_ratio != null or opt.margin_collapse == null or
@@ -2679,8 +2719,12 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             if (gridCanOverflow(template, blocks[i + 1 .. end])) visible_grid = i;
             box_height_64 = try prepareGrid(template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end], local);
         }
+        if (atomic_line) |line| if (count != 1 or box_height_64 != line.block_size) return error.UnsupportedGridScope;
+        if (block.blockified_grid_text and (grid_area == null or count != 1))
+            return error.UnsupportedGridScope;
         prepared[i] = .{
             .model = model,
+            .inline_line = atomic_line,
             .height_64 = box_height_64,
             .line_count = count,
             .text_overflow_edge_64 = if (text_overflows)
@@ -2898,6 +2942,13 @@ fn floatOuterWidth(block: Block, item: *const Prepared) LayoutError!u32 {
 /// Shared root/nested flow. Only ordinary in-flow boxes return true.
 fn placeBlockWithFloats(flow: *MarginFlow, floating: *floats.Flow, index: usize, block: Block, item: *Prepared, outer: u32, collapsed: bool) LayoutError!bool {
     const margin = item.used_margin;
+    if (item.inline_line) |line| {
+        if (!collapsed or floating.clearance(.both) > flow.y) return error.UnsupportedGridScope;
+        item.x = item.model.x;
+        const top = try flow.place(index, block, margin, item.used_before, item.used_after, @intCast(line.next_block_top));
+        item.y_64 = top + @as(u32, @intCast(line.box_top));
+        return true;
+    }
     if (block.floating) |side| {
         if (!collapsed or block.flow_root) return error.UnsupportedFloatScope;
         const width = try floatOuterWidth(block, item);

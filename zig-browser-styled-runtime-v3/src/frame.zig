@@ -338,6 +338,9 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 const offset = cursor;
                 const byte = line_text[cursor];
                 const direct = page.unicodeGlyphAt(box_index, line.byte_start + offset);
+                const substitute = page.asciiGlyphSubstitute(box_index, line.byte_start + offset);
+                if (substitute != null and (direct != null or byte < '!' or byte > '~' or line.font == null))
+                    return error.InvalidTrustedGlyph;
                 if (byte >= 0x80 and direct == null) return error.UnboundTrustedUnicodeGlyph;
                 const size = if (direct) |d| d.byte_len else 1;
                 if (size == 0 or size > line_text.len - cursor) return error.InvalidTrustedUnicodeSpan;
@@ -366,7 +369,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                         .x_sub64 = page.glyphDrawSub64(box_index, line.byte_start + offset),
                         .y_64 = font.baseline_64 - @as(i64, options.scroll_y) * 64 - page.inlineGlyphRaise(box_index, line.byte_start + offset),
                         .byte = byte,
-                        .glyph_id = if (direct) |d| d.glyph_id else null,
+                        .glyph_id = if (direct) |d| d.glyph_id else substitute,
                         .color = color,
                     } });
                     continue;

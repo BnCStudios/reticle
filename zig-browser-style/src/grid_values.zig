@@ -35,10 +35,48 @@ pub const Track = struct {
     auto_track: bool = false,
     maximum: ?u32 = null,
 };
+// Bounded ASCII custom identifier. Names are copied by value, never
+// borrowed from the deferred var() buffer or inferred by hash alone.
+pub const Name = struct {
+    bytes: [24]u8 = @splat(0),
+    len: u8 = 0,
+
+    fn parse(raw: []const u8) Error!Name {
+        if (raw.len == 0 or raw.len > 24 or !(std.ascii.isAlphabetic(raw[0]) or raw[0] == '_'))
+            return error.UnsupportedValue;
+        for (raw[1..]) |ch| if (!(std.ascii.isAlphanumeric(ch) or ch == '-' or ch == '_')) return error.UnsupportedValue;
+        for ([_][]const u8{ "auto", "span", "inherit", "initial", "unset", "default", "revert", "revert-layer" }) |reserved|
+            if (std.ascii.eqlIgnoreCase(raw, reserved)) return error.UnsupportedValue;
+        var out: Name = .{ .len = @intCast(raw.len) };
+        @memcpy(out.bytes[0..raw.len], raw);
+        return out;
+    }
+    pub fn slice(self: *const Name) []const u8 {
+        return self.bytes[0..self.len];
+    }
+};
+
 pub const List = struct {
     tracks: [8]Track = undefined,
     len: u8 = 0,
     auto_repeat: ?AutoRepeat = null,
+    names: [8]struct { line: u8 = 0, name: Name = .{} } = @splat(.{}),
+    named_len: u8 = 0,
+
+    // A bare custom ident first tries its area-like edge name, then the
+    // first exact bare name. Implicit unknown named lines remain outside
+    // this bounded implementation; the caller must fail atomically.
+    pub fn resolveName(self: *const List, name: Name, startward: bool) ?u8 {
+        const word = name.slice();
+        const suffix = if (startward) "-start" else "-end";
+        for (self.names[0..self.named_len]) |entry| {
+            const actual = entry.name.slice();
+            if (actual.len == word.len + suffix.len and std.mem.startsWith(u8, actual, word) and
+                std.mem.eql(u8, actual[word.len..], suffix)) return entry.line;
+        }
+        for (self.names[0..self.named_len]) |entry| if (std.mem.eql(u8, entry.name.slice(), word)) return entry.line;
+        return null;
+    }
 
     pub fn parse(raw: []const u8) Error!List {
         const text = std.mem.trim(u8, raw, space);
@@ -73,6 +111,20 @@ pub const List = struct {
         var out: List = .{};
         var tail = text;
         while (tail.len != 0) {
+            if (tail[0] == '[') {
+                if (!allow_repeat or out.auto_repeat != null) return error.UnsupportedValue;
+                const end = std.mem.indexOfScalar(u8, tail, ']') orelse return error.UnsupportedValue;
+                if (end + 1 < tail.len and std.mem.indexOfScalar(u8, space, tail[end + 1]) == null)
+                    return error.UnsupportedValue;
+                var names = std.mem.tokenizeAny(u8, tail[1..end], space);
+                while (names.next()) |name| {
+                    if (out.named_len == out.names.len) return error.UnsupportedValue;
+                    out.names[out.named_len] = .{ .line = out.len + 1, .name = try Name.parse(name) };
+                    out.named_len += 1;
+                }
+                tail = std.mem.trimStart(u8, tail[end + 1 ..], space);
+                continue;
+            }
             if (out.len == out.tracks.len) return error.UnsupportedValue;
             const start = tail;
             const repeat = start.len >= 7 and std.ascii.eqlIgnoreCase(start[0..7], "repeat(");
@@ -94,7 +146,7 @@ pub const List = struct {
                 const auto_fit = std.ascii.eqlIgnoreCase(first, "auto-fit");
                 const auto_fill = std.ascii.eqlIgnoreCase(first, "auto-fill");
                 const count = if (auto_fill or auto_fit) concrete: {
-                    if (out.auto_repeat != null) return error.UnsupportedValue;
+                    if (out.auto_repeat != null or out.named_len != 0) return error.UnsupportedValue;
                     for (list.tracks[0..list.len]) |item| {
                         // Resolve only a definite pattern in this profile.
                         if (item.unit != .px64 or item.minimum_is_auto or item.minimum < 64)
@@ -125,6 +177,7 @@ pub const Line = union(enum) {
     line: u8,
     from_end: u8,
     span: u8,
+    named: Name,
 
     pub fn parse(raw: []const u8) Error!Line {
         const value = std.mem.trim(u8, raw, space);
@@ -135,6 +188,8 @@ pub const Line = union(enum) {
         }
         if (value.len > 1 and value[0] == '-' and std.ascii.isDigit(value[1]))
             return .{ .from_end = try positive(value[1..]) };
+        if (value.len != 0 and (std.ascii.isAlphabetic(value[0]) or value[0] == '_'))
+            return .{ .named = try Name.parse(value) };
         return .{ .line = try positive(value) };
     }
 
@@ -156,6 +211,11 @@ pub fn shorthand(raw: []const u8, cap: usize) Error![4]Line {
         if (len >= cap or len >= values.len) return error.UnsupportedValue;
         values[len] = try Line.parse(part);
         len += 1;
+    }
+    if (len < 2 and values[0] == .named) values[1] = values[0];
+    if (cap == 4) {
+        if (len < 3 and values[0] == .named) values[2] = values[0];
+        if (len < 4 and values[1] == .named) values[3] = values[1];
     }
     return values;
 }
@@ -266,4 +326,24 @@ test "fixed repeats expand bounded lists without conflating automatic repeat or 
     try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(0, 10px)"));
     try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(2, )"));
     try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(2, 10px)20px"));
+}
+
+test "named explicit grid boundaries retain edge precedence, case and shorthand copying" {
+    const list = try List.parse("[inline-start A] 1fr [inline A] 1fr [inline-end]");
+    try std.testing.expectEqual(@as(u8, 2), list.len);
+    try std.testing.expectEqual(@as(u8, 5), list.named_len);
+    const area = (try Line.parse("inline")).named;
+    try std.testing.expectEqual(@as(?u8, 1), list.resolveName(area, true));
+    try std.testing.expectEqual(@as(?u8, 3), list.resolveName(area, false));
+    try std.testing.expectEqual(@as(?u8, 1), list.resolveName((try Line.parse("A")).named, true));
+    try std.testing.expectEqual(@as(?u8, null), list.resolveName((try Line.parse("a")).named, false));
+    const row = try shorthand("inline", 2);
+    try std.testing.expectEqualDeep(row[0], row[1]);
+    const named = try shorthand("inline / A", 4);
+    try std.testing.expectEqualDeep(named[0], named[2]);
+    try std.testing.expectEqualDeep(named[1], named[3]);
+    try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(2, [x] 1fr)"));
+    try std.testing.expectError(error.UnsupportedValue, List.parse("[x] repeat(auto-fill, 20px)"));
+    try std.testing.expectError(error.UnsupportedValue, List.parse("[auto] 20px"));
+    try std.testing.expectError(error.UnsupportedValue, Line.parse("2 inline"));
 }

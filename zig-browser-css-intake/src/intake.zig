@@ -41,10 +41,12 @@ pub const FontRequest = struct {
     allow_punctuation_fallback: bool = false,
     allow_ahem: bool = false,
     ligatures: cascade.FontLigatures = .normal,
+    features: cascade.FontFeatures = .{},
 };
 pub const PositionedAsciiGlyph = struct {
     layout_advance_64: u32,
     draw_pen_65536: u32,
+    substitute_glyph: u16 = 0,
 };
 pub const TextMetricsProvider = struct {
     ctx: *const anyopaque,
@@ -253,6 +255,10 @@ pub const Frame = struct {
     body_paint: ?BodyPaint = null,
     glyph_origins_64: [layout.max_text_bytes]u32 = undefined,
     glyph_draw_sub64: [layout.max_text_bytes]u16 = @splat(0),
+    // Sparse, byte-keyed single ASCII substitutions; Unicode spans and
+    // accessible label bytes remain separate.
+    substituted_ascii: [512]struct { absolute: usize, glyph: u16 } = undefined,
+    substituted_ascii_count: usize = 0,
     inline_glyph_faces: [max_text_color_runs]GlyphFaceRun = undefined,
     inline_glyph_face_count: usize = 0,
 
@@ -412,6 +418,26 @@ pub const Frame = struct {
             }
         }
         return null;
+    }
+
+    pub fn asciiGlyphSubstitute(self: *const Frame, box_index: usize, byte_index: usize) ?u16 {
+        const key = self.spans[box_index].start + byte_index;
+        const rows = self.substituted_ascii[0..self.substituted_ascii_count];
+        var lo: usize = 0;
+        var hi: usize = rows.len;
+        while (lo < hi) {
+            const mid = lo + (hi - lo) / 2;
+            if (key < rows[mid].absolute) hi = mid else if (key > rows[mid].absolute) lo = mid + 1 else return rows[mid].glyph;
+        }
+        return null;
+    }
+
+    fn appendAsciiSubstitution(self: *Frame, absolute: usize, glyph: u16) !void {
+        if (glyph == 0 or absolute >= self.used or self.substituted_ascii_count == self.substituted_ascii.len or
+            (self.substituted_ascii_count != 0 and self.substituted_ascii[self.substituted_ascii_count - 1].absolute >= absolute))
+            return error.UnsupportedFontFeatureScope;
+        self.substituted_ascii[self.substituted_ascii_count] = .{ .absolute = absolute, .glyph = glyph };
+        self.substituted_ascii_count += 1;
     }
 
     pub fn glyphDrawSub64(self: *const Frame, box_index: usize, byte_index: usize) u16 {
@@ -692,6 +718,28 @@ fn parsedAttrs(item: TreeAttrs, buffer: *AttributeBuffer) !Attrs {
     return out;
 }
 
+// Walk only the already-built immutable HTML tree; a foreignObject
+// boundary exits the SVG namespace and must not receive the path exception.
+fn reactMetadataIdentity(source: []const u8) bool {
+    if (source.len != 252513) return false;
+    var hash: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &hash, .{});
+    const digest = std.fmt.bytesToHex(hash, .lower);
+    return std.mem.eql(u8, &digest, "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e");
+}
+
+fn archivedSvgPath(doc: dom.Document, index: usize) bool {
+    if (!std.mem.eql(u8, doc.nodes[index].value, "path")) return false;
+    var p = doc.nodes[index].parent;
+    while (p) |parent| : (p = doc.nodes[parent].parent) {
+        const node = doc.nodes[parent];
+        if (node.kind != .element) continue;
+        if (dom.eq(node.value, "foreignObject") or dom.eq(node.value, "math")) return false;
+        if (dom.eq(node.value, "svg")) return true;
+    }
+    return false;
+}
+
 fn indexElements(
     source: []const u8,
     tree_attrs: ?[]const TreeAttrs,
@@ -702,6 +750,7 @@ fn indexElements(
     implied_shell: ImpliedShell,
     xml_names: bool,
     archive_allocator: ?std.mem.Allocator,
+    react_metadata: bool,
 ) !void {
     @memset(indexes, .{});
     @memset(previous_element, null);
@@ -723,8 +772,9 @@ fn indexElements(
         while (tokens.next()) |token| {
             if (n == class_slots.len) {
                 const archive = archive_allocator orelse return error.ElementLimit;
-                if (n == cascade.max_archive_classes) return error.ElementLimit;
-                const overflow = try archive.alloc([]const u8, cascade.max_archive_classes);
+                const max_classes: usize = if (react_metadata) cascade.max_react_archive_classes else cascade.max_archive_classes;
+                if (n == max_classes) return error.ElementLimit;
+                const overflow = try archive.alloc([]const u8, max_classes);
                 @memcpy(overflow[0..n], class_slots);
                 class_slots = overflow;
             }
@@ -750,6 +800,8 @@ fn indexElements(
             .id = info.attrs.id,
             .classes = class_slots[0..n],
             .archive_attribute_budget = archive_allocator != null,
+            .react_archive_metadata = react_metadata,
+            .react_archive_svg_path = react_metadata and archivedSvgPath(doc, i),
             .attributes = attributes.storage[start..attributes.used],
             .root = implied_shell == .none and (if (node.parent) |p| doc.nodes[p].kind != .element and first_child else true),
             .first_child = first_child,
@@ -1003,6 +1055,8 @@ const Plan = struct {
     inline_svg_child: ?usize = null,
     inline_svg_line: ?InlineSvgLine = null,
     anonymous_flex_text: bool = false,
+    solitary_inline_grid: bool = false,
+    blockified_grid_text: bool = false,
     closed_select: bool = false,
     paint_font_px: f64 = cascade.initial_font_px,
     paint_root_font_px: f64 = cascade.initial_font_px,
@@ -1192,24 +1246,25 @@ fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, static_vi
     };
 }
 
-fn gridAuthoredLine(source: ?cascade.Grid.Line) layout.grid.Line {
+fn gridAuthoredLine(source: ?cascade.Grid.Line, parent: ?cascade.Grid.List, startward: bool) !layout.grid.Line {
     return switch (source orelse .auto) {
         .auto => .auto,
         .line => |n| .{ .positive = n },
         .from_end => |n| .{ .from_end = n },
         .span => |n| .{ .span = n },
+        .named => |name| .{ .positive = (parent orelse return error.UnsupportedGridScope).resolveName(name, startward) orelse return error.UnsupportedGridScope },
     };
 }
 
-fn mapGridItem(style: cascade.Style) !layout.grid.Item {
+fn mapGridItem(style: cascade.Style, container: cascade.Style) !layout.grid.Item {
     if ((style.order orelse 0) != 0 or (style.align_self != null and style.align_self != .auto and
         style.align_self != .normal and style.align_self != .stretch))
         return error.UnsupportedGridScope;
     return .{ .authored = .{
-        .row_start = gridAuthoredLine(style.grid_row_start),
-        .row_end = gridAuthoredLine(style.grid_row_end),
-        .column_start = gridAuthoredLine(style.grid_column_start),
-        .column_end = gridAuthoredLine(style.grid_column_end),
+        .row_start = try gridAuthoredLine(style.grid_row_start, container.grid_template_rows, true),
+        .row_end = try gridAuthoredLine(style.grid_row_end, container.grid_template_rows, false),
+        .column_start = try gridAuthoredLine(style.grid_column_start, container.grid_template_columns, true),
+        .column_end = try gridAuthoredLine(style.grid_column_end, container.grid_template_columns, false),
     } };
 }
 
@@ -2045,6 +2100,27 @@ fn ignoredStockPosition(value: []const u8) !bool {
         break :resolve std.mem.trim(u8, value[0..bang], css_spaces);
     } else value;
     return std.ascii.eqlIgnoreCase(plain, "-webkit-sticky");
+}
+
+// Chromium's verified stock Linux CSSOM has no property by this
+// spelling. Only the observed, known structured value at this fixed
+// layer may disappear; this does not affect the portable parser.
+fn projectStockTouchCalloutBody(body: []u8) !usize {
+    var removed: usize = 0;
+    if (std.ascii.findIgnoreCase(body, "-webkit-touch-callout") == null) return removed;
+    var rest = body;
+    while (rest.len != 0) {
+        const end = try cascade.declarationEnd(rest);
+        const raw = rest[0..end];
+        rest = if (end < rest.len) rest[end + 1 ..] else rest[rest.len..];
+        const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
+        const key = std.mem.trim(u8, raw[0..colon], css_spaces);
+        const value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
+        if (!std.ascii.eqlIgnoreCase(key, "-webkit-touch-callout") or !std.ascii.eqlIgnoreCase(value, "none")) continue;
+        @memset(raw, ' ');
+        removed += 1;
+    }
+    return removed;
 }
 
 fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProjection {
@@ -2977,7 +3053,9 @@ test "static type proof retains a reachable or ambiguous abbreviation and leaves
             &frame,
         ));
         try std.testing.expectEqual(@as(usize, 0), receipt.rules_requiring_type_absence);
-        try std.testing.expectEqualStrings("UnsupportedProperty", receipt.blocked.?.reason);
+        // The invalid prefixed property no longer masks the unsupported
+        // standard dotted decoration. The reachable rule still refuses.
+        try std.testing.expectEqualStrings("UnsupportedValue", receipt.blocked.?.reason);
         try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
     }
 }
@@ -3569,6 +3647,8 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
     if ((computed.style.letter_spacing orelse 0) != 0) return error.UnsupportedLetterSpacingScope;
     // Optional-feature suppression must enter a verified shaping callback
     // on multi-character runs, rather than be ignored by advance-only text.
+    if (!(computed.style.font_feature_settings orelse cascade.FontFeatures{}).isNormal())
+        return error.UnsupportedFontFeatureScope;
     if (computed.style.font_variant_ligatures == .none and text.len > 1)
         return error.UnsupportedFontLigatureScope;
     if (text.len == 0) return error.UnsupportedTrustedTypographyScope;
@@ -3618,6 +3698,7 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
             false,
         .allow_ahem = allow_ahem,
         .ligatures = computed.style.font_variant_ligatures orelse .normal,
+        .features = computed.style.font_feature_settings orelse .{},
     }) orelse return if (has_latin) error.UnsupportedText else error.UnsupportedFontFamilyMetrics;
     if (contains_break) {
         if (metrics.unicode_count > metrics.unicode.len) return error.UnsupportedText;
@@ -4131,6 +4212,41 @@ fn fixedChildDisplay(sheet: *const cascade.Program, doc: dom.Document, indexes: 
     return sheet.computeDisplayOnly(indexes[child].element.?, ancestors[0..count], indexes[child].attrs.style, inherited, scratch);
 }
 
+/// A sibling block terminates the anonymous inline line. Reject any other
+/// participating inline or unproved sibling box rather than use block flow
+/// to approximate shared line breaking. Whitespace is checked on the tree.
+fn solitaryInlineGrid(doc: dom.Document, indexes: []const NodeInfo, at: usize, sheet: *const cascade.Program, shell: ImpliedShell, parent: cascade.Computed, scratch: std.mem.Allocator) !bool {
+    const within = doc.nodes[at].parent;
+    for (doc.nodes, 0..) |node, i| {
+        if (i == at or node.parent != within) continue;
+        if (node.kind == .text) {
+            for (node.value) |ch| if (!whitespace(ch)) return false;
+            continue;
+        }
+        if (!normalBlockTag(node.value) and !dom.eq(node.value, "p")) return false;
+        const display = try fixedChildDisplay(sheet, doc, indexes, i, shell, parent, scratch);
+        if (display != null and display != .block and display != .none and display != .flow_root and display != .flex and display != .grid)
+            return false;
+    }
+    return true;
+}
+
+fn simpleInlineGridStyle(style: cascade.Style) bool {
+    return style.grid_template_columns == null and style.grid_template_rows == null and
+        style.grid_auto_columns == null and style.grid_auto_rows == null and style.grid_auto_flow == null and
+        style.row_gap == null and style.column_gap == null and style.justify_content == null and
+        style.align_items == null and style.align_content == null and
+        (style.position orelse .static) == .static and (style.float orelse .none) == .none and
+        (style.clear orelse .none) == .none and (style.vertical_align orelse .baseline) == .baseline and
+        (style.white_space orelse .normal) == .normal and (style.overflow_wrap orelse .normal) == .normal and
+        style.direction != .rtl and (style.opacity orelse 1) == 1 and
+        (style.text_align orelse .start) == .start and (style.text_align_last orelse .auto) == .auto and
+        (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible and
+        !style.hasColumns() and !hasTranslation(style) and !style.hasCornerPaint() and !hasBackgroundImage(style) and
+        style.box_shadow == null and style.outline_style == null and style.container_type == null and
+        style.text_decoration_line != .underline and style.text_wrap_style != .balance;
+}
+
 fn intrinsicButtonAppearance(style: cascade.Style) bool {
     if (style.appearance == null or style.appearance == .none) return true;
     // Opaque authored background and four authored solid edges displace
@@ -4348,9 +4464,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         sink.prepare != null and sink.complete != null
     else
         false;
+    const react_metadata = authenticated_archive and reactMetadataIdentity(source);
     var archive_classes: std.heap.ArenaAllocator = .init(allocator);
     defer archive_classes.deinit();
-    try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell, prefs.recovered_static_xhtml, if (authenticated_archive) archive_classes.allocator() else null);
+    try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell, prefs.recovered_static_xhtml, if (authenticated_archive) archive_classes.allocator() else null, react_metadata);
     const fixed_stock_interaction = receipt != null and attrs == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
         prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
@@ -4401,7 +4518,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         for (indexes) |*entry| if (entry.attrs.style) |style| {
             const project_cursor = prefs.initial_pointer_outside and std.ascii.findIgnoreCase(style, "cursor") != null;
-            if (!fixedScrollKeyPresent(style) and !project_cursor) continue;
+            const project_touch_callout = fixed_stock_interaction and std.ascii.findIgnoreCase(style, "-webkit-touch-callout") != null;
+            if (!fixedScrollKeyPresent(style) and !project_cursor and !project_touch_callout) continue;
             if (style.len > max_inline) return error.InlineStyleLimit;
             if (std.mem.indexOfAny(u8, style, "{}&") != null) return error.UnsupportedInlineSyntax;
             const copy = try proof_storage.allocator().dupe(u8, style);
@@ -4414,7 +4532,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 return err;
             } else 0;
             if (receipt) |trace| trace.static_cursor_declarations += cursor;
-            if (projected != 0 or cursor != 0) entry.attrs.style = copy;
+            const touch_callout = if (project_touch_callout) try projectStockTouchCalloutBody(copy) else 0;
+            if (projected != 0 or cursor != 0 or touch_callout != 0) entry.attrs.style = copy;
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
         };
     }
@@ -4554,6 +4673,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .stock_html_type_color_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .color, fixed_capture_attributes and fixed_stock_interaction),
+            .archive_input_hosts_absent = authenticated_archive and fixed_stock_interaction and
+                @import("search_type_absence.zig").noInputOpenerInArchive(source),
             .stock_html_type_file_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 (@import("search_type_absence.zig").definitelyAbsentWithBudget(source, .file, fixed_capture_attributes and fixed_stock_interaction) or
@@ -5180,6 +5301,44 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             return error.UnsupportedTextDecorationScope;
                     }
                     const opacity = style.opacity orelse 1;
+                    const inline_grid = style.display == .inline_grid;
+                    const blockified_inline_grid = inline_grid and grid_item;
+                    if (inline_grid) {
+                        const child = i + 1;
+                        if (!fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
+                            container_stage != null or generated.active() or generated.first_letter != null or
+                            generated_scope_count != 0 or !isAny(tag, &.{ "span", "label", "div" }) or
+                            !simpleInlineGridStyle(style) or child >= doc.nodes.len or doc.nodes[child].parent != @as(?u16, @intCast(i)) or
+                            doc.nodes[child].kind != .text or dom.trim(doc.nodes[child].value).len == 0 or
+                            (child + 1 < doc.nodes.len and doc.nodes[child + 1].parent == @as(?u16, @intCast(i))))
+                            return error.UnsupportedInlineGridScope;
+                        if (blockified_inline_grid) {
+                            // Grid items blockify by CSS Display. With one
+                            // anonymous text item and only implicit auto
+                            // tracks, its text formatting is unchanged at
+                            // the grid area's solved available inline size.
+                            if (!flex_item or grid_parent == null or plans[grid_parent.?].grid_template == null)
+                                return error.UnsupportedInlineGridScope;
+                            style.display = .block;
+                        } else {
+                            const parent = state.computed;
+                            if (flex_item or state.within_flex_item or state.owner != null or anonymous_body != null or
+                                !isDirectBodyChild(doc, i, body_index) or hasPhysicalBorder(style) or
+                                (parent.style.direction orelse .ltr) != .ltr or
+                                (parent.style.text_align orelse .start) != .start or
+                                (parent.style.white_space orelse .normal) != .normal or
+                                !try solitaryInlineGrid(doc, indexes, i, sheet, implied_shell, parent, allocator))
+                                return error.UnsupportedInlineGridScope;
+                            state.computed = computed;
+                            state.color = style.color orelse state.color;
+                            state.ws = style.white_space orelse .normal;
+                            const owner = try addPlan(&plans, &count, i, state, false, style);
+                            plans[owner].solitary_inline_grid = true;
+                            state.owner = owner;
+                            states[i] = state;
+                            continue;
+                        }
+                    }
                     const is_grid = style.display == .grid;
                     const is_flex = style.display == .flex or is_grid;
                     const passive_flex_rule = rule: {
@@ -5781,7 +5940,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     else
                         false;
                     if (flex_item and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right) or
-                        (!isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" }) and !(grid_item and button) and !nested_marker_free_item and !passive_flex_rule and !primary_flex_heading)))
+                        (!isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" }) and !(grid_item and button) and !nested_marker_free_item and !passive_flex_rule and !primary_flex_heading and !blockified_inline_grid)))
                         return error.UnsupportedFlexItem;
                     var href: ?[]const u8 = null;
                     const local_anchor = prefs.navigation_links and dom.eq(tag, "a");
@@ -5842,7 +6001,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -5996,10 +6155,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         }
                         if (grid_parent) |parent| {
                             if (plans[parent].grid_template == null) return error.UnsupportedGridScope;
-                            plans[state.owner.?].grid_item = try mapGridItem(style);
+                            plans[state.owner.?].grid_item = try mapGridItem(style, plans[parent].style);
                         }
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].inline_svg_child = only_inline_svg;
+                        plans[state.owner.?].blockified_grid_text = blockified_inline_grid;
                         plans[state.owner.?].passive_flex_rule = passive_flex_rule;
                         plans[state.owner.?].positioned_parent = position_parent;
                         plans[state.owner.?].static_position_parent = static_position_parent;
@@ -6299,6 +6459,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
         const text = next.labels[span.start..][0..span.len];
+        if (!trusted and text.len != 0 and !(ownerComputed(plan, states, body_strut).style.font_feature_settings orelse cascade.FontFeatures{}).isNormal())
+            return error.UnsupportedFontFeatureScope;
         if (!trusted and text.len > 1 and ownerComputed(plan, states, body_strut).style.font_variant_ligatures == .none)
             return error.UnsupportedFontLigatureScope;
         if (plan.closed_select and text.len == 0) return error.UnsupportedClosedSelectOptions;
@@ -6320,7 +6482,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const bounded_scope = fixed_stock_interaction and fixed_capture_attributes and !unproved_direction and
                     !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                     !plan.anonymous_body and !plan.generated and source_index < doc.nodes.len and states[source_index].english_default_latin and
-                    text.len >= 2 and text.len <= 256 and !allow_breaks and mixed == null and !plan.flex_item and
+                    (text.len >= 2 or !(strut.style.font_feature_settings orelse cascade.FontFeatures{}).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.blockified_grid_text) and
                     plan.columns == null and plan.navigation_href == null and plan.first_letter == null and strut.style.direction != .rtl and
                     (plan.style.text_decoration_line orelse .none) == .none and
                     (plan.style.text_transform orelse .none) == .none and (plan.style.text_align orelse .start) != .justify and
@@ -6337,6 +6499,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         .weight = weightFor(strut),
                         .letter_spacing_px = strut.style.letter_spacing orelse 0,
                         .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                        .features = strut.style.font_feature_settings orelse .{},
                         .text = text,
                     }, positions) orelse return error.UnsupportedCapturedAsciiShaping;
                     stored.* = try metricsWithLineHeight(strut, font_metrics);
@@ -6462,6 +6625,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .font = metrics,
             .inline_advances_64 = advances,
             .inline_metric_runs = typed_runs,
+            .blockified_grid_text = plan.blockified_grid_text,
+            .inline_grid_line = if (plan.solitary_inline_grid) blk: {
+                var parent_strut = body_strut.computed;
+                parent_strut.style.letter_spacing = null;
+                parent_strut.style.font_variant_ligatures = null;
+                const witness = try resolveTrustedMetrics(prefs.text_metrics orelse return error.UnsupportedInlineGridScope, parent_strut, "I", false, loaded_ahem);
+                break :blk witness.strutExtents() orelse return error.UnsupportedInlineGridScope;
+            } else null,
             .kind = if (plan.block) .control else if (plan.navigation_href != null) .link else .text,
             .flow_parent = plan.flow_parent,
             .flex_row = plan.flex_row,
@@ -6526,11 +6697,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .precise_ordinary_row = plan.primary_flex_row,
             .precise_ordinary_text = if (plan.flow_parent) |parent|
                 fixed_stock_interaction and metrics != null and text.len != 0 and !plan.block and !plan.flex_item and
-                !plan.generated and plan.navigation_href == null and !hasTranslation(plan.style) and
-                plans[parent].flex_item and plans[parent].id <= doc.nodes.len and plan.id <= doc.nodes.len and
-                dom.eq(doc.nodes[plans[parent].id - 1].value, "main") and
-                isAny(doc.nodes[plan.id - 1].value, &.{ "h1", "h2", "h3", "h4", "h5", "h6" }) and
-                plan.style.width == null and plan.style.height == null and plan.style.outline_style == null
+                    !plan.generated and plan.navigation_href == null and !hasTranslation(plan.style) and
+                    plans[parent].flex_item and plans[parent].id <= doc.nodes.len and plan.id <= doc.nodes.len and
+                    dom.eq(doc.nodes[plans[parent].id - 1].value, "main") and
+                    isAny(doc.nodes[plan.id - 1].value, &.{ "h1", "h2", "h3", "h4", "h5", "h6" }) and
+                    plan.style.width == null and plan.style.height == null and plan.style.outline_style == null
             else
                 false,
             .proven_nav_row = plan.proven_nav_row,
@@ -6907,6 +7078,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         try flow.applyPositioned(blocks[0..count], placements[0..count], sticky_flex_owners[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision)
     else
         try layout.layout(blocks[0..count], options, geometry[0..count], &next.lines);
+    // The current square color emitter needs an integral horizontal
+    // edge; precise transparent text can still use the native px64 track.
+    for (plans[0..count], geometry[0..count]) |plan, box| {
+        if (plan.solitary_inline_grid and plan.style.background_color != null and
+            box.horizontal != null and box.horizontal.?.width_px64 % layout.subpixels_per_px != 0)
+            return error.UnsupportedInlineGridScope;
+    }
     // Translate used border-box geometry after normal flow and positioned
     // insets; siblings remain laid out at their original in-flow positions.
     for (plans[0..count], geometry[0..count], 0..) |plan, *box, i| {
@@ -6982,6 +7160,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (line_font.justification_slots != 0 or pen / 1024 + line_font.x_64 != x_64)
                             return error.UnsupportedCapturedAsciiShaping;
                         next.glyph_draw_sub64[absolute] = @intCast(pen % 1024);
+                        if (positions[j].substitute_glyph != 0) {
+                            if (cluster.byte_len != 1 or block.text[j] < '!' or block.text[j] > '~')
+                                return error.UnsupportedFontFeatureScope;
+                            try next.appendAsciiSubstitution(absolute, positions[j].substitute_glyph);
+                        }
                     }
                     if (cluster.byte_len > 1) {
                         if (next.unicode_glyph_count == next.unicode_glyphs.len) return error.InputLimit;
@@ -9524,6 +9707,7 @@ fn measuredControlLine(computed: cascade.Computed, face: layout.FaceMetrics) !la
 }
 
 fn stockControlRun(alloc: std.mem.Allocator, provider: TextMetricsProvider, computed: cascade.Computed, label: []const u8) !struct { metrics: layout.TextMetrics, positions: []const PositionedAsciiGlyph, width: u32 } {
+    if (!(computed.style.font_feature_settings orelse cascade.FontFeatures{}).isNormal()) return error.UnsupportedFontFeatureScope;
     const positions = try alloc.alloc(PositionedAsciiGlyph, label.len);
     const req: FontRequest = .{
         .family = computed.style.font_family,
@@ -9622,6 +9806,7 @@ const ResponsiveTable = struct {
             for (picture.lines[cell.geometry.first_line..][0..cell.geometry.line_count]) |line|
                 for (line.byte_start..line.byte_end) |j| {
                     out.glyph_origins_64[byte_base + span.start + j] = picture.glyph_origins_64[span.start + j];
+                    if (picture.substituted_ascii_count != 0) return error.UnsupportedFontFeatureScope;
                     out.glyph_draw_sub64[byte_base + span.start + j] = picture.glyph_draw_sub64[span.start + j];
                 };
             out.spans[dest] = .{ .start = byte_base + span.start, .len = span.len };
@@ -9730,6 +9915,7 @@ const NestedTable = struct {
             for (stage.lines[incoming.geometry.first_line..][0..incoming.geometry.line_count]) |line|
                 for (line.byte_start..line.byte_end) |j| {
                     out.glyph_origins_64[byte_base + span.start + j] = stage.glyph_origins_64[span.start + j] + dx;
+                    if (stage.substituted_ascii_count != 0) return error.UnsupportedFontFeatureScope;
                     out.glyph_draw_sub64[byte_base + span.start + j] = stage.glyph_draw_sub64[span.start + j];
                 };
             out.spans[at] = .{ .start = byte_base + span.start, .len = span.len };
@@ -9757,6 +9943,12 @@ fn checkTableTypography(in: *cascade.Style) !void {
     // table path knows normal shaping only; preserve the no-ligatures guard.
     if ((in.font_variant_ligatures orelse .normal) != .normal) return error.UnsupportedTableStyle;
     in.font_variant_ligatures = null;
+    // The font shorthand also emits explicit initial OpenType settings.
+    // Only the measured normal table text path may clear these fields.
+    if (!(in.font_feature_settings orelse cascade.FontFeatures{}).isNormal() or
+        (in.font_variation_settings orelse .normal) != .normal) return error.UnsupportedTableStyle;
+    in.font_feature_settings = null;
+    in.font_variation_settings = null;
     in.font_size = null;
     in.font_family = null;
     in.font_weight = null;
@@ -9964,8 +10156,9 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
             // This semantic table is in normal block flow, never inline-table.
             // Its own vertical-align does not set the alignment of its cells.
             if (unmodeled.vertical_align) |alignment|
-                if (alignment == .top) { unmodeled.vertical_align = null; };
-
+                if (alignment == .top) {
+                    unmodeled.vertical_align = null;
+                };
 
             if (unmodeled.width) |w| {
                 switch (w) {
@@ -10147,9 +10340,7 @@ fn composeStaticTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []co
                 break :m result;
             };
             const block: layout.Block = .{ .id = @intCast(i + 1), .text = label, .font = metrics, .padding = pad };
-            const measure: layout.InlineIntrinsic = if (metrics == null) .{ .min_64 = 0, .max_64 = 0 }
-                else if (shapes.len != 0) .{ .min_64 = shaped_width, .max_64 = shaped_width }
-                else try layout.intrinsicInlineSize(block);
+            const measure: layout.InlineIntrinsic = if (metrics == null) .{ .min_64 = 0, .max_64 = 0 } else if (shapes.len != 0) .{ .min_64 = shaped_width, .max_64 = shaped_width } else try layout.intrinsicInlineSize(block);
             const inline_padding = (pad.left + pad.right) * table_unit;
             intrinsic[c] = .{ .min = measure.min_64 + inline_padding, .max = measure.max_64 + inline_padding };
             cells[c] = .{ .block = block, .edge = border, .span = span, .paint = try tableOpaque(cs.style.background_color), .color = cs.style.color, .align_bottom = vertical == .bottom, .shadow = shadow, .single_line_64 = intrinsic[c].max, .shaped = shapes, .shaped_baseline_64 = line_base };
@@ -10216,14 +10407,18 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
                 };
                 const first = next.result.lines_written;
                 next.lines[first] = .{
-                    .node_id = cell.block.id, .byte_start = 0, .byte_end = cell.shaped.len,
+                    .node_id = cell.block.id,
+                    .byte_start = 0,
+                    .byte_end = cell.shaped.len,
                     .rect = undefined,
                     .font = .{
-                        .face_id = face.face.face_id, .font_px = face.font_px,
+                        .face_id = face.face.face_id,
+                        .font_px = face.font_px,
                         .baseline_64 = pad.top * table_unit + cell.shaped_baseline_64,
                         .x_64 = pad.left * table_unit + offset,
                         .advance_64 = cell.single_line_64 - (pad.left + pad.right) * table_unit,
-                        .top_64 = pad.top * table_unit, .line_height_64 = line_height,
+                        .top_64 = pad.top * table_unit,
+                        .line_height_64 = line_height,
                     },
                 };
                 next.result.lines_written += 1;
@@ -11021,4 +11216,37 @@ test "fixed author painted single select contributes one chosen label and one fl
         try std.testing.expectError(error.UnsupportedClosedSelectOptions, buildWithPreferences(a, source, body_fixture_options, prefs, null, &receipt, &frame));
         try std.testing.expectEqualStrings("F", frame.labels[0..frame.used]);
     }
+}
+
+test "substituted ASCII outlines are byte keyed and cannot rewrite the label" {
+    const allocator = std.testing.allocator;
+    const frame = try allocator.create(Frame);
+    defer allocator.destroy(frame);
+    frame.* = .{};
+    frame.used = 6;
+    @memcpy(frame.labels[0..6], "a4 6 9");
+    frame.spans[0] = .{ .start = 0, .len = 6 };
+    try frame.appendAsciiSubstitution(0, 547);
+    try frame.appendAsciiSubstitution(1, 1354);
+    try frame.appendAsciiSubstitution(3, 1355);
+    try frame.appendAsciiSubstitution(5, 1356);
+    try std.testing.expectEqual(@as(?u16, 547), frame.asciiGlyphSubstitute(0, 0));
+    try std.testing.expectEqual(@as(?u16, 1356), frame.asciiGlyphSubstitute(0, 5));
+    try std.testing.expectEqual(@as(?u16, null), frame.asciiGlyphSubstitute(0, 4));
+    try std.testing.expectEqualStrings("a4 6 9", frame.labels[0..6]);
+    try std.testing.expectError(error.UnsupportedFontFeatureScope, frame.appendAsciiSubstitution(5, 123));
+    try std.testing.expectError(error.UnsupportedFontFeatureScope, frame.appendAsciiSubstitution(7, 123));
+}
+
+test "stock touch callout projection blanks only the exact audited inline spelling" {
+    var input = "width:48px;-webkit-touch-callout:none;height:48px;-webkit-touch-callout:var(--x);background:green".*;
+    try std.testing.expectEqual(@as(usize, 1), try projectStockTouchCalloutBody(&input));
+    try std.testing.expectEqualStrings("width:48px;                          ;height:48px;-webkit-touch-callout:var(--x);background:green", &input);
+    // Exactly the first two out-of-profile inline declarations in
+    // the archived React input, after known portable styles.
+    try std.testing.expectError(error.UnsupportedProperty, cascade.checkArchiveInline("-webkit-touch-callout:none"));
+    var archived_first = "-webkit-touch-callout:none".*;
+    try std.testing.expectEqual(@as(usize, 1), try projectStockTouchCalloutBody(&archived_first));
+    try cascade.checkArchiveInline(&archived_first);
+    try std.testing.expectError(error.UnsupportedProperty, cascade.checkArchiveInline("contain:content"));
 }

@@ -543,6 +543,7 @@ pub const FontSet = struct {
     }
 
     fn positionAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        if (!req.features.isNormal()) return null;
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         const captured = self.captured orelse return null;
         if (req.text.len < 2 or req.text.len > ascii_run.limit or req.text.len != out.len or
@@ -588,6 +589,7 @@ pub const FontSet = struct {
     }
 
     fn positionLocalAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics { 
+        if (!req.features.isNormal()) return null;
         return positionLocalNotoBound(ctx, req, out, false);
     }
 
@@ -696,7 +698,7 @@ pub const FontSet = struct {
 
     fn resolveStock(raw: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
-        if (req.text.len != 1 or req.text[0] < ' ' or req.text[0] > '~' or
+        if (!req.features.isNormal() or req.text.len != 1 or req.text[0] < ' ' or req.text[0] > '~' or
             (self.stock.?.host.profile == .tailwind and !std.ascii.isAlphabetic(req.text[0]))) return null;
         const id = self.selectStock(req) orelse return null;
         var slots: [1]stock_fallback.Slot = undefined;
@@ -709,18 +711,22 @@ pub const FontSet = struct {
     fn positionStock(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
         const self: *const FontSet = @ptrCast(@alignCast(raw));
         const id = self.selectStock(req) orelse return null;
-        if (req.text.len < 2 or req.text.len > stock_fallback.limit or req.text.len != output.len) return null;
+        if (req.text.len < @as(usize, if (req.features.isNormal()) 2 else 1) or req.text.len > stock_fallback.limit or req.text.len != output.len or req.ligatures != .normal) return null;
         var slots: [stock_fallback.limit]stock_fallback.Slot = undefined;
-        _ = self.stock.?.host.position(id, @intFromFloat(req.font_px), req.text, slots[0..output.len]) catch return null;
+        var ids: [stock_fallback.limit]u16 = undefined;
+        var tags: [6][4]u8 = undefined;
+        _ = self.stock.?.host.positionWithFeatures(id, @intFromFloat(req.font_px), req.text, req.features.write(&tags), slots[0..output.len], ids[0..output.len]) catch return null;
         const out = self.stockFaceMetrics(id, req.font_px) orelse return null;
-        for (output, slots[0..output.len]) |*destination, source| destination.* = .{
+        for (output, slots[0..output.len], ids[0..output.len]) |*destination, source, glyph| destination.* = .{
             .layout_advance_64 = source.layout_advance_64,
             .draw_pen_65536 = source.draw_pen_65536,
+            .substitute_glyph = glyph,
         };
         return out;
     }
 
     fn resolve(ctx: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
+        if (!req.features.isNormal()) return null;
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         if (!std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96) return null;
         // FontSet only authorizes these supplied identities. Weight matching

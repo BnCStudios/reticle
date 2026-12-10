@@ -125,6 +125,10 @@ pub const StockFaces = struct {
     /// This is data for layout and outline paint, not inferred browser CSS
     /// effects. Candidate glyph runs are held if any substitution is needed.
     pub fn position(self: *const StockFaces, id: Id, px: u16, text: []const u8, output: []Slot) !u32 {
+        return self.positionWithFeatures(id, px, text, &.{}, output, null);
+    }
+
+    pub fn positionWithFeatures(self: *const StockFaces, id: Id, px: u16, text: []const u8, enabled: []const [4]u8, output: []Slot, replacement: ?[]u16) !u32 {
         if (px < 8 or px > 96 or text.len == 0 or text.len > limit or text.len != output.len)
             return error.UnsupportedStockFontRun;
         const has_latin = for (text) |byte| {
@@ -138,13 +142,26 @@ pub const StockFaces = struct {
             if (byte < ' ' or byte > '~') return error.UnsupportedStockFontRun;
             glyphs[i] = font.view.metrics.glyphForCodepoint(byte) orelse return error.UnsupportedStockFontRun;
         }
-        try identity.verifyPinnedStockReference(font.sfnt, glyphs[0..text.len]);
-        const table = try pair.PairTable.fromPinnedStockMarkFree(font.sfnt, glyphs[0..text.len]);
-        for (text, 0..) |byte, i| steps[i] = .{
-            .hmtx_advance = font.view.metrics.advanceForCodepoint(byte) orelse return error.UnsupportedStockFontRun,
-            .gpos_delta = if (i + 1 == text.len) 0 else try table.adjustment(glyphs[i], glyphs[i + 1]),
+        var shaped: [limit]u16 = undefined;
+        if (enabled.len != 0) {
+            if (self.profile != .tailwind or replacement == null or replacement.?.len != text.len)
+                return error.UnsupportedStockFontRun;
+            try identity.applyPinnedStockSingles(font.sfnt, enabled, glyphs[0..text.len], shaped[0..text.len]);
+        } else {
+            try identity.verifyPinnedStockReference(font.sfnt, glyphs[0..text.len]);
+            @memcpy(shaped[0..text.len], glyphs[0..text.len]);
+        }
+        const table = try pair.PairTable.fromPinnedStockMarkFree(font.sfnt, shaped[0..text.len]);
+        for (shaped[0..text.len], 0..) |glyph, i| steps[i] = .{
+            .hmtx_advance = font.view.metrics.advanceForGlyph(glyph) orelse return error.UnsupportedStockFontRun,
+            .gpos_delta = if (i + 1 == text.len) 0 else try table.adjustment(glyph, shaped[i + 1]),
         };
-        return advance.positionLocalNoto(steps[0..text.len], font.view.metrics.units_per_em, px, output);
+        const total = try advance.positionLocalNoto(steps[0..text.len], font.view.metrics.units_per_em, px, output);
+        if (replacement) |ids|
+            for (ids, glyphs[0..text.len], shaped[0..text.len]) |*slot, before, after| {
+                slot.* = if (before != after) after else 0;
+            };
+        return total;
     }
 };
 

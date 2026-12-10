@@ -35,6 +35,8 @@ const max_static_identity_declarations = 2;
 const max_compact_custom_declarations = 512;
 pub const max_element_classes = 16;
 pub const max_archive_classes = 24;
+pub const max_react_archive_classes = 32;
+const max_react_archive_svg_d = 4096;
 pub const max_archive_class_bytes = 128;
 const max_archive_attribute_value = 3072;
 
@@ -63,7 +65,7 @@ pub const ParseError = error{
 pub const Float = enum { none, left, right };
 pub const Clear = enum { none, left, right, both };
 
-pub const Display = enum { block, inline_box, inline_block, none, flex, inline_flex, grid, flow_root };
+pub const Display = enum { block, inline_box, inline_block, none, flex, inline_flex, grid, inline_grid, flow_root };
 pub const Grid = @import("grid_values.zig");
 const Flex = @import("flex_values.zig");
 pub const FlexDirection = Flex.Direction;
@@ -97,6 +99,8 @@ const AnimationDelay = struct {
     }
 };
 pub const FontLigatures = enum { normal, none };
+pub const FontFeatures = @import("font_feature_settings.zig").Settings;
+pub const FontVariations = enum { normal };
 pub const TextOverflow = enum { clip, ellipsis };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
@@ -155,6 +159,8 @@ pub const PaddingLength = union(enum) { px: u32, percent: f64 };
 pub const ContainerAxis = enum { inline_axis, block_axis, min_axis, max_axis };
 pub const ContainerLength = struct { axis: ContainerAxis, units: f64 };
 pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, container_length: ContainerLength, auto, none, stretch };
+
+pub const TabSize = struct { space_multiple: f64 };
 
 pub const GeneratedTarget = enum { before, after, first_letter, placeholder, archive_inactive_backdrop };
 pub const directPunctuation = @import("unicode_punctuation.zig").directPunctuation;
@@ -334,8 +340,11 @@ pub const Style = struct {
     animation_delay: ?AnimationDelay = null,
     text_overflow: ?TextOverflow = null,
     letter_spacing: ?f64 = null,
+    tab_size: ?TabSize = null,
     color: ?Color = null,
     font_variant_ligatures: ?FontLigatures = null,
+    font_feature_settings: ?FontFeatures = null,
+    font_variation_settings: ?FontVariations = null,
     font_size: ?f64 = null,
     font_weight: ?f64 = null,
     direction: ?Direction = null,
@@ -442,8 +451,12 @@ pub const Element = struct {
     // The fixed authenticated capture profile may carry larger authored data.
     // This does not enlarge identifier syntax or accept an unsupported selector.
     archive_attribute_budget: bool = false,
+    // Only an immutable, authenticated capture can opt into these scoped
+    // exceptions. Standard DOM and ordinary archive admission are unchanged.
+    react_archive_metadata: bool = false,
+    react_archive_svg_path: bool = false,
     pub fn validate(e: Element) error{ElementLimit}!void {
-        const max_classes: usize = if (e.archive_attribute_budget) max_archive_classes else max_element_classes;
+        const max_classes: usize = if (e.archive_attribute_budget and e.react_archive_metadata) max_react_archive_classes else if (e.archive_attribute_budget) max_archive_classes else max_element_classes;
         const class_bytes: usize = if (e.archive_attribute_budget) max_archive_class_bytes else max_ident_bytes;
         const attr_bytes: usize = if (e.archive_attribute_budget) max_archive_attribute_value else max_attribute_value;
         if (e.tag.len > max_ident_bytes or
@@ -451,7 +464,12 @@ pub const Element = struct {
             e.classes.len > max_classes or e.attributes.len > max_element_attributes)
             return error.ElementLimit;
         for (e.classes) |class| if (class.len > class_bytes) return error.ElementLimit;
-        for (e.attributes) |attribute| if (attribute.name.len > max_ident_bytes or attribute.value.len > attr_bytes) return error.ElementLimit;
+        for (e.attributes) |attribute| {
+            const svg_d = e.archive_attribute_budget and e.react_archive_metadata and e.react_archive_svg_path and
+                std.mem.eql(u8, e.tag, "path") and std.mem.eql(u8, attribute.name, "d");
+            const cap = if (svg_d) max_react_archive_svg_d else attr_bytes;
+            if (attribute.name.len > max_ident_bytes or attribute.value.len > cap) return error.ElementLimit;
+        }
     }
 
     fn nameEqual(e: Element, a: []const u8, b: []const u8) bool {
@@ -1140,7 +1158,14 @@ pub const Program = struct {
             out.opacity = try resolveOpacity(specified, parent.style.opacity, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity else null, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity_value else null, &resolver);
         }
         if (borders.active or (borders.all_inherit and parent.style.borders != null)) {
-            out.borders = try borders.compute(&stylesheet_borders, parent.style.borders, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default);
+            // A legacy symmetric RGB value is still the computed color
+            // on each parent side even when no physical edge was created.
+            // Translate only that color for typed inherit, not legacy width.
+            const inherited_edges = parent.style.borders orelse if (parent.style.border_color) |color|
+                @as(?Borders, .{ .edges = @splat(.{ .color = .{ .rgb = color } }) })
+            else
+                null;
+            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default);
             // New consumers get one consistent edge model, not stale symmetric fallback.
             out.border_width = null;
             out.border_color = null;
@@ -1208,8 +1233,13 @@ pub const Program = struct {
         if (!priorities[comptime fieldIndex("overflow_wrap")].present) out.overflow_wrap = parent.style.overflow_wrap;
         if (!priorities[comptime fieldIndex("font_variant_ligatures")].present)
             out.font_variant_ligatures = parent.style.font_variant_ligatures;
+        if (!priorities[comptime fieldIndex("font_feature_settings")].present)
+            out.font_feature_settings = parent.style.font_feature_settings;
+        if (!priorities[comptime fieldIndex("font_variation_settings")].present)
+            out.font_variation_settings = parent.style.font_variation_settings;
         if (!priorities[comptime fieldIndex("text_wrap_style")].present) out.text_wrap_style = parent.style.text_wrap_style;
         if (!priorities[comptime fieldIndex("letter_spacing")].present) out.letter_spacing = parent.style.letter_spacing;
+        if (!priorities[comptime fieldIndex("tab_size")].present) out.tab_size = parent.style.tab_size;
         if (!priorities[comptime fieldIndex("text_align_last")].present) out.text_align_last = parent.style.text_align_last;
         if (!priorities[comptime fieldIndex("orphans")].present) out.orphans = parent.style.orphans;
         if (!priorities[comptime fieldIndex("widows")].present) out.widows = parent.style.widows;
@@ -2269,7 +2299,7 @@ pub fn declarationEvidence(raw: []const u8) DeclarationEvidence {
 pub fn supportsDeclaration(raw: []const u8) bool {
     const sep = std.mem.indexOfScalar(u8, raw, ':') orelse return false;
     const name = canonicalProperty(trim(raw[0..sep]));
-    if (std.ascii.eqlIgnoreCase(name, "-webkit-text-decoration-color")) return false;
+    if (chromiumUnrecognizedTextDecoration(name)) return false;
     // Preserve feature-query behavior of the general profile. This
     // grammar is not a blanket renderer capability.
     if (std.mem.eql(u8, name, "width") or std.mem.eql(u8, name, "min-width") or std.mem.eql(u8, name, "max-width")) {
@@ -2375,7 +2405,9 @@ fn isScopedPaint(comptime field: []const u8) bool {
     return cornerIndex(field) != null or std.mem.eql(u8, field, "background_clip");
 }
 fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
-    if (comptime @FieldType(Style, field) == ?FontLigatures) return .normal;
+    if (comptime @FieldType(Style, field) == ?FontLigatures or @FieldType(Style, field) == ?FontVariations) return .normal;
+    if (comptime @FieldType(Style, field) == ?FontFeatures) return .{};
+    if (comptime @FieldType(Style, field) == ?TabSize) return .{ .space_multiple = 8 };
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
     if (comptime @FieldType(Style, field) == ?Filter) return .none;
     if (comptime @FieldType(Style, field) == ?Clip) return .auto;
@@ -2426,6 +2458,14 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime @FieldType(Style, field) == ?TabSize) {
+        // Number form only. Keep preserved-tab paint fail closed until run
+        // layout models stops. No length stripping or unit reinterpretation.
+        if (value.len == 0 or std.mem.indexOfAny(u8, value, "_xXpP") != null) return error.UnsupportedValue;
+        const n = std.fmt.parseFloat(f64, value) catch return error.UnsupportedValue;
+        if (!std.math.isFinite(n) or n < 0 or n > 1024) return error.UnsupportedValue;
+        return .{ .space_multiple = n };
+    }
     if (comptime std.mem.eql(u8, field, "text_overflow")) {
         if (std.ascii.eqlIgnoreCase(value, "clip")) return .clip;
         if (std.ascii.eqlIgnoreCase(value, "ellipsis")) return .ellipsis;
@@ -2526,7 +2566,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             .{ .px = try signedPixels(value) },
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
         Display => try keyword(value, Display, &.{
-            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "flow-root", .flow_root },
+            .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid }, .{ "flow-root", .flow_root },
         }),
         OverflowWrap => try keyword(value, OverflowWrap, &.{
             .{ "normal", .normal }, .{ "anywhere", .anywhere }, .{ "break-word", .break_word },
@@ -2567,6 +2607,8 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             else => return error.UnsupportedValue,
         },
         PointerEvents => try keyword(value, PointerEvents, &.{ .{ "auto", .auto }, .{ "none", .none } }),
+        FontFeatures => try FontFeatures.parse(value),
+        FontVariations => try keyword(value, FontVariations, &.{.{ "normal", .normal }}),
         FontLigatures => try keyword(value, FontLigatures, &.{ .{ "normal", .normal }, .{ "none", .none } }),
         TextWrapStyle => try keyword(value, TextWrapStyle, &.{ .{ "auto", .auto }, .{ "balance", .balance } }),
         ListStyle => try keyword(value, ListStyle, &.{ .{ "none", .none }, .{ "disc", .disc }, .{ "circle", .circle } }),
@@ -3304,7 +3346,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -3567,6 +3609,12 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
         if (comptime @FieldType(Style, field) == ?Visibility) return error.UnsupportedValue;
         return declarations.putDeferred(field, index, .{ .variable = value }, important);
     }
+    if (comptime @FieldType(Style, field) == ?TabSize) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, initialLonghand(field).?, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime @FieldType(Style, field) == ?Visibility) {
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset") or std.ascii.eqlIgnoreCase(value, "revert"))
             return declarations.putInherit(field, index, important);
@@ -3605,6 +3653,12 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
         if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, .none, important);
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putInherit(field, index, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
+    if (comptime @FieldType(Style, field) == ?FontFeatures or @FieldType(Style, field) == ?FontVariations) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, initialLonghand(field).?, important);
         return declarations.put(field, index, try parseLonghand(field, value), important);
     }
     if (comptime @FieldType(Style, field) == ?FontLigatures) {
@@ -3944,6 +3998,13 @@ fn putFontShorthand(declarations: *Declarations, raw: []const u8, important: boo
         else
             declarations.put("font_variant_ligatures", ligatures, FontLigatures.normal, important);
     } else declarations.put("font_variant_ligatures", ligatures, FontLigatures.normal, important);
+    inline for (.{ "font_feature_settings", "font_variation_settings" }) |field| {
+        const idx = comptime fieldIndex(field);
+        if (shorthand.wide != null and FontShorthand.exactWord(shorthand.wide.?, "inherit unset revert revert-layer"))
+            declarations.putInherit(field, idx, important)
+        else
+            declarations.put(field, idx, initialLonghand(field).?, important);
+    }
 }
 
 const DeclarationEntries = struct {
@@ -4104,6 +4165,11 @@ fn parseBoundedListStyle(value: []const u8) ParseError!BoundedListStyle {
     return out;
 }
 
+fn chromiumUnrecognizedTextDecoration(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "-webkit-text-decoration") or
+        std.ascii.eqlIgnoreCase(name, "-webkit-text-decoration-color");
+}
+
 fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool) ParseError!Declarations {
     @setEvalBranchQuota(10000);
     var declarations: Declarations = .{};
@@ -4120,7 +4186,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         // Chromium does not recognize this prefixed spelling. Its body
         // is balanced by the declaration lexer, but it must never become
         // an alias or outrank the standard property.
-        if (std.ascii.eqlIgnoreCase(entry.name, "-webkit-text-decoration-color")) continue;
+        if (chromiumUnrecognizedTextDecoration(entry.name)) continue;
         if (staticIdentity(entry.name, standard_adjust)) |identity| {
             if (identity_count == max_static_identity_declarations) return error.DeclarationLimit;
             try checkStaticIdentity(identity, entry.value);
@@ -4593,7 +4659,7 @@ pub fn definitelyMalformedSelectorListFor(source: []const u8, profile: SelectorP
                 if (invalidClassStart(source, name)) return true;
             },
             ':' => if (depth == 0 and (malformedLegacyPseudo(source, i) or
-                (profile == .chromium_158_linux_headless_stock and chromiumInvalidAuthorPseudoElement(source, i)))) return true,
+                (profile == .chromium_158_linux_headless_stock and chromiumInvalidAuthorPseudo(source, i)))) return true,
             '[' => {
                 if (depth == 0 and attributeMissingOperand(source, i + 1)) return true;
                 depth += 1;
@@ -4613,17 +4679,20 @@ pub fn definitelyMalformedSelectorListFor(source: []const u8, profile: SelectorP
     return depth == 0 and quote == null and malformedSelectorBranch(source[start..]);
 }
 
-// Pinned Chromium rejects these exact Gecko/legacy control pseudo-elements in author
-// syntax. Prove an exact double-colon + ident token at an outer selector
-// boundary, never text in attribute selectors or a nested forgiving list.
-fn chromiumInvalidAuthorPseudoElement(source: []const u8, first_colon: usize) bool {
+// Exact vendor tokens unrecognized by pinned Chromium author syntax.
+// Only used by the outer selector-list scanner, never inside attribute
+// selectors or nested forgiving selector lists.
+fn chromiumInvalidAuthorPseudo(source: []const u8, first_colon: usize) bool {
     var at = first_colon + 1;
     skipSelectorComments(source, &at) catch return false;
-    if (at == source.len or source[at] != ':') return false;
-    at += 1;
-    skipSelectorComments(source, &at) catch return false;
+    const double = at < source.len and source[at] == ':';
+    if (double) {
+        at += 1;
+        skipSelectorComments(source, &at) catch return false;
+    }
     const name = ident(source, &at) catch return false;
     if (at < source.len and (source[at] >= 0x80 or source[at] == '(')) return false;
+    if (!double) return std.ascii.eqlIgnoreCase(name, "-moz-focusring") or std.ascii.eqlIgnoreCase(name, "-moz-ui-invalid");
     for ([_][]const u8{ "-moz-focus-inner", "-moz-focus-outer", "-moz-color-swatch", "-moz-range-thumb", "-moz-range-track", "-moz-placeholder", "-ms-thumb", "-ms-expand" }) |known|
         if (std.ascii.eqlIgnoreCase(name, known)) return true;
     return false;
@@ -4829,6 +4898,21 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         rest = try betweenRules(rest[close + 1 ..]);
     }
     if (marks) |layers| if (mark_index != layers.len) return error.InvalidSyntax;
+}
+
+test "typed border color inherits explicit RGB from symmetric parent without inventing an edge" {
+    const program = try parse("table{border-color:#dee2e6}tbody,tr,td{border-color:inherit;border-style:solid;border-width:0}td{border-bottom-width:1px}strong{border-color:inherit;border-top:2px solid red}");
+    const table = try program.computeWithParent(.{ .tag = "table" }, &.{}, null, .{});
+    try std.testing.expectEqual(@as(?Borders,null), table.borders);
+    const group = try program.computeWithParent(.{ .tag = "tbody" }, &.{}, null, table);
+    const row = try program.computeWithParent(.{ .tag = "tr" }, &.{}, null, group);
+    const cell = try program.computeWithParent(.{ .tag = "td" }, &.{}, null, row);
+    const edge = cell.borders.?.get(.bottom);
+    try std.testing.expectEqual(@as(u32,1), edge.width);
+    try std.testing.expectEqual(BorderColor{ .rgb = .{ .r = 222, .g = 226, .b = 230 } }, edge.color);
+    try std.testing.expectEqual(@as(u32,0), cell.borders.?.get(.top).width);
+    const authored = try program.computeWithParent(.{ .tag = "strong" }, &.{}, null, table);
+    try std.testing.expectEqual(BorderColor{ .rgb = .{ .r = 255, .g = 0, .b = 0 } }, authored.borders.?.get(.top).color);
 }
 
 test "higher specificity wins independently per property" {
@@ -6877,4 +6961,93 @@ test "inactive backdrop never changes non-backdrop members of a document reset" 
     try std.testing.expectEqual(BoxSizing.border_box, style.box_sizing.?);
     try std.testing.expectEqual(MarginLength{ .px = 0 }, style.margin_left.?);
     try std.testing.expectError(error.UnsupportedSelector, program.computeGeneratedWithScratch(.archive_inactive_backdrop, element, &.{}, .{}, std.testing.allocator, std.testing.allocator));
+}
+
+test "tab-size number cascades and inherits without reinterpreting lengths" {
+    const a = std.testing.allocator;
+    const program = try parse("main{tab-size:4}div{tab-size:2.5}p{tab-size:initial}section{--s:5;tab-size:var(--s)}");
+    const root = try program.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(@as(f64, 4), root.style.tab_size.?.space_multiple);
+    try std.testing.expectEqual(@as(f64, 4), (try program.computeResolved(.{ .tag = "span" }, &.{}, null, root, a)).style.tab_size.?.space_multiple);
+    try std.testing.expectEqual(@as(f64, 2.5), (try program.compute(.{ .tag = "div" })).tab_size.?.space_multiple);
+    try std.testing.expectEqual(@as(f64, 8), (try program.compute(.{ .tag = "p" })).tab_size.?.space_multiple);
+    try std.testing.expectEqual(@as(f64, 5), (try program.compute(.{ .tag = "section" })).tab_size.?.space_multiple);
+    for ([_][]const u8{ "4px", "-2", "4_1", "NaN", "2000" }) |bad| try std.testing.expectError(error.UnsupportedValue, parseLonghand("tab_size", bad));
+}
+
+test "font settings preserve real variant choices through vars inherit and shorthand reset" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = ":root{--settings:'cv02', 'cv11';font-feature-settings:var(--settings,normal);font-variation-settings:var(--none,normal)}div{font:16px Inter}span{font-feature-settings:'cv02' 0,'ss02'}";
+    const program = try parse(source);
+    const root = try program.computeResolved(.{ .tag = "html", .root = true }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(FontVariations.normal, root.style.font_variation_settings.?);
+    var tags: [6][4]u8 = undefined;
+    try std.testing.expectEqualSlices([4]u8, &.{ "cv02".*, "cv11".* }, root.style.font_feature_settings.?.write(&tags));
+    const child = try program.computeResolved(.{ .tag = "main" }, &.{}, null, root, a);
+    try std.testing.expectEqual(root.style.font_feature_settings.?.mask, child.style.font_feature_settings.?.mask);
+    const reset = try program.computeResolved(.{ .tag = "div" }, &.{}, null, root, a);
+    try std.testing.expect(reset.style.font_feature_settings.?.isNormal());
+    try std.testing.expectEqual(FontVariations.normal, reset.style.font_variation_settings.?);
+    const override = try program.computeResolved(.{ .tag = "span" }, &.{}, null, root, a);
+    try std.testing.expectEqualSlices([4]u8, &.{"ss02".*}, override.style.font_feature_settings.?.write(&tags));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{font-variation-settings:'wght' 550}"));
+}
+
+test "Chromium discards unrecognized WebKit decoration shorthand before normal cascade" {
+    const sheet = try parse("main{text-decoration:underline}a{color:inherit;-webkit-text-decoration:inherit;-webkit-text-decoration:inherit;-webkit-text-decoration:inherit;-webkit-text-decoration:inherit;text-decoration:inherit}span{text-decoration:underline;-WEBKIT-TEXT-DECORATION:none!important}i{-webkit-text-decoration:underline!important;text-decoration:none}");
+    const parent = try sheet.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, std.testing.allocator);
+    const child = try sheet.computeResolved(.{ .tag = "a" }, &.{}, null, parent, std.testing.allocator);
+    try std.testing.expectEqual(TextDecorationLine.underline, child.style.text_decoration_line.?);
+    try std.testing.expectEqual(TextDecorationLine.underline, (try sheet.compute(.{ .tag = "span" })).text_decoration_line.?);
+    try std.testing.expectEqual(TextDecorationLine.none, (try sheet.compute(.{ .tag = "i" })).text_decoration_line.?);
+    try std.testing.expect(!supportsDeclaration("-webkit-text-decoration:inherit"));
+    try std.testing.expect(supportsDeclaration("text-decoration:inherit"));
+}
+
+test "Chromium vendor focusring rejection is exact outer syntax only" {
+    const chrome: SelectorParseProfile = .chromium_158_linux_headless_stock;
+    try std.testing.expect(definitelyMalformedSelectorListFor(":-moz-focusring:where(:not(iframe))", chrome));
+    try std.testing.expect(definitelyMalformedSelectorListFor("a,:-MOZ-FOCUSRING", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor(":-moz-focusring", .portable));
+    try std.testing.expect(!definitelyMalformedSelectorListFor("a:is(:-moz-focusring,a)", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor("[data-x=':-moz-focusring']", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor(":-moz-focusring-extra", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor(":focus-visible", chrome));
+}
+
+test "pinned author CSS drops vendor UI-invalid but retains standard form states" {
+    const chrome: SelectorParseProfile = .chromium_158_linux_headless_stock;
+    try std.testing.expect(definitelyMalformedSelectorListFor(":-moz-ui-invalid", chrome));
+    try std.testing.expect(definitelyMalformedSelectorListFor("input,:-MOZ-UI-INVALID", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor(":-moz-ui-invalid", .portable));
+    try std.testing.expect(!definitelyMalformedSelectorListFor("input:is(:-moz-ui-invalid,input)", chrome));
+    try std.testing.expect(!definitelyMalformedSelectorListFor("input:user-invalid", chrome));
+}
+
+test "only authenticated React metadata widens class and SVG path d byte storage" {
+    const C = struct {
+        fn multiple(comptime length: usize) [length][]const u8 { return @splat("wide"); }
+        fn bytes(comptime length: usize) [length]u8 { return @splat('a'); }
+    };
+    var e: Element = .{ .tag = "a", .classes = &C.multiple(32), .react_archive_metadata = true };
+    try std.testing.expectError(error.ElementLimit, e.validate());
+    e.archive_attribute_budget = true;
+    try e.validate();
+    e.classes = &C.multiple(33);
+    try std.testing.expectError(error.ElementLimit, e.validate());
+    e.react_archive_metadata = false;
+    e.classes = &C.multiple(25);
+    try std.testing.expectError(error.ElementLimit, e.validate());
+
+    e = .{ .tag = "path", .archive_attribute_budget = true, .react_archive_metadata = true,
+        .attributes = &.{.{ .name = "d", .value = &C.bytes(4096) }} };
+    try std.testing.expectError(error.ElementLimit, e.validate());
+    e.react_archive_svg_path = true;
+    try e.validate();
+    e.attributes = &.{.{ .name = "d", .value = &C.bytes(4097) }};
+    try std.testing.expectError(error.ElementLimit, e.validate());
+    e.attributes = &.{.{ .name = "data-other", .value = &C.bytes(4096) }};
+    try std.testing.expectError(error.ElementLimit, e.validate());
 }

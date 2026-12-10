@@ -11,6 +11,7 @@ for name in ('workspace','manifest','assets','renderer','chromium','dashboard-to
     p.add_argument('--'+name,type=Path,required=True)
 p.add_argument('--dashboard-noto', nargs=2, type=Path, metavar=('REGULAR','BOLD'))
 p.add_argument('--tailwind-stock-fonts', nargs=4, type=Path, metavar=('INTER','INTER_BOLD','MONO','MONO_BOLD'))
+p.add_argument('--react-stock-fonts', nargs=4, type=Path, metavar=('NOTO','NOTO_BOLD','LIBERATION_MONO','DEJAVU_MONO'))
 a=p.parse_args()
 root=a.workspace.resolve(strict=True)
 spec=importlib.util.spec_from_file_location('pair',a.dashboard_tool.resolve(strict=True))
@@ -35,6 +36,10 @@ rows=[]
 profile_pins={
   'https://getbootstrap.com/docs/5.3/examples/dashboard/': (a.dashboard_noto, (
     '89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d', 'e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5',
+  )),
+  'https://react.dev/': (a.react_stock_fonts, (
+    '89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d', 'e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5',
+    '5883330d94debd992952cd8f0571b225f478c2d797d3f36c7521b0a5c9bde0f2', '54bf827eb99404e8f430c330ad30f063334f637eba0109b6a18d4f566a8e9dd8',
   )),
   'https://tailwindcss.com/docs/installation/using-vite': (a.tailwind_stock_fonts, (
     'a414b48aa577ef2c62ebb135341ddeef33ee26a4f5dc9f787f93c1aab08ebb50', 'fbe825cbfc749317f57a1433d3905aa9d3f388732fd29b8e8a36f34845e3bc3e',
@@ -132,6 +137,8 @@ for historical,body in originals:
             paths=[str(f.resolve(strict=True)) for f in files]
             if url.startswith('https://getbootstrap.com/'):
                 flags+=['--font-regular',paths[0],'--font-bold',paths[1]]
+            elif url=='https://react.dev/':
+                flags+=['--capture-react-stock-fonts',*paths]
             else:
                 flags+=['--capture-tailwind-stock-fonts',*paths]
             row['stock_font_sha256']=list(font_hashes)

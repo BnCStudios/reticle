@@ -347,3 +347,93 @@ pub fn verifyPinnedLocalNotoNeutral(font: []const u8, run: []const u16) Error!vo
     try verifyLayout(try table(font, "GSUB"), run, false, true, false, false, "DFLT");
     try verifyLayout(try table(font, "GPOS"), run, true, true, false, false, "DFLT");
 }
+
+/// An authenticated stock SFNT and English single-ASCII run may apply
+/// explicitly enabled style features whose active scopes are noncontextual
+/// SingleSubst only. CSS bindings and metrics/paint must use resulting glyph
+/// IDs. Unsupported overlapping or contextual behavior holds the transaction.
+pub fn applyPinnedStockSingles(font: []const u8, enabled: []const [4]u8, input: []const u16, output: []u16) Error!void {
+    if (enabled.len > 8 or input.len == 0 or input.len > 256 or output.len != input.len) return error.UnsupportedIdentityTable;
+    try verifyPinnedStockReference(font, input);
+    var changed: [256]u16 = undefined;
+    @memcpy(changed[0..input.len], input);
+    for (enabled, 0..) |feature, i| {
+        if (!oneOf(&feature, &.{ "cv02", "cv03", "cv04", "cv11", "ss02", "zero" })) return error.UnsupportedIdentityTable;
+        for (enabled[0..i]) |prior| if (eq(&prior, &feature)) return error.UnsupportedIdentityTable;
+    }
+    const gsub = try table(font, "GSUB");
+    const gpos = try table(font, "GPOS");
+    const lang_gpos = try defaultLatin(gpos);
+    const feature_gpos = try off(gpos, 6);
+    const gpos_count = try len(feature_gpos, 0, 6);
+    for (0..try len(lang_gpos, 4, 2)) |n| {
+        const index = try u(lang_gpos, 6 + 2 * n);
+        if (index >= gpos_count) return error.InvalidIdentityTable;
+        const name = try tag(feature_gpos, 2 + 6 * @as(usize, index));
+        for (enabled) |feature| if (eq(name, &feature)) return error.UnsupportedIdentityTable;
+    }
+    const lang = try defaultLatin(gsub);
+    const features = try off(gsub, 6);
+    const lookups = try off(gsub, 8);
+    const nf = try len(features, 0, 6);
+    const nl = try len(lookups, 0, 2);
+    var chosen: [8]u16 = undefined;
+    var nc: usize = 0;
+    for (0..try len(lang, 4, 2)) |n| {
+        const index = try u(lang, 6 + 2 * n);
+        if (index >= nf) return error.InvalidIdentityTable;
+        const at = 2 + 6 * @as(usize, index);
+        const name = try tag(features, at);
+        for (enabled) |feature| {
+            if (!eq(&feature, name)) continue;
+            const f = try off(features, at + 4);
+            // Character Variant / Stylistic Set records may carry feature
+            // parameters for UI labels. A default value of 1 does not read
+            // those labels; selected lookup indices remain authoritative.
+            if (try len(f, 2, 2) != 1) return error.UnsupportedIdentityTable;
+            const index_lookup = try u(f, 4);
+            if (index_lookup >= nl or nc == chosen.len) return error.InvalidIdentityTable;
+            if (std.mem.indexOfScalar(u16, chosen[0..nc], index_lookup) != null) return error.UnsupportedIdentityTable;
+            chosen[nc] = index_lookup;
+            nc += 1;
+        }
+    }
+    std.mem.sort(u16, chosen[0..nc], {}, comptime std.sort.asc(u16));
+    for (chosen[0..nc]) |index_lookup| {
+        const lookup = try off(lookups, 2 + 2 * @as(usize, index_lookup));
+        if (try u(lookup, 0) != 1 or try u(lookup, 2) != 0 or try len(lookup, 4, 2) != 1)
+            return error.UnsupportedIdentityTable;
+        const sub = try off(lookup, 6);
+        const coverage = try off(sub, 2);
+        for (changed[0..input.len], input) |*shaped, before| {
+            const hit = try covering(coverage, shaped.*, false) orelse continue;
+            // Do not guess a sequencing interaction between selected
+            // overlapping filters. Prove one exact substitution per cell.
+            if (shaped.* != before) return error.UnsupportedIdentityTable;
+            shaped.* = switch (try u(sub, 0)) {
+                1 => before +% try u(sub, 4),
+                2 => if (hit < try len(sub, 4, 2)) try u(sub, 6 + 2 * hit) else return error.InvalidIdentityTable,
+                else => return error.UnsupportedIdentityTable,
+            };
+        }
+        // Prove identity after each stage, not just endpoints: an optional
+        // alternate can otherwise activate a default contextual lookup at an
+        // intermediate state and perturb subsequent choice.
+        try verifyPinnedStockReference(font, changed[0..input.len]);
+    }
+    @memcpy(output, changed[0..input.len]);
+}
+
+fn defaultLatin(layout_table: []const u8) Error![]const u8 {
+    const scripts = try off(layout_table, 4);
+    for (0..try len(scripts, 0, 6)) |j| {
+        const at = 2 + j * 6;
+        if (eq(try tag(scripts, at), "latn")) {
+            const script = try off(scripts, at + 4);
+            const lang = try off(script, 0);
+            if (try u(lang, 0) != 0 or try u(lang, 2) != 0xffff) return error.UnsupportedIdentityTable;
+            return lang;
+        }
+    }
+    return error.UnsupportedIdentityTable;
+}

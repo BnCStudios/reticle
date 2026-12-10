@@ -31,6 +31,7 @@ pub const Index = struct {
     stock_chromium_inner_spin_hosts_absent: bool = false,
     stock_chromium_details_marker_hosts_absent: bool = false,
     stock_html_type_search_absent: bool = false,
+    archive_input_hosts_absent: bool = false,
     stock_fixed_capture_attached_search_decoration: bool = false,
     stock_html_type_color_absent: bool = false,
     stock_html_type_file_absent: bool = false,
@@ -91,6 +92,8 @@ pub const TypeAnchors = struct {
         mark,
         nav,
         ol,
+        optgroup,
+        option,
         pre,
         progress,
         q,
@@ -136,7 +139,8 @@ pub const TypeAnchors = struct {
             // opener. q also only arises from a source q opener. The fixed
             // scope still treats all lexical hits as possible, including
             // comments, raw text, and longer prefixed element names.
-            const scoped_explicit = comptime std.mem.eql(u8, field, "q") or std.mem.eql(u8, field, "table");
+            const scoped_explicit = comptime std.mem.eql(u8, field, "q") or std.mem.eql(u8, field, "table") or
+                std.mem.eql(u8, field, "option") or std.mem.eql(u8, field, "optgroup");
             if (direct or (scoped_control and !control_anchors) or (scoped_explicit and !explicit_closed_anchors) or
                 (legacy_input and std.ascii.findIgnoreCase(source, "<isindex") != null))
                 result.candidates |= @as(u64, 1) << i;
@@ -457,6 +461,24 @@ fn singleClassPrefix(raw: []const u8) bool {
     return true;
 }
 
+/// Author insertion under pinned Chromium accepts these exact vendor parts,
+/// even some which are false under CSS.supports(selector(...)). They can
+/// therefore only be omitted when their entire input host is proven absent.
+fn exactInputPart(raw: []const u8) bool {
+    const names = [_][]const u8{
+        "-webkit-search-decoration",               "-webkit-date-and-time-value",
+        "-webkit-datetime-edit",                   "-webkit-datetime-edit-fields-wrapper",
+        "-webkit-datetime-edit-year-field",        "-webkit-datetime-edit-month-field",
+        "-webkit-datetime-edit-day-field",         "-webkit-datetime-edit-hour-field",
+        "-webkit-datetime-edit-minute-field",      "-webkit-datetime-edit-second-field",
+        "-webkit-datetime-edit-millisecond-field", "-webkit-datetime-edit-meridiem-field",
+        "-webkit-calendar-picker-indicator",       "-webkit-inner-spin-button",
+        "-webkit-outer-spin-button",
+    };
+    for (names) |name| if (std.ascii.eqlIgnoreCase(raw, name)) return true;
+    return false;
+}
+
 fn fileControlPrefix(raw: []const u8) bool {
     const split = std.mem.indexOfScalar(u8, raw, ':') orelse return singleClassPrefix(raw);
     if (!singleClassPrefix(raw[0..split])) return false;
@@ -556,6 +578,8 @@ const Parser = struct {
     pointer_anchors: bool = false,
     focus_anchors: bool = false,
     subject_focus_positive: bool = false,
+    subject_form_control: bool = false,
+    subject_form_hover_positive: bool = false,
     subject_attribute_absent: bool = false,
     subject_search_type_end: ?usize = null,
 
@@ -692,6 +716,8 @@ const Parser = struct {
 
     fn compound(self: *Parser) ?bool {
         self.subject_focus_positive = false;
+        self.subject_form_control = false;
+        self.subject_form_hover_positive = false;
         self.subject_attribute_absent = false;
         self.subject_search_type_end = null;
         const start = self.pos;
@@ -700,6 +726,7 @@ const Parser = struct {
             self.pos += 1;
         } else if (nameStart(self.peek()) or self.peek() == '-') {
             const name = self.ident() orelse return null;
+            self.subject_form_control = std.ascii.eqlIgnoreCase(name, "input") or std.ascii.eqlIgnoreCase(name, "select") or std.ascii.eqlIgnoreCase(name, "textarea");
             absent = self.type_anchors and self.anchorAbsent(.tag, name);
         }
         while (true) {
@@ -750,6 +777,7 @@ const Parser = struct {
                         // compound and its left-hand anchors. No other pseudo
                         // can borrow this proof (e.g. selector-bearing slotted).
                         self.subject_focus_positive = false;
+                        self.subject_form_hover_positive = false;
                         self.subject_attribute_absent = false;
                         self.skipSpace();
                         return switch (self.peek()) {
@@ -758,6 +786,19 @@ const Parser = struct {
                         };
                     }
                     if (double_colon) {
+                        // The placeholder is attached to this originating
+                        // control. A terminal positive UI state independently
+                        // proved absent cannot start matching at its part.
+                        if (self.subject_form_control and std.ascii.eqlIgnoreCase(name, "placeholder") and
+                            ((self.focus_anchors and self.subject_focus_positive) or
+                                (self.pointer_anchors and self.subject_form_hover_positive)))
+                        {
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => absent,
+                                else => null,
+                            };
+                        }
                         // This specific UA part requires the exact originating
                         // search-type host from the existing source proof.
                         // Position rules out another attached simple selector.
@@ -831,6 +872,13 @@ const Parser = struct {
                                 else => null,
                             };
                         }
+                        if (name_start == start + 2 and self.index.archive_input_hosts_absent and exactInputPart(name)) {
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => true,
+                                else => null,
+                            };
+                        }
                         if (name_start == start + 2 and
                             ((self.index.stock_chromium_datetime_hosts_absent and datetime_hosts.knownDatetimePart(name)) or
                                 (self.index.stock_chromium_inner_spin_hosts_absent and std.ascii.eqlIgnoreCase(name, "-webkit-inner-spin-button")) or
@@ -860,10 +908,14 @@ const Parser = struct {
                         return null;
                     if (self.peek() == '(') {
                         if (!self.skipOpaque()) return null;
-                    } else if (std.ascii.eqlIgnoreCase(name, "focus") or std.ascii.eqlIgnoreCase(name, "focus-visible")) {
+                    } else if (std.ascii.eqlIgnoreCase(name, "focus") or std.ascii.eqlIgnoreCase(name, "focus-visible") or
+                        (self.subject_form_control and std.ascii.eqlIgnoreCase(name, "focus-within")))
+                    {
                         // Only a direct positive, non-functional test on
                         // the ultimate selector subject can use the proof.
                         self.subject_focus_positive = true;
+                    } else if (self.subject_form_control and std.ascii.eqlIgnoreCase(name, "hover")) {
+                        self.subject_form_hover_positive = true;
                     } else if (self.index.stock_html_disabled_absent and std.ascii.eqlIgnoreCase(name, "disabled")) {
                         // Not functional or negated: matching this compound
                         // requires a genuinely disabled originating element.
@@ -911,8 +963,8 @@ const Parser = struct {
             const before_space = self.pos;
             self.skipSpace();
             switch (self.peek()) {
-                0, ',' => return absent or self.subject_attribute_absent or (self.focus_anchors and self.subject_focus_positive) or (self.pointer_anchors and single_compound and
-                    self.simplePositiveHover(self.source[start..self.pos])),
+                0, ',' => return absent or self.subject_attribute_absent or (self.focus_anchors and self.subject_focus_positive) or (self.pointer_anchors and (self.subject_form_hover_positive or
+                    (single_compound and self.simplePositiveHover(self.source[start..self.pos])))),
                 '>', '+', '~' => {
                     self.pos += 1;
                     self.skipSpace();
@@ -1339,4 +1391,61 @@ test "absent explicit input type composes without inferring another live branch"
     try std.testing.expect(!definitelyAbsent("input[type=search]", proof));
     proof.stock_fixed_control_type_subjects = false;
     try std.testing.expect(!definitelyAbsent("input[type=color]", proof));
+}
+
+test "closed archived HTML can prove explicit option and optgroup anchors absent" {
+    const scoped = TypeAnchors.fromScopedStaticHtml("<!doctype html><select></select>", true, true);
+    try std.testing.expect(scoped.couldContain("select"));
+    try std.testing.expect(!scoped.couldContain("option"));
+    try std.testing.expect(!scoped.couldContain("optgroup"));
+    const possible = TypeAnchors.fromScopedStaticHtml("<select><OpTgRoUp><OpTiOn></select>", true, true);
+    try std.testing.expect(possible.couldContain("option"));
+    try std.testing.expect(possible.couldContain("optgroup"));
+    const unknown = TypeAnchors.fromStaticHtml("<!doctype html><select></select>");
+    try std.testing.expect(unknown.couldContain("option"));
+    try std.testing.expect(unknown.couldContain("optgroup"));
+    const lexical = TypeAnchors.fromScopedStaticHtml("<!-- <option --> <script>const marker='<optgroup';</script>", true, true);
+    try std.testing.expect(lexical.couldContain("option"));
+    try std.testing.expect(lexical.couldContain("optgroup"));
+}
+
+test "known vendor parts still require complete input-host absence" {
+    var index = test_data.index;
+    for ([_][]const u8{ "::-webkit-search-decoration", "::-webkit-datetime-edit", "::-webkit-datetime-edit-meridiem-field", "::-webkit-calendar-picker-indicator", "::-webkit-outer-spin-button" }) |selector| {
+        try std.testing.expect(!definitelyAbsent(selector, index));
+        index.archive_input_hosts_absent = true;
+        try std.testing.expect(definitelyAbsent(selector, index));
+        index.archive_input_hosts_absent = false;
+    }
+    index.archive_input_hosts_absent = true;
+    for ([_][]const u8{ "::-webkit-calendar-picker-indicator,p", "::-webkit-search-decoration-active", "::-webkit-datetime-edit:hover", "::-webkit-outer-spin-button()" }) |selector|
+        try std.testing.expect(!definitelyAbsent(selector, index));
+}
+
+test "fresh terminal form focus and hover, including their placeholder origins" {
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const cookie: u8 = 0;
+    var index: Index = .{ .ctx = &cookie, .contains = Oracle.present, .initial_focus_absent = true, .initial_pointer_outside = true };
+    const group = ".outer .inner input[type=email]:focus-within,.outer .inner select:focus,.outer .inner input[type=email]:hover";
+    const placeholder = ".outer textarea:focus-visible::placeholder,.outer input[type=email]:hover::placeholder";
+    try std.testing.expect(definitelyAbsent(group, index));
+    try std.testing.expect(definitelyAbsent(placeholder, index));
+    try std.testing.expect(!definitelyAbsentWithoutFocus(group, index));
+    try std.testing.expect(!definitelyAbsentWithoutPointer(group, index));
+    for ([_][]const u8{
+        ".outer input:not(:focus-within)::placeholder",
+        ".outer input:not(:hover)::placeholder",
+        ".outer input::placeholder:hover",
+        ".outer input:focus-within::first-line",
+        ".outer input:focus-within + select",
+        ".outer input:focus-within,.outer select",
+    }) |branch| try std.testing.expect(!definitelyAbsent(branch, index));
+    index.initial_focus_absent = false;
+    try std.testing.expect(!definitelyAbsent(".outer input:focus-within::placeholder", index));
+    index.initial_pointer_outside = false;
+    try std.testing.expect(!definitelyAbsent(".outer input:hover::placeholder", index));
 }
