@@ -255,6 +255,9 @@ pub const BorderCollapse = enum { separate, collapse };
 pub const CaptionSide = enum { top, bottom };
 /// Canonical computed CSS value. Native theme selection is a separate step.
 pub const Appearance = enum { none, auto, button };
+pub const ContentVisibility = enum { visible, auto, hidden };
+pub const IntrinsicHeight = struct { remembered: bool = false, fallback_px: ?u32 = null };
+pub const Containment = @import("containment.zig").Value;
 pub const ContainerType = enum { normal, inline_size, size };
 
 pub const Style = struct {
@@ -263,6 +266,9 @@ pub const Style = struct {
     caption_side: ?CaptionSide = null,
     appearance: ?Appearance = null,
     container_type: ?ContainerType = null,
+    contain: ?Containment = null,
+    content_visibility: ?ContentVisibility = null,
+    contain_intrinsic_height: ?IntrinsicHeight = null,
     float: ?Float = null,
     clear: ?Clear = null,
     position: ?Position = null,
@@ -341,6 +347,7 @@ pub const Style = struct {
     text_overflow: ?TextOverflow = null,
     letter_spacing: ?f64 = null,
     tab_size: ?TabSize = null,
+    scroll_margin_top: ?f64 = null,
     color: ?Color = null,
     font_variant_ligatures: ?FontLigatures = null,
     font_feature_settings: ?FontFeatures = null,
@@ -423,7 +430,7 @@ pub const PointerEvents = enum { auto, none };
 pub const CursorValue = @import("cursor_keyword.zig");
 pub const CursorKeyword = CursorValue.Keyword;
 /// The explicitly marker-free shorthand only.
-pub const ListStyle = enum { none, disc, circle };
+pub const ListStyle = enum { none, disc, circle, decimal };
 pub const ListStylePosition = enum { outside, inside };
 
 pub const Element = struct {
@@ -752,7 +759,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -1619,6 +1626,35 @@ fn readAttribute(s: []const u8, i: *usize) ParseError!AttrTest {
     return out;
 }
 
+/// Parse only the syntax of an input subject and one forgiving list of
+/// exactly typed HTML attributes. Caller may omit the branch only with a
+/// separate complete proof that no input exists. No matching assumption
+/// about case-folded enumerated HTML attribute values enters the proof.
+pub fn archiveAbsentTypedInputShape(raw: []const u8) bool {
+    const source = trim(raw);
+    var i: usize = 0;
+    const host = ident(source, &i) catch return false;
+    if (!std.ascii.eqlIgnoreCase(host, "input") or i == source.len or source[i] != ':') return false;
+    i += 1;
+    const pseudo = ident(source, &i) catch return false;
+    if (!std.ascii.eqlIgnoreCase(pseudo, "where") or i == source.len or source[i] != '(') return false;
+    i += 1;
+    for (0..8) |_| {
+        skipSpace(source, &i);
+        if (i == source.len or source[i] != '[') return false;
+        i += 1;
+        const attr = readAttribute(source, &i) catch return false;
+        if (!std.ascii.eqlIgnoreCase(attr.name, "type") or attr.operator != .exact or attr.case_explicit) return false;
+        skipSpace(source, &i);
+        if (i == source.len) return false;
+        const boundary = source[i];
+        i += 1;
+        if (boundary == ')') return i == source.len;
+        if (boundary != ',') return false;
+    }
+    return false;
+}
+
 const max_logical_depth = 3;
 const max_logical_args = 8;
 
@@ -1691,7 +1727,8 @@ fn logicalArgumentSafe(arg: Compound) bool {
             if (attr.case_explicit and !attr.nocase) return false;
             if (attr.operator == .present or attr.case_explicit or std.ascii.startsWithIgnoreCase(attr.name, "data-")) continue;
             if (!std.ascii.eqlIgnoreCase(attr.name, "id") and !std.ascii.eqlIgnoreCase(attr.name, "class") and
-                !std.ascii.eqlIgnoreCase(attr.name, "href") and !std.ascii.eqlIgnoreCase(attr.name, "title")) return false;
+                !std.ascii.eqlIgnoreCase(attr.name, "href") and !std.ascii.eqlIgnoreCase(attr.name, "title") and
+                !std.ascii.eqlIgnoreCase(attr.name, "hidden")) return false;
         },
         else => {},
     };
@@ -2418,7 +2455,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "text_overflow")) return .clip;
     if (comptime std.mem.eql(u8, field, "animation_effect")) return .none;
     if (comptime std.mem.eql(u8, field, "animation_delay")) return .{};
-    if (comptime std.mem.eql(u8, field, "letter_spacing")) return 0;
+    if (comptime std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "scroll_margin_top")) return 0;
     if (comptime std.mem.eql(u8, field, "direction")) return .ltr;
     if (comptime @FieldType(Style, field) == ?Overflow) return .visible;
     if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
@@ -2452,12 +2489,30 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "appearance")) return .none;
     if (comptime std.mem.eql(u8, field, "box_sizing")) return .content_box;
     if (comptime std.mem.eql(u8, field, "container_type")) return .normal;
+    if (comptime std.mem.eql(u8, field, "contain")) return .{};
+    if (comptime std.mem.eql(u8, field, "content_visibility")) return .visible;
+    if (comptime std.mem.eql(u8, field, "contain_intrinsic_height")) return .{};
     if (comptime std.mem.eql(u8, field, "background_clip")) return .border_box;
     if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
     return null;
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime std.mem.eql(u8, field, "contain")) return Containment.parse(value);
+    if (comptime std.mem.eql(u8, field, "content_visibility")) {
+        if (std.ascii.eqlIgnoreCase(value, "visible")) return .visible;
+        if (std.ascii.eqlIgnoreCase(value, "auto")) return .auto;
+        if (std.ascii.eqlIgnoreCase(value, "hidden")) return .hidden;
+        return error.UnsupportedValue;
+    }
+    if (comptime std.mem.eql(u8, field, "contain_intrinsic_height")) {
+        var bits = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+        const first = bits.next() orelse return error.UnsupportedValue;
+        const recalled = std.ascii.eqlIgnoreCase(first, "auto");
+        const fallback = if (recalled) bits.next() orelse return error.UnsupportedValue else first;
+        if (bits.next() != null) return error.UnsupportedValue;
+        return .{ .remembered = recalled, .fallback_px = if (std.ascii.eqlIgnoreCase(fallback, "none")) null else try pixels(fallback, true) };
+    }
     if (comptime @FieldType(Style, field) == ?TabSize) {
         // Number form only. Keep preserved-tab paint fail closed until run
         // layout models stops. No length stripping or unit reinterpretation.
@@ -2611,7 +2666,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         FontVariations => try keyword(value, FontVariations, &.{.{ "normal", .normal }}),
         FontLigatures => try keyword(value, FontLigatures, &.{ .{ "normal", .normal }, .{ "none", .none } }),
         TextWrapStyle => try keyword(value, TextWrapStyle, &.{ .{ "auto", .auto }, .{ "balance", .balance } }),
-        ListStyle => try keyword(value, ListStyle, &.{ .{ "none", .none }, .{ "disc", .disc }, .{ "circle", .circle } }),
+        ListStyle => try keyword(value, ListStyle, &.{ .{ "none", .none }, .{ "disc", .disc }, .{ "circle", .circle }, .{ "decimal", .decimal } }),
         ListStylePosition => try keyword(value, ListStylePosition, &.{ .{ "outside", .outside }, .{ "inside", .inside } }),
         BoxSizing => try keyword(value, BoxSizing, &.{
             .{ "content-box", .content_box }, .{ "border-box", .border_box },
@@ -3283,6 +3338,34 @@ fn computedChMargin(units: f64, bases: FontBases) ParseError!MarginLength {
     return if (@mod(used, 64) == 0) .{ .px = @divExact(used, 64) } else .{ .px64 = used };
 }
 
+fn parseScrollMargin(raw: []const u8) ParseError!font.Expression {
+    // Scroll margins take lengths, not percentages, including zero percent.
+    if (std.mem.indexOfScalar(u8, raw, '%') != null) return error.UnsupportedValue;
+    return font.parsePosition(raw) catch return error.UnsupportedValue;
+}
+
+fn resolvedScrollMargin(raw: []const u8, bases: FontBases) ParseError!f64 {
+    const expr = parseScrollMargin(raw) catch return error.UncertifiedComputedValue;
+    const terms = expr.forPosition(.{ .parent_font_px = bases.em, .root_font_px = bases.rem, .viewport = bases.viewport }) catch |err| return switch (err) {
+        error.NoViewportBasis => error.MissingFontViewport,
+        else => error.ComputedLengthLimit,
+    };
+    if (terms.percent != 0 or !std.math.isFinite(terms.px) or @abs(terms.px) > font.max_px) return error.ComputedLengthLimit;
+    return terms.px;
+}
+
+fn substitutedMarginComponent(value: []const u8, bases: FontBases) ParseError!?MarginLength {
+    if (std.ascii.startsWithIgnoreCase(value, "calc("))
+        return computedSpacingMath("margin_top", value, bases);
+    if (try parseChMargin(value)) |units| return try computedChMargin(units, bases);
+    if (admitLength("margin_top", value)) |length| return try computedLength("margin_top", length, bases);
+    if (parseLonghand("margin_top", value)) |known| return known else |_| {}
+    // Nonzero unitless values and known colors cannot be margins. These
+    // are invalid at computed-value time, not permission to recascade.
+    if (font.number(value) != null or ColorCSSOM.specified(value) == .valid) return null;
+    return error.UncertifiedComputedValue;
+}
+
 fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
     if (deferred == .text_decoration) {
         if (comptime @FieldType(Style, field) != ?TextDecorationColor) unreachable;
@@ -3320,6 +3403,10 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         // after the actual element/root font bases become available.
         return try computedSpacingMath(field, deferred.spacing_expression, bases);
     }
+    if (deferred == .scroll_margin_expression) {
+        if (comptime !std.mem.eql(u8, field, "scroll_margin_top")) unreachable;
+        return try resolvedScrollMargin(deferred.scroll_margin_expression, bases);
+    }
     if (deferred == .offset_expression) {
         if (comptime !isOffset(field)) unreachable;
         return try positionValue(deferred.offset_expression, bases);
@@ -3350,7 +3437,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
-        .variable, .flex_flow, .gap_shorthand, .columns_shorthand, .column_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand, .padding_shorthand, .list_shorthand => |raw| raw,
+        .variable, .flex_flow, .gap_shorthand, .columns_shorthand, .column_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand, .padding_shorthand, .margin_shorthand, .list_shorthand => |raw| raw,
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
@@ -3415,6 +3502,21 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         error.InvalidSyntax => initialLonghand(field),
         else => err,
     };
+    if (deferred == .margin_shorthand) {
+        if (comptime @FieldType(Style, field) != ?MarginLength) unreachable;
+        const values = spacing(value) catch return error.UncertifiedComputedValue;
+        const edges = .{ "margin_top", "margin_right", "margin_bottom", "margin_left" };
+        var result: [4]MarginLength = undefined;
+        // Substitution may change the component count. Validate the entire
+        // shorthand, including parts whose individual declarations lose.
+        for (values, 0..) |raw, i| {
+            result[i] = (try substitutedMarginComponent(raw, bases)) orelse return null;
+        }
+        inline for (edges, 0..) |edge, i| {
+            if (comptime std.mem.eql(u8, field, edge)) return result[i];
+        }
+        unreachable;
+    }
     if (deferred == .padding_shorthand) {
         if (comptime @FieldType(Style, field) != ?PaddingLength) unreachable;
         const values = spacing(value) catch return error.UncertifiedComputedValue;
@@ -3486,6 +3588,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         };
         return try evaluateFontSize(expression, bases);
     }
+    if (comptime std.mem.eql(u8, field, "scroll_margin_top")) return try resolvedScrollMargin(value, bases);
     if (comptime std.mem.eql(u8, field, "letter_spacing")) {
         return try computedLength(field, letterSpacingLength(value) catch return error.UncertifiedComputedValue, bases);
     }
@@ -3608,6 +3711,13 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (deferred) {
         if (comptime @FieldType(Style, field) == ?Visibility) return error.UnsupportedValue;
         return declarations.putDeferred(field, index, .{ .variable = value }, important);
+    }
+    if (comptime std.mem.eql(u8, field, "scroll_margin_top")) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, 0, important);
+        _ = try parseScrollMargin(value);
+        return declarations.putDeferred(field, index, .{ .scroll_margin_expression = value }, important);
     }
     if (comptime @FieldType(Style, field) == ?TabSize) {
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
@@ -4150,7 +4260,7 @@ fn parseBoundedListStyle(value: []const u8) ParseError!BoundedListStyle {
         if (total > 3) return error.UnsupportedValue;
         if (std.ascii.eqlIgnoreCase(word, "none")) {
             none += 1;
-        } else if (keyword(word, ListStyle, &.{ .{ "disc", .disc }, .{ "circle", .circle } })) |parsed| {
+        } else if (keyword(word, ListStyle, &.{ .{ "disc", .disc }, .{ "circle", .circle }, .{ "decimal", .decimal } })) |parsed| {
             if (kind) return error.UnsupportedValue;
             out.kind = parsed;
             kind = true;
@@ -4171,7 +4281,7 @@ fn chromiumUnrecognizedTextDecoration(name: []const u8) bool {
 }
 
 fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool) ParseError!Declarations {
-    @setEvalBranchQuota(10000);
+    @setEvalBranchQuota(16000);
     var declarations: Declarations = .{};
     var entries: DeclarationEntries = .{ .rest = body };
     var ordinary_or_legacy_count: usize = 0;
@@ -4552,9 +4662,14 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         const is_margin = std.ascii.eqlIgnoreCase(name, "margin");
         if (is_padding or is_margin) {
             if (deferred) {
-                if (!is_padding) return error.UnsupportedValue;
-                inline for (.{ "padding_top", "padding_right", "padding_bottom", "padding_left" }) |field|
-                    declarations.putDeferred(field, comptime fieldIndex(field), .{ .padding_shorthand = value }, important);
+                if (is_padding) {
+                    inline for (.{ "padding_top", "padding_right", "padding_bottom", "padding_left" }) |field|
+                        declarations.putDeferred(field, comptime fieldIndex(field), .{ .padding_shorthand = value }, important);
+                } else {
+                    if (!standard_adjust) return error.UnsupportedValue;
+                    inline for (.{ "margin_top", "margin_right", "margin_bottom", "margin_left" }) |field|
+                        declarations.putDeferred(field, comptime fieldIndex(field), .{ .margin_shorthand = value }, important);
+                }
                 continue;
             }
             const sizes = if (inherits) @as([4][]const u8, @splat(value)) else try spacing(value);
@@ -7050,4 +7165,91 @@ test "only authenticated React metadata widens class and SVG path d byte storage
     try std.testing.expectError(error.ElementLimit, e.validate());
     e.attributes = &.{.{ .name = "data-other", .value = &C.bytes(4096) }};
     try std.testing.expectError(error.ElementLimit, e.validate());
+}
+
+test "type-attribute projection recognizes complete input shape, not generic logical lists" {
+    try std.testing.expect(archiveAbsentTypedInputShape("input:where([type=button],[TYPE='rESET'],[type=submit])"));
+    for ([_][]const u8{ "button:where([type=button])", "input:where(#live)", "input:where([type])", "input:where([type=a],[type=b]) + button", "input:where([type=a] /*trivia*/)", "input:where([type=a s])", "input:where([type=a],)" }) |raw|
+        try std.testing.expect(!archiveAbsentTypedInputShape(raw));
+}
+
+test "logical hidden attribute tests use case-sensitive author values" {
+    const p = try parse("[hidden]:where(:not([hidden=until-found])){display:none!important}");
+    const lower: Element = .{ .tag = "div", .attributes = &.{.{ .name = "hidden", .value = "until-found" }} };
+    const upper: Element = .{ .tag = "div", .attributes = &.{.{ .name = "HIDDEN", .value = "UNTIL-FOUND" }} };
+    const plain: Element = .{ .tag = "div", .attributes = &.{.{ .name = "hidden", .value = "" }} };
+    try std.testing.expect((try p.compute(lower)).display == null);
+    try std.testing.expectEqual(Display.none, (try p.compute(upper)).display.?);
+    try std.testing.expectEqual(Display.none, (try p.compute(plain)).display.?);
+    try std.testing.expectError(error.UnsupportedSelector, parse("input:where([type=button]){display:none}"));
+}
+
+test "scroll margin is a resolved length distinct from box spacing" {
+    const program = try parse("h2{--space:.25rem;scroll-margin-top:calc(var(--space)*32)}p{scroll-margin-top:-1.25px}b{scroll-margin-top:unset}");
+    const style = try program.compute(.{ .tag = "h2" });
+    try std.testing.expectEqual(@as(f64, 128), style.scroll_margin_top.?);
+    try std.testing.expect(style.margin_top == null);
+    try std.testing.expectEqual(@as(f64, -1.25), (try program.compute(.{ .tag = "p" })).scroll_margin_top.?);
+    try std.testing.expectEqual(@as(f64, 0), (try program.compute(.{ .tag = "b" })).scroll_margin_top.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("p{scroll-margin-top:0%}"));
+}
+
+test "archive inline containment and auto content visibility are independently typed" {
+    try checkArchiveInline("contain:content");
+    try checkArchiveInline("padding:0;contain:layout style paint;");
+    try checkArchiveInline("content-visibility:auto;contain-intrinsic-height:auto 23px");
+    const program = try parse("div { contain:content }");
+    try std.testing.expect((try program.compute(.{ .tag = "div" })).contain.?.content());
+}
+
+test "substituted margin shorthand computes all edges or resets its winners without recascade" {
+    var program: Program = undefined;
+    const css =
+        ".outer{--gap:1.5rem} .target{margin:var(--gap) 0;margin-right:3px!important}" ++
+        ".bad{--gap:red;margin:12px 8px;margin:var(--gap) 7px;margin-left:2px!important}" ++
+        ".missing{margin:12px 8px;margin:var(--miss)}";
+    try parseInto(css, .certified_linked, &program);
+    const parent = try program.compute(.{ .tag = "main", .classes = &.{"outer"} });
+    // Keep inherited custom properties alive through the host's computed handle.
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const outer = try program.computeResolved(.{ .tag = "main", .classes = &.{"outer"} }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(@as(?MarginLength, null), parent.margin_top);
+    const inherited = try program.computeResolved(.{ .tag = "p", .classes = &.{"target"} }, &.{.{ .tag = "main", .classes = &.{"outer"} }}, null, outer, a);
+    try std.testing.expectEqual(MarginLength{ .px = 24 }, inherited.style.margin_top.?);
+    try std.testing.expectEqual(MarginLength{ .px = 24 }, inherited.style.margin_bottom.?);
+    try std.testing.expectEqual(MarginLength{ .px = 3 }, inherited.style.margin_right.?);
+    const invalid = try program.compute(.{ .tag = "p", .classes = &.{"bad"} });
+    try std.testing.expectEqual(@as(?MarginLength, null), invalid.margin_top);
+    try std.testing.expectEqual(@as(?MarginLength, null), invalid.margin_right);
+    try std.testing.expectEqual(MarginLength{ .px = 2 }, invalid.margin_left.?);
+    const missing = try program.compute(.{ .tag = "p", .classes = &.{"missing"} });
+    try std.testing.expectEqual(@as(?MarginLength, null), missing.margin_bottom);
+}
+
+test "decimal list style cascades as an ordered marker, never disc or none" {
+    const p = try parse("ol{list-style-type:decimal}nav{list-style:decimal inside}li.hidden{list-style-type:none}");
+    const a = std.testing.allocator;
+    const ol = try p.computeResolved(.{ .tag = "ol" }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(ListStyle.decimal, ol.style.list_style.?);
+    try std.testing.expectEqual(ListStyle.decimal, (try p.computeResolved(.{ .tag = "li" }, &.{}, null, ol, a)).style.list_style.?);
+    const override = try p.computeResolved(.{ .tag = "li", .classes = &.{"hidden"} }, &.{}, null, ol, a);
+    try std.testing.expectEqual(ListStyle.none, override.style.list_style.?);
+    const nav = try p.compute(.{ .tag = "nav" });
+    try std.testing.expectEqual(ListStyle.decimal, nav.list_style.?);
+    try std.testing.expectEqual(ListStylePosition.inside, nav.list_style_position.?);
+}
+
+test "archived auto content visibility accepts intrinsic fallback and holds unresolved CSS image" {
+    try checkArchiveInline("content-visibility:auto");
+    try checkArchiveInline("contain-intrinsic-height:auto 23px");
+    try checkArchiveInline("contain-intrinsic-height:auto none");
+    try checkArchiveInline("height:113px");
+    try checkArchiveInline("color:transparent");
+    try std.testing.expectError(error.UnsupportedValue, checkArchiveInline("background-image:url(/images/home/videos/documentary.webp)"));
+    const program = try parse("div{content-visibility:auto;contain-intrinsic-height:auto 23px}");
+    const style = try program.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(ContentVisibility.auto, style.content_visibility.?);
+    try std.testing.expectEqual(IntrinsicHeight{ .remembered = true, .fallback_px = 23 }, style.contain_intrinsic_height.?);
 }

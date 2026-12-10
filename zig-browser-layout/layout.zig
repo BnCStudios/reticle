@@ -428,6 +428,10 @@ pub const Block = struct {
     /// overlapping action/stacking contexts. Only fixed-height block parents
     /// with decorative overflowing leaves participate.
     allow_visible_child_overflow: bool = false,
+    /// Certified paint-containment consumer clips simple descendant paint
+    /// after normal layout. The formatting context's definite box keeps
+    /// its own specified height even if the child list extends beyond it.
+    clip_contained_child_overflow: bool = false,
     grid_overflow_leaf: bool = false,
     allow_visible_text_overflow: bool = false,
     /// This static block subtree has no clearance, anonymous leading
@@ -3169,8 +3173,9 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                     return error.UnsupportedAspectRatio;
             }
         }
-        const allow_overflow = !flow_root and floating.count == 0 and blocks[p].allow_visible_child_overflow and
-            ((owner.model.content_height orelse 0) > 0 or capped) and !owner.model.ratio_auto_min;
+        const paint_contained = flow_root and blocks[p].clip_contained_child_overflow and owner.model.content_height != null and !capped;
+        const allow_overflow = floating.count == 0 and !owner.model.ratio_auto_min and (paint_contained or
+            (!flow_root and blocks[p].allow_visible_child_overflow and ((owner.model.content_height orelse 0) > 0 or capped)));
         if (allow_overflow) {
             // Used block height is definite, independently of the measured
             // descendant cursor. Let safe leaves contribute visual overflow
@@ -3201,7 +3206,7 @@ fn measureNestedFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks
                 block.flex_item or block.flex_row != null or block.grid_template != null or block.columns != null)
                 return error.UnsupportedNestedFlow;
             // Zero-area border boxes need not enlarge scrolling overflow.
-            child.extends_parent = child.height_64 != 0 and
+            child.extends_parent = !paint_contained and child.height_64 != 0 and
                 child.model.content_width + child.model.content_inset.horizontal() != 0;
         }
     }

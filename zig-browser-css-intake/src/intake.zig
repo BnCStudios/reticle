@@ -843,6 +843,17 @@ fn indexElements(
     }
 }
 
+fn clippedContainedRect(raw: ?layout.Rect, scope: ?layout.Rect) ?layout.Rect {
+    const child = raw orelse return null;
+    const b = scope orelse return null;
+    const x = @max(child.x, b.x);
+    const y = @max(child.y, b.y);
+    const right = @min(child.x + child.width, b.x + b.width);
+    const bottom = @min(child.y + child.height, b.y + b.height);
+    if (right <= x or bottom <= y) return null;
+    return .{ .x = x, .y = y, .width = right - x, .height = bottom - y };
+}
+
 fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const NodeInfo, index: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, implied_shell: ImpliedShell, boxes: *GeneratedBoxes, stage: ?*stages.Stage) !cascade.Computed {
     const inline_source = indexes[index].attrs.style;
     if (inline_source) |source| {
@@ -1031,6 +1042,9 @@ const Plan = struct {
     first_letter: ?cascade.Computed = null,
     flow_root: bool = false,
     overflow_hidden_bfc: bool = false,
+    paint_containment: bool = false,
+    auto_visibility: bool = false,
+    intrinsic_height: u32 = 0,
     color: ?cascade.Color,
     block: bool,
     disabled: bool,
@@ -4971,6 +4985,35 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
+                const contain_active = if (style.contain) |c| c.active() else false;
+                const live_box = style.display != .none and !node_attrs.hidden;
+                const auto_visibility = live_box and style.content_visibility == .auto;
+                if (live_box and style.content_visibility == .hidden) return error.UnsupportedContentVisibilityScope;
+                const paint_containment = live_box and (auto_visibility or (contain_active and style.contain.?.content()));
+                if (live_box and (contain_active or auto_visibility)) {
+                    const pad = paddingFor(style, options.padding) orelse layout.Insets{
+                        .top = options.padding, .right = options.padding, .bottom = options.padding, .left = options.padding,
+                    };
+                    if (!paint_containment or !fixed_stock_interaction or container_stage != null or
+                        !dom.eq(tag, "div") or !isDirectBodyChild(doc, i, body_index) or state.owner != null or
+                        (!auto_visibility and style.height == null) or
+                        (style.height != null and style.height.? != .px and !(auto_visibility and style.height.? == .auto)) or
+                        style.width == null or style.width.? != .px or
+                        (style.display != null and style.display != .block) or (style.position orelse .static) != .static or
+                        style.min_height != null or style.max_height != null or style.min_width != null or style.max_width != null or
+                        hasPhysicalBorder(style) or style.hasCornerPaint() or !std.meta.eql(pad, layout.Insets{}) or
+                        (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
+                        style.z_index != null or style.outline_style != null or style.box_shadow != null or hasBackgroundImage(style) or
+                        (style.filter != null and style.filter != .none) or
+                        (auto_visibility and (options.scroll_y != 0 or contain_active)))
+                        return error.UnsupportedContainmentScope;
+                }
+                // Anchor scrolling, history restores, focus and Scroll Snap
+                // are not reinterpreted as normal flow. The authenticated
+                // capture is a fragmentless, scripts-off initial frame.
+                if ((style.scroll_margin_top orelse 0) != 0 and
+                    (!authenticated_archive or !fixed_stock_interaction or options.scroll_y != 0 or container_stage != null))
+                    return error.UnsupportedScrollMarginScope;
                 if (hiddenVisibility(style) and isAny(tag, &.{ "html", "body", "table", "thead", "tfoot", "tbody", "tr", "col", "colgroup", "td", "th", "ruby", "rt", "rp", "svg" }))
                     return error.UnsupportedVisibilityScope;
                 if (style.visibility == .collapse and state.flex_parent) return error.UnsupportedVisibilityScope;
@@ -5430,7 +5473,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             return error.UnsupportedMulticolScope;
                     }
                     const is_multicol = style.hasColumns();
-                    const is_flow_root = style.display == .flow_root or hidden_bfc;
+                    const is_flow_root = style.display == .flow_root or hidden_bfc or paint_containment;
                     const is_float = (style.float orelse .none) != .none;
                     const clear = (style.clear orelse .none) != .none;
                     if (clear and !is_float and !is_flow_root and state.owner == null and trusted and standards_body and
@@ -5962,7 +6005,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (horizontal_rule) try horizontalRuleDefaults(&style, computed.font_px);
                     const inline_break = dom.eq(tag, "br");
                     const plain_list = isAny(tag, &.{ "ul", "ol" }) and style.list_style == .none;
-                    if (dom.eq(tag, "li") and (style.list_style == .disc or style.list_style == .circle) and style.display == null)
+                    if (dom.eq(tag, "li") and (style.list_style == .disc or style.list_style == .circle or style.list_style == .decimal) and style.display == null)
                         return error.UnsupportedListMarkerPaint;
                     const marker_free_item = dom.eq(tag, "li") and style.list_style == .none;
                     if (plain_list) {
@@ -6088,6 +6131,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         // without replacing the author-computed display value.
                         plans[state.owner.?].flow_root = is_flow_root or sizeContainer(style);
                         plans[state.owner.?].overflow_hidden_bfc = hidden_bfc;
+                        plans[state.owner.?].paint_containment = paint_containment;
+                        plans[state.owner.?].auto_visibility = auto_visibility;
+                        plans[state.owner.?].intrinsic_height = if (style.contain_intrinsic_height) |intrinsic|
+                            intrinsic.fallback_px orelse 0
+                        else
+                            0;
                         if (sizeContainer(style)) {
                             const sizing = if (container_stage) |*active| active else unreachable;
                             const flow = body_flow orelse return error.UnprovenContainerFrame;
@@ -6647,6 +6696,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 (plan.style.overflow_x orelse .visible) == .visible and (plan.style.overflow_y orelse .visible) == .visible,
             .columns = plan.columns,
             .flow_root = plan.flow_root,
+            .clip_contained_child_overflow = plan.paint_containment,
             .floating = switch (plan.style.float orelse .none) {
                 .none => null,
                 .left => .left,
@@ -7085,6 +7135,36 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             box.horizontal != null and box.horizontal.?.width_px64 % layout.subpixels_per_px != 0)
             return error.UnsupportedInlineGridScope;
     }
+    // Relevance is measured on actual used box geometry, in source
+    // order. A far auto-height host reserves its specified intrinsic
+    // fallback and forces reflow before considering later hosts. Never
+    // classify from stale geometry or a caller-supplied location.
+    var skipped_auto: [layout.max_blocks]bool = @splat(false);
+    var visibility_measured: usize = 0;
+    for (plans[0..count], 0..) |host, i| {
+        if (!host.auto_visibility) continue;
+        if (visibility_measured == 16 or any_positioned or responsive_table != null or
+            nested_table != null or container_stage != null or fixed_row_count != 0)
+            return error.UnsupportedContentVisibilityScope;
+        visibility_measured += 1;
+        const used = geometry[i];
+        if (used.horizontal != null or used.precise != null or used.rect.x >= options.width or used.rect.width == 0)
+            return error.UnsupportedContentVisibilityProximity;
+        const cutoff_twice: u64 = @as(u64, options.height) * 5;
+        const y_twice: u64 = @as(u64, used.rect.y) * 2;
+        // The exact margin edge needs IntersectionObserver's empty
+        // overflow-clip-edge and threshold behavior, outside this lane.
+        if (y_twice == cutoff_twice) return error.UnsupportedContentVisibilityProximity;
+        if (y_twice < cutoff_twice) continue;
+        skipped_auto[i] = true;
+        if (blocks[i].content_height != null) continue;
+        blocks[i].content_height = host.intrinsic_height;
+        const flow = body_flow orelse return error.UnsupportedContentVisibilityScope;
+        const before = used.rect.y;
+        next.result = try flow.applyPositioned(blocks[0..count], placements[0..count], sticky_flex_owners[0..count], options, geometry[0..count], &next.lines, &next.body_geometry, &next.body_geometry_precision);
+        if (geometry[i].rect.y != before or geometry[i].precise != null or geometry[i].rect.height != host.intrinsic_height)
+            return error.UnsupportedContentVisibilityProximity;
+    }
     // Translate used border-box geometry after normal flow and positioned
     // insets; siblings remain laid out at their original in-flow positions.
     for (plans[0..count], geometry[0..count], 0..) |plan, *box, i| {
@@ -7102,6 +7182,48 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (end > extent) {
             next.result.document_height = layout.ceilPx(end);
             next.result.document_height_64 = if (end % unit != 0) end else null;
+        }
+    }
+    for (plans[0..count], 0..) |host_plan, host_index| {
+        if (!host_plan.paint_containment) continue;
+        // A paint containment box is an isolated stacking context. The
+        // existing flat painter is equivalent only when no outside box
+        // intersects it in this narrow, otherwise ordinary flow lane.
+        for (plans[0..count], 0..) |outside, i| {
+            if (i == host_index) continue;
+            var parent = outside.flow_parent;
+            while (parent != null and parent.? != host_index) parent = plans[parent.?].flow_parent;
+            if (parent != null) continue;
+            if (outside.generated or outside.svg_picture != null or outside.style.box_shadow != null or
+                outside.style.outline_style != null or hasTranslation(outside.style))
+                return error.UnsupportedContainmentScope;
+            if (clippedContainedRect(geometry[host_index].visible, geometry[i].visible) != null)
+                return error.UnsupportedContainmentScope;
+        }
+    }
+    // In this lane simple descendant solid paint is a rectangle, so
+    // intersect its visible carrier with the containing padding box.
+    // The rectangle in normal layout remains unchanged.
+    for (plans[0..count], 0..) |plan, i| {
+        if (plan.paint_containment and (blocks[i].text.len != 0 or plan.generated or geometry[i].actionable))
+            return error.UnsupportedContainmentScope;
+        var at = plan.flow_parent;
+        while (at) |ancestor| : (at = plans[ancestor].flow_parent) {
+            const host_plan = plans[ancestor];
+            if (!host_plan.paint_containment) continue;
+            const box = &geometry[i];
+            const host = geometry[ancestor];
+            if (plan.generated or plan.block or plan.svg_picture != null or plan.inline_svg_line != null or
+                blocks[i].text.len != 0 or box.actionable or box.continuations != null or box.horizontal != null or
+                box.precise != null or host.horizontal != null or host.precise != null or
+                box.visible_precise != null or host.visible_precise != null or
+                (plan.style.opacity orelse 1) != 1 or (plan.style.float orelse .none) != .none or
+                (plan.style.clear orelse .none) != .none or hasTranslation(plan.style) or
+                hasPhysicalBorder(plan.style) or plan.style.hasCornerPaint() or
+                plan.style.outline_style != null or plan.style.box_shadow != null or hasBackgroundImage(plan.style) or
+                (plan.style.background_color != null and plan.style.background_color.?.a != 255))
+                return error.UnsupportedContainmentScope;
+            box.visible = if (skipped_auto[ancestor]) null else clippedContainedRect(box.visible, host.visible);
         }
     }
     if (body_background) |color| if (color.a != 0) {
@@ -11249,4 +11371,39 @@ test "stock touch callout projection blanks only the exact audited inline spelli
     try std.testing.expectEqual(@as(usize, 1), try projectStockTouchCalloutBody(&archived_first));
     try cascade.checkArchiveInline(&archived_first);
     try std.testing.expectError(error.UnsupportedProperty, cascade.checkArchiveInline("contain:content"));
+}
+
+test "initial visibility selects real near layout and far intrinsic fallback without stale siblings" {
+    var prefs = body_fixture_preferences;
+    prefs.reference_runtime = .chromium_158_linux_headless_stock;
+    prefs.scroll_behavior = .static_fixed_offset;
+    prefs.initial_pointer_outside = true;
+    prefs.initial_focus = .fresh_scripts_off;
+    prefs.text_metrics = test_metrics_provider;
+    const html =
+        "<!doctype html><html><head><style>html,body,div{margin:0;padding:0}div{width:100px}</style></head>" ++
+        "<body><div style='height:500px;background:red'></div>" ++
+        "<div style='content-visibility:auto;contain-intrinsic-height:auto 23px;background:green'><div style='height:77px;background:red'></div></div>" ++
+        "<div style='content-visibility:auto;contain-intrinsic-height:auto none;background:green'><div style='height:77px;background:red'></div></div>" ++
+        "<div style='height:10px;background:blue'></div></body></html>";
+    var out: Frame = .{};
+    var receipt: Certification = .{};
+    var opt = body_fixture_options;
+    opt.height = 180;
+    try buildWithPreferences(a, html, opt, prefs, null, &receipt, &out);
+    try std.testing.expectEqual(@as(usize, 6), out.result.boxes_written);
+    try std.testing.expectEqual(@as(u32, 23), out.boxes[1].geometry.rect.height);
+    try std.testing.expect(out.boxes[2].geometry.visible == null);
+    try std.testing.expectEqual(@as(u32, 0), out.boxes[3].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 523), out.boxes[5].geometry.rect.y);
+    try std.testing.expectEqual(@as(u32, 533), out.result.document_height);
+    opt.height = 260;
+    try buildWithPreferences(a, html, opt, prefs, null, &receipt, &out);
+    try std.testing.expectEqual(@as(u32, 77), out.boxes[1].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 77), out.boxes[3].geometry.rect.height);
+    try std.testing.expectEqual(@as(u32, 654), out.boxes[5].geometry.rect.y);
+    opt.height = 200; // y=500 meets the exact viewport relevance edge.
+    try std.testing.expectError(error.UnsupportedContentVisibilityProximity,
+        buildWithPreferences(a, html, opt, prefs, null, &receipt, &out));
+    try std.testing.expectEqual(@as(u32, 654), out.boxes[5].geometry.rect.y);
 }

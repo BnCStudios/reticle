@@ -201,6 +201,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             return error.UncertifiedStylesheet;
         };
         const selector = trim(rest[0..boundary.open]);
+        var pruned_absent_input = false;
         var rule = rest[0 .. boundary.close + 1];
         var open = boundary.open;
         var close = boundary.close;
@@ -230,23 +231,28 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             continue;
         }
         if (!escaped and reach.definitelyAbsent(selector, index)) {
-            receipt.rules_proven_absent += 1;
-            if (!reach.definitelyAbsentWithoutType(selector, index)) receipt.rules_requiring_type_absence += 1;
-            if (!reach.definitelyAbsentWithoutPointer(selector, index)) receipt.rules_requiring_initial_pointer_absence += 1;
-            if (!reach.definitelyAbsentWithoutPress(selector, index)) receipt.rules_requiring_initial_press_absence += 1;
-            if (!reach.definitelyAbsentWithoutFocus(selector, index)) receipt.rules_requiring_initial_focus_absence += 1;
-            if (!reach.definitelyAbsentWithoutAttributeName(selector, index)) receipt.rules_requiring_attribute_name_absence += 1;
-            if (!reach.definitelyAbsentWithoutDatetimeHosts(selector, index)) receipt.rules_requiring_datetime_host_absence += 1;
-            if (!reach.definitelyAbsentWithoutInnerSpinHosts(selector, index)) receipt.rules_requiring_inner_spin_host_absence += 1;
-            if (!reach.definitelyAbsentWithoutHtmlTypeSearch(selector, index)) receipt.rules_requiring_search_type_absence += 1;
-            if (!reach.definitelyAbsentWithoutFileOrColorHosts(selector, index)) receipt.rules_requiring_file_or_color_host_absence += 1;
-            if (receipt.absent_count < receipt.absent.len) {
-                receipt.absent[receipt.absent_count] = trace;
-                receipt.absent_count += 1;
-            }
+            recordAbsent(receipt, trace, selector, index, false, false);
             continue;
         }
-        if (!escaped and index.prune_wide_type_lists and std.mem.count(u8, selector, ",") >= cascade.max_selector_list) {
+        if (!escaped and css_profile.archiveEscapes() and index.archive_input_hosts_absent) {
+            if (std.mem.indexOfScalar(u8, selector, ',')) |comma| {
+                const retained = trim(selector[0..comma]);
+                if (cascade.isSupportedElementCompoundSelector(retained) and
+                    cascade.archiveAbsentTypedInputShape(selector[comma + 1 ..]))
+                {
+                    if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
+                    const dest = rule_scratch.?;
+                    @memcpy(dest[0..retained.len], retained);
+                    @memcpy(dest[retained.len..][0 .. close - open + 1], rule[open .. close + 1]);
+                    pruned_absent_input = true;
+                    rule = dest[0 .. retained.len + close - open + 1];
+                    open = retained.len;
+                    close = rule.len - 1;
+                    receipt.selector_type_branches_proven_absent += 1;
+                }
+            }
+        }
+        if (!escaped and !pruned_absent_input and index.prune_wide_type_lists and std.mem.count(u8, selector, ",") >= cascade.max_selector_list) {
             if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
             const scratch_rule = rule_scratch.?;
             if (pruneWidePlainTypes(selector, index, scratch_rule)) |projection| {
@@ -261,18 +267,16 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         const project_hover = index.initial_pointer_outside and std.ascii.findIgnoreCase(selector, ":hover") != null;
         const project_press = index.initial_press_absent and index.initial_pointer_outside and
             index.initial_focus_absent and std.ascii.findIgnoreCase(selector, ":active") != null;
-        if (!escaped and (project_hover or project_press)) {
+        if (!escaped and !pruned_absent_input and (project_hover or project_press)) {
             if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
             const projected_rule = rule_scratch.?;
             if (reach.projectInitialInteractionListFor(selector, projected_rule, cascade.max_selector_list, cascade.isSupportedElementCompoundSelector, project_hover, project_press, index.initial_focus_absent, css_profile.certifiedLinked())) |projection| {
-                if (projection.written == 0) {
-                    receipt.rules_proven_absent += 1;
-                    if (projection.hover != 0) receipt.rules_requiring_initial_pointer_absence += 1;
-                    if (projection.press != 0) receipt.rules_requiring_initial_press_absence += 1;
-                    if (receipt.absent_count < receipt.absent.len) {
-                        receipt.absent[receipt.absent_count] = trace;
-                        receipt.absent_count += 1;
-                    }
+                // Compose independently proven state exclusions from the
+                // original list. A retained focus-visible branch can still
+                // be absent after a positive hover sibling was pruned.
+                const remaining = projected_rule[0..projection.written];
+                if (remaining.len == 0 or reach.definitelyAbsent(remaining, index)) {
+                    recordAbsent(receipt, trace, remaining, index, projection.hover != 0, projection.press != 0);
                     continue;
                 }
                 const body_and_braces = rule[open .. close + 1];
@@ -346,10 +350,44 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
     return out[0..written];
 }
 
+fn recordAbsent(receipt: *Receipt, trace: Trace, selector: []const u8, index: reach.Index, pointer_pruned: bool, press_pruned: bool) void {
+    receipt.rules_proven_absent += 1;
+    if (selector.len != 0 and !reach.definitelyAbsentWithoutType(selector, index)) receipt.rules_requiring_type_absence += 1;
+    if (pointer_pruned or (selector.len != 0 and !reach.definitelyAbsentWithoutPointer(selector, index))) receipt.rules_requiring_initial_pointer_absence += 1;
+    if (press_pruned or (selector.len != 0 and !reach.definitelyAbsentWithoutPress(selector, index))) receipt.rules_requiring_initial_press_absence += 1;
+    if (selector.len != 0 and !reach.definitelyAbsentWithoutFocus(selector, index)) receipt.rules_requiring_initial_focus_absence += 1;
+    if (selector.len != 0 and !reach.definitelyAbsentWithoutAttributeName(selector, index)) receipt.rules_requiring_attribute_name_absence += 1;
+    if (selector.len != 0 and !reach.definitelyAbsentWithoutDatetimeHosts(selector, index)) receipt.rules_requiring_datetime_host_absence += 1;
+    if (selector.len != 0 and !reach.definitelyAbsentWithoutInnerSpinHosts(selector, index)) receipt.rules_requiring_inner_spin_host_absence += 1;
+    if (selector.len != 0 and !reach.definitelyAbsentWithoutHtmlTypeSearch(selector, index)) receipt.rules_requiring_search_type_absence += 1;
+    if (selector.len != 0 and !reach.definitelyAbsentWithoutFileOrColorHosts(selector, index)) receipt.rules_requiring_file_or_color_host_absence += 1;
+    if (receipt.absent_count < receipt.absent.len) {
+        receipt.absent[receipt.absent_count] = trace;
+        receipt.absent_count += 1;
+    }
+}
+
 fn validateCompact(scratch: std.mem.Allocator, rule: []const u8, parsed: *cascade.Program, trace: Trace, receipt: *Receipt, css_profile: cascade.SourceProfile) !void {
     cascade.parseCompactInto(rule, css_profile, parsed, scratch) catch |err| {
         if (err == error.OutOfMemory) return err;
         receipt.blocked = .{ .rule = trace, .reason = @errorName(err) };
         return error.UncertifiedStylesheet;
     };
+}
+
+test "composed selector dependencies account for every necessary state proof" {
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const ctx: u8 = 0;
+    const index: Index = .{ .ctx = &ctx, .contains = Oracle.present, .initial_focus_absent = true, .initial_pointer_outside = true, .initial_press_absent = true };
+    var trace: Receipt = .{};
+    const marker: Trace = .{ .index = 0, .offset = 0 };
+    recordAbsent(&trace, marker, ".outer .group button:focus-visible", index, true, false);
+    try std.testing.expectEqual(@as(usize, 1), trace.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 1), trace.rules_requiring_initial_pointer_absence);
+    try std.testing.expectEqual(@as(usize, 1), trace.rules_requiring_initial_focus_absence);
+    try std.testing.expectEqual(@as(usize, 0), trace.rules_requiring_initial_press_absence);
 }

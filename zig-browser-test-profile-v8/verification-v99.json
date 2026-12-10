@@ -1,0 +1,32 @@
+{
+  "archived_site_goal": 3,
+  "base": "3ea8aed9690d4a73492b568d0519f2df030ec170",
+  "bootstrap": {
+    "exact_rgb_different": 45561,
+    "pixels_per_frame": 1024000,
+    "sha_chromium": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6",
+    "sha_zig": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791"
+  },
+  "css": {
+    "inventory": 40514,
+    "passes": 2818
+  },
+  "exact_linked_stylesheet_sets": 6,
+  "html_tree": {
+    "inventory": 1973,
+    "passes": 1952
+  },
+  "javascript": {
+    "inventory": 53832,
+    "passes": 8673
+  },
+  "native_nonblank_archived_frames": 1,
+  "pinned_sites": 10,
+  "renderer_retained": 2067,
+  "renderer_sha256": "f586acc3e5b7cdc8bececc0ff3c13ba0211b5a307aa985d3599f85bfe869cd87",
+  "unit_tests": {
+    "cascade": 252,
+    "intake": 241,
+    "layout": 82
+  }
+}
