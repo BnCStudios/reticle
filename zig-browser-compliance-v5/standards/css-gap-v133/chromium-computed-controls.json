@@ -1,0 +1,57 @@
+{
+  "direct": {
+    "row": "8px",
+    "column": "7px",
+    "used": 7
+  },
+  "deferred": {
+    "row": "8px",
+    "column": "7px",
+    "used": 7
+  },
+  "invalid_direct": {
+    "row": "3px",
+    "column": "4px",
+    "used": 4
+  },
+  "invalid_deferred": {
+    "row": "normal",
+    "column": "normal",
+    "used": 0
+  },
+  "missing": {
+    "row": "normal",
+    "column": "normal",
+    "used": 0
+  },
+  "negative": {
+    "row": "0px",
+    "column": "normal",
+    "used": 0
+  },
+  "percent": {
+    "row": "calc(0% + 3px)",
+    "column": "calc(0% + 3px)",
+    "used": 3
+  },
+  "real_percent": {
+    "row": "calc(10% + 2px)",
+    "column": "calc(10% + 2px)",
+    "used": 22
+  },
+  "viewport": {
+    "row": "14px",
+    "column": "14px",
+    "used": 14
+  },
+  "viewport_deferred": {
+    "row": "14px",
+    "column": "14px",
+    "used": 14
+  },
+  "fractional": {
+    "row": "2.5px",
+    "column": "2.5px",
+    "used": 2.5
+  }
+}

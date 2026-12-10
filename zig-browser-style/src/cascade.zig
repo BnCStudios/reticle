@@ -894,7 +894,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
 pub const BorderImageBands = @import("border_image_bands.zig");
 pub const BorderImageSource = union(enum) { none, bands: BorderImageBands.Recipe };
 pub const BorderImageSlice = union(enum) { percent100, number: u32 };
-const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, gap_math: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -3712,20 +3712,40 @@ fn gapLength(raw: []const u8) ParseError!font.Length {
     return length;
 }
 
-fn computedGapComponent(comptime field: []const u8, raw: []const u8, bases: FontBases) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
-    if (comptime @FieldType(Style, field) == ?Columns.Gap) {
+fn isCalcGap(raw: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(raw, "calc(");
+}
+
+const GapComponent = union(enum) {
+    normal,
+    length: font.Length,
+    math: struct { expression: font.Expression, percent_syntax: bool },
+
+    fn parse(raw: []const u8) ParseError!GapComponent {
         if (std.ascii.eqlIgnoreCase(raw, "normal")) return .normal;
+        if (!isCalcGap(raw)) return .{ .length = gapLength(raw) catch return error.UncertifiedComputedValue };
+        const expression = (try parseLinearLengthPercentage(raw)) orelse return error.InvalidSyntax;
+        return .{ .math = .{ .expression = expression, .percent_syntax = std.mem.indexOfScalar(u8, raw, '%') != null } };
     }
-    if (!std.ascii.startsWithIgnoreCase(raw, "calc(")) {
-        return computedLength(field, gapLength(raw) catch return error.UncertifiedComputedValue, bases);
+
+    fn computed(component: GapComponent, comptime field: []const u8, bases: FontBases) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+        return switch (component) {
+            .normal => initialLonghand(field).?,
+            .length => |length| computedLength(field, length, bases),
+            .math => |math| result: {
+                // This renderer cannot yet carry the percentage basis of a
+                // gap. Valid specified syntax is not proof of used geometry.
+                if (math.percent_syntax) return error.UncertifiedComputedValue;
+                const parts = try evaluateLinearLengthPercentage(math.expression, bases);
+                if (parts.percent != 0) return error.UncertifiedComputedValue;
+                break :result computedLength(field, .{ .unit = .px, .magnitude = @max(0, parts.px) }, bases);
+            },
+        };
     }
-    // Our two gap consumers accept concrete integral lengths. Do not
-    // silently turn a containing-block-dependent percentage into pixels.
-    if (std.mem.indexOfScalar(u8, raw, '%') != null) return error.UncertifiedComputedValue;
-    const parts = (try computedLinearLengthPercentage(raw, bases)) orelse return error.UncertifiedComputedValue;
-    if (parts.percent != 0) return error.UncertifiedComputedValue;
-    // CSS math range checks happen on the final result, not its terms.
-    return computedLength(field, .{ .unit = .px, .magnitude = @max(0, parts.px) }, bases);
+};
+
+fn computedGapComponent(comptime field: []const u8, raw: []const u8, bases: FontBases) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    return (try GapComponent.parse(raw)).computed(field, bases);
 }
 
 fn letterSpacingLength(text: []const u8) ParseError!font.Length {
@@ -4314,11 +4334,19 @@ fn positionValue(raw: []const u8, bases: FontBases) ParseError!Offset {
 /// not a supported zero or an engine refusal. Keep each property's
 /// percentage basis, range clamping and LayoutUnit policy at its caller.
 fn computedLinearLengthPercentage(raw: []const u8, bases: FontBases) ParseError!?font.LengthPercentage {
-    const expression = font.parsePosition(raw) catch |err| return switch (err) {
+    const expression = (try parseLinearLengthPercentage(raw)) orelse return null;
+    return try evaluateLinearLengthPercentage(expression, bases);
+}
+
+fn parseLinearLengthPercentage(raw: []const u8) ParseError!?font.Expression {
+    return font.parsePosition(raw) catch |err| return switch (err) {
         error.InvalidSyntax => null, // Substituted invalid winner resets; do not recascade.
         error.ExpressionLimit => error.ComputedLengthLimit,
         else => error.UncertifiedComputedValue,
     };
+}
+
+fn evaluateLinearLengthPercentage(expression: font.Expression, bases: FontBases) ParseError!font.LengthPercentage {
     return expression.forPosition(.{
         .parent_font_px = bases.em,
         .root_font_px = bases.rem,
@@ -4564,6 +4592,10 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
+    if (deferred == .gap_math) {
+        if (comptime !isGap(field)) unreachable;
+        return try computedGapComponent(field, deferred.gap_math, bases);
+    }
     const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "stroke") or std.mem.eql(u8, field, "stroke_width") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_wrap_mode") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_variant_numeric") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
@@ -4717,11 +4749,15 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (comptime isGap(field)) {
         if (deferred == .gap_shorthand) {
             const list = Flex.gaps(value) catch return error.UncertifiedComputedValue;
-            const row = try computedGapComponent("row_gap", list.row, bases);
-            const column = try computedGapComponent("column_gap", list.column, bases);
-            return if (comptime std.mem.eql(u8, field, "row_gap")) row else column;
+            // Parse both axes before admitting either. Invalid winning
+            // substituted math resets the shorthand; it never recascades.
+            const row = GapComponent.parse(list.row) catch |err| return if (err == error.InvalidSyntax) initialLonghand(field) else err;
+            const column = GapComponent.parse(list.column) catch |err| return if (err == error.InvalidSyntax) initialLonghand(field) else err;
+            const row_value = try row.computed("row_gap", bases);
+            const column_value = try column.computed("column_gap", bases);
+            return if (comptime std.mem.eql(u8, field, "row_gap")) row_value else column_value;
         }
-        return try computedGapComponent(field, value, bases);
+        return computedGapComponent(field, value, bases) catch |err| return if (err == error.InvalidSyntax) initialLonghand(field) else err;
     }
     if (comptime isOffset(field)) {
         return parseLonghand(field, value) catch (try positionValue(value, bases));
@@ -5142,6 +5178,13 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         return declarations.put(field, index, parsed, important);
     }
     if (comptime isGap(field)) {
+        if (isCalcGap(value)) {
+            _ = GapComponent.parse(value) catch |err| switch (err) {
+                error.InvalidSyntax => return,
+                else => return err,
+            };
+            return declarations.putDeferred(field, index, .{ .gap_math = value }, important);
+        }
         if (comptime @FieldType(Style, field) == ?Columns.Gap) {
             if (std.ascii.eqlIgnoreCase(value, "normal")) return declarations.put(field, index, .normal, important);
         }
@@ -6001,8 +6044,22 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                     declarations.putDeferred("column_gap", column, .{ .gap_shorthand = value }, important);
                 } else {
                     const tokens = try Flex.gaps(value);
-                    try putLonghand(&declarations, "row_gap", row, tokens.row, false, important);
-                    try putLonghand(&declarations, "column_gap", column, tokens.column, false, important);
+                    if (isCalcGap(tokens.row) or isCalcGap(tokens.column)) {
+                        // One invalid directly authored component invalidates
+                        // the entire shorthand before any winner is written.
+                        for ([_][]const u8{tokens.row,tokens.column}) |component| {
+                            _ = GapComponent.parse(component) catch |err| switch (err) {
+                                error.InvalidSyntax => break,
+                                else => return err,
+                            };
+                        } else {
+                            try putLonghand(&declarations, "row_gap", row, tokens.row, false, important);
+                            try putLonghand(&declarations, "column_gap", column, tokens.column, false, important);
+                        }
+                    } else {
+                        try putLonghand(&declarations, "row_gap", row, tokens.row, false, important);
+                        try putLonghand(&declarations, "column_gap", column, tokens.column, false, important);
+                    }
                 }
             } else {
                 const direction = comptime fieldIndex("flex_direction");
@@ -7750,12 +7807,17 @@ test "flex and gap shorthands resolve variables as one recipe with real font bas
 test "unsupported flex properties and gap effects refuse rather than falling through ordinary layout" {
     const inline_flex = try (try parse("span{display:inline-flex}")).compute(.{ .tag = "span" });
     try std.testing.expectEqual(@as(?Display, .inline_flex), inline_flex.display);
-    for ([_][]const u8{ "gap:12%", "row-gap:calc(10px + 4%)", "justify-content:safe center", "align-items:last baseline" }) |unsupported| {
+    for ([_][]const u8{ "gap:12%", "justify-content:safe center", "align-items:last baseline" }) |unsupported| {
         try std.testing.expectError(error.UnsupportedValue, checkInline(unsupported));
     }
     for ([_][]const u8{ "flex:1 2 3 4", "flex-grow:-2", "order:1.1", "flex-shrink:negative", "flex-basis:max-content" }) |unsupported| {
         try std.testing.expectError(error.UnsupportedValue, checkInline(unsupported));
     }
+    // Valid authored calc with a percent is recognized, but still cannot
+    // certify a used gap without its cyclic sizing semantics.
+    try checkInline("row-gap:calc(10px + 4%)");
+    const calc_percent = try parse("main{display:flex;row-gap:calc(10px + 4%)}");
+    try std.testing.expectError(error.UncertifiedComputedValue, calc_percent.compute(.{ .tag = "main" }));
     const sheet = try parse("main{display:flex;gap:.5px}");
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.compute(.{ .tag = "main" }));
     const nonpercent = try parse("main{display:flex;gap:var(--g,8%)}");
@@ -9679,8 +9741,44 @@ test "shared linear math leaves property percent and invalidity policies distinc
     try std.testing.expectError(error.UncertifiedComputedValue, computedGapComponent("row_gap", "calc(15%)", bases));
     try std.testing.expectEqual(@as(?MarginLength, null), try computedSpacingMath("margin_left", "calc(1px + )", bases));
     try std.testing.expectEqual(@as(?Width, null), try computedBoxSizeMath("width", "calc(1px + )", bases));
-    try std.testing.expectError(error.UncertifiedComputedValue, computedGapComponent("row_gap", "calc(1px + )", bases));
+    try std.testing.expectError(error.InvalidSyntax, computedGapComponent("row_gap", "calc(1px + )", bases));
     try std.testing.expectEqual(@as(u32, 0), try computedGapComponent("row_gap", "calc(-2px)", bases));
     try std.testing.expectEqual(@as(?MarginLength, .{ .px = -2 }), try computedSpacingMath("margin_left", "calc(-2px)", bases));
     try std.testing.expectError(error.UnsupportedFractionalGeometry, computedGapComponent("row_gap", "calc(2.5px)", bases));
+}
+
+test "direct and substituted gap calc share grammar and preserve input meaning" {
+    const e: Element = .{ .tag = "div" };
+    const direct = try (try parse("div{gap:calc(2px * 3) calc(2px + 5px);row-gap:calc(1rem / 2)}")).compute(e);
+    const variable = try (try parse("div{--u:2px;gap:calc(var(--u) * 3) calc(var(--u) + 5px);row-gap:calc(var(--n,1rem) / 2)}")).compute(e);
+    try std.testing.expectEqual(@as(?u32,8),direct.row_gap);
+    try std.testing.expectEqual(Columns.Gap{.px=7},direct.column_gap.?);
+    try std.testing.expectEqual(direct.row_gap,variable.row_gap);
+    try std.testing.expectEqual(direct.column_gap,variable.column_gap);
+    const ignored = try (try parse("div{gap:3px 4px;gap:calc(10px * 2) calc(2) !important;row-gap:calc(1px + ) !important}")).compute(e);
+    try std.testing.expectEqual(@as(?u32,3),ignored.row_gap);
+    try std.testing.expectEqual(Columns.Gap{.px=4},ignored.column_gap.?);
+    const reset = try (try parse("div{gap:3px 4px;--bad:2;gap:calc(10px * 2) calc(var(--bad)) !important}")).compute(e);
+    try std.testing.expectEqual(@as(?u32,0),reset.row_gap);
+    try std.testing.expectEqual(Columns.Gap.normal,reset.column_gap.?);
+    const missing = try (try parse("div{gap:3px 4px;gap:calc(2 * var(--missing))}")).compute(e);
+    try std.testing.expectEqual(@as(?u32,0),missing.row_gap);
+    try std.testing.expectEqual(Columns.Gap.normal,missing.column_gap.?);
+    const negative = try (try parse("div{gap:calc(1px - 3px) normal}")).compute(e);
+    try std.testing.expectEqual(@as(?u32,0),negative.row_gap);
+    try std.testing.expectEqual(Columns.Gap.normal,negative.column_gap.?);
+
+    for ([_][]const u8{"div{gap:calc(0% + 3px)}", "div{--u:0%;gap:calc(var(--u) + 3px)}"}) |css| {
+        const sheet = try parse(css);
+        try std.testing.expectError(error.UncertifiedComputedValue,sheet.compute(e));
+    }
+    for ([_][]const u8{"div{gap:calc(3vw + 2px)}", "div{--u:3vw;gap:calc(var(--u) + 2px)}"}) |css| {
+        var sheet = try parse(css);
+        try std.testing.expectError(error.MissingFontViewport,sheet.compute(e));
+        sheet.font_viewport = fixedFontViewport(400,300);
+        const accepted = try sheet.compute(e);
+        try std.testing.expectEqual(@as(?u32,14),accepted.row_gap);
+        try std.testing.expectEqual(Columns.Gap{.px=14},accepted.column_gap.?);
+    }
+    try std.testing.expectError(error.UnsupportedFractionalGeometry,(try parse("div{gap:calc(2.5px)}")).compute(e));
 }

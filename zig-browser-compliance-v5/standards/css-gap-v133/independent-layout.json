@@ -1,0 +1,110 @@
+{
+  "direct": {
+    "chromium": [
+      [
+        0,
+        0,
+        10,
+        10
+      ],
+      [
+        17,
+        0,
+        10,
+        10
+      ],
+      [
+        0,
+        18,
+        10,
+        10
+      ],
+      [
+        17,
+        18,
+        10,
+        10
+      ]
+    ],
+    "native": {
+      "wave132": {
+        "status": "CSS admission refused: normalized rule 2, byte 19: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet"
+      },
+      "wave133gap": {
+        "exact_svg_sha256": "154fff382ea21d9f08026847c40585b4096557554dbfc27759ff600e1c021af6"
+      }
+    }
+  },
+  "variable": {
+    "chromium": [
+      [
+        0,
+        0,
+        10,
+        10
+      ],
+      [
+        17,
+        0,
+        10,
+        10
+      ],
+      [
+        0,
+        18,
+        10,
+        10
+      ],
+      [
+        17,
+        18,
+        10,
+        10
+      ]
+    ],
+    "native": {
+      "wave132": {
+        "exact_svg_sha256": "154fff382ea21d9f08026847c40585b4096557554dbfc27759ff600e1c021af6"
+      },
+      "wave133gap": {
+        "exact_svg_sha256": "154fff382ea21d9f08026847c40585b4096557554dbfc27759ff600e1c021af6"
+      }
+    }
+  },
+  "control": {
+    "chromium": [
+      [
+        0,
+        0,
+        10,
+        10
+      ],
+      [
+        17,
+        0,
+        10,
+        10
+      ],
+      [
+        0,
+        18,
+        10,
+        10
+      ],
+      [
+        17,
+        18,
+        10,
+        10
+      ]
+    ],
+    "native": {
+      "wave132": {
+        "exact_svg_sha256": "154fff382ea21d9f08026847c40585b4096557554dbfc27759ff600e1c021af6"
+      },
+      "wave133gap": {
+        "exact_svg_sha256": "154fff382ea21d9f08026847c40585b4096557554dbfc27759ff600e1c021af6"
+      }
+    }
+  }
+}
