@@ -1,0 +1,17 @@
+{
+  "sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+  "raw_offset": 28111,
+  "normalized_offset": 25444,
+  "ordinal": 361,
+  "rule": ".table-responsive{overflow-x:auto;-webkit-overflow-scrolling:touch}",
+  "prior_anchors": [
+    [
+      34,
+      7165
+    ],
+    [
+      57,
+      8426
+    ]
+  ]
+}

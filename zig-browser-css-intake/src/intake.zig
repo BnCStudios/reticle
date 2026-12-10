@@ -2840,9 +2840,14 @@ fn projectStockTouchCalloutBody(body: []u8) !usize {
 // source without before-change style or a clock. Author transitions can
 // therefore only be inert metadata here. Starting-style and animations
 // remain in the upstream flatten/compiler guards.
-const QuietMetadata = struct { transitions: usize = 0, invalid_legacy_position: usize = 0 };
+const stock_css_compat = @import("stock_css_compat.zig");
+const QuietMetadata = struct {
+    transitions: usize = 0,
+    invalid_legacy_position: usize = 0,
+    unregistered_scroll_physics: usize = 0,
+};
 
-fn projectQuietTransitionBody(body: []u8) !QuietMetadata {
+fn projectQuietPaintMetadataBody(body: []u8) !QuietMetadata {
     var removed: QuietMetadata = .{};
     var rest = body;
     while (rest.len != 0) {
@@ -2860,12 +2865,18 @@ fn projectQuietTransitionBody(body: []u8) !QuietMetadata {
             // cascade. Preserve every authored valid fallback/inset.
             @memset(raw, ' ');
             removed.invalid_legacy_position += 1;
+        } else if (stock_css_compat.classify(key, value) == .legacy_scroll_physics) {
+            // Ignore only the comparator's unregistered legacy physics
+            // declaration. The verified scrollport and its overflow value
+            // remain real layout properties.
+            @memset(raw, ' ');
+            removed.unregistered_scroll_physics += 1;
         }
     }
     return removed;
 }
 
-fn projectQuietTransitionSheet(sheet: []u8) !QuietMetadata {
+fn projectQuietPaintMetadataSheet(sheet: []u8) !QuietMetadata {
     var skipped: QuietMetadata = .{};
     var rest = sheet;
     while (true) {
@@ -2877,9 +2888,10 @@ fn projectQuietTransitionSheet(sheet: []u8) !QuietMetadata {
             continue;
         }
         const hit = try cascade.findRule(rest);
-        const got = try projectQuietTransitionBody(rest[hit.open + 1 .. hit.close]);
+        const got = try projectQuietPaintMetadataBody(rest[hit.open + 1 .. hit.close]);
         skipped.transitions += got.transitions;
         skipped.invalid_legacy_position += got.invalid_legacy_position;
+        skipped.unregistered_scroll_physics += got.unregistered_scroll_physics;
         rest = rest[hit.close + 1 ..];
     }
 }
@@ -2889,8 +2901,8 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
 }
 
 fn projectStockInitialSheetFor(sheet: []u8, fixed_capture: bool, retain_transitions: bool) !StockInitialProjection {
-    if (std.ascii.findIgnoreCase(sheet, "-webkit-overflow-scrolling") == null and
-        std.ascii.findIgnoreCase(sheet, "-moz-appearance") == null and
+    if (!stock_css_compat.mayContain(sheet, .legacy_scroll_physics) and
+        !stock_css_compat.mayContain(sheet, .legacy_gecko_appearance) and
         std.ascii.findIgnoreCase(sheet, "transition") == null and std.ascii.findIgnoreCase(sheet, "user-select") == null and
         std.ascii.findIgnoreCase(sheet, "-webkit-sticky") == null and
         (!fixed_capture or (std.ascii.findIgnoreCase(sheet, "-ms-interpolation-mode") == null and
@@ -2934,11 +2946,10 @@ fn projectStockInitialSheetFor(sheet: []u8, fixed_capture: bool, retain_transiti
                 @memcpy(token[0.."transparent".len], "transparent");
                 continue;
             }
-            if (std.ascii.eqlIgnoreCase(key, "-webkit-overflow-scrolling")) {
-                if (!std.ascii.eqlIgnoreCase(value, "touch")) continue;
+            const unregistered = stock_css_compat.classify(key, value);
+            if (unregistered == .legacy_scroll_physics) {
                 count.touch_scroll += 1;
-            } else if (std.ascii.eqlIgnoreCase(key, "-moz-appearance")) {
-                if (!std.ascii.eqlIgnoreCase(value, "none")) continue;
+            } else if (unregistered == .legacy_gecko_appearance) {
                 count.gecko_appearance += 1;
             } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-ms-interpolation-mode")) {
                 // No property registration or alias in the pinned stock
@@ -3428,15 +3439,16 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             };
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
             if (prefs.allowsProgrammaticCss(.literal_inert_metadata) and (std.ascii.findIgnoreCase(part, "transition") != null or
-                std.ascii.findIgnoreCase(part, "-webkit-sticky") != null))
+                std.ascii.findIgnoreCase(part, "-webkit-sticky") != null or
+                stock_css_compat.mayContain(part, .legacy_scroll_physics)))
             {
-                const removed = projectQuietTransitionSheet(part) catch |err| {
+                const removed = projectQuietPaintMetadataSheet(part) catch |err| {
                     if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
                     return err;
                 };
                 if (receipt) |trace| {
                     trace.initial_transition_declarations += removed.transitions;
-                    trace.stock_touch_scroll_declarations += removed.invalid_legacy_position;
+                    trace.stock_touch_scroll_declarations += removed.invalid_legacy_position + removed.unregistered_scroll_physics;
                 }
             }
             if (prefs.noCursorPaint()) {
@@ -14585,7 +14597,7 @@ test "wrapped capture full percentage uses measured body width rather than viewp
 test "quiet linked transition projection is length-preserving and does not hide live timeline metadata" {
     const source = "div{transition:color .15s ease-in-out;transition-delay:1s;animation-timeline:scroll();transition-duration:var(--clock);color:red}";
     var css = source[0..].*;
-    try std.testing.expectEqual(@as(usize,2),(try projectQuietTransitionSheet(&css)).transitions);
+    try std.testing.expectEqual(@as(usize,2),(try projectQuietPaintMetadataSheet(&css)).transitions);
     for ([_][]const u8{ "animation-timeline:scroll()", "transition-duration:var(--clock)", "color:red" }) |kept| {
         const at = std.mem.indexOf(u8,source,kept).?;
         try std.testing.expectEqualStrings(kept,css[at..][0..kept.len]);
@@ -14617,11 +14629,23 @@ test "positive definite float inline spans blockify into the native shared exclu
 test "quiet pinned CSS drops only the invalid legacy sticky token" {
     const source = "div{position:sticky;position:-webkit-sticky!important;top:0;position:var(--dynamic)}";
     var css = source[0..].*;
-    const quiet = try projectQuietTransitionSheet(&css);
+    const quiet = try projectQuietPaintMetadataSheet(&css);
     try std.testing.expectEqual(@as(usize, 1), quiet.invalid_legacy_position);
     try std.testing.expectEqual(@as(usize, 0), quiet.transitions);
     for ([_][]const u8{ "position:sticky", "top:0", "position:var(--dynamic)" }) |kept| {
         const i = std.mem.indexOf(u8, source, kept).?;
         try std.testing.expectEqualStrings(kept, css[i..][0..kept.len]);
+    }
+}
+
+
+test "stock metadata projection retains real table-responsive overflow and unproved grammar" {
+    const original = ".responsive{overflow-x:auto;-webkit-overflow-scrolling:touch;-webkit-overflow-scrolling:var(--mode);scroll-behavior:auto}";
+    var candidate = original[0..].*;
+    const receipt = try projectQuietPaintMetadataSheet(&candidate);
+    try std.testing.expectEqual(@as(usize, 1), receipt.unregistered_scroll_physics);
+    for ([_][]const u8{ "overflow-x:auto", "-webkit-overflow-scrolling:var(--mode)", "scroll-behavior:auto" }) |kept| {
+        const at = std.mem.indexOf(u8, original, kept).?;
+        try std.testing.expectEqualStrings(kept, candidate[at..][0..kept.len]);
     }
 }

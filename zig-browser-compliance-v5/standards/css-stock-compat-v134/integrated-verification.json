@@ -1,0 +1,12 @@
+{
+  "renderer_sha256": "4202a4b87f5de76db3c26af6d917b5c000d5f91657e4c6373432efab0338f0ce",
+  "retained": 2067,
+  "retention_sha256": "d054e081a5cc7d398fc5c17bb8088a3bf9cf81c6420a3774d30d340b35b4b263",
+  "changed": 0,
+  "release_safe_units": 756,
+  "exact_first_frames": [
+    1,
+    10
+  ],
+  "new_wpt": 0
+}
