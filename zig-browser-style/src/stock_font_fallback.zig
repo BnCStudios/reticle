@@ -137,28 +137,60 @@ pub const StockFaces = struct {
         if (!has_latin and self.profile != .react) return error.UnsupportedStockFontRun;
         const font = self.face(id);
         var glyphs: [limit]u16 = undefined;
-        var steps: [limit]advance.Step = undefined;
         for (text, 0..) |byte, i| {
             if (byte < ' ' or byte > '~') return error.UnsupportedStockFontRun;
             glyphs[i] = font.view.metrics.glyphForCodepoint(byte) orelse return error.UnsupportedStockFontRun;
         }
+        return self.positionMapped(id,px,glyphs[0..text.len],enabled,output,replacement);
+    }
+
+    /// Pinned Tailwind stock font, one complete Latin paint run with no
+    /// breaks/fallback. NBSP binds its own supplied font glyph; never
+    /// substitute ordinary space or collapse the authored scalar.
+    pub fn positionNoBreakSpace(self: *const StockFaces, id: Id, px: u16, text: []const u21, enabled: []const [4]u8, output: []Slot, replacement: []u16) !u32 {
+        if (self.profile != .tailwind or px < 8 or px > 96 or text.len < 2 or text.len > limit or
+            text.len != output.len or text.len != replacement.len) return error.UnsupportedStockFontRun;
+        const font = self.face(id);
+        var glyphs: [limit]u16 = undefined;
+        var latin = false;
+        var nbsp = false;
+        for (text,0..) |cp,j| {
+            if (cp == 0x00a0) {
+                nbsp = true;
+            } else {
+                if (cp < ' ' or cp > '~') return error.UnsupportedStockFontRun;
+                latin = latin or std.ascii.isAlphabetic(@intCast(cp));
+            }
+            glyphs[j] = font.view.metrics.glyphForCodepoint(cp) orelse return error.UnsupportedStockFontRun;
+        }
+        if (!latin or !nbsp) return error.UnsupportedStockFontRun;
+        const total = try self.positionMapped(id,px,glyphs[0..text.len],enabled,output,replacement);
+        for (text,0..) |cp,j| if (cp == 0x00a0 and replacement[j] == 0) {
+            replacement[j] = glyphs[j];
+        };
+        return total;
+    }
+
+    fn positionMapped(self: *const StockFaces, id: Id, px: u16, glyphs: []const u16, enabled: []const [4]u8, output: []Slot, replacement: ?[]u16) !u32 {
+        const font = self.face(id);
+        var steps: [limit]advance.Step = undefined;
         var shaped: [limit]u16 = undefined;
         if (enabled.len != 0) {
-            if (self.profile != .tailwind or replacement == null or replacement.?.len != text.len)
+            if (self.profile != .tailwind or replacement == null or replacement.?.len != glyphs.len)
                 return error.UnsupportedStockFontRun;
-            try identity.applyPinnedStockSingles(font.sfnt, enabled, glyphs[0..text.len], shaped[0..text.len]);
+            try identity.applyPinnedStockSingles(font.sfnt, enabled, glyphs, shaped[0..glyphs.len]);
         } else {
-            try identity.verifyPinnedStockReference(font.sfnt, glyphs[0..text.len]);
-            @memcpy(shaped[0..text.len], glyphs[0..text.len]);
+            try identity.verifyPinnedStockReference(font.sfnt, glyphs);
+            @memcpy(shaped[0..glyphs.len], glyphs);
         }
-        const table = try pair.PairTable.fromPinnedStockMarkFree(font.sfnt, shaped[0..text.len]);
-        for (shaped[0..text.len], 0..) |glyph, i| steps[i] = .{
+        const table = try pair.PairTable.fromPinnedStockMarkFree(font.sfnt, shaped[0..glyphs.len]);
+        for (shaped[0..glyphs.len], 0..) |glyph, i| steps[i] = .{
             .hmtx_advance = font.view.metrics.advanceForGlyph(glyph) orelse return error.UnsupportedStockFontRun,
-            .gpos_delta = if (i + 1 == text.len) 0 else try table.adjustment(glyph, shaped[i + 1]),
+            .gpos_delta = if (i + 1 == glyphs.len) 0 else try table.adjustment(glyph, shaped[i + 1]),
         };
-        const total = try advance.positionLocalNoto(steps[0..text.len], font.view.metrics.units_per_em, px, output);
+        const total = try advance.positionLocalNoto(steps[0..glyphs.len], font.view.metrics.units_per_em, px, output);
         if (replacement) |ids|
-            for (ids, glyphs[0..text.len], shaped[0..text.len]) |*slot, before, after| {
+            for (ids, glyphs, shaped[0..glyphs.len]) |*slot, before, after| {
                 slot.* = if (before != after) after else 0;
             };
         return total;

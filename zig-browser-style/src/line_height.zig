@@ -17,11 +17,22 @@ pub const Specified = union(enum) {
     normal,
     number: f64,
     dimension: Dimension,
+    calc: font.NonnegativeCalc,
 
     pub fn compute(self: Specified, basis: Basis) Error!Computed {
         return switch (self) {
             .normal => .normal,
             .number => |factor| .{ .number = try nonnegativeFinite(factor) },
+            .calc => |value| switch (value) {
+                .number => |factor| .{ .number = try nonnegativeFinite(factor) },
+                .length => |expression| .{ .px = expression.evaluate(.{
+                    .parent_font_px = try checkedBasis(basis.element_font_px),
+                    .root_font_px = try checkedBasis(basis.root_font_px),
+                }) catch |err| return switch (err) {
+                    error.NoViewportBasis => error.UnsupportedUnit,
+                    else => error.LineHeightLimit,
+                } },
+            },
             .dimension => |dimension| .{ .px = try boundedPx(switch (dimension.unit) {
                 .px => dimension.magnitude,
                 .em => dimension.magnitude * try checkedBasis(basis.element_font_px),
@@ -114,7 +125,18 @@ pub fn singleToken(raw: []const u8) Error![]const u8 {
     return raw[start..token_end];
 }
 
+pub fn startsCalc(raw: []const u8) bool {
+    const start = skipSeparators(raw,0) catch return false;
+    return std.ascii.startsWithIgnoreCase(raw[start..],"calc(");
+}
+
 pub fn parse(raw: []const u8) Error!Specified {
+    if (raw.len > max_source_bytes) return error.LineHeightLimit;
+    if (startsCalc(raw)) return .{ .calc = font.parseNonnegativeCalc(raw) catch |err| return switch (err) {
+        error.InvalidSyntax => error.InvalidSyntax,
+        error.ExpressionLimit => error.LineHeightLimit,
+        else => error.UnsupportedSyntax,
+    } };
     const value = try singleToken(raw);
     if (std.ascii.eqlIgnoreCase(value, "normal")) return .normal;
     if (value.len == 0) return error.InvalidSyntax;
@@ -177,7 +199,7 @@ test "numeric grammar distinguishes exponent and em and accepts CSS signed zero"
     }
     try std.testing.expectError(error.UnsupportedUnit, parse("1lh"));
     try std.testing.expectError(error.UnsupportedUnit, parse("4vh"));
-    try std.testing.expectError(error.UnsupportedFunction, parse("calc(1px + 1em)"));
+    try std.testing.expectError(error.UnsupportedFunction, parse("min(1px, 1em)"));
 }
 
 test "source and geometry bounds reject overflow and invalidate only required font bases" {
@@ -193,4 +215,17 @@ test "source and geometry bounds reject overflow and invalidate only required fo
     try std.testing.expectError(error.InvalidFontBasis, (try parse("1rem")).compute(poisoned));
     try std.testing.expectError(error.InvalidFontBasis, (try parse("120%")).compute(poisoned));
     try std.testing.expectEqual(Used{ .px = 24 }, try (Computed{ .px = 24 }).used(-1));
+}
+
+test "line-height math keeps numbers inheritable, resolves lengths, and clamps negative results" {
+    const base: Basis = .{ .element_font_px = 12, .root_font_px = 16 };
+    const length = try (try parse("calc(.25rem * 5)")).compute(base);
+    try std.testing.expectEqual(Computed{ .px = 20 },length);
+    try std.testing.expectEqual(Used{ .px = 20 },try length.used(40));
+    const factor = try (try parse("calc(3 / 2)")).compute(base);
+    try std.testing.expectEqual(Computed{ .number = 1.5 },factor);
+    try std.testing.expectEqual(Used{ .px = 60 },try factor.used(40));
+    try std.testing.expectEqual(Computed{ .px = 14 },try (try parse("calc(50% + .5rem)")).compute(base));
+    try std.testing.expectEqual(Computed{ .number = 0 },try (try parse("calc(-1)")).compute(base));
+    try std.testing.expectEqual(Computed{ .px = 0 },try (try parse("calc(-1em)")).compute(base));
 }

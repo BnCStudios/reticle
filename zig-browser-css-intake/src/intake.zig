@@ -10,6 +10,8 @@ const integrity = @import("integrity.zig");
 const certified = @import("certified.zig");
 const positioned = @import("positioned.zig");
 const svg_shapes = @import("svg_symbols.zig");
+pub const SvgSymbols = svg_shapes;
+pub const SvgPathCoverage = @import("svg_path_coverage.zig");
 const grouped_controls = @import("button_group.zig");
 const fixed_row = @import("fixed_intrinsic_row.zig");
 const sticky = @import("sticky.zig");
@@ -61,6 +63,9 @@ pub const TextMetricsProvider = struct {
     /// one complete run with default shaping features and no wrap or fallback.
     position_local_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     position_table_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    /// Pinned stock whole single-line Latin/ASCII run with an actual NBSP
+    /// glyph, no soft wrap, synthesis, folding or fallback.
+    position_single_nbsp: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     /// Whether sizing may separate the primary strut from a styled prefix.
     punctuation_fallback: bool = false,
 };
@@ -317,6 +322,7 @@ pub const SvgViewport = svg_shapes.Band;
 pub const SvgPath = struct {
     slice: HrefSpan,
     fill: cascade.Color,
+    vector_lab: ?cascade.SvgLab = null,
     rule: svg_shapes.Rule,
     stroke: ?svg_shapes.Stroke = null,
 };
@@ -461,6 +467,7 @@ pub const Frame = struct {
             self.svg_paths[self.svg_path_count] = .{
                 .slice = .{ .start = @intCast(self.svg_bytes_used), .len = @intCast(primitive.data.len) },
                 .fill = primitive.paint,
+                .vector_lab = primitive.vector_lab,
                 .stroke = primitive.stroke,
                 .rule = primitive.rule,
             };
@@ -1609,6 +1616,7 @@ const Plan = struct {
     /// Scoped in-flow grid container with no current relative displacement.
     /// Its author relative positioning remains intact.
     owned_zero_offset_grid: bool = false,
+    measured_hidden_grid_control: ?struct { width: u32, height: u32 } = null,
     owned_relative_title: bool = false,
     /// Positive z-index on an intake-proved static item of a source-owned
     /// intrinsic row. Kept on its authored style and staged as a group.
@@ -1932,6 +1940,7 @@ fn gridSelfAlignment(specified: ?cascade.AlignSelf, inline_axis: bool) !?layout.
         .normal, .stretch => .stretch,
         .center => .center,
         .start => if (inline_axis) .start else error.UnsupportedGridScope,
+        .end => if (inline_axis) .end else error.UnsupportedGridScope,
         else => error.UnsupportedGridScope,
     };
 }
@@ -3023,11 +3032,11 @@ fn projectStockInitialSheetFor(sheet: []u8, fixed_capture: bool, retain_transiti
                 if (!std.mem.eql(u8, value, "4")) continue;
                 count.unregistered_tab_size += 1;
             } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-webkit-font-smoothing")) {
-                // The exact pinned Linux Chromium in this profile computes
-                // antialiased but its raster is unchanged by the setting.
-                // This is a fixed-frame projection, not a CSSOM or macOS
-                // proof. Other values and support queries are untouched.
-                if (!std.ascii.eqlIgnoreCase(value, "antialiased")) continue;
+                // Pinned Linux Chromium registers these values separately
+                // but provides identical stock text raster for both. This
+                // is fixed-frame paint evidence, not CSSOM or macOS support;
+                // other values, custom tokens and priority stay untouched.
+                if (!std.ascii.eqlIgnoreCase(value, "antialiased") and !std.ascii.eqlIgnoreCase(value, "auto")) continue;
                 count.linux_webkit_smoothing += 1;
             } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-moz-column-gap")) {
                 // Unknown property, unlike the real grid-column-gap alias.
@@ -4812,6 +4821,51 @@ fn stockAuthorButtonSurface(style: cascade.Style, attrs: []const cascade.Attribu
     return first.width != 0 and (first.color == .transparent or (first.color == .rgb and first.color.rgb.a == 0));
 }
 
+
+fn fixedPassiveButtonType(attrs: []const cascade.Attribute) bool {
+    var explicit = false;
+    var has_popup = false;
+    var collapsed = false;
+    for (attrs) |attr| {
+        if (dom.eq(attr.name, "type")) {
+            if (explicit or !dom.eq(attr.value, "button")) return false;
+            explicit = true;
+        } else if (dom.eq(attr.name, "aria-haspopup")) {
+            if (has_popup or !dom.eq(attr.value, "menu")) return false;
+            has_popup = true;
+        } else if (dom.eq(attr.name, "aria-expanded")) {
+            if (collapsed or !dom.eq(attr.value, "false")) return false;
+            collapsed = true;
+        } else if (!isAny(attr.name, &.{"id","class","aria-label","disabled"})) {
+            // Admitted data attributes were parsed for CSS matching before
+            // this point. They don't by themselves confer native behavior.
+            if (!std.ascii.startsWithIgnoreCase(attr.name,"data-") or attr.name.len <= 5) return false;
+        }
+    }
+    return explicit and has_popup == collapsed;
+}
+
+fn fixedAuthorLabelIconPlate(style: cascade.Style) bool {
+    var unplated = style;
+    if (style.box_shadow) |v| {
+        if (v != .inset) return false;
+        unplated.box_shadow = null;
+    }
+    if (!fixedSubtreeStyle(unplated) or !noUsedSize(style) or !zeroFixedAnchorMargins(style) or
+        (style.display != .flex and style.display != .inline_flex) or (style.appearance != .auto and style.appearance != .button and style.appearance != .none) or
+        style.background_color == null or (style.box_sizing orelse .border_box) != .border_box or
+        (style.background_clip orelse .border_box) != .border_box or
+        (style.position orelse .static) != .static or (style.order orelse 0) != 0 or
+        (style.align_items orelse .normal) != .center or (style.flex_direction orelse .row) != .row or
+        (style.flex_wrap orelse .nowrap) != .nowrap or (style.flex_grow orelse 0) != 0 or
+        (style.flex_basis orelse .auto) != .auto or (style.justify_content orelse .normal) != .normal or
+        (style.text_decoration_line orelse .none) != .none or (style.white_space orelse .normal) != .normal) return false;
+    const edges = style.borders orelse return false;
+    if (edges.style_explicit_mask != 0b1111) return false;
+    for (edges.edges) |edge| if (edge.width != 0 or (edge.style != .solid and edge.style != .none)) return false;
+    return true;
+}
+
 fn authorButtonPaintProven(style: cascade.Style, tag: []const u8, fixed: bool) bool {
     if (style.appearance == null or style.display == .none) return true;
     if (!fixed or !dom.eq(tag, "button") or style.display != .block or
@@ -5000,11 +5054,12 @@ const SvgAttributes = struct {
         for (element.attributes) |attr| {
             if (isAny(attr.name, &.{"fill", "style"})) return error.UnprovenSvgPrimitiveStyle;
         }
-        const resolved = try sheet.computeResolvedWithScratch(element, ancestors, null, direct.inherited, direct.allocator, direct.scratch);
+        const resolved = try sheet.computeDirectSvgVectorFill(element, ancestors, direct.inherited, direct.allocator, direct.scratch);
         const ink = resolved.style.fill orelse return error.UnprovenSvgPrimitiveStyle;
         return switch (ink) {
             .none => .none,
             .current_color => .current_color,
+            .vector_lab => |lab| .{ .vector_lab = lab },
             .rgb => |c| if (c.a == 255) .{ .rgb = c } else error.UnprovenSvgPrimitiveStyle,
         };
     }
@@ -5116,6 +5171,7 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
     const inherited: svg_shapes.Paint = if (style.fill) |fill| switch (fill) {
         .none => .none,
         .current_color => .current_color,
+        .vector_lab => return error.UnsupportedSvgFill,
         .rgb => |c| .{ .rgb = c },
     } else paint: {
         for (indexes[i].element.?.attributes) |attr|
@@ -5125,6 +5181,7 @@ fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, i
     const stroke: svg_shapes.Paint = switch (style.stroke orelse .none) {
         .none => .none,
         .current_color => .current_color,
+        .vector_lab => return error.UnsupportedSvgFill,
         .rgb => |rgb| .{ .rgb = rgb },
     };
     const stroke_width = if (style.stroke_width) |value| value.scalar else 1;
@@ -5173,7 +5230,7 @@ const RowStage = struct {
         };
     }
 
-    fn publish(stage: RowStage, target: *Frame, opt: layout.Options) !void {
+    fn publish(stage: RowStage, target: *Frame, opt: layout.Options, programmatic_fixed: bool) !void {
         // The eligible flex row paints the actual border triangle. Keep
         // degenerate or fractional device rows uncertified until their
         // wedge raster is verified rather than rounding CSS geometry away.
@@ -5220,6 +5277,7 @@ const RowStage = struct {
             .used_padding = stage.button_padding,
             .control_group = if (rounded) button_id else null,
             .control_group_scroll_y = if (rounded) opt.scroll_y else 0,
+            .programmatic_viewport_fixed = programmatic_fixed,
             .paint_order = stage.paint_order,
             .intrinsic_overlay = true,
         };
@@ -5229,6 +5287,7 @@ const RowStage = struct {
             .source_node = icon_id,
             .control = false,
             .disabled = false,
+            .programmatic_viewport_fixed = programmatic_fixed,
             .paint_order = stage.paint_order,
             .intrinsic_overlay = true,
         };
@@ -5239,6 +5298,7 @@ const RowStage = struct {
             .control = false,
             .disabled = false,
             .border_edges = stage.caret_edges,
+            .programmatic_viewport_fixed = programmatic_fixed,
             .paint_order = stage.paint_order,
             .intrinsic_overlay = true,
         };
@@ -5742,10 +5802,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         std.ascii.findIgnoreCase(source, "http-equiv") == null;
     const initial_form_state = fixed_stock_interaction and options.scroll_y == 0 and !prefs.navigation_links and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and prefs.authored_container_generation == null;
-    if (fixed_stock_interaction) for (indexes, 0..) |*info, i| {
+    // The source-bound host observes no actual focused element, independent
+    // of pointer, press, history, checkedness and placeholder value state.
+    // Preserve this fact when the retained cascade evaluates compounds.
+    const focus_absent = fixed_stock_interaction or prefs.allowsProgrammaticCss(.positive_focus);
+    if (focus_absent) for (indexes, 0..) |*info, i| {
         const element = if (info.element) |*e| e else continue;
         element.focus = false;
         element.focus_within = false;
+        if (!fixed_stock_interaction) continue;
         if (initial_target_absent) element.fragment_target = false;
         if (initial_form_state and isAny(element.tag, &.{ "input", "textarea", "select", "button" })) exact: {
             var ancestor = doc.nodes[i].parent;
@@ -6286,6 +6351,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var responsive_table: ?ResponsiveTable = null;
     var control_group: ?StaticControlGroup = null;
     var icon_control: ?CompoundIconControl = null;
+    var fixed_painted_controls: [8]CompoundIconControl = undefined;
+    var fixed_painted_count: usize = 0;
+    // The same fully measured fixed-row type can enter both phases of a
+    // source-bound one-shot linked render. It never contributes to flow.
+    const quiet_fixed_rows = quiet_stock_geometry and prefs.allowsProgrammaticCss(.literal_inert_metadata);
     var fixed_rows: [4]RowStage = undefined;
     var inline_atom_rows: [8]*AtomicInlineStage = undefined;
     var inline_atom_count: usize = 0;
@@ -6468,9 +6538,27 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (hiddenVisibility(style) and isAny(tag, &.{ "html", "body", "table", "thead", "tfoot", "tbody", "tr", "col", "colgroup", "td", "th", "ruby", "rt", "rp", "svg" }))
                     return error.UnsupportedVisibilityScope;
                 if (style.visibility == .collapse and state.flex_parent) return error.UnsupportedVisibilityScope;
+                if (style.visibility == .hidden and dom.eq(tag, "button") and grid_item and fixed_stock_interaction and
+                    standards_body and trusted and container_stage == null and !prefs.navigation_links and
+                    !node_attrs.hidden and (if (grid_parent) |parent| plans[parent].owned_zero_offset_grid else false))
+                {
+                    if (try hiddenGridControlExtent(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, i, computed, generated, prefs.text_metrics.?)) |extent| {
+                        const parent = grid_parent.?;
+                        if (node.parent == null or plans[parent].id != node.parent.? + 1)
+                            return error.UnsupportedGridScope;
+                        const own = try addPlan(plans, &count, i, state, false, style);
+                        plans[own].grid_owner = parent;
+                        plans[own].grid_item = try mapGridItem(style, plans[parent].style);
+                        plans[own].flex_item = true;
+                        plans[own].measured_hidden_grid_control = .{ .width = extent[0], .height = extent[1] };
+                        state.paint_clipped = true;
+                        states[i] = state;
+                        continue;
+                    }
+                }
                 if (hiddenVisibility(style) and (generated.active() or generated.first_letter != null or isAny(tag, &.{ "input", "button" })))
                     return error.UnsupportedVisibilityScope;
-                if (style.position == .fixed and fixed_stock_interaction and options.scroll_y == 0 and
+                if (style.position == .fixed and ((fixed_stock_interaction and options.scroll_y == 0) or quiet_fixed_rows) and
                     state.owner == null and isDirectBodyChild(doc, i, body_index) and !node_attrs.hidden and
                     style.display != .none and !generated.active() and generated.first_letter == null)
                 {
@@ -6659,6 +6747,41 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         continue;
                     }
                 }
+                if (button and !state.hidden and fixed_stock_interaction and trusted and flex_item and !grid_item and
+                    state.owner == null and !prefs.navigation_links and fixed_subtree_node != null and
+                    if (admitted_flex_owner) |parent| plans[parent].fixed_intrinsic_flex and
+                        node.parent != null and plans[parent].id == node.parent.? + 1 else false)
+                {
+                    if (try CompoundIconControl.stageFixedLabelIcon(proof_storage.allocator(), allocator, doc, indexes, sheet, implied_shell, i, computed, generated, prefs.text_metrics.?)) |measured| {
+                        if (fixed_painted_count == fixed_painted_controls.len) return error.UnsupportedCompoundButton;
+                        // The row gets the actual measured outer box. Paint
+                        // and text remain on their own real source nodes.
+                        style.display = .block;
+                        style.vertical_align = null;
+                        style.borders = null;
+                        style.border_width = null;
+                        style.border_color = null;
+                        style.background_color = null;
+                        style.box_shadow = null;
+                        style.padding_top = null;
+                        style.padding_right = null;
+                        style.padding_bottom = null;
+                        style.padding_left = null;
+                        style.border_top_left_radius = null;
+                        style.border_top_right_radius = null;
+                        style.border_bottom_right_radius = null;
+                        style.border_bottom_left_radius = null;
+                        const owner = try addPlan(plans, &count, i, state, false, style);
+                        plans[owner].flex_item = true;
+                        plans[owner].admitted_flex_owner = admitted_flex_owner;
+                        fixed_painted_controls[fixed_painted_count] = measured;
+                        fixed_painted_controls[fixed_painted_count].owner = owner;
+                        fixed_painted_count += 1;
+                        state.paint_clipped = true;
+                        states[i] = state;
+                        continue;
+                    }
+                }
                 const author_custom_button = button and !state.hidden and !element.disabled and
                     fixed_stock_interaction and fixed_author_control_scope and !prefs.navigation_links and !flex_item and !grid_item and
                     !generated.active() and generated.first_letter == null and
@@ -6820,7 +6943,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             generated.first_letter != null or generated_scope_count != 0 or
                             style.text_decoration_line != .none or (style.position orelse .static) != .static or
                             (style.display != null and style.display != .block and style.display != .inline_box) or
-                            hasBoxStyle(style) or !fixedSubtreeStyle(style) or !zeroRowMargins(style) or
+                            hasFixedReplacedAnchorBox(style) or !fixedSubtreeStyle(style) or
                             (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0)
                             break :draw null;
                         const holder = plans[admitted_flex_owner orelse break :draw null];
@@ -6960,7 +7083,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const sticky_profile = standards_body and receipt != null and
                         prefs.scroll_behavior == .static_fixed_offset and prefs.reference_runtime == .chromium_158_linux_headless_stock;
                     const sticky_clip = sticky_profile and !flex_item and overflow_x == .clip and overflow_y == .clip;
-                    const svg_leaf = dom.eq(tag, "svg") and fixed_stock_interaction and
+                    const quiet_flex_svg = quiet_stock_geometry and prefs.allowsProgrammaticCss(.immutable_html) and
+                        flex_item and !grid_item and !state.within_flex_item and admitted_flex_owner != null;
+                    const svg_leaf = dom.eq(tag, "svg") and (fixed_stock_interaction or quiet_flex_svg) and
                         overflow_x == overflow_y and (overflow_x == .hidden or
                         (overflow_x == .visible and style.overflow_x == null and style.overflow_y == null));
                     const hidden_bfc = !svg_leaf and !flex_item and overflow_x == .hidden and overflow_y == .hidden;
@@ -7698,7 +7823,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     // An immediate SVG flex item blockifies. CSS
                     // vertical-align only enters inline line layout or a
                     // table-cell, not the flex algorithm's cross-axis sizing.
-                    if (flex_item and !grid_item and fixed_stock_interaction and dom.eq(tag, "svg") and
+                    const known_flex_geometry = fixed_stock_interaction or
+                        (quiet_stock_geometry and prefs.allowsProgrammaticCss(.immutable_html));
+                    if (flex_item and !grid_item and known_flex_geometry and dom.eq(tag, "svg") and
                         (style.display == null or style.display == .block or style.display == .inline_box or style.display == .inline_block))
                         style.vertical_align = null;
                     const icon_only_host: ?usize = if (state.owner) |owner|
@@ -7737,8 +7864,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                     style.z_index != null or !fixedSubtreeStyle(style) or hasPhysicalBorder(style) or
                                     style.hasCornerPaint() or !zeroRowMargins(style) or style.min_width != null or
                                     style.max_width != null or style.min_height != null or style.max_height != null or
-                                    style.padding_top != null or style.padding_bottom != null or style.padding_left != null or
-                                    style.padding_right != null or style.background_color != null)
+                                    !zeroIntrinsicPadding(style) or style.background_color != null)
                                     return error.UnsupportedInlineSvg;
                                 const height = fixedHeight(style.height) orelse return error.UnsupportedSvgViewport;
                                 if (height == 0 or height > layout.max_viewport_axis) return error.UnsupportedSvgViewport;
@@ -9161,7 +9287,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .visible,
             .flex_sizing = if (plan.flex_item and plan.grid_item == null) try mapFlexItem(plan.style) else null,
             .disabled = plan.disabled,
-            .content_width = if (plan.style.width) |w| switch (w) {
+            .content_width = if (plan.measured_hidden_grid_control) |control| control.width else if (plan.style.width) |w| switch (w) {
                 .px => |n| n,
                 else => null,
             } else null,
@@ -9176,7 +9302,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .intrinsic_width = intrinsic,
             .min_width = try widthBound(plan.style.min_width),
             .max_width = try widthBound(plan.style.max_width),
-            .content_height = fixedHeight(plan.style.height),
+            .content_height = if (plan.measured_hidden_grid_control) |control| control.height else fixedHeight(plan.style.height),
             .relative_height = percentHeight(plan.style.height),
             .aspect_ratio = preferredAspectRatio(plan.style),
             .min_height = heightBound(plan.style.min_height),
@@ -9202,7 +9328,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .{ .top = marginIsAuto(plan.style.margin_top), .bottom = marginIsAuto(plan.style.margin_bottom) }
             else
                 null,
-            .box_sizing = if (plan.style.box_sizing == .border_box) .border_box else .content_box,
+            .box_sizing = if (plan.measured_hidden_grid_control != null or plan.style.box_sizing == .border_box) .border_box else .content_box,
             .border_width = plan.style.border_width orelse 0,
             .border_edges = if (plan.border_edges) |edges| edges.widths() else null,
             .white_space = plan.white_space,
@@ -9224,6 +9350,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
     }
     if (icon_control) |staged| {
+        blocks[staged.owner].measured_compound_row = .{ .width_64 = staged.width_64, .height_64 = staged.height_64 };
+    }
+    for (fixed_painted_controls[0..fixed_painted_count]) |staged| {
         blocks[staged.owner].measured_compound_row = .{ .width_64 = staged.width_64, .height_64 = staged.height_64 };
     }
     const placements = try allocator.create([layout.max_blocks]positioned.Placement);
@@ -10132,6 +10261,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (width != expected_width or height != expected_height) return error.UnsupportedSvgFlexViewport;
             }
             try next.appendSvg(i, picture, plan.flex_item and plan.inline_svg_line == null);
+            for (picture.items()) |primitive| if (primitive.vector_lab != null) {
+                if (!plan.fixed_block_svg or plan.inline_svg_line == null or box.horizontal == null or
+                    plan.inline_svg_line.?.offset_y_64 != 0 or plan.inline_svg_line.?.svg_height_64 != plan.inline_svg_line.?.line_height_64)
+                    return error.UnsupportedSvgFill;
+                next.svg_graphics[i].?.exact_block_viewport = true;
+            };
             if (plan.replaced_block_size != null and plan.style.object_fit == .cover)
                 next.svg_graphics[i].?.cover = true;
         }
@@ -10163,10 +10298,22 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     }
     if (control_group) |group| try group.publish(next, geometry[group.owner], options);
     if (icon_control) |staged| try staged.publish(next, geometry[staged.owner], options);
+    var fixed_owned_paints: [8]FixedOwnedPaint = undefined;
+    var fixed_owned_count: usize = 0;
+    for (fixed_painted_controls[0..fixed_painted_count]) |staged| {
+        const before = next.result.boxes_written;
+        try staged.publish(next, geometry[staged.owner], options);
+        if (next.result.boxes_written != before) {
+            if (next.result.boxes_written != before + 1 or fixed_owned_count == fixed_owned_paints.len)
+                return error.UnsupportedIsolationScope;
+            fixed_owned_paints[fixed_owned_count] = .{ .owner = staged.owner, .icon = before };
+            fixed_owned_count += 1;
+        }
+    }
     for (fixed_rows[0..fixed_row_count]) |row| {
         if (!root_viewport_overflow_visible or !(body_flow orelse return error.UnsupportedFixedScope).viewport_overflow_visible)
             return error.UnsupportedFixedScope;
-        try row.publish(next, options);
+        try row.publish(next, options, quiet_fixed_rows);
     }
     if (inline_atom_count != 0) {
         if (any_positioned or nested_table != null or responsive_table != null or fixed_row_count != 0 or
@@ -10180,7 +10327,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         for (inline_atom_rows[0..inline_atom_count]) |row| try row.publish(next, options);
     }
     if (isolation_host_count != 0) {
-        certifyUnchangedIsolation(doc, next, plans[0..count], isolation_hosts[0..isolation_host_count]) catch |err| {
+        certifyUnchangedIsolation(doc, next, plans[0..count], isolation_hosts[0..isolation_host_count], fixed_owned_paints[0..fixed_owned_count]) catch |err| {
             if (!fixed_stock_interaction or !try publishOpaqueIsolationOrder(doc, next, plans[0..count], placements[0..count], isolation_hosts[0..isolation_host_count]))
                 return err;
         };
@@ -10202,6 +10349,51 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
 fn inFixedGroup(group: anytype, i: usize) bool {
     const bounds = group orelse return false;
     return i >= bounds.first and i < bounds.end;
+}
+
+
+fn zeroIntrinsicPadding(style: cascade.Style) bool {
+    for ([_]?cascade.PaddingLength{style.padding_top,style.padding_right,style.padding_bottom,style.padding_left}) |part| {
+        if (part) |value| switch (value) {
+            .px => |pixels| if (pixels != 0) return false,
+            else => return false,
+        };
+    }
+    return true;
+}
+
+fn zeroFixedAnchorMargins(style: cascade.Style) bool {
+    for ([_]?cascade.MarginLength{ style.margin_top, style.margin_right, style.margin_bottom, style.margin_left }) |part| {
+        if (part) |value| switch (value) {
+            .px, .px64 => |pixels| if (pixels != 0) return false,
+            else => return false,
+        };
+    }
+    return true;
+}
+
+fn zeroFixedAnchorMarginsExceptStart(style: cascade.Style) bool {
+    var axes = style;
+    axes.margin_left = null;
+    return zeroFixedAnchorMargins(axes);
+}
+
+fn hasFixedReplacedAnchorBox(style: cascade.Style) bool {
+    if (!zeroFixedAnchorMargins(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style)) return true;
+    // Use a local proof-only copy for equality with a truly no-box anchor.
+    // The cascade, solver and paint still retain all author reset values.
+    var geometric = style;
+    geometric.margin_top = null;
+    geometric.margin_right = null;
+    geometric.margin_bottom = null;
+    geometric.margin_left = null;
+    geometric.padding_top = null;
+    geometric.padding_right = null;
+    geometric.padding_bottom = null;
+    geometric.padding_left = null;
+    if (geometric.border_width == 0) geometric.border_width = null;
+    if (style.border_width == 0 or style.borders != null) geometric.border_color = null;
+    return hasBoxStyle(geometric);
 }
 
 fn fixedSubtreeStyle(style: cascade.Style) bool {
@@ -10246,9 +10438,24 @@ fn containmentRect(outer: layout.Rect, inner: layout.Rect) bool {
 /// A new stacking context may reorder ink against outside content. Flat
 /// source paint is equivalent only for disjoint paint bounds (or an
 /// unchanged earlier plain ancestor backdrop). No blend mode is admitted.
-fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []const Plan, hosts: []const usize) !void {
+const FixedOwnedPaint = struct { owner: usize, icon: usize };
+
+fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []const Plan, hosts: []const usize, fixed_owned: []const FixedOwnedPaint) !void {
     const boxes = page.boxes[0..page.result.boxes_written];
-    if (plans.len != boxes.len) return error.UnsupportedIsolationScope;
+    if (plans.len + fixed_owned.len != boxes.len or boxes.len > layout.max_blocks) return error.UnsupportedIsolationScope;
+    for (fixed_owned,0..) |entry,j| {
+        if (entry.owner >= plans.len or entry.icon != plans.len + j or !boxes[entry.owner].intrinsic_overlay or
+            !boxes[entry.icon].intrinsic_overlay or boxes[entry.owner].geometry.actionable or boxes[entry.icon].geometry.actionable or
+            boxes[entry.icon].paint_order != boxes[entry.owner].paint_order or
+            !containmentRect(boxes[entry.owner].geometry.rect,boxes[entry.icon].geometry.rect) or
+            page.svg_graphics[entry.icon] == null or !page.svg_graphics[entry.icon].?.exact_block_viewport)
+            return error.UnsupportedIsolationScope;
+        const parent_source = boxes[entry.owner].source_node;
+        const child_source = boxes[entry.icon].source_node;
+        if (parent_source == 0 or parent_source > doc.nodes.len or child_source == 0 or child_source > doc.nodes.len or
+            doc.nodes[child_source-1].parent != @as(u16,@intCast(parent_source-1)))
+            return error.UnsupportedIsolationScope;
+    }
     var budget: usize = 4 * 4096;
     for (hosts) |host| {
         var carrying = false;
@@ -10257,7 +10464,11 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []con
         var paints: [layout.max_blocks]bool = @splat(false);
         for (boxes, 0..) |box, i| {
             const source = box.source_node;
-            if (source == 0 or source > doc.nodes.len or doc.nodes[source - 1].kind != .element or box.intrinsic_overlay)
+            const owned = for (fixed_owned) |entry| {
+                if (i == entry.owner or i == entry.icon) break true;
+            } else false;
+            if (source == 0 or source > doc.nodes.len or doc.nodes[source - 1].kind != .element or
+                (box.intrinsic_overlay and !owned))
                 return error.UnsupportedIsolationScope;
             const node = source - 1;
             if (node == host) carrying = true;
@@ -10288,8 +10499,14 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []con
                 // block viewport, whose emitted <svg> clips paint. Allow
                 // one extra pixel on each edge for snap/projection before
                 // considering it disjoint from another known envelope.
-                const inside_viewport = plans[i].fixed_block_svg and page.svg_graphics[i] != null;
-                const outside_viewport = plans[j].fixed_block_svg and page.svg_graphics[j] != null;
+                const inside_viewport = if (i < plans.len)
+                    plans[i].fixed_block_svg and page.svg_graphics[i] != null
+                else
+                    page.svg_graphics[i] != null and page.svg_graphics[i].?.exact_block_viewport;
+                const outside_viewport = if (j < plans.len)
+                    plans[j].fixed_block_svg and page.svg_graphics[j] != null
+                else
+                    page.svg_graphics[j] != null and page.svg_graphics[j].?.exact_block_viewport;
                 if ((inside_viewport or outside_viewport) and inside.geometry.line_count == 0 and
                     outside.geometry.line_count == 0 and page.background_svgs[i] == null and page.background_svgs[j] == null and
                     (page.svg_graphics[i] == null or inside_viewport) and (page.svg_graphics[j] == null or outside_viewport) and
@@ -12571,8 +12788,9 @@ const CompoundIconControl = struct {
     svg_node: u16,
     svg_rect: fixed_row.Rect,
     svg: *const svg_shapes.Picture,
-    caret_rect: fixed_row.Rect,
-    caret_edges: BorderEdges,
+    caret: ?struct { rect: fixed_row.Rect, edges: BorderEdges } = null,
+    passive_visual: bool = false,
+    inset: ?@FieldType(cascade.BoxShadow,"inset") = null,
 
     fn stage(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: usize, cs: cascade.Computed, generated: GeneratedBoxes, provider: TextMetricsProvider) !?CompoundIconControl {
         const style = cs.style;
@@ -12688,8 +12906,131 @@ const CompoundIconControl = struct {
             .svg_node = @intCast(i),
             .svg = picture,
             .svg_rect = .{ .x = left, .y = top + (content_height - svg_height) / 2, .width = svg_width, .height = svg_height },
-            .caret_rect = .{ .x = caret_x, .y = top + (content_height - caret_height) / 2, .width = caret_width, .height = caret_height },
-            .caret_edges = arrows,
+            .caret = .{ .rect = .{ .x = caret_x, .y = top + (content_height - caret_height) / 2, .width = caret_width, .height = caret_height }, .edges = arrows },
+        };
+    }
+
+
+    /// Scoped Chromium desktop authored plate. CSS keeps computed appearance;
+    /// the paint stage accounts for the effective non-native surface only
+    /// after the live author background/border winners and topology prove it.
+    fn stageFixedLabelIcon(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: usize, cs: cascade.Computed, generated: GeneratedBoxes, provider: TextMetricsProvider) !?CompoundIconControl {
+        const style = cs.style;
+        const element = indexes[source].element.?;
+        if (element.disabled or !fixedPassiveButtonType(element.attributes) or generated.active() or generated.first_letter != null or
+            !fixedAuthorLabelIconPlate(style) or
+            (style.text_align orelse .center) != .center or (style.text_transform orelse .none) != .none or
+            (if (style.z_index) |z| z == .level else false))
+            return null;
+        var icon: ?usize = null;
+        var label_node: ?usize = null;
+        var buf: [64]u8 = undefined;
+        var used: usize = 0;
+        for (doc.nodes[source + 1 ..], source + 1..) |node, index| {
+            if (!isDescendant(doc, index, source)) break;
+            if (node.parent != @as(u16, @intCast(source))) continue;
+            if (node.kind == .text) {
+                if (icon != null and dom.trim(node.value).len != 0) return null;
+                if (icon != null) continue;
+                if (node.value.len > buf.len - used) return null;
+                @memcpy(buf[used..][0..node.value.len], node.value);
+                used += node.value.len;
+            } else {
+                if (dom.eq(node.value,"svg") and icon == null) {
+                    icon = index;
+                } else if (icon != null and dom.trim(buf[0..used]).len == 0 and dom.eq(node.value,"kbd")) {
+                    if (try fixedChildDisplay(sheet,doc,indexes,index,shell,cs,scratch) == .none) continue;
+                    if (label_node != null) return null;
+                    label_node = index;
+                } else return null;
+            }
+        }
+        const i = icon orelse return null;
+        var label_cs = cs;
+        var raw = dom.trim(buf[0..used]);
+        if (label_node) |kid| {
+            var label_pseudo: GeneratedBoxes = .{};
+            label_cs = try compute(sheet, doc,indexes,kid,cs,alloc,scratch,shell,&label_pseudo,null);
+            const ls = label_cs.style;
+            if (!fixedSubtreeStyle(ls) or label_pseudo.active() or label_pseudo.first_letter != null or
+                (ls.display != null and ls.display != .block and ls.display != .inline_box) or
+                (ls.position orelse .static) != .static or hasFixedReplacedAnchorBox(ls) or
+                (ls.order orelse 0) != 0 or (ls.flex_grow orelse 0) != 0 or (ls.flex_basis orelse .auto) != .auto)
+                return null;
+            if (kid + 1 >= doc.nodes.len or doc.nodes[kid+1].parent != @as(u16,@intCast(kid)) or doc.nodes[kid+1].kind != .text or
+                (kid + 2 < doc.nodes.len and doc.nodes[kid+2].parent == @as(u16,@intCast(kid))))
+                return null;
+            raw = dom.trim(doc.nodes[kid+1].value);
+        }
+        if (label_cs.style.font_size == null or raw.len == 0 or raw.len > 64) return null;
+        var utfpos: usize = 0;
+        while (utfpos < raw.len) {
+            const ch = raw[utfpos];
+            if (ch < 0x80) {
+                if (!std.ascii.isAlphanumeric(ch) and ch != '.' and ch != ' ') return null;
+                utfpos += 1;
+            } else if (label_node != null and std.mem.startsWith(u8,raw[utfpos..],"\xc2\xa0")) {
+                utfpos += 2;
+            } else return null;
+        }
+        if (std.mem.indexOf(u8, raw, "  ") != null) return null;
+        var pseudo: GeneratedBoxes = .{};
+        const icon_style = try compute(sheet, doc, indexes, i, cs, alloc, scratch, shell, &pseudo, null);
+        const svg_style = icon_style.style;
+        if (!fixedSubtreeStyle(svg_style) or pseudo.active() or pseudo.first_letter != null or
+            (svg_style.display != null and svg_style.display != .inline_block and svg_style.display != .inline_box and svg_style.display != .block) or
+            (svg_style.position orelse .static) != .static or hasPhysicalBorder(svg_style) or svg_style.hasCornerPaint() or
+            !zeroFixedAnchorMarginsExceptStart(svg_style) or !zeroIntrinsicPadding(svg_style) or
+            (svg_style.background_color != null and svg_style.background_color.?.a != 0) or
+            (svg_style.order orelse 0) != 0 or (svg_style.flex_grow orelse 0) != 0 or (svg_style.flex_basis orelse .auto) != .auto or
+            (svg_style.align_self orelse .auto) != .auto or svg_style.min_width != null or svg_style.max_width != null or
+            svg_style.min_height != null or svg_style.max_height != null)
+            return null;
+        const width = svg_style.width orelse return null;
+        const height = fixedHeight(svg_style.height) orelse return null;
+        if (width != .px or width.px == 0 or width.px > 128 or height == 0 or height > 128) return null;
+        const foreground = label_cs.style.color orelse return null;
+        if (foreground.a != 255) return null;
+        const picture = try attachBlockSvgPictureWithFill(alloc, scratch, doc, indexes, i, icon_style, style.color, sheet, .{
+            .x = 0, .y = 0, .width = @floatFromInt(width.px), .height = @floatFromInt(height),
+        });
+        const label = try alloc.dupe(u8,raw);
+        const run = try stockControlRunImpl(alloc, provider, label_cs, label, true);
+        const line = run.metrics.advanceY();
+        const asc = ((run.metrics.face.ascent_64 + 32) / 64) * 64;
+        const desc = ((run.metrics.face.descent_64 + 32) / 64) * 64;
+        const baseline = @divFloor(@as(i32, @intCast(asc)) + @divFloor(@as(i32, @intCast(line)) - @as(i32, @intCast(asc + desc)), 2), 64) * 64;
+        if (baseline < 0 or baseline > line) return null;
+        const pad = try rowPadding(style);
+        const left = pad.left * 64;
+        const top = pad.top * 64;
+        const gap = style.flexGridColumnGap() * 64;
+        const svg_width = width.px * 64;
+        const svg_height = height * 64;
+        const content_height = @max(line, svg_height);
+        const text_y = top + (content_height - line) / 2;
+        const margin_left = switch(svg_style.margin_left orelse cascade.MarginLength{.px=0}) {
+            .px => |v| @as(i32,v) * 64,
+            .px64 => |v| v,
+            else => return null,
+        };
+        if (margin_left < -@as(i32,@intCast(left)) or margin_left > 8*64 or (label_node == null and margin_left != 0))
+            return null;
+        const icon_x = if (label_node != null) @as(u32,@intCast(@as(i32,@intCast(left))+margin_left)) else left + run.width + gap;
+        const text_x = if (label_node != null) icon_x + svg_width + gap else left;
+        const total_width = if (label_node != null) text_x + run.width + pad.right * 64 else icon_x + svg_width + pad.right * 64;
+        const total_height = top + content_height + pad.bottom * 64;
+        if (total_width > layout.max_viewport_axis * 64 or total_height > 128 * 64) return null;
+        return .{
+            .member = .{ .node = @intCast(source), .label = label, .metrics = run.metrics, .positions = run.positions,
+                .edges = resolveBorderEdges(style.borders.?, foreground), .pads = pad, .radii = style.paintRadii(),
+                .foreground = foreground, .background = style.background_color },
+            .width_64 = total_width, .height_64 = total_height, .label_x_64 = text_x,
+            .label_y_64 = text_y, .label_baseline_64 = text_y + @as(u32, @intCast(baseline)),
+            .svg_node = @intCast(i), .svg = picture,
+            .svg_rect = .{ .x = icon_x, .y = top + (content_height - svg_height) / 2, .width = svg_width, .height = svg_height },
+            .passive_visual = true,
+            .inset = if (style.box_shadow) |shadow| shadow.inset else null,
         };
     }
 
@@ -12706,13 +13047,15 @@ const CompoundIconControl = struct {
                 return error.UnsupportedCompoundButton;
         }
         const j = out.result.boxes_written;
-        if (j + 2 > out.boxes.len) return error.InputLimit;
+        const added: usize = if (self.caret != null) 2 else 1;
+        if (j + added > out.boxes.len) return error.InputLimit;
         const button = &out.boxes[self.owner];
         button.geometry.horizontal = h;
-        button.geometry.actionable = marker.visible != null;
-        button.control_group = marker.id;
+        button.geometry.actionable = !self.passive_visual and marker.visible != null;
+        if (!self.passive_visual) button.control_group = marker.id;
         button.control_group_scroll_y = opt.scroll_y;
         button.background_color = self.member.background;
+        if (self.passive_visual) button.inset_shadow = self.inset;
         button.border_edges = self.member.edges;
         button.radii = self.member.radii;
         button.used_padding = self.member.pads;
@@ -12722,15 +13065,18 @@ const CompoundIconControl = struct {
         try appendControlLabel(out, self.owner, marker.id, self.member, h.x_px64 + self.label_x_64, v.y_64 + self.label_y_64, v.y_64 + self.label_baseline_64);
         if (marker.visible == null) return;
         const icon = try RowStage.geometry(self.absolute(h, v, self.svg_rect), @as(u32, self.svg_node) + 1, false, opt, out.result.lines_written);
-        const raw = self.absolute(h, v, self.caret_rect);
-        const caret_v: layout.VerticalGeometry = .{ .y_64 = raw.y, .height_64 = raw.height };
-        const snapped = caret_v.snapRect((raw.x + 32) / 64, raw.width / 64);
-        const caret = try RowStage.geometry(.{ .x = snapped.x * 64, .y = snapped.y * 64, .width = snapped.width * 64, .height = snapped.height * 64 }, marker.id + (@as(u32, 1) << 30), false, opt, out.result.lines_written);
         out.boxes[j] = .{ .geometry = icon, .color = null, .source_node = icon.id, .control = false, .disabled = false, .paint_order = button.paint_order, .intrinsic_overlay = true };
-        out.boxes[j + 1] = .{ .geometry = caret, .color = null, .source_node = 0, .control = false, .disabled = false, .border_edges = self.caret_edges, .paint_order = button.paint_order, .intrinsic_overlay = true };
-        @memset(out.spans[j..][0..2], .{});
+        if (self.caret) |part| {
+            const raw = self.absolute(h, v, part.rect);
+            const caret_v: layout.VerticalGeometry = .{ .y_64 = raw.y, .height_64 = raw.height };
+            const snapped = caret_v.snapRect((raw.x + 32) / 64, raw.width / 64);
+            const caret = try RowStage.geometry(.{ .x = snapped.x * 64, .y = snapped.y * 64, .width = snapped.width * 64, .height = snapped.height * 64 }, marker.id + (@as(u32, 1) << 30), false, opt, out.result.lines_written);
+            out.boxes[j + 1] = .{ .geometry = caret, .color = null, .source_node = 0, .control = false, .disabled = false, .border_edges = part.edges, .paint_order = button.paint_order, .intrinsic_overlay = true };
+        }
+        @memset(out.spans[j..][0..added], .{});
         try out.appendSvg(j, self.svg, false);
-        out.result.boxes_written += 2;
+        if (self.passive_visual) out.svg_graphics[j].?.exact_block_viewport = true;
+        out.result.boxes_written += added;
     }
 
     fn absolute(_: CompoundIconControl, h: layout.HorizontalGeometry, v: layout.VerticalGeometry, input: fixed_row.Rect) fixed_row.Rect {
@@ -12743,13 +13089,30 @@ fn appendControlLabel(out: *Frame, box: usize, source_id: u32, member: StaticCon
     if (ln == out.lines.len or member.label.len > out.labels.len - out.used) return error.InputLimit;
     const start = out.used;
     @memcpy(out.labels[start..][0..member.label.len], member.label);
+    out.used += member.label.len;
     var pen = x;
-    for (member.positions, 0..) |position, j| {
-        if (position.draw_pen_65536 / 1024 != pen - x) return error.UnsupportedControlGroupShaping;
-        out.glyph_origins_64[start + j] = pen;
-        out.glyph_draw_sub64[start + j] = @intCast(position.draw_pen_65536 % 1024);
+    var byte_at: usize = 0;
+    for (member.positions) |position| {
+        if (byte_at >= member.label.len or position.draw_pen_65536 / 1024 != pen - x)
+            return error.UnsupportedControlGroupShaping;
+        const absolute = start + byte_at;
+        out.glyph_origins_64[absolute] = pen;
+        out.glyph_draw_sub64[absolute] = @intCast(position.draw_pen_65536 % 1024);
+        if (member.label[byte_at] >= 128) {
+            if (!std.mem.startsWith(u8,member.label[byte_at..],"\xc2\xa0") or position.substitute_glyph == 0 or
+                out.unicode_glyph_count == out.unicode_glyphs.len or
+                (out.unicode_glyph_count != 0 and out.unicode_glyphs[out.unicode_glyph_count-1].byte_start >= absolute))
+                return error.UnsupportedControlGroupShaping;
+            out.unicode_glyphs[out.unicode_glyph_count] = .{ .byte_start = absolute, .byte_len = 2, .glyph_id = position.substitute_glyph, .advance_64 = position.layout_advance_64 };
+            out.unicode_glyph_count += 1;
+            byte_at += 2;
+        } else {
+            if (position.substitute_glyph != 0) try out.appendAsciiSubstitution(absolute,position.substitute_glyph);
+            byte_at += 1;
+        }
         pen += position.layout_advance_64;
     }
+    if (byte_at != member.label.len) return error.UnsupportedControlGroupShaping;
     const lv: layout.VerticalGeometry = .{ .y_64 = y, .height_64 = member.metrics.advanceY() };
     out.lines[ln] = .{
         .node_id = source_id,
@@ -12761,7 +13124,6 @@ fn appendControlLabel(out: *Frame, box: usize, source_id: u32, member: StaticCon
     out.spans[box] = .{ .start = start, .len = member.label.len };
     out.boxes[box].geometry.first_line = ln;
     out.boxes[box].geometry.line_count = 1;
-    out.used += member.label.len;
     out.result.lines_written += 1;
 }
 
@@ -12777,18 +13139,164 @@ fn measuredControlLine(computed: cascade.Computed, face: layout.FaceMetrics) !la
     return .{ .face = face, .font_px = computed.font_px, .line_height = layout.ceilPx(height), .line_height_64 = height };
 }
 
-fn stockControlRun(alloc: std.mem.Allocator, provider: TextMetricsProvider, computed: cascade.Computed, label: []const u8) !struct { metrics: layout.TextMetrics, positions: []const PositionedAsciiGlyph, width: u32 } {
-    if (!usedFontFeatures(computed).isNormal()) return error.UnsupportedFontFeatureScope;
-    const positions = try alloc.alloc(PositionedAsciiGlyph, label.len);
+const StockControlMetrics = struct { metrics: layout.TextMetrics, positions: []const PositionedAsciiGlyph, width: u32 };
+/// Authenticated scripts-off occupancy of a wholly visibility-hidden
+/// compound grid button. An active icon and label still contribute actual
+/// intrinsic size; an inactive display:none branch alone contributes none.
+/// This witness never authorizes painting, actions, or a visible descendant.
+fn hiddenGridControlExtent(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, source: usize, cs: cascade.Computed, g: GeneratedBoxes, provider: TextMetricsProvider) !?[2]u32 {
+    const style = cs.style;
+    const element = indexes[source].element.?;
+    if (g.active() or g.first_letter != null or element.disabled or style.visibility != .hidden or (style.display != null and style.display != .block) or
+        style.justify_self != .end or (style.box_sizing != null and style.box_sizing != .border_box) or (style.position orelse .static) != .static or
+        style.z_index != null or !staticFlexStackStyle(style) or !noUsedSize(style) or
+        !zeroRowMargins(style) or !stickyViewportVisible(style) or (style.box_shadow != null and style.box_shadow.? != .none) or hasBackgroundImage(style) or
+        style.hasCornerPaint() or (style.white_space orelse .normal) != .normal)
+        return null;
+    for (element.attributes) |attr| {
+        if (!isAny(attr.name, &.{ "class", "id", "aria-live" }) and !std.ascii.startsWithIgnoreCase(attr.name, "data-"))
+            return null;
+    }
+    var ancestor = doc.nodes[source].parent;
+    while (ancestor) |parent| : (ancestor = doc.nodes[parent].parent)
+        if (dom.eq(doc.nodes[parent].value, "form")) return null;
+    const edges = resolveBorderEdges(style.borders orelse return null, style.color orelse cascade.systemRgb(.button_text, .light));
+    for ([_]@TypeOf(edges.top){ edges.top, edges.right, edges.bottom, edges.left }) |e| {
+        if (e.style != .solid) return null;
+    }
+    const pads = rowPadding(style) catch return null;
+    var wrapper: ?usize = null;
+    var wrapper_cs: cascade.Computed = undefined;
+    var wrappers: usize = 0;
+    for (doc.nodes[source + 1 ..], source + 1..) |part, i| {
+        if (!isDescendant(doc, i, source)) break;
+        if (part.parent != @as(u16,@intCast(source))) continue;
+        if (part.kind == .text and dom.trim(part.value).len == 0) continue;
+        if (part.kind != .element or !dom.eq(part.value, "span") or wrappers == 4 or
+            !quietCompoundAttributes(indexes[i].element.?.attributes, .container)) return null;
+        wrappers += 1;
+        var generated: GeneratedBoxes = .{};
+        const child = try compute(sheet, doc, indexes, i, cs, alloc, scratch, shell, &generated, null);
+        if (child.style.display == .none) continue;
+        if (wrapper != null or generated.active() or generated.first_letter != null or
+            child.style.visibility != .hidden or child.style.display != .flex or
+            (child.style.position orelse .static) != .static or (child.style.flex_direction orelse .row) != .row or
+            (child.style.flex_wrap orelse .nowrap) != .nowrap or (child.style.align_items orelse .normal) != .center or
+            !hiddenGridControlLeafEdge(child.style))
+            return null;
+        wrapper = i;
+        wrapper_cs = child;
+    }
+    const own = wrapper orelse return null;
+    var icon: ?[2]u32 = null;
+    var text_metrics: ?[2]u32 = null;
+    for (doc.nodes[own + 1 ..], own + 1..) |part, i| {
+        if (!isDescendant(doc, i, own)) break;
+        if (part.parent != @as(u16,@intCast(own))) continue;
+        if (part.kind == .text and dom.trim(part.value).len == 0) continue;
+        if (part.kind != .element or !isAny(part.value, &.{ "svg", "span" }) or
+            !quietCompoundAttributes(indexes[i].element.?.attributes, if (dom.eq(part.value,"svg")) .svg else .container)) return null;
+        var generated: GeneratedBoxes = .{};
+        const child = try compute(sheet, doc, indexes, i, wrapper_cs, alloc, scratch, shell, &generated, null);
+        if (generated.active() or generated.first_letter != null or child.style.visibility != .hidden or
+            child.style.display == .none or !hiddenGridControlLeafEdge(child.style))
+            return null;
+        if (dom.eq(part.value, "svg")) {
+            if (icon != null or text_metrics != null or (child.style.position orelse .static) != .static) return null;
+            var size: [2]?u32 = .{ null, null };
+            for (indexes[i].element.?.attributes) |attr| {
+                const axis: usize = if (dom.eq(attr.name, "width")) 0 else if (dom.eq(attr.name, "height")) 1 else continue;
+                if (size[axis] != null) return null;
+                size[axis] = html_image.attrsDimension(attr.value) catch return null;
+            }
+            if (size[0] == null or size[1] == null or size[0].? == 0 or size[1].? == 0 or size[0].? > 128 or size[1].? > 128) return null;
+            // The accepted leaf shape is one direct path of no authored
+            // paint override; explicit visible paths would break the witness.
+            if (i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16,@intCast(i)) or
+                doc.nodes[i + 1].kind != .element or !dom.eq(doc.nodes[i + 1].value, "path") or
+                !quietCompoundAttributes(indexes[i+1].element.?.attributes, .path) or
+                (i + 2 < doc.nodes.len and isDescendant(doc, i + 2, i)))
+                return null;
+            var generated_path: GeneratedBoxes = .{};
+            const path = try compute(sheet, doc, indexes, i + 1, child, alloc, scratch, shell, &generated_path, null);
+            if (!hiddenVisibility(path.style) or generated_path.active() or generated_path.first_letter != null)
+                return null;
+            icon = .{ size[0].? * 64, size[1].? * 64 };
+        } else {
+            if (text_metrics != null or icon == null or ((child.style.position orelse .static) != .static and child.style.position != .relative) or
+                i + 1 >= doc.nodes.len or doc.nodes[i + 1].parent != @as(u16,@intCast(i)) or doc.nodes[i + 1].kind != .text or
+                (i + 2 < doc.nodes.len and isDescendant(doc, i + 2, i))) return null;
+            const label = dom.trim(doc.nodes[i + 1].value);
+            if (label.len == 0 or label.len > 64 or std.mem.indexOf(u8,label,"  ") != null) return null;
+            for (label) |c| if (c != ' ' and !std.ascii.isAlphanumeric(c)) return null;
+            const run = stockControlRun(alloc, provider, child, label) catch return null;
+            text_metrics = .{ run.width, run.metrics.advanceY() };
+        }
+    }
+    const icon_wh = icon orelse return null;
+    const text_wh = text_metrics orelse return null;
+    const w = @as(u64, icon_wh[0]) + text_wh[0] + @as(u64, wrapper_cs.style.flexGridColumnGap() + pads.left + pads.right + edges.left.width + edges.right.width) * 64;
+    const h = @as(u64,@max(icon_wh[1],text_wh[1])) + @as(u64,pads.top + pads.bottom + edges.top.width + edges.bottom.width) * 64;
+    if (w == 0 or h == 0 or w % 64 != 0 or h % 64 != 0 or w / 64 > layout.max_viewport_axis or h / 64 > 128)
+        return null;
+    return .{ @intCast(w / 64), @intCast(h / 64) };
+}
+
+const QuietCompoundPart = enum { container, svg, path };
+
+fn quietCompoundAttributes(attrs: []const cascade.Attribute, part: QuietCompoundPart) bool {
+    for (attrs) |attr| {
+        if (isAny(attr.name, &.{ "id", "class" }) or std.ascii.startsWithIgnoreCase(attr.name, "data-"))
+            continue;
+        switch (part) {
+            .container => return false,
+            .svg => {
+                if (isAny(attr.name, &.{ "width", "height", "viewbox", "xmlns" })) continue;
+                if ((dom.eq(attr.name,"aria-hidden") and dom.eq(attr.value,"true")) or
+                    (dom.eq(attr.name,"focusable") and dom.eq(attr.value,"false"))) continue;
+                return false;
+            },
+            .path => if (!isAny(attr.name, &.{ "d", "fill", "stroke-width" })) return false,
+        }
+    }
+    return true;
+}
+
+fn hiddenGridControlLeafEdge(style: cascade.Style) bool {
+    return staticFlexStackStyle(style) and style.z_index == null and zeroRowMargins(style) and noUsedSize(style) and
+        !hasPhysicalBorder(style) and !style.hasCornerPaint() and !style.hasColumns() and
+        std.meta.eql(paddingFor(style, 0) orelse layout.Insets{}, layout.Insets{}) and
+        !percentagePaddingFor(style).any() and stickyViewportVisible(style);
+}
+
+fn stockControlRun(alloc: std.mem.Allocator, provider: TextMetricsProvider, computed: cascade.Computed, label: []const u8) !StockControlMetrics {
+    return stockControlRunImpl(alloc, provider, computed, label, false);
+}
+fn stockControlRunImpl(alloc: std.mem.Allocator, provider: TextMetricsProvider, computed: cascade.Computed, label: []const u8, allow_features: bool) !StockControlMetrics {
+    const features = usedFontFeatures(computed);
+    if (!allow_features and !features.isNormal()) return error.UnsupportedFontFeatureScope;
+    var glyph_count = label.len;
+    var at: usize = 0;
+    while (at < label.len) {
+        if (label[at] < 128) {
+            at += 1;
+        } else if (allow_features and std.mem.startsWith(u8,label[at..],"\xc2\xa0")) {
+            glyph_count -= 1;
+            at += 2;
+        } else return error.UnsupportedControlGroupShaping;
+    }
+    const positions = try alloc.alloc(PositionedAsciiGlyph, glyph_count);
     const req: FontRequest = .{
         .family = computed.style.font_family,
         .font_px = computed.font_px,
         .weight = weightFor(computed),
         .letter_spacing_px = computed.style.letter_spacing orelse 0,
         .ligatures = computed.style.font_variant_ligatures orelse .normal,
+        .features = features,
         .text = label,
     };
-    const position = provider.position_local_ascii orelse provider.position_ascii orelse return error.UnsupportedControlGroupShaping;
+    const position = if (glyph_count != label.len) provider.position_single_nbsp orelse return error.UnsupportedControlGroupShaping
+        else provider.position_local_ascii orelse provider.position_ascii orelse return error.UnsupportedControlGroupShaping;
     const face = position(provider.ctx, req, positions) orelse return error.UnsupportedControlGroupShaping;
     const metrics = try measuredControlLine(computed, face);
     var width: u32 = 0;
@@ -14254,6 +14762,15 @@ test "fixed capture stock Linux exact font smoothing declarations only" {
     var alternate_copy = alternate.*;
     try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&alternate_copy, true)).linux_webkit_smoothing);
     try std.testing.expectEqualStrings(alternate, &alternate_copy);
+    const inherited = "pre{-webkit-font-smoothing:AUTO;font-family:monospace}a{-webkit-font-smoothing:auto!important}b{-webkit-font-smoothing:var(--ink)}";
+    var inherited_copy = inherited.*;
+    try std.testing.expectEqual(@as(usize, 1), (try projectStockInitialSheet(&inherited_copy, true)).linux_webkit_smoothing);
+    try std.testing.expect(std.mem.indexOf(u8, &inherited_copy, "-webkit-font-smoothing:AUTO") == null);
+    for ([_][]const u8{ "font-family:monospace", "-webkit-font-smoothing:auto!important", "-webkit-font-smoothing:var(--ink)" }) |value|
+        try std.testing.expect(std.mem.indexOf(u8, &inherited_copy, value) != null);
+    var ordinary_auto = inherited.*;
+    try std.testing.expectEqual(@as(usize, 0), (try projectStockInitialSheet(&ordinary_auto, false)).linux_webkit_smoothing);
+    try std.testing.expectEqualStrings(inherited, &ordinary_auto);
 }
 
 test "fixed stock projects only the exact obsolete Mozilla box sizing declaration" {
@@ -15246,4 +15763,15 @@ test "inert legacy flex leaf retains its real node and rejects interactive or pa
         try std.testing.expectError(error.UnsupportedDisplay, buildWithPreferences(a, modified, opt, prefs, null, &receipt, &frame));
         try std.testing.expectEqualDeep(prior.boxes[0..prior.result.boxes_written], frame.boxes[0..frame.result.boxes_written]);
     }
+}
+
+test "fixed replaced anchor box admits only absolute zero reset, not a typed percentage or paint" {
+    const empty: cascade.Style = .{};
+    try std.testing.expect(!hasFixedReplacedAnchorBox(empty));
+    const zero: cascade.Style = .{.margin_left=.{.px=0},.margin_right=.{.px64=0},.padding_top=.{.px=0},.border_width=0};
+    try std.testing.expect(!hasFixedReplacedAnchorBox(zero));
+    try std.testing.expect(hasFixedReplacedAnchorBox(.{.margin_left=.{.percent=0}}));
+    try std.testing.expect(hasFixedReplacedAnchorBox(.{.padding_left=.{.percent=0}}));
+    try std.testing.expect(hasFixedReplacedAnchorBox(.{.padding_left=.{.px=1}}));
+    try std.testing.expect(hasFixedReplacedAnchorBox(.{.background_color=.{.r=255,.g=255,.b=255}}));
 }

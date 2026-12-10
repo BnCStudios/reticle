@@ -47,17 +47,25 @@ pub const Inputs = struct {
     saturation_identity: bool = false,
 };
 
-pub fn provesIdentity(data: Inputs) bool {
-    const region = data.sample_domain;
-    if (!region.valid() or !data.exact_order_and_root or !data.layout_and_stacking_retained or
-        data.edge != .uniform_preserving_extend) return false;
-    var known = data.initial_canvas;
-    for (data.prior) |draw| switch (draw) {
+/// Shared observed prefix. `exact_order_and_root` is not implied by only
+/// having a list of draws: the scene builder must bind it to its actual order.
+pub const Sample = struct {
+    domain: Rect,
+    initial_canvas: ?RGB,
+    prior: []const Draw,
+    exact_order_and_root: bool,
+};
+
+pub fn uniformOpaque(query: Sample) ?RGB {
+    const region = query.domain;
+    if (!region.valid() or !query.exact_order_and_root) return null;
+    var known = query.initial_canvas;
+    for (query.prior) |draw| switch (draw) {
         .opaque_integer_rect => |item| {
-            if (!item.bounds.valid()) return false;
+            if (!item.bounds.valid()) return null;
             if (!item.bounds.overlaps(region)) continue;
             if (item.bounds.contains(region)) {
-                // A later wholly opaque cover establishes a fresh sample
+                // A later wholly opaque cover establishes a fresh query
                 // independent of every prior unknown draw.
                 known = item.ink;
             } else if (known) |ink| {
@@ -66,13 +74,23 @@ pub fn provesIdentity(data: Inputs) bool {
         },
         .unproved => |bounds| {
             if (bounds) |b| {
-                if (!b.valid()) return false;
+                if (!b.valid()) return null;
                 if (!b.overlaps(region)) continue;
             }
             known = null;
         },
     };
-    const color = known orelse return false;
+    return known;
+}
+
+pub fn provesIdentity(data: Inputs) bool {
+    if (!data.layout_and_stacking_retained or data.edge != .uniform_preserving_extend) return false;
+    const color = uniformOpaque(.{
+        .domain = data.sample_domain,
+        .initial_canvas = data.initial_canvas,
+        .prior = data.prior,
+        .exact_order_and_root = data.exact_order_and_root,
+    }) orelse return false;
     return data.saturation_identity or (color[0] == color[1] and color[1] == color[2]);
 }
 
@@ -125,4 +143,17 @@ test "colored backgrounds, uncertain edges and missing structural consequences r
     q = example();
     q.exact_order_and_root = false;
     try std.testing.expect(!provesIdentity(q));
+}
+
+test "opaque color result binds exact known prefix, intersection and fresh paint order" {
+    var q: Sample = .{ .domain = sample, .initial_canvas = white, .prior = &.{}, .exact_order_and_root = true };
+    try std.testing.expectEqual(@as(?RGB, white), uniformOpaque(q));
+    q.prior = &.{ .{ .opaque_integer_rect = .{ .bounds = viewport, .ink = chromatic } }, .{ .unproved = outside } };
+    try std.testing.expectEqual(@as(?RGB, chromatic), uniformOpaque(q));
+    q.prior = &.{ .{ .opaque_integer_rect = .{ .bounds = viewport, .ink = chromatic } }, .{ .unproved = patch } };
+    try std.testing.expectEqual(@as(?RGB, null), uniformOpaque(q));
+    q.prior = &.{ .{ .unproved = patch }, .{ .opaque_integer_rect = .{ .bounds = viewport, .ink = chromatic } } };
+    try std.testing.expectEqual(@as(?RGB, chromatic), uniformOpaque(q));
+    q.exact_order_and_root = false;
+    try std.testing.expectEqual(@as(?RGB, null), uniformOpaque(q));
 }

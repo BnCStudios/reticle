@@ -32,6 +32,27 @@ pub fn encode(a: std.mem.Allocator, g: cascade.StaticBackground.Conic.Gradient, 
             for (0..w) |x| @memcpy(row[1 + x * channels ..][0..channels], pixel[0..channels]);
         } else for (0..w) |x| @memcpy(row[1 + x * channels ..][0..channels], g.rgba(w, h, @intCast(x), @intCast(y))[0..channels]);
     }
+    return encodeRows(a, raw, w, h, channels);
+}
+
+/// Device-space raster tile whose final opaque RGB pixels have already been
+/// computed by the native compositor, not raw-author PNG or SVG data.
+pub fn encodeOpaqueTile(a: std.mem.Allocator, pixels: []const [3]u8, w: u32, h: u32) ![]u8 {
+    if (w == 0 or h == 0 or w > 128 or h > 128 or w * h > 4096 or pixels.len != w * h)
+        return error.NativeTileRasterLimit;
+    const stride = w * 3 + 1;
+    const raw = try a.alloc(u8, stride * h);
+    defer a.free(raw);
+    for (0..h) |y| {
+        const row = raw[y * stride ..][0..stride];
+        row[0] = 0;
+        @memcpy(row[1..], std.mem.sliceAsBytes(pixels[y * w ..][0..w]));
+    }
+    return encodeRows(a, raw, w, h, 3);
+}
+
+fn encodeRows(a: std.mem.Allocator, raw: []const u8, w: u32, h: u32, channels: u32) ![]u8 {
+    const byte_count = raw.len;
     const z = try a.alloc(u8, 2 + byte_count + 5 * ((byte_count + 65534) / 65535) + 4);
     defer a.free(z);
     z[0..2].* = .{ 0x78, 0x01 };
@@ -58,4 +79,18 @@ pub fn encode(a: std.mem.Allocator, g: cascade.StaticBackground.Conic.Gradient, 
     at += chunk(png[at..], "IEND", "");
     std.debug.assert(at == png.len);
     return png;
+}
+
+test "native opaque tile limits and fixed transport" {
+    const alloc = std.testing.allocator;
+    const sample: [4][3]u8 = .{ .{1,2,3}, .{4,5,6}, .{7,8,9}, .{10,11,12} };
+    const png = try encodeOpaqueTile(alloc,&sample,2,2);
+    defer alloc.free(png);
+    try std.testing.expectEqualSlices(u8,&.{137,80,78,71,13,10,26,10},png[0..8]);
+    try std.testing.expectEqualStrings("IHDR",png[12..16]);
+    try std.testing.expectEqualStrings("IDAT",png[37..41]);
+    try std.testing.expectEqualStrings("IEND",png[png.len-8..][0..4]);
+    try std.testing.expectError(error.NativeTileRasterLimit,encodeOpaqueTile(alloc,&sample,0,2));
+    try std.testing.expectError(error.NativeTileRasterLimit,encodeOpaqueTile(alloc,&sample,2,3));
+    try std.testing.expectError(error.NativeTileRasterLimit,encodeOpaqueTile(alloc,&sample,129,1));
 }

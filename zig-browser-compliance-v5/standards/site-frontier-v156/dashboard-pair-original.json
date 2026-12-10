@@ -1,0 +1,49 @@
+{
+  "renderer_sha256": "ddfa0fb7f539078b7d32c31f876ca69761f84f2093e68333a1d7a77a6f1a6fd9",
+  "cases": [
+    {
+      "offset_y": 0,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: UnsupportedFlexAnonymousItem\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: UnsupportedFlexAnonymousItem"
+    },
+    {
+      "offset_y": 160,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: UnsupportedFlexAnonymousItem\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: UnsupportedFlexAnonymousItem"
+    },
+    {
+      "offset_y": 228,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: UnsupportedFlexAnonymousItem\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: UnsupportedFlexAnonymousItem"
+    },
+    {
+      "offset_y": 229,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure did not certify a frame: UnsupportedFlexAnonymousItem\nLinked snapshot CSS examined 2233; admitted 173; proved absent 2049\nzig-styled-browser: UnsupportedFlexAnonymousItem"
+    }
+  ]
+}

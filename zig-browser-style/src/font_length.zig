@@ -401,6 +401,24 @@ fn multiply(left: Term, right: Term, divide: bool) ExpressionError!Term {
     return error.UnsupportedSyntax;
 }
 
+/// A property that accepts both CSS numbers and lengths must preserve
+/// the dimensional result of the same bounded math parser.
+pub const NonnegativeCalc = union(enum) { number: f64, length: Expression };
+
+pub fn parseNonnegativeCalc(source: []const u8) ExpressionError!NonnegativeCalc {
+    if (source.len > max_expression_bytes) return error.ExpressionLimit;
+    var parser: Parser = .{ .bytes = source };
+    _ = try parser.trivia();
+    if (!parser.starts("calc(")) return error.InvalidSyntax;
+    const token = try parser.atom(0,false);
+    _ = try parser.trivia();
+    if (parser.peek() != null) return error.InvalidSyntax;
+    return switch(token) {
+        .number => |number_value| .{ .number = @max(0, try finite(number_value)) },
+        .length => |terms| .{ .length = .{ .coefficients = terms, .clamp_negative = true } },
+    };
+}
+
 pub fn parseFontSize(source: []const u8) ExpressionError!Expression {
     return parseLinearLength(source, false);
 }

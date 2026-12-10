@@ -1,0 +1,63 @@
+{
+  "source": "306604847b356305c34fd8c868c0b4ced04711db0b8634f9bd85009263976222",
+  "native": "326a89db895aafe431a07071506d4d478e8ce53b7d24f06a0ab5a1eb9d522724",
+  "scope": "authored real runtime, before frozen site qualification",
+  "controls": [
+    {
+      "authored_actual_backdrop": "cyan",
+      "input": "306604847b356305c34fd8c868c0b4ced04711db0b8634f9bd85009263976222",
+      "tile": [
+        26,
+        11,
+        9,
+        7
+      ],
+      "png": "17cc2097cd6840bb4278b1a1a4c25632d6a83091dc30ed6f2eed415aacb592dd",
+      "zig_frame": "3e249e85481a52dc99ec4c1e5f26cdb68cc365a075cc26e6aa952243df43aebd",
+      "chromium_frame": "e79a72d9a62622438ebd667e6123c9eb6dd97e6b812dca4a72c53eabfe9a20bc",
+      "differing_tile_pixels": 8,
+      "max_channel_delta": 1,
+      "disjoint_magenta_neighbor": true
+    },
+    {
+      "authored_actual_backdrop": "#161b22",
+      "input": "ddc672c9f814c126751ce35c4785703133b1cc1b9ef47e37fb2f135e28a8de09",
+      "tile": [
+        26,
+        11,
+        9,
+        7
+      ],
+      "png": "ff4e2daa16efe99b1b7c8006ae7408ee1acf21ad3507abf856ffc4e378f933c0",
+      "zig_frame": "9f3f7a1a349ada74dc05120863369a6c9e6374ae448fd6243c7dfafa9bd569ea",
+      "chromium_frame": "e1ffc0d7f2f7a9809e1c3f5d674bf8dcf4e7ad6ae381209f467f7ce94ee78f2e",
+      "differing_tile_pixels": 23,
+      "max_channel_delta": 4,
+      "disjoint_magenta_neighbor": true
+    },
+    {
+      "authored_actual_backdrop": "#cc8800",
+      "input": "edd30427e07e3759aa0a7e7d551d00f0f1ebff1a6bc036afeb988737e0518106",
+      "tile": [
+        26,
+        11,
+        9,
+        7
+      ],
+      "png": "936ed91010540a5e709919e7d325c1c3d592a0056dcecac5fcd354a242d1d2b8",
+      "zig_frame": "6019cc3ea059c9071bfbbf29dbe31a1abfa76239bed9d024399dbb4161a9d8ab",
+      "chromium_frame": "fe0e4135e57d7483a642fe0cf36ea99b0e5fcfcb34b000ec276309fd1abc7112",
+      "differing_tile_pixels": 23,
+      "max_channel_delta": 4,
+      "disjoint_magenta_neighbor": true
+    },
+    {
+      "name": "overlapping_svg_neighbor",
+      "receipt": "CSS admission did not certify the frame: UnprovedNativeTileNeighbors\nCSS admission progress: 18 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedNativeTileNeighbors"
+    },
+    {
+      "name": "fractional_backdrop_alpha",
+      "receipt": "CSS admission did not certify the frame: UnprovedNativeTileBackdrop\nCSS admission progress: 18 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovedNativeTileBackdrop"
+    }
+  ]
+}

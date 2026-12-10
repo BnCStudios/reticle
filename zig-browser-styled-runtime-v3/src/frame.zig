@@ -1,6 +1,7 @@
 const svg_viewport_geometry = @import("svg_viewport_geometry.zig");
 const backdrop_witness = @import("backdrop_witness.zig");
 const conic_png = @import("conic_png.zig");
+const wide_gamut_tile = @import("wide_gamut_tile.zig");
 const dashed_border = @import("dashed_border.zig");
 const std = @import("std");
 const cascade = @import("cascade");
@@ -179,17 +180,20 @@ pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const 
         // intake. Reject extra contributions and paint whose overflow is
         // outside this fixture's proved model.
         const g = box.geometry;
-        if (g.actionable or g.continuations != null or g.horizontal != null or
-            box.outline != null or box.exterior_shadow != null)
+        const certified_fixed_overlay = box.programmatic_viewport_fixed and box.intrinsic_overlay and g.horizontal != null;
+        if ((!certified_fixed_overlay and (g.actionable or g.horizontal != null)) or
+            g.continuations != null or box.outline != null or box.exterior_shadow != null)
             return error.UnsupportedScrollFixture;
         const r = g.rect;
         const used = g.precise orelse layout.VerticalGeometry.fromRect(r);
         const bounds: extent.Box = .{
-            .x0 = @as(i64, r.x) * unit,
+            .x0 = if (g.horizontal) |h| h.x_px64 else @as(i64, r.x) * unit,
             .y0 = used.y_64,
-            .x1 = (@as(i64, r.x) + r.width) * unit,
+            .x1 = if (g.horizontal) |h| @as(i64, h.x_px64) + h.width_px64 else (@as(i64, r.x) + r.width) * unit,
             .y1 = @as(i64, used.y_64) + used.height_64,
         };
+        if (certified_fixed_overlay and (bounds.y0 < 0 or bounds.y1 > @as(i64, options.height) * unit))
+            return error.UnsupportedScrollFixture;
         if (box.programmatic_viewport_fixed) {
             if (bounds.x0 < 0 or bounds.x1 > @as(i64, options.width) * unit)
                 return error.UnsupportedScrollFixture;
@@ -463,7 +467,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                     box.rect,
                 .horizontal = box.horizontal,
                 .vertical = svg_vertical,
-                .inline_strut = item.inline_svg_line != null,
+                .inline_strut = item.inline_svg_line != null and !graphic.exact_block_viewport,
                 .scroll_y = options.scroll_y,
             } });
             decorated = true;
@@ -1457,7 +1461,7 @@ fn snapOverlayEdge(value: u32) u32 {
     return ((value + unit / 2) / unit) * unit;
 }
 
-fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize) !void {
+fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize, native_wide_gamut_first: bool) !void {
     const v = svg.graphic.view_box;
     const exact_viewport = if (svg.graphic.exact_block_viewport)
         try svg_viewport_geometry.exactBlockViewport(
@@ -1502,7 +1506,11 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize) !void {
     }
     if (svg.graphic.cover) try w.writeAll("\" preserveAspectRatio=\"xMidYMid slice");
     try w.print("\" viewBox=\"{d:.8} {d:.8} {d:.8} {d:.8}\" overflow=\"hidden\">\n", .{ v.x, v.y, v.width, v.height });
-    for (svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count]) |path| {
+    for (svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count], 0..) |path, path_index| {
+        if (path.vector_lab != null) {
+            if (!native_wide_gamut_first or path_index != 0) return error.UnsupportedSvgFill;
+            continue;
+        }
         if (path.fill.a == 0 and path.stroke == null) continue;
         if (path.fill.a == 0) {
             try w.writeAll("<path fill=\"none\"");
@@ -1526,6 +1534,106 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize) !void {
     }
     try w.writeAll("</svg>\n");
     if (svg.graphic.cover) try w.writeAll("</g>\n");
+}
+
+
+fn toRgb8(fill: [4]f32) [3]u8 {
+    return .{ @intFromFloat(@round(fill[0] * 255)), @intFromFloat(@round(fill[1] * 255)), @intFromFloat(@round(fill[2] * 255)) };
+}
+
+fn backdropRect(r: Instance) backdrop_witness.Draw {
+    if (r.kind != @backingInt(Kind.rect) or r.flags != 0 or r.border_width != 0)
+        return .{ .unproved = null };
+    const x, const y, const w, const h = r.rect;
+    if (!(std.math.isFinite(x) and std.math.isFinite(y) and std.math.isFinite(w) and std.math.isFinite(h)) or
+        @abs(x) > 32768 or @abs(y) > 32768 or w <= 0 or h <= 0 or w > 32768 or h > 32768)
+        return .{ .unproved = null };
+    const bounds: backdrop_witness.Rect = .{
+        .left = @intFromFloat(@floor(x)), .top = @intFromFloat(@floor(y)),
+        .right = @intFromFloat(@ceil(x + w)), .bottom = @intFromFloat(@ceil(y + h)),
+    };
+    if (@trunc(x) != x or @trunc(y) != y or @trunc(w) != w or @trunc(h) != h or r.fill_rgba[3] != 1)
+        return .{ .unproved = bounds };
+    return .{ .opaque_integer_rect = .{ .bounds = bounds, .ink = toRgb8(r.fill_rgba) } };
+}
+
+fn paintPrefix(out: []backdrop_witness.Draw, rects: []const Instance, events: []const PaintEvent) ![]const backdrop_witness.Draw {
+    if (rects.len + events.len > out.len) return error.NativeTilePaintPrefixLimit;
+    var n: usize = 0;
+    var e: usize = 0;
+    for (0..rects.len + 1) |i| {
+        while (e < events.len and events[e].before_rect == i) : (e += 1) {
+            // The material ordering is exact even when its paint extent is
+            // unknown. In that case it cannot provide an opaque witness.
+            out[n] = .{ .unproved = null };
+            n += 1;
+        }
+        if (i == rects.len) break;
+        out[n] = backdropRect(rects[i]);
+        n += 1;
+    }
+    if (e != events.len) return error.InconsistentTrustedPaintOrder;
+    return out[0..n];
+}
+
+fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, svg: SvgPaint, rects: []const Instance, events: []const PaintEvent, isolated: bool) !bool {
+    const paths = svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count];
+    var has_lab = false;
+    for (paths) |path| {
+        if (path.vector_lab != null) has_lab = true;
+    }
+    if (!has_lab) return false;
+    if (isolated or !svg.graphic.exact_block_viewport or svg.graphic.cover or svg.inline_strut or svg.scroll_y != 0)
+        return error.UnsupportedSvgFill;
+    const x = svg.horizontal orelse return error.UnsupportedSvgViewport;
+    const lab = paths[0].vector_lab orelse return error.UnsupportedSvgFill;
+    if (paths[0].stroke != null) return error.UnsupportedSvgFill;
+    const max = intake.SvgSymbols.max_path_segments;
+    const storage = try allocator.alloc(intake.SvgSymbols.PathSegment, max * 2);
+    defer allocator.free(storage);
+    const first = try intake.SvgSymbols.decodePath(svg.page.svgPathData(paths[0]), storage[0..max]);
+    var hulls: [intake.SvgSymbols.max_paths - 1]intake.SvgPathCoverage.Hull = undefined;
+    var used: usize = 0;
+    for (paths[1..]) |path| {
+        if (path.vector_lab != null or path.stroke != null) return error.UnsupportedSvgFill;
+        if (path.fill.a == 0) continue;
+        const typed = try intake.SvgSymbols.decodePath(svg.page.svgPathData(path), storage[max..]);
+        hulls[used] = try intake.SvgPathCoverage.visualHull(typed);
+        used += 1;
+    }
+    var ordered: [512]backdrop_witness.Draw = undefined;
+    const result = try wide_gamut_tile.build(allocator,.{
+        .viewport = .{
+            .x = @as(f64,@floatFromInt(x.x_px64))/64, .y = @as(f64,@floatFromInt(svg.vertical.y_64))/64,
+            .width = @as(f64,@floatFromInt(x.width_px64))/64, .height = @as(f64,@floatFromInt(svg.vertical.height_64))/64,
+        },
+        .viewbox = svg.graphic.view_box,
+        .first = first,
+        .fill_rule = paths[0].rule,
+        .remaining_ink = hulls[0..used],
+        .source_srgb = lab.deviceSrgb(),
+    }, .{
+        .view_width = options.width,
+        .view_height = options.height,
+        .initial_canvas = if (canvas[3] == 1) toRgb8(canvas) else null,
+        .prior = try paintPrefix(&ordered, rects, events),
+        // Exact measured block SVG is intake's untransformed, unfiltered
+        // scope. The branch above also requires root order, no opacity group
+        // and no scrolling/cover projection. The writer's viewport clips all.
+        .exact_order_clip_and_root = true,
+    });
+    defer result.deinit(allocator);
+    const encoder = std.base64.standard.Encoder;
+    const encoded = try allocator.alloc(u8, encoder.calcSize(result.png_bytes.len));
+    defer allocator.free(encoded);
+    _ = encoder.encode(encoded,result.png_bytes);
+    const tile = result.rect;
+    try w.print("<image data-kind=\"native-wide-gamut-raster\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" href=\"data:image/png;base64,", .{
+        tile.left, tile.top, tile.right-tile.left, tile.bottom-tile.top,
+    });
+    try w.writeAll(encoded);
+    try w.writeAll("\"/>\n");
+    return true;
 }
 
 fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, rects: []const Instance, placed: []const PaintEvent, fonts: ?*const TrustedFonts) !void {
@@ -1595,7 +1703,10 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try writeFillAlpha(w, g.color[3]);
                     try w.writeAll("/>\n");
                 },
-                .svg => |svg| try writeSvgGraphic(w, svg, p),
+                .svg => |svg| {
+                    const painted_first = try writeWideGamutSvgFirst(w, allocator, options, canvas, svg, rects[0..i], placed[0..p], in_group);
+                    try writeSvgGraphic(w, svg, p, painted_first);
+                },
                 .conic => |c| {
                     const rect = c.paint.rect;
                     conic_pixels += rect.width * rect.height;

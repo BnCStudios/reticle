@@ -1,0 +1,148 @@
+{
+  "base": {
+    "chromium": {
+      "button": {
+        "rect": [
+          54,
+          0,
+          66,
+          32
+        ],
+        "visibility": "hidden"
+      },
+      "label": {
+        "rect": [
+          85,
+          11,
+          26,
+          12
+        ],
+        "visibility": "hidden"
+      },
+      "marker": {
+        "rect": [
+          0,
+          32,
+          120,
+          12
+        ],
+        "visibility": "visible"
+      }
+    },
+    "native_exit": 0,
+    "native_stderr": "hidden button i=5 grid=true parent=0 owned=true box=.border_box display=null justify=.end borders=.{ .edges = { .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } } }, .style_explicit_mask = 15 } shadows=null white-space=null\nhidden measured 66x32\n",
+    "marker_native": [
+      0.0,
+      32.0,
+      120.0,
+      12.0
+    ],
+    "actions": []
+  },
+  "taller-icon": {
+    "chromium": {
+      "button": {
+        "rect": [
+          54,
+          0,
+          66,
+          38
+        ],
+        "visibility": "hidden"
+      },
+      "label": {
+        "rect": [
+          85,
+          14,
+          26,
+          12
+        ],
+        "visibility": "hidden"
+      },
+      "marker": {
+        "rect": [
+          0,
+          38,
+          120,
+          12
+        ],
+        "visibility": "visible"
+      }
+    },
+    "native_exit": 0,
+    "native_stderr": "hidden button i=5 grid=true parent=0 owned=true box=.border_box display=null justify=.end borders=.{ .edges = { .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } } }, .style_explicit_mask = 15 } shadows=null white-space=null\nhidden measured 66x38\n",
+    "marker_native": [
+      0.0,
+      38.0,
+      120.0,
+      12.0
+    ],
+    "actions": []
+  },
+  "visible-child": {
+    "chromium": {
+      "button": {
+        "rect": [
+          54,
+          0,
+          66,
+          32
+        ],
+        "visibility": "hidden"
+      },
+      "label": {
+        "rect": [
+          85,
+          11,
+          26,
+          12
+        ],
+        "visibility": "visible"
+      },
+      "marker": {
+        "rect": [
+          0,
+          32,
+          120,
+          12
+        ],
+        "visibility": "visible"
+      }
+    },
+    "native_exit": 1,
+    "native_stderr": "hidden button i=5 grid=true parent=0 owned=true box=.border_box display=null justify=.end borders=.{ .edges = { .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } } }, .style_explicit_mask = 15 } shadows=null white-space=null\nhidden occupancy guard 12815\nCSS admission did not certify the frame: UnsupportedVisibilityScope\nCSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedVisibilityScope\n"
+  },
+  "oof-child": {
+    "chromium": {
+      "button": {
+        "rect": [
+          88,
+          0,
+          32,
+          32
+        ],
+        "visibility": "hidden"
+      },
+      "label": {
+        "rect": [
+          97,
+          1,
+          26,
+          12
+        ],
+        "visibility": "hidden"
+      },
+      "marker": {
+        "rect": [
+          0,
+          32,
+          120,
+          12
+        ],
+        "visibility": "visible"
+      }
+    },
+    "native_exit": 1,
+    "native_stderr": "hidden button i=5 grid=true parent=0 owned=true box=.border_box display=null justify=.end borders=.{ .edges = { .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } }, .{ .width = 1, .style = .solid, .color = .{ ... } } }, .style_explicit_mask = 15 } shadows=null white-space=null\nhidden occupancy guard 12839\nCSS admission did not certify the frame: UnsupportedVisibilityScope\nCSS admission progress: 7 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedVisibilityScope\n"
+  }
+}

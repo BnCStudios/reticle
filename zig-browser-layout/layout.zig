@@ -6,7 +6,7 @@ pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
 const subgrid_scene = @import("grid_subgrid_scene.zig");
-pub const GridItemAlignment = enum { stretch, start, center };
+pub const GridItemAlignment = enum { stretch, start, center, end };
 pub const GridTemplate = struct {
     pub const Repeat = struct { start: usize, len: usize, collapse: bool = false };
     columns: []const grid.Track,
@@ -2529,7 +2529,7 @@ fn fractionalGridPaintLeaf(child: Block) bool {
     return child.grid_fractional_paint_leaf and child.kind == .text and child.text.len == 0 and
         child.font == null and child.grid_template == null and child.flex_row == null and child.columns == null and
         child.inline_grid_line == null and child.replaced_line == null and child.floating == null and
-        child.grid_inline_self != .center and child.grid_inline_self != .start and
+        (child.grid_inline_self == null or child.grid_inline_self == .stretch) and
         child.content_width == null and child.intrinsic_width == null and child.relative_width == null and
         child.fractional_width == null and child.relative_height == null and child.aspect_ratio == null and
         child.min_width == null and child.max_width == null and !child.stretch.any() and
@@ -3113,7 +3113,20 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         else
             .stretch;
         const grid_item_inline_center = grid_inline == .center;
+        const grid_item_inline_end = grid_inline == .end;
         const grid_item_block_center = grid_block == .center;
+        if (grid_item_inline_end) {
+            // The area provides the anchor, not the width. Do not invent
+            // an auto fit-content size or a direction-dependent position.
+            if (block.kind != .text or block.text.len != 0 or block.content_width == null or
+                block.content_height == null or block.rtl_containing or block.relative_width != null or
+                block.relative_height != null or block.fractional_width != null or block.intrinsic_width != null or
+                block.aspect_ratio != null or block.min_width != null or block.max_width != null or block.stretch.any() or
+                block.percent_padding.any() or block.replaced_line != null or block.flex_row != null or
+                block.grid_template != null or block.columns != null or
+                !std.meta.eql(block.margin, Margins{}) or !std.meta.eql(block.auto_margin, AutoMargins{}))
+                return error.UnsupportedGridScope;
+        }
         if (grid_item_inline_center or grid_item_block_center) {
             // Own the centered item's size before anchoring either axis.
             // Inline normal-flow text needs a separate precise fit-content
@@ -3441,9 +3454,10 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             }
             prepared[i].parent = parent;
             const inline_size = model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px;
-            if ((grid_item_inline_center and inline_size > area.width) or
+            if (((grid_item_inline_center or grid_item_inline_end) and inline_size > area.width) or
                 (grid_item_block_center and box_height_64 > area.height)) return error.UnsupportedGridScope;
-            const inline_shift = if (grid_item_inline_center) (area.width - inline_size) / 2 else 0;
+            const inline_shift = if (grid_item_inline_end) area.width - inline_size else
+                if (grid_item_inline_center) (area.width - inline_size) / 2 else 0;
             const block_shift = if (grid_item_block_center) (area.height - box_height_64) / 2 else 0;
             if ((grid_item_inline_center and (area.width - inline_size) % 2 != 0) or
                 (grid_item_block_center and (area.height - box_height_64) % 2 != 0)) return error.UnsupportedFractionalTrack;
@@ -6567,5 +6581,23 @@ test "owned intrinsic relative title restores source boxes and anonymous line ow
     blocks[7].relative_width = 100;
     blocks[7].padding = .{ .left = 1 };
     try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(before, boxes);
+}
+
+test "definite justify-self end grid leaf anchors to its actual track end" {
+    const tracks = [_]grid.Track{ .{ .fixed = .{ .px_64 = 60 * 64 } }, .{ .fixed = .{ .px_64 = 60 * 64 } } };
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .grid_template = .{ .columns = &tracks, .rows = &.{}, .column_gap = 4 } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_item = .{ .authored = .{ .column_start = .{ .positive = 1 } } }, .content_width = 30, .content_height = 12, .grid_inline_self = .end },
+        .{ .id = 3, .text = "", .flex_item = true, .grid_item = .{ .authored = .{ .column_start = .{ .positive = 2 } } }, .content_height = 12 },
+    };
+    var boxes: [3]Box = undefined;
+    const opt: Options = .{ .width = 124, .height = 92, .gap = 0, .outer = 0, .padding = 0, .margin_collapse = .{} };
+    _ = try layout(&blocks, opt, &boxes, &.{});
+    try std.testing.expectEqual(Rect{ .x = 30, .y = 0, .width = 30, .height = 12 }, boxes[1].rect);
+    try std.testing.expectEqual(Rect{ .x = 64, .y = 0, .width = 60, .height = 12 }, boxes[2].rect);
+    const before = boxes;
+    blocks[1].content_width = null;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
     try std.testing.expectEqualDeep(before, boxes);
 }

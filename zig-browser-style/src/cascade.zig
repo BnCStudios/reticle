@@ -228,7 +228,8 @@ pub const BackdropFilter = union(enum) {
 
 pub const Translate = @import("translate_values.zig");
 pub const TransformOrigin = @import("transform_origin.zig");
-pub const SvgFill = union(enum) { none, current_color, rgb: Color };
+pub const SvgLab = @import("svg_vector_lab.zig").Lab;
+pub const SvgFill = union(enum) { none, current_color, rgb: Color, vector_lab: SvgLab };
 pub const SvgStrokeWidth = struct {
     scalar: f64,
 
@@ -1227,6 +1228,10 @@ pub const Program = struct {
             if (could_match) {
                 var style = rule.declarations.style;
                 style.box_sizing = null;
+                // In the separately proved direct block-SVG path scope, an
+                // absolute zero physical box reset doesn't alter SVG ink.
+                // Keep every real declaration in the cascade itself.
+                if (allow_fill) projectZeroSvgPrimitiveSpacing(&style);
                 // Origin alone does not paint; any transform still fails
                 // the primitive proof and presentation-attribute guards.
                 style.transform_origin = null;
@@ -1238,12 +1243,14 @@ pub const Program = struct {
                     saw_fill = true;
                     style.fill = null;
                 }
-                if (!std.meta.eql(style, Style{}) or rule.declarations.borders.active) return .unproven;
+                const zero_border = allow_fill and rule.declarations.borders.active and provedZeroSvgPrimitiveBorders(rule.declarations.borders);
+                if (!std.meta.eql(style, Style{}) or (rule.declarations.borders.active and !zero_border)) return .unproven;
                 for (rule.declarations.deferred, rule.declarations.inherit, 0..) |deferred, inherit, index| {
                     if (allow_fill and index == (comptime fieldIndex("fill")) and (deferred != null or inherit)) {
                         saw_fill = true;
                         continue;
                     }
+                    if (zero_border and !inherit and deferred != null and deferred.? == .border_image_reset) continue;
                     if (deferred != null or inherit) return .unproven;
                 }
             }
@@ -1283,7 +1290,12 @@ pub const Program = struct {
     /// selector ancestors are the actual origin's ancestors.
     pub fn computeGeneratedWithScratch(self: *const Program, target: GeneratedTarget, element: Element, ancestors: []const Element, origin: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (target == .archive_inactive_backdrop) return error.UnsupportedSelector;
-        return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false);
+        return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false, false);
+    }
+
+    pub fn computeDirectSvgVectorFill(self: *const Program, element: Element, ancestors: []const Element, inherited: Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        if (!std.mem.eql(u8, element.tag, "path")) return error.UnsupportedValue;
+        return self.computeTargetWithScratch(null, element, ancestors, null, inherited, allocator, scratch, null, false, true);
     }
 
     /// Resolve only the winning display value with the same selector,
@@ -1307,12 +1319,12 @@ pub const Program = struct {
                 try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false, false)
             else
                 try parseDeclarations(raw);
-            return self.computeTargetWithScratch(null, element, ancestors, &declarations, parent, allocator, scratch_allocator, frontier, only_display);
+            return self.computeTargetWithScratch(null, element, ancestors, &declarations, parent, allocator, scratch_allocator, frontier, only_display, false);
         }
-        return self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display);
+        return self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display, false);
     }
 
-    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_declarations: ?*const Declarations, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_declarations: ?*const Declarations, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool, direct_vector_fill: bool) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
@@ -1508,7 +1520,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.generated_after_inline_margin_64 and target == .after, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground, .direct_vector_fill = direct_vector_fill }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -3809,7 +3821,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, stock_legacy_rgba_foreground: bool = false };
+const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, stock_legacy_rgba_foreground: bool = false, direct_vector_fill: bool = false };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -4060,6 +4072,17 @@ fn resolveLineHeight(winner: LineHeightWinner, inherited: ?LineHeight.Computed, 
         .variable => |value| (try resolver.resolve(value, 0, &scratch)) orelse return inherited,
         else => unreachable,
     };
+    if (LineHeight.startsCalc(resolved)) {
+        const math = LineHeight.parse(resolved) catch |err| return switch (err) {
+            error.InvalidSyntax => inherited,
+            error.LineHeightLimit => error.ComputedLineHeightLimit,
+            else => error.UncertifiedComputedValue,
+        };
+        return math.compute(bases) catch |err| return switch (err) {
+            error.UnsupportedUnit => error.UncertifiedComputedValue,
+            else => error.ComputedLineHeightLimit,
+        };
+    }
     const raw = LineHeight.singleToken(resolved) catch |err| switch (err) {
         error.InvalidSyntax => return inherited,
         error.LineHeightLimit => return error.ComputedLineHeightLimit,
@@ -4203,6 +4226,44 @@ fn legacyBorder(declarations: *Declarations, property: Visual.Property, value: [
         },
         else => false,
     };
+}
+
+fn projectZeroSvgPrimitiveSpacing(style: *Style) void {
+    inline for (.{ "padding_top", "padding_right", "padding_bottom", "padding_left" }) |field| {
+        if (@field(style,field)) |length| {
+            if (length == .px and length.px == 0) @field(style,field) = null;
+        }
+    }
+    inline for (.{ "margin_top", "margin_right", "margin_bottom", "margin_left" }) |field| {
+        if (@field(style,field)) |length| switch (length) {
+            .px, .px64 => |px| if (px == 0) {
+                @field(style,field) = null;
+            },
+            else => {},
+        };
+    }
+}
+
+fn provedZeroSvgPrimitiveBorders(borders: BorderCascade) bool {
+    if (borders.all_inherit) return false;
+    for (borders.candidates[0..4], 0..) |side, i| {
+        if (side[0] == null and side[1] == null and side[2] == null) continue;
+        const width = side[@backingInt(BorderPart.width)] orelse return false;
+        if (width.deferred or width.logical_draft != null) return false;
+        const parsed = parseBorder(width.property,width.raw) catch return false;
+        if (parsed != .edges or parsed.edges[i].width.unit != .px or parsed.edges[i].width.magnitude != 0) return false;
+        // Inherited/reverted/deferred edge fields may depend on wider paint
+        // semantics, so this scoped witness accepts only typed literal edges.
+        for (side) |maybe| {
+            const entry = maybe orelse continue;
+            if (entry.deferred or entry.logical_draft != null or
+                (parseBorder(entry.property,entry.raw) catch return false) != .edges) return false;
+        }
+    }
+    for (borders.candidates[4..]) |side| for (side) |candidate| {
+        if (candidate != null) return false;
+    };
+    return true;
 }
 
 const BorderEntry = struct {
@@ -4990,6 +5051,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             if (compactInsetShadowStack(value)) |compact| return compact else |_| {}
         }
     }
+    if (comptime std.mem.eql(u8, field, "fill")) {
+        if (bases.direct_vector_fill) {
+            if (SvgLab.parse(value)) |lab| return .{ .vector_lab = lab };
+        }
+    }
     return parseLonghand(field, value) catch {
         if (certify_values) return error.UncertifiedComputedValue;
         if (color_inherits) |flag| flag.* = true;
@@ -5359,6 +5425,14 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         return declarations.putDeferred(field, index, .{ .font_family = value }, important);
     }
     if (comptime std.mem.eql(u8, field, "line_height")) {
+        if (LineHeight.startsCalc(value)) {
+            _ = LineHeight.parse(value) catch |err| return switch (err) {
+                error.InvalidSyntax => {},
+                error.LineHeightLimit => error.ComputedLineHeightLimit,
+                else => error.UnsupportedValue,
+            };
+            return declarations.putDeferred(field, index, .{ .line_height = value }, important);
+        }
         const token = LineHeight.singleToken(value) catch |err| switch (err) {
             error.InvalidSyntax => return,
             error.LineHeightLimit => return error.ComputedLineHeightLimit,
@@ -5643,11 +5717,14 @@ fn checkStaticIdentity(identity: StaticIdentity, raw: []const u8) ParseError!voi
     const bang = FontFamily.declarationDelimiter(raw, '!') catch |err| return fontBoundaryError(err);
     if (bang != raw.len and !FontFamily.isImportant(raw[bang + 1 ..])) return error.UnsupportedValue;
     const token = LineHeight.singleToken(raw[0..bang]) catch return error.UnsupportedValue;
-    const expected = switch (identity) {
-        .text_size_adjust => "100%",
-        .tap_highlight_color => "transparent",
+    const preserves_frame = switch (identity) {
+        // In this non-inflating profile, explicit none and explicit 100%
+        // leave the authored font unchanged. Auto and other factors are
+        // not evidence for a font, alias or @supports capability.
+        .text_size_adjust => std.ascii.eqlIgnoreCase(token, "100%") or std.ascii.eqlIgnoreCase(token, "none"),
+        .tap_highlight_color => std.ascii.eqlIgnoreCase(token, "transparent"),
     };
-    if (!std.ascii.eqlIgnoreCase(token, expected)) return error.UnsupportedValue;
+    if (!preserves_frame) return error.UnsupportedValue;
 }
 
 fn initialOutline(comptime field: []const u8) @FieldType(Style, field) {
@@ -6899,7 +6976,7 @@ test "CSS outside this subset is rejected with explicit category errors" {
     const e = std.testing.expectError;
     try e(error.UnsupportedSelector, parse("a:hover {display:none}"));
     try e(error.UnsupportedSelector, parse("a#one#two {display:none}"));
-    try e(error.UnsupportedValue, parse("a{line-height:calc(1em + 2px)}"));
+    try e(error.UnsupportedValue, parse("a{line-height:min(1em, 2px)}"));
     try e(error.UnsupportedValue, parse("a{display:contents}"));
     try std.testing.expectEqual(Display.grid, (try (try parse("a{display:grid}")).compute(.{ .tag = "a" })).display.?);
     try e(error.UnsupportedValue, parse("a{color:#12}"));
@@ -7635,7 +7712,15 @@ test "static identities do not admit other values, conditional capabilities or e
         "-webkit-text-size-adjust:inherit", "-webkit-tap-highlight-color:red", "-webkit-tap-highlight-color:rgba(0,0,0,0)",
     }) |raw| try std.testing.expectError(error.UnsupportedValue, checkInline(raw));
     try std.testing.expect(!supportsDeclaration("-webkit-text-size-adjust:100%"));
+    try std.testing.expect(!supportsDeclaration("-webkit-text-size-adjust:none"));
     try std.testing.expect(!supportsDeclaration("-webkit-tap-highlight-color:transparent"));
+    const ordinary = try parse("p{font-size:13.6px;line-height:24px}");
+    const suppressed = try parse("p{font-size:13.6px;line-height:24px;-webkit-text-size-adjust:NONE !important}");
+    try std.testing.expectEqual(try ordinary.compute(.{ .tag = "p" }), try suppressed.compute(.{ .tag = "p" }));
+    const linked = try std.testing.allocator.create(Program);
+    defer std.testing.allocator.destroy(linked);
+    try parseInto("p{text-size-adjust:none}", .archive_certified_linked, linked);
+    try std.testing.expectError(error.UnsupportedValue, parseInto("p{text-size-adjust:120%}", .archive_certified_linked, linked));
     try std.testing.expectError(error.DeclarationLimit, parse("p{-webkit-text-size-adjust:100%;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}"));
     try std.testing.expectError(error.DeclarationLimit, parse("p{width:1px;width:1px;width:1px;width:1px;width:1px;width:1px;width:1px;width:1px;-webkit-text-size-adjust:100%;width:1px}"));
 }
@@ -10067,4 +10152,16 @@ test "case-folded exact dir is real cascade semantics with bounded namespace evi
     const result = try explicit.compute(.{ .tag = "g", .classes = &.{"a"}, .attributes = mixed, .html_dir_values = .exact });
     try std.testing.expectEqual(Color{ .r = 255, .g = 0, .b = 0 }, result.color.?);
     try std.testing.expectEqual(@as(?Color, null), result.background_color);
+}
+
+test "direct SVG fill regards only bounded authored literal physical zero box resets as inert" {
+    const e: Element = .{ .tag = "path", .classes = &.{"ink"} };
+    const safe = try parse("*{box-sizing:border-box;border:0 solid;margin:0;padding:0}.ink{fill:#123456}");
+    try std.testing.expectEqual(Program.PrimitiveFillProof.owned,safe.svgPrimitiveFillProof(e,&.{},true));
+    try std.testing.expectEqual(Program.PrimitiveFillProof.unproven,safe.svgPrimitiveFillProof(e,&.{},false));
+    for ([_][]const u8{"border:1px solid","border-style:solid","border:var(--width) solid","border-inline:0 solid","opacity:.5","stroke:red","padding-left:0%","margin-right:0%","padding-left:1px","margin-right:-1px"}) |value| {
+        var buf: [96]u8 = undefined;
+        const sheet = try parse(try std.fmt.bufPrint(&buf,"path{{{s}}}",.{value}));
+        try std.testing.expectEqual(Program.PrimitiveFillProof.unproven,sheet.svgPrimitiveFillProof(e,&.{},true));
+    }
 }

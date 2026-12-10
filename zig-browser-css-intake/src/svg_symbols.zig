@@ -6,6 +6,7 @@ const cascade = @import("cascade");
 
 pub const max_paths = 12;
 pub const max_path_bytes = 4096;
+pub const max_path_segments = 512;
 pub const AttributeReader = struct {
     ptr: *const anyopaque,
     get: *const fn (*const anyopaque, usize) []const cascade.Attribute,
@@ -31,12 +32,14 @@ pub const Paint = union(enum) {
     none,
     current_color,
     rgb: cascade.Color,
+    vector_lab: cascade.SvgLab,
 
     fn resolve(paint: Paint, inherited_color: cascade.Color) cascade.Color {
         return switch (paint) {
             .none => .{ .r = 0, .g = 0, .b = 0, .a = 0 },
             .current_color => inherited_color,
             .rgb => |c| c,
+            .vector_lab => .{ .r = 0, .g = 0, .b = 0, .a = 0 },
         };
     }
 };
@@ -55,6 +58,7 @@ pub const Path = struct {
     data: []const u8,
     rule: Rule,
     paint: cascade.Color,
+    vector_lab: ?cascade.SvgLab = null,
     stroke: ?Stroke = null,
 };
 
@@ -200,7 +204,42 @@ fn arity(cmd: u8) ?usize {
     };
 }
 
+pub const PathCommand = enum(u8) {
+    move = 'M', move_relative = 'm',
+    line = 'L', line_relative = 'l',
+    horizontal = 'H', horizontal_relative = 'h',
+    vertical = 'V', vertical_relative = 'v',
+    cubic = 'C', cubic_relative = 'c',
+    smooth_cubic = 'S', smooth_cubic_relative = 's',
+    quadratic = 'Q', quadratic_relative = 'q',
+    smooth_quadratic = 'T', smooth_quadratic_relative = 't',
+    arc = 'A', arc_relative = 'a',
+    close = 'Z', close_relative = 'z',
+};
+
+pub const PathSegment = struct {
+    command: PathCommand,
+    arguments: [7]f64,
+
+    pub fn operands(self: *const PathSegment) []const f64 {
+        return self.arguments[0..arity(@intFromEnum(self.command)).?];
+    }
+};
+
+/// Single lexical parser for validation and typed path consumers. `scratch`
+/// may be partially written on failure, but returned segments are visible only
+/// after validating the complete bounded path. Path geometry stays relative
+/// until the next stage (winding, closure and reflected controls are not
+/// inferred from lexical validity).
+pub fn decodePath(raw: []const u8, scratch: []PathSegment) ![]const PathSegment {
+    return scratch[0..try parsePath(true, raw, scratch)];
+}
+
 pub fn validatePath(raw: []const u8) !void {
+    _ = try parsePath(false, raw, &.{});
+}
+
+fn parsePath(comptime capture: bool, raw: []const u8, scratch: []PathSegment) !usize {
     if (raw.len == 0 or raw.len > max_path_bytes) return error.SvgPathLimit;
     var at: usize = 0;
     var current: ?u8 = null;
@@ -212,7 +251,7 @@ pub fn validatePath(raw: []const u8) !void {
         };
         if (at == raw.len) {
             if (comma or groups == 0) return error.UnsupportedSvgPath;
-            return;
+            return groups;
         }
         if (arity(raw[at]) != null) {
             if (comma or (groups == 0 and std.ascii.toUpper(raw[at]) != 'M')) return error.UnsupportedSvgPath;
@@ -223,19 +262,26 @@ pub fn validatePath(raw: []const u8) !void {
         const command = current orelse return error.UnsupportedSvgPath;
         const n = arity(command).?;
         if (n == 0) current = null;
+        var arguments: [7]f64 = @splat(0);
         for (0..n) |i| {
             if (i != 0) _ = skipSeparator(raw, &at);
             if (std.ascii.toUpper(command) == 'A' and (i == 3 or i == 4)) {
                 if (at >= raw.len or (raw[at] != '0' and raw[at] != '1')) return error.UnsupportedSvgPath;
+                if (capture) arguments[i] = @floatFromInt(raw[at] - '0');
                 at += 1;
             } else {
                 const number = try numeric(raw, &at);
                 if (std.ascii.toUpper(command) == 'A' and (i == 0 or i == 1) and number < 0)
                     return error.UnsupportedSvgPath;
+                if (capture) arguments[i] = number;
             }
         }
+        if (groups == max_path_segments) return error.SvgPathLimit;
+        if (capture) {
+            if (groups >= scratch.len) return error.SvgPathLimit;
+            scratch[groups] = .{ .command = @enumFromInt(command), .arguments = arguments };
+        }
         groups += 1;
-        if (groups > 512) return error.SvgPathLimit;
         if (command == 'M' or command == 'm') current = if (command == 'M') 'L' else 'l';
     }
 }
@@ -308,6 +354,7 @@ pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Pa
         } else if (!(try attributeStyle(attr, &paint)) and
             !keyword(attr.name, "id") and !keyword(attr.name, "width") and !keyword(attr.name, "height") and
             !keyword(attr.name, "class") and !keyword(attr.name, "aria-hidden") and
+            !(reader.direct_path_fill != null and keyword(attr.name, "data-slot")) and
             !keyword(attr.name, "style")) return error.UnsupportedSvgAttribute;
     }
     // Author/computed host CSS already won over presentation attributes.
@@ -388,6 +435,10 @@ fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
         if (keyword(attr.name, "d")) {
             if (geometry != null) return error.UnsupportedSvgAttribute;
             geometry = attr.value;
+        } else if (live_fill != null and keyword(attr.name, "clip-rule")) {
+            // clip-rule selects a rule only inside clipping geometry. This
+            // extractor proves an ordinary non-clipped direct paint path.
+            _ = try ruleOf(attr.value);
         } else if (live_fill != null and keyword(attr.name, "class")) {
             // This caller still proves the complete selector set; a class
             // may select a real fill instead of being ignored as metadata.
@@ -404,6 +455,7 @@ fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
         .data = d,
         .rule = style.inherited_rule,
         .paint = style.inherited_fill.resolve(color),
+        .vector_lab = if (style.inherited_fill == .vector_lab) style.inherited_fill.vector_lab else null,
         .stroke = if (stroke_ink.a != 0 and style.inherited_width > 0) .{
             .ink = stroke_ink,
             .width = style.inherited_width,
@@ -441,3 +493,22 @@ test "viewBox-only SVG width truncates exact ratio to LayoutUnit" {
     try std.testing.expectError(error.UnsupportedSvgViewport, integralViewBoxWidth64("0 0 1 32768", 20 * 64));
     try std.testing.expectError(error.UnsupportedSvgViewport, integralViewBoxWidth64("0 0 167 21", 0));
 }
+
+
+test "typed path shares repeats, implicit line commands, exponent and arc flags with validation" {
+    const raw = "M0 0 1 2m-1.5.5 2e-1-4a.5.5 0 10-4 -5z";
+    try validatePath(raw);
+    var scratch: [6]PathSegment = undefined;
+    const segments = try decodePath(raw, &scratch);
+    try std.testing.expectEqual(@as(usize, 6), segments.len);
+    const names = [_]PathCommand{.move,.line,.move_relative,.line_relative,.arc_relative,.close_relative};
+    for (segments, names) |segment, name| try std.testing.expectEqual(name, segment.command);
+    try std.testing.expectEqualSlices(f64, &.{1, 2}, segments[1].operands());
+    try std.testing.expectEqualSlices(f64, &.{0.2, -4}, segments[3].operands());
+    try std.testing.expectEqualSlices(f64, &.{0.5, 0.5, 0, 1, 0, -4, -5}, segments[4].operands());
+    try std.testing.expectEqual(@as(usize, 0), segments[5].operands().len);
+    try std.testing.expectError(error.SvgPathLimit, decodePath(raw, scratch[0..5]));
+    try std.testing.expectError(error.UnsupportedSvgPath, decodePath("M0 0 A1 1 0 20 1 1", &scratch));
+    try std.testing.expectError(error.UnsupportedSvgNumber, decodePath("M0 0 L32769 1", &scratch));
+}
+

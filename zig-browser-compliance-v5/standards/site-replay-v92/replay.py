@@ -6,6 +6,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlsplit
 from PIL import Image, ImageChops
+from opaque_tile_png import project_verified_tiles
 p=argparse.ArgumentParser(description=__doc__)
 for name in ('workspace','manifest','assets','renderer','chromium','dashboard-tool','out'):
     p.add_argument('--'+name,type=Path,required=True)
@@ -64,10 +65,12 @@ def verify_generated_svg(source, view):
                 raise ValueError("UnprovedOverflow")
             if key != "overflow" and not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", value):
                 raise ValueError("InvalidLayoutWitness")
+    verified_tiles = project_verified_tiles(root, view)
+    validation_source = ET.tostring(root, encoding="unicode") if verified_tiles else source
     old_attrs = h.ALLOWED_ATTRS
     try:
         h.ALLOWED_ATTRS = old_attrs | local_fields
-        return h.verify_svg(source, view)
+        return h.verify_svg(validation_source, view)
     finally:
         h.ALLOWED_ATTRS = old_attrs
 

@@ -424,6 +424,7 @@ pub const FontSet = struct {
             .ctx = self,
             .resolve = resolveStock,
             .position_ascii = positionStock,
+            .position_single_nbsp = positionStockNbsp,
         };
         return .{
             .ctx = self,
@@ -767,6 +768,31 @@ pub const FontSet = struct {
         _ = self.stock.?.host.position(id, @intFromFloat(req.font_px), req.text, &slots) catch return null;
         var out = self.stockFaceMetrics(id, req.font_px) orelse return null;
         out.advances_64[req.text[0] - ' '] = slots[0].layout_advance_64;
+        return out;
+    }
+
+    fn positionStockNbsp(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const id = self.selectStock(req) orelse return null;
+        if (output.len > stock_fallback.limit or req.ligatures != .normal) return null;
+        var scalars: [stock_fallback.limit]u21 = undefined;
+        var at: usize = 0;
+        for (scalars[0..output.len]) |*cp| {
+            if (at == req.text.len) return null;
+            const len = std.unicode.utf8ByteSequenceLength(req.text[at]) catch return null;
+            if (len > req.text.len - at) return null;
+            cp.* = std.unicode.utf8Decode(req.text[at..][0..len]) catch return null;
+            at += len;
+        }
+        if (at != req.text.len) return null;
+        var slots: [stock_fallback.limit]stock_fallback.Slot = undefined;
+        var ids: [stock_fallback.limit]u16 = undefined;
+        var tags: [7][4]u8 = undefined;
+        _ = self.stock.?.host.positionNoBreakSpace(id, @intFromFloat(req.font_px), scalars[0..output.len], req.features.write(&tags), slots[0..output.len], ids[0..output.len]) catch return null;
+        const out = self.stockFaceMetrics(id, req.font_px) orelse return null;
+        for (output, slots[0..output.len], ids[0..output.len]) |*destination, source, glyph| destination.* = .{
+            .layout_advance_64 = source.layout_advance_64, .draw_pen_65536 = source.draw_pen_65536, .substitute_glyph = glyph,
+        };
         return out;
     }
 

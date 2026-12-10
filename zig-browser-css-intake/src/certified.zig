@@ -88,6 +88,43 @@ fn trim(raw: []const u8) []const u8 {
     return std.mem.trim(u8, raw, " \t\r\n\x0c");
 }
 
+/// A supported selector can prove this entire rule inert before reading
+/// declaration values, but only when the scanned body is declaration-only
+/// with escapes confined to already bounded strings. Do not treat nested
+/// rules, at-rules, escapes in property/keyword tokens or comments as if
+/// they were CSS string contents.
+fn hasOnlyClosedStringEscapes(body: []const u8) bool {
+    var cursor: usize = 0;
+    var quote: ?u8 = null;
+    var found = false;
+    while (cursor < body.len) : (cursor += 1) {
+        const ch = body[cursor];
+        if (quote) |q| {
+            if (ch == q) {
+                quote = null;
+                continue;
+            }
+            if (ch == '\\') {
+                if (cursor + 1 >= body.len) return false;
+                found = true;
+                cursor += 1;
+                if (body[cursor] == '\r' and cursor + 1 < body.len and body[cursor + 1] == '\n') cursor += 1;
+            } else if (ch == '\r' or ch == '\n' or ch == '\x0c') return false;
+            continue;
+        }
+        switch (ch) {
+            '\'', '"' => quote = ch,
+            '\\', '{', '}', '@' => return false,
+            '/' => if (std.mem.startsWith(u8, body[cursor..], "/*")) {
+                const end = std.mem.indexOfPos(u8, body, cursor + 2, "*/") orelse return false;
+                cursor = end + 1;
+            },
+            else => {},
+        }
+    }
+    return found and quote == null;
+}
+
 const TypePruned = struct { written: usize, pruned: usize };
 
 fn pruneWidePlainTypes(source: []const u8, index: Index, out: []u8) ?TypePruned {
@@ -254,6 +291,10 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         rest = trim(rest[boundary.close + 1 ..]);
         const escaped = std.mem.indexOfScalar(u8, selector, '\\') != null;
         if (css_profile.archiveEscapes() and std.mem.indexOfScalar(u8, rule[open + 1 .. close], '\\') != null) {
+            if (!escaped and hasOnlyClosedStringEscapes(rule[open + 1 .. close]) and reach.definitelyAbsent(selector, index)) {
+                recordAbsent(receipt, trace, selector, index, false, false);
+                continue;
+            }
             receipt.blocked = .{ .rule = trace, .reason = "EscapedDeclarationTokensUnproven" };
             return error.UncertifiedStylesheet;
         }
@@ -1320,4 +1361,44 @@ test "archive RTL certificate requires exact frozen source evidence for escaped 
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
         a, a, rule ++ retained, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked,
     ));
+}
+
+test "a closed quoted escape remains held unless the complete declaration-only rule is absent" {
+    const Present = struct {
+        fn contains(raw: *const anyopaque, kind: Kind, token: []const u8) bool {
+            const live: *const bool = @ptrCast(@alignCast(raw));
+            return kind != .class or !std.ascii.eqlIgnoreCase(token, "cm-errorLine") or live.*;
+        }
+    };
+    var live = false;
+    const idx: Index = .{ .ctx = &live, .contains = Present.contains };
+    const css = ".sp-code-editor .cm-errorLine:after{content:\"\\26A0\";color:red}";
+    const normal = "p{color:blue}";
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var r: Receipt = .{};
+    try std.testing.expectEqualStrings(normal, try projectLayeredWithOffsets(
+        a, a, css ++ normal, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_initial_certified_linked,
+    ));
+    try std.testing.expectEqual(@as(usize, 1), r.rules_proven_absent);
+    live = true;
+    r = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
+        a, a, css ++ normal, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_initial_certified_linked,
+    ));
+    try std.testing.expectEqualStrings("EscapedDeclarationTokensUnproven", r.blocked.?.reason);
+    for ([_][]const u8{
+        "p,.cm-errorLine{content:\"\\26A0\"}",
+        ".cm-errorLine{content:\"\\26A0\";c\\6flor:red}",
+        ".cm-errorLine{content:\"\\26A0\";:not(&){color:red}}",
+        ".cm-errorLine{content:\"\\26A0\";@unknown f}",
+        ".cm-errorLine{content:\"\\26A0}",
+    }) |bad| {
+        live = false;
+        r = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
+            a, a, bad, &.{}, idx, &r, null, .chromium_158_linux_headless_stock, null, .archive_initial_certified_linked,
+        ));
+    }
 }
