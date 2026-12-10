@@ -5965,9 +5965,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         bound.update(&images.receiptDigest());
         trace.source_sha256 = std.fmt.bytesToHex(bound.finalResult(), .lower);
     }
-    if (sheet.has_placeholder and (candidate != null or receipt == null or !prefs.initial_pointer_outside or
+    // The linked one-shot host carries the same independent pointer/focus
+    // facts as the old fixed snapshot. Neither fact suppresses a placeholder:
+    // observeGenerated still refuses a matching visible input or textarea.
+    const quiet_placeholder_scope = loader != null and prefs.plain_root_programmatic and
+        prefs.allowsProgrammaticCss(.terminal_hover) and prefs.allowsProgrammaticCss(.positive_focus);
+    const placeholder_input_scope = quiet_placeholder_scope or
+        (prefs.initial_pointer_outside and initialFocusAbsent(prefs, source));
+    if (sheet.has_placeholder and (candidate != null or receipt == null or !placeholder_input_scope or
         prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock or
-        prefs.body_geometry != .standards_block_fixture or attrs != null or !initialFocusAbsent(prefs, source)))
+        prefs.body_geometry != .standards_block_fixture or attrs != null))
         return error.UnsupportedPlaceholderScope;
     sheet.certify_values = receipt != null;
     sheet.border_device_snap_1x = fixed_stock_interaction;
@@ -14787,4 +14794,55 @@ test "actual selection declarations require explicit paint absence and known lit
         try std.testing.expectEqual(if (raw == ';') @as(u8, ';') else ' ', byte);
     }
     try std.testing.expectEqualStrings(source[end..], fresh[end..]);
+}
+
+test "quiet linked placeholder scope keeps its live generated paint refusal" {
+    const Fixture = struct {
+        fn load(_: *anyopaque, path: []const u8, remaining: usize) anyerror![]const u8 {
+            const css = "body{margin:0}.collapse{display:none}.paint{width:10px;height:5px;background:blue}input::placeholder{color:red}";
+            if (!std.mem.eql(u8, path, "fixture.css") or remaining < css.len) return error.UnlistedFixture;
+            return css;
+        }
+    };
+    const start = "<!doctype html><html><head><link rel=stylesheet href=fixture.css></head><body>";
+    const end = "<div class=paint></div></body></html>";
+    const hidden = start ++ "<div class=collapse><input type=text placeholder=Search></div>" ++ end;
+    const visible = start ++ "<div><input type=text placeholder=Search></div>" ++ end;
+    var fixture: u8 = 0;
+    const loader: StylesheetLoader = .{ .ctx = &fixture, .load = Fixture.load };
+    var witness: ProgrammaticDocumentProof = .{
+        .source_sha256 = undefined,
+        .document = .immutable,
+        .pointer = .outside,
+        .focus = .absent,
+    };
+    std.crypto.hash.sha2.Sha256.hash(hidden, &witness.source_sha256, .{});
+    var prefs: Preferences = .{
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .plain_root_programmatic = true,
+        .scroll_behavior = .static_fixed_offset,
+        .programmatic_document = witness,
+    };
+    const frame = try a.create(Frame);
+    defer a.destroy(frame);
+    frame.* = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, hidden, body_fixture_options, prefs, loader, &receipt, frame);
+    try std.testing.expectEqual(@as(usize,1),frame.result.boxes_written);
+    const old = frame.result;
+    prefs.programmatic_document.?.focus = .unknown;
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedPlaceholderScope, buildWithPreferences(a, hidden, body_fixture_options, prefs, loader, &receipt, frame));
+    prefs.programmatic_document.?.focus = .absent;
+    prefs.programmatic_document.?.pointer = .unknown;
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedPlaceholderScope, buildWithPreferences(a, hidden, body_fixture_options, prefs, loader, &receipt, frame));
+    prefs.programmatic_document.?.pointer = .outside;
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedProgrammaticRootOrigin, buildWithPreferences(a, visible, body_fixture_options, prefs, loader, &receipt, frame));
+    std.crypto.hash.sha2.Sha256.hash(visible, &prefs.programmatic_document.?.source_sha256, .{});
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedVisiblePlaceholder, buildWithPreferences(a, visible, body_fixture_options, prefs, loader, &receipt, frame));
+    try std.testing.expectEqualDeep(old, frame.result);
 }

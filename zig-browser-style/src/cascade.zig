@@ -2776,7 +2776,8 @@ pub const ArchivedInputState = enum {
 };
 
 /// Require a direct parsed positive pseudo in every outer arm. Nesting,
-/// generated targets and malformed or unsupported branches buy no proof.
+/// unsupported generated targets and malformed branches buy no proof.
+/// Terminal before/after may only inherit a prior originating hover test.
 pub fn archiveAllArmsRequireInput(source: []const u8, witness: ArchivedInputState) bool {
     var at: usize = 0;
     var count: usize = 0;
@@ -2793,13 +2794,26 @@ fn archivePositiveInputArm(source: []const u8, escaped_classes: bool, witness: A
     if (source.len == 0 or source.len > max_selector_bytes) return false;
     var i: usize = 0;
     var found = false;
+    var ancestor_pin = false;
     var relation: Relation = .start;
     for (0..max_selector_parts) |_| {
+        if (relation == .adjacent or relation == .sibling) ancestor_pin = false;
         var generated: ?GeneratedTarget = null;
         const part = parseCompoundDepth(source, &i, relation, &generated, .{ .proof_allow_hover = witness == .hover, .proof_extra_input = witness, .escaped_classes = escaped_classes }) catch return false;
-        if (generated != null) return false;
+        if (generated) |target| {
+            // The generated box can only exist on a matching terminal
+            // origin. A previously parsed ancestor's positive :hover is
+            // still required. Do not infer state from the pseudo, attached
+            // host, a later token, or any other generated target.
+            skipSelectorTrivia(source, &i) catch return false;
+            return escaped_classes and witness == .hover and ancestor_pin and i == source.len and
+                (target == .before or target == .after);
+        }
         for (part.tests[0..part.tests_count]) |test_| {
-            if (test_ == .pseudo and test_.pseudo == witness.pseudo()) found = true;
+            if (test_ == .pseudo and test_.pseudo == witness.pseudo()) {
+                found = true;
+                ancestor_pin = true;
+            }
         }
         skipSelectorTrivia(source, &i) catch return false;
         if (i == source.len) return found;
@@ -9903,4 +9917,21 @@ test "measured quiet linked capacity preserves exact counts and portable declara
     try std.testing.expect(!program.sparse_invalid_registration_defaults);
     try std.testing.expectError(error.InvalidSyntax, parseMeasuredQuietLinkedCapture(body, program, allocator, null, .{ .rules = 1, .selectors = 2, .compounds = 5 }));
     try std.testing.expectError(error.SelectorLimit, parseMeasuredQuietLinkedCapture(body, program, allocator, null, .{ .rules = 1, .selectors = 2, .compounds = 3 }));
+}
+
+test "typed hover witness retains originating ancestor on terminal generated boxes" {
+    const one = ".group:hover .group-hover\\:before\\:animate-\\[shimmer_1s_forwards\\]:before";
+    const two = ".group:hover > .before\\:group-hover\\:opacity-100::after";
+    try std.testing.expect(archiveAllArmsRequireInput(one, .hover));
+    try std.testing.expect(archiveAllArmsRequireInput(one ++ "," ++ two, .hover));
+    for ([_][]const u8{
+        ".group:hover::before", ".group:where(:hover) .item::before",
+        ".group:not(:hover) .item::after", ".group:hover .item::placeholder",
+        ".group:hover + .item::before", ".group:hover ~ .item::before",
+        ".group:hover .item::before > span", ".group:hover .item::before:hover",
+        ".group:hover .item::before,.live .item::before",
+    }) |bad| try std.testing.expect(!archiveAllArmsRequireInput(bad, .hover));
+    try std.testing.expect(!archivePositiveHover(".group:hover .item::before"));
+    try std.testing.expect(!archiveAllArmsRequireInput(".group:focus-visible .item::before", .focus_visible));
+    try std.testing.expect(!archiveAllArmsRequireInput(".group:active .item::before", .active));
 }
