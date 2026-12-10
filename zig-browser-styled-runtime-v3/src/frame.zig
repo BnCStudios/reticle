@@ -330,7 +330,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 const registered = fonts orelse return error.UnboundTextDecoration;
                 const underline_color = item.underline_color orelse item.color orelse return error.UnsupportedTextDecorationColor;
                 if (underline_color.a != 0)
-                    try addUnderline(&events, allocator, instances.count, registered, font, line_text, options.scroll_y, colorOf(underline_color));
+                    try addUnderline(&events, allocator, instances.count, registered, font, line_text, options.scroll_y, colorOf(underline_color), item.underline_offset, item.underline_thickness);
                 decorated = true;
             }
             var cursor: usize = 0;
@@ -515,11 +515,19 @@ fn addBackgroundSvg(events: *std.ArrayList(PaintEvent), allocator: std.mem.Alloc
 
 /// Bound automatic horizontal underline in the pinned font profile. Glyph
 /// ink at the stroke is an unsupported skip-ink case, not a solid fallback.
-fn addUnderline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, fonts: *const TrustedFonts, font: layout.LineFont, text: []const u8, scroll: u32, color: [4]f32) !void {
+fn addUnderline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, fonts: *const TrustedFonts, font: layout.LineFont, text: []const u8, scroll: u32, color: [4]f32, offset: cascade.UnderlineLength, authored_thickness: cascade.UnderlineLength) !void {
+    if ((offset == .px or authored_thickness == .px) and @mod(font.baseline_64, 64) != 0)
+        return error.UnsupportedTextDecorationScope;
     const face = fonts.faceAt(font.face_id) orelse return error.UnboundTextDecoration;
     const unrounded = @max(1, font.font_px / 10);
-    const thickness: u32 = @intFromFloat(@floor(unrounded));
-    const gap: i64 = @intFromFloat(@ceil(unrounded / 2));
+    const thickness: u32 = switch (authored_thickness) {
+        .auto => @intFromFloat(@floor(unrounded)),
+        .px => |px| if (px > 0) @intCast(px) else return error.UnsupportedTextDecorationScope,
+    };
+    const gap: i64 = switch (offset) {
+        .auto => @intFromFloat(@ceil(unrounded / 2)),
+        .px => |px| px,
+    };
     var scratch: [4096]native_text.Segment = undefined;
     var glyphs_seen: [95]bool = @splat(false);
     const scale = font.font_px / (@as(f64, @floatFromInt(face.metrics.units_per_em)) * 2);

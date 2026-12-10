@@ -72,6 +72,7 @@ pub const FlexDirection = Flex.Direction;
 pub const FlexWrap = Flex.Wrap;
 pub const JustifyContent = Flex.Justify;
 pub const AlignItems = Flex.Align;
+pub const JustifyItems = enum { normal, stretch, start };
 pub const AlignSelf = Flex.SelfAlignment;
 pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spaces };
@@ -171,6 +172,7 @@ pub const TextAlign = TextStyle.Align;
 pub const TextAlignLast = TextStyle.LastAlign;
 pub const TextTransform = enum { none, uppercase, lowercase };
 pub const TextDecorationLine = enum { none, underline };
+pub const UnderlineLength = union(enum) { auto, px: i8 };
 pub const TextDecorationColor = union(enum) { current_color, rgba: Color };
 pub const FontFamily = @import("font_family.zig");
 pub const LineHeight = @import("line_height.zig");
@@ -312,6 +314,7 @@ pub const Style = struct {
     flex_wrap: ?FlexWrap = null,
     justify_content: ?JustifyContent = null,
     align_items: ?AlignItems = null,
+    justify_items: ?JustifyItems = null,
     align_self: ?AlignSelf = null,
     align_content: ?JustifyContent = null,
     flex_basis: ?FlexBasis = null,
@@ -345,6 +348,7 @@ pub const Style = struct {
     animation_effect: ?AnimationEffect = null,
     animation_delay: ?AnimationDelay = null,
     text_overflow: ?TextOverflow = null,
+    text_indent: ?i32 = null,
     letter_spacing: ?f64 = null,
     tab_size: ?TabSize = null,
     scroll_margin_top: ?f64 = null,
@@ -359,6 +363,8 @@ pub const Style = struct {
     text_align_last: ?TextAlignLast = null,
     text_transform: ?TextTransform = null,
     text_decoration_line: ?TextDecorationLine = null,
+    text_underline_offset: ?UnderlineLength = null,
+    text_decoration_thickness: ?UnderlineLength = null,
     text_decoration_color: ?TextDecorationColor = null,
     /// Null leaves the renderer default policy unchanged, not a font match.
     font_family: ?FontFamily.Computed = null,
@@ -386,6 +392,10 @@ pub const Style = struct {
     padding_right: ?PaddingLength = null,
     padding_bottom: ?PaddingLength = null,
     padding_left: ?PaddingLength = null,
+    padding_inline_start: ?PaddingLength = null,
+    padding_inline_end: ?PaddingLength = null,
+    padding_block_start: ?PaddingLength = null,
+    padding_block_end: ?PaddingLength = null,
     margin_top: ?MarginLength = null,
     margin_right: ?MarginLength = null,
     margin_bottom: ?MarginLength = null,
@@ -430,7 +440,7 @@ pub const PointerEvents = enum { auto, none };
 pub const CursorValue = @import("cursor_keyword.zig");
 pub const CursorKeyword = CursorValue.Keyword;
 /// The explicitly marker-free shorthand only.
-pub const ListStyle = enum { none, disc, circle, decimal };
+pub const ListStyle = enum { none, disc, circle, decimal, square };
 pub const ListStylePosition = enum { outside, inside };
 
 pub const Element = struct {
@@ -492,7 +502,7 @@ pub const Element = struct {
     }
 };
 
-const Pseudo = enum { root, archive_document_unmatched_host, empty, disabled, enabled, checked, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
+const Pseudo = enum { root, archive_document_unmatched_host, proof_hover, empty, disabled, enabled, checked, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
 const Nth = struct {
     a: i32,
     b: i32,
@@ -567,6 +577,7 @@ const LogicalKind = enum { any, where, not, has };
 const class_escape = @import("css_name_escape.zig");
 const ParsedScope = struct {
     escaped_classes: bool = false,
+    proof_allow_hover: bool = false,
     depth: u8 = 0,
     inside_has: bool = false,
     history_free: bool = false,
@@ -574,7 +585,7 @@ const ParsedScope = struct {
     fn enter(scope: ParsedScope, is_has: bool) ParseError!ParsedScope {
         if (scope.depth == max_logical_depth) return error.SelectorLimit;
         if (is_has and scope.inside_has) return error.UnsupportedSelector;
-        return .{ .depth = scope.depth + 1, .inside_has = scope.inside_has or is_has, .history_free = scope.history_free, .escaped_classes = scope.escaped_classes };
+        return .{ .depth = scope.depth + 1, .inside_has = scope.inside_has or is_has, .history_free = scope.history_free, .escaped_classes = scope.escaped_classes, .proof_allow_hover = scope.proof_allow_hover };
     }
 };
 const FunctionalArgs = struct {
@@ -661,6 +672,7 @@ const Compound = struct {
                 .pseudo => |p| switch (p) {
                     .root => element.root,
                     .archive_document_unmatched_host => false,
+                    .proof_hover => return error.UnsupportedSelector,
                     // The history-free capture has no provider to consult.
                     .history_free_visited => false,
                     .history_free_link => if (element.nameEqual(element.tag, "a") or element.nameEqual(element.tag, "area"))
@@ -694,6 +706,7 @@ const Span = struct { start: usize, end: usize };
 const Selector = struct { parts: Span, rank: u32, generated: ?GeneratedTarget };
 const Importance = struct {
     order: u32 = 0,
+    edge_sequence: u32 = 0,
     present: bool = false,
 
     fn outranks(candidate: Importance, prior: Importance) bool {
@@ -759,7 +772,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_padding_inherit, logical_padding_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -779,7 +792,34 @@ pub const Computed = struct {
     custom_storage: []const u8 = &.{},
 };
 
+const padding_fields = .{ "padding_top", "padding_right", "padding_bottom", "padding_left", "padding_inline_start", "padding_inline_end", "padding_block_start", "padding_block_end" };
+fn paddingSlot(comptime name: []const u8) ?usize {
+    inline for (padding_fields, 0..) |field, i| if (std.mem.eql(u8, field, name)) return i;
+    return null;
+}
+
+fn logicalPadding(comptime name: []const u8) bool {
+    return (paddingSlot(name) orelse 0) >= 4;
+}
+
+fn inheritedLogicalPadding(comptime field: []const u8, parent: Style) PaddingLength {
+    // Caller binds child's direction: it determines the physical property
+    // being inherited, not the parent's mapping of the spelling.
+    const rtl = parent.direction == .rtl;
+    const value = if (comptime std.mem.eql(u8, field, "padding_inline_start"))
+        (if (rtl) parent.padding_right else parent.padding_left)
+    else if (comptime std.mem.eql(u8, field, "padding_inline_end"))
+        (if (rtl) parent.padding_left else parent.padding_right)
+    else if (comptime std.mem.eql(u8, field, "padding_block_start"))
+        parent.padding_top
+    else
+        parent.padding_bottom;
+    return value orelse .{ .px = 0 };
+}
+
 const Declarations = struct {
+    padding_sequence: [padding_fields.len]u16 = @splat(0),
+    source_declaration: u16 = 0,
     borders: BorderCascade = .{},
     style: Style = .{},
     important: [field_count]bool = @splat(false),
@@ -793,6 +833,7 @@ const Declarations = struct {
         if (important or !self.important[index]) {
             @field(self.style, field) = value;
             self.important[index] = important;
+            if (comptime paddingSlot(field)) |slot| self.padding_sequence[slot] = self.source_declaration;
             self.inherit[index] = false;
             self.deferred[index] = null;
         }
@@ -802,6 +843,7 @@ const Declarations = struct {
         if (important or !self.important[index]) {
             @field(self.style, field) = null;
             self.important[index] = important;
+            if (comptime paddingSlot(field)) |slot| self.padding_sequence[slot] = self.source_declaration;
             self.inherit[index] = true;
             self.deferred[index] = null;
         }
@@ -811,19 +853,26 @@ const Declarations = struct {
         if (important or !self.important[index]) {
             @field(self.style, field) = null;
             self.important[index] = important;
+            if (comptime paddingSlot(field)) |slot| self.padding_sequence[slot] = self.source_declaration;
             self.inherit[index] = false;
             self.deferred[index] = pending_value;
         }
     }
 
-    fn apply(self: Declarations, priority: u32, layer: ?u5, layer_aware: bool, parent: Computed, out: *Style, winners: *[field_count]Importance, pending: *[field_count]?Deferred, resolver: *vars.Resolver, text_color_inherits: *bool, borders: *BorderCascade, weight_authored: *bool) ParseError!void {
+    fn apply(self: Declarations, priority: u32, source_rule: u16, layer: ?u5, layer_aware: bool, parent: Computed, out: *Style, winners: *[field_count]Importance, pending: *[field_count]?Deferred, resolver: *vars.Resolver, text_color_inherits: *bool, borders: *BorderCascade, weight_authored: *bool) ParseError!void {
+        @setEvalBranchQuota(16384);
         inline for (style_fields, 0..) |field, i| {
             if (@field(self.style, field) != null or self.inherit[i] or self.deferred[i] != null) {
-                const candidate: Importance = .{ .order = declarationOrder(priority, layer, layer_aware, self.important[i]), .present = true };
+                const local_order = if (comptime paddingSlot(field)) |slot| self.padding_sequence[slot] else 0;
+                const candidate: Importance = .{
+                    .order = declarationOrder(priority, layer, layer_aware, self.important[i]),
+                    .edge_sequence = (@as(u32, source_rule) << 16) | local_order,
+                    .present = true,
+                };
                 if (candidate.outranks(winners[i])) {
                     @field(out, field) = if (self.inherit[i]) @field(parent.style, field) else @field(self.style, field);
                     winners[i] = candidate;
-                    pending[i] = self.deferred[i];
+                    pending[i] = if (logicalPadding(field) and self.inherit[i]) .logical_padding_inherit else self.deferred[i];
                     if (comptime std.mem.eql(u8, field, "background_color")) {
                         if (self.inherit[i]) if (parent.background_color_paint) |paint| {
                             pending[i] = .{ .inherited_paint_color = paint };
@@ -1069,7 +1118,7 @@ pub const Program = struct {
                     .ineligible => continue,
                     .unproven => return error.UnprovenConditionalRule,
                 };
-                try rule.declarations.apply(rank, rule.layer, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
+                try rule.declarations.apply(rank, @intCast(ordinal + 1), rule.layer, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
                 local = local or rule.declarations.custom_count != 0;
             }
         }
@@ -1105,7 +1154,7 @@ pub const Program = struct {
                 try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false)
             else
                 try parseDeclarations(raw);
-            try inline_declarations.apply(inline_bit, null, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
+            try inline_declarations.apply(inline_bit, std.math.maxInt(u16), null, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
             local = local or inline_declarations.custom_count != 0;
         }
         if (only_display) {
@@ -1181,7 +1230,48 @@ pub const Program = struct {
         if (pending[decoration_index]) |specified| {
             out.text_decoration_line = try resolveDecoration(specified, parent.style.text_decoration_line, &resolver);
         }
-        @setEvalBranchQuota(8192); // Independent, finite longhand lanes share this dispatch.
+        @setEvalBranchQuota(32768);
+        const direction_index = comptime fieldIndex("direction");
+        if (pending[direction_index]) |specified|
+            out.direction = try resolveDeferred("direction", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px }, self.certify_values, self.color_scheme_options, out.color_scheme, null)
+        else if (!priorities[direction_index].present)
+            out.direction = if (target == null) (localDirection(element) catch null) orelse parent.style.direction else parent.style.direction;
+        pending[direction_index] = null;
+        const rtl = out.direction == .rtl;
+        var edge_parent = parent;
+        edge_parent.style.direction = out.direction;
+        const edge_bases: FontBases = .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport };
+        inline for (.{ "padding_inline_start", "padding_inline_end", "padding_block_start", "padding_block_end" }, 0..) |logical, i| {
+            const logical_index = comptime fieldIndex(logical);
+            if (priorities[logical_index].present) {
+                inline for (.{ "padding_left", "padding_right", "padding_top", "padding_bottom" }, 0..) |physical, j| {
+                    const maps = switch (i) {
+                        0 => j == @as(usize, @intFromBool(rtl)),
+                        1 => j == @as(usize, @intFromBool(!rtl)),
+                        2 => j == 2,
+                        3 => j == 3,
+                        else => unreachable,
+                    };
+                    if (maps) {
+                        const physical_index = comptime fieldIndex(physical);
+                        const logical_winner = priorities[logical_index];
+                        const physical_winner = priorities[physical_index];
+                        if (!physical_winner.present or logical_winner.order > physical_winner.order or
+                            (logical_winner.order == physical_winner.order and logical_winner.edge_sequence > physical_winner.edge_sequence))
+                        {
+                            @field(out, physical) = if (pending[logical_index]) |specified|
+                                try resolveDeferred(logical, specified, edge_parent, &resolver, edge_bases, self.certify_values, self.color_scheme_options, out.color_scheme, null)
+                            else
+                                @field(out, logical);
+                            if (@field(out, physical) == null) @field(out, physical) = .{ .px = 0 };
+                            pending[physical_index] = null;
+                        }
+                    }
+                }
+                @field(out, logical) = null;
+                pending[logical_index] = null;
+            }
+        }
         // Inherit transfers computed absolute values, never unresolved em/rem.
         inline for (style_fields, 0..) |field, i| {
             if (comptime !std.mem.eql(u8, field, "font_size") and !std.mem.eql(u8, field, "color_scheme") and !std.mem.eql(u8, field, "line_height") and !std.mem.eql(u8, field, "font_family") and !std.mem.eql(u8, field, "font_weight") and !std.mem.eql(u8, field, "text_align") and !std.mem.eql(u8, field, "opacity") and !std.mem.eql(u8, field, "text_decoration_line") and !std.mem.eql(u8, field, "background_color")) {
@@ -1228,14 +1318,7 @@ pub const Program = struct {
                 else => out.background_color = try resolveDeferred("background_color", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, out.color_scheme, null),
             }
         }
-        if (!priorities[comptime fieldIndex("direction")].present) {
-            // A known HTML direction is a presentational hint. A cascaded
-            // CSS value has already had the chance to win the property.
-            out.direction = if (target == null)
-                (localDirection(element) catch null) orelse parent.style.direction
-            else
-                parent.style.direction;
-        }
+
         if (!priorities[comptime fieldIndex("caption_side")].present) out.caption_side = parent.style.caption_side;
         if (!priorities[comptime fieldIndex("overflow_wrap")].present) out.overflow_wrap = parent.style.overflow_wrap;
         if (!priorities[comptime fieldIndex("font_variant_ligatures")].present)
@@ -1245,8 +1328,10 @@ pub const Program = struct {
         if (!priorities[comptime fieldIndex("font_variation_settings")].present)
             out.font_variation_settings = parent.style.font_variation_settings;
         if (!priorities[comptime fieldIndex("text_wrap_style")].present) out.text_wrap_style = parent.style.text_wrap_style;
+        if (!priorities[comptime fieldIndex("text_indent")].present) out.text_indent = parent.style.text_indent;
         if (!priorities[comptime fieldIndex("letter_spacing")].present) out.letter_spacing = parent.style.letter_spacing;
         if (!priorities[comptime fieldIndex("tab_size")].present) out.tab_size = parent.style.tab_size;
+        if (!priorities[comptime fieldIndex("text_underline_offset")].present) out.text_underline_offset = parent.style.text_underline_offset;
         if (!priorities[comptime fieldIndex("text_align_last")].present) out.text_align_last = parent.style.text_align_last;
         if (!priorities[comptime fieldIndex("orphans")].present) out.orphans = parent.style.orphans;
         if (!priorities[comptime fieldIndex("widows")].present) out.widows = parent.style.widows;
@@ -1630,6 +1715,30 @@ fn readAttribute(s: []const u8, i: *usize) ParseError!AttrTest {
 /// exactly typed HTML attributes. Caller may omit the branch only with a
 /// separate complete proof that no input exists. No matching assumption
 /// about case-folded enumerated HTML attribute values enters the proof.
+pub const MarkerAncestry = struct { class: []const u8, list: []const u8 };
+
+/// A parsed sufficient positive subset of the originating compound. The
+/// optional exact :where() only restricts matches, so it is not needed
+/// in the topology witness. Anything else remains fully live.
+pub fn archiveMarkerAncestry(raw: []const u8) ?MarkerAncestry {
+    const marker = "::marker";
+    if (!std.mem.endsWith(u8, raw, marker)) return null;
+    var positive = raw[0 .. raw.len - marker.len];
+    const exclusion = ":where(:not(.not-prose,.not-prose *))";
+    if (std.mem.endsWith(u8, positive, exclusion)) positive = positive[0 .. positive.len - exclusion.len];
+    if (positive.len == 0 or std.ascii.isWhitespace(positive[positive.len - 1])) return null;
+    var parts = std.mem.tokenizeAny(u8, positive, " \t\r\n\x0c");
+    const ancestor = parts.next() orelse return null;
+    const list = parts.next() orelse return null;
+    const subject = parts.next() orelse return null;
+    if (parts.next() != null or positive[0] != '.' or ancestor.len < 2 or
+        !(std.ascii.eqlIgnoreCase(list, "ol") or std.ascii.eqlIgnoreCase(list, "ul")) or
+        !std.ascii.eqlIgnoreCase(subject, "li"))
+        return null;
+    for (ancestor[1..]) |c| if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-') return null;
+    return .{ .class = ancestor[1..], .list = list };
+}
+
 pub fn archiveAbsentTypedInputShape(raw: []const u8) bool {
     const source = trim(raw);
     var i: usize = 0;
@@ -1974,6 +2083,11 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                     out.tests_count += 1;
                     continue;
                 }
+                if (scope.proof_allow_hover and std.ascii.eqlIgnoreCase(name, "hover") and (i.* == s.len or s[i.*] != '(')) {
+                    out.tests[out.tests_count] = .{ .pseudo = .proof_hover };
+                    out.tests_count += 1;
+                    continue;
+                }
                 for (nth_kinds, 0..) |nth_name, n| {
                     if (!std.ascii.eqlIgnoreCase(name, nth_name)) continue;
                     out.tests[out.tests_count] = .{ .nth = try parseNth(s, i, @fromBackingInt(@intCast(n)), scope) };
@@ -2017,6 +2131,28 @@ pub fn isSupportedElementCompoundSelector(selector: []const u8) bool {
         }
     }
     return true;
+}
+
+/// Positive outer hover is necessary regardless of trailing valid logical
+/// filters. A nested, negated, quoted or forgiving alternative is no witness.
+pub fn archivePositiveHover(source: []const u8) bool {
+    if (source.len == 0 or source.len > max_selector_bytes) return false;
+    var i: usize = 0;
+    var found = false;
+    var relation: Relation = .start;
+    for (0..max_selector_parts) |_| {
+        var generated: ?GeneratedTarget = null;
+        const part = parseCompoundDepth(source, &i, relation, &generated, .{ .proof_allow_hover = true }) catch return false;
+        if (generated != null) return false;
+        for (part.tests[0..part.tests_count]) |test_| {
+            if (test_ == .pseudo and test_.pseudo == .proof_hover) found = true;
+        }
+        skipSelectorTrivia(source, &i) catch return false;
+        if (i == source.len) return found;
+        if (source[i] == ',' or source[i] == ')') return false;
+        relation = takeCombinator(source, &i, .descendant);
+    }
+    return false;
 }
 
 fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profile: SourceProfile) ParseError!Span {
@@ -2442,6 +2578,7 @@ fn isScopedPaint(comptime field: []const u8) bool {
     return cornerIndex(field) != null or std.mem.eql(u8, field, "background_clip");
 }
 fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
+    if (comptime @FieldType(Style, field) == ?UnderlineLength) return .auto;
     if (comptime @FieldType(Style, field) == ?FontLigatures or @FieldType(Style, field) == ?FontVariations) return .normal;
     if (comptime @FieldType(Style, field) == ?FontFeatures) return .{};
     if (comptime @FieldType(Style, field) == ?TabSize) return .{ .space_multiple = 8 };
@@ -2453,6 +2590,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
     if (comptime std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style")) return .auto;
     if (comptime std.mem.eql(u8, field, "text_overflow")) return .clip;
+    if (comptime std.mem.eql(u8, field, "text_indent")) return 0;
     if (comptime std.mem.eql(u8, field, "animation_effect")) return .none;
     if (comptime std.mem.eql(u8, field, "animation_delay")) return .{};
     if (comptime std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "scroll_margin_top")) return 0;
@@ -2470,6 +2608,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "font_size")) return font.initial_px;
     if (comptime std.mem.eql(u8, field, "flex_direction")) return .row;
     if (comptime std.mem.eql(u8, field, "flex_wrap")) return .nowrap;
+    if (comptime std.mem.eql(u8, field, "justify_items")) return .normal;
     if (comptime std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items") or std.mem.eql(u8, field, "align_content")) return .normal;
     if (comptime std.mem.eql(u8, field, "flex_basis") or std.mem.eql(u8, field, "align_self")) return .auto;
     if (comptime std.mem.eql(u8, field, "flex_grow") or std.mem.eql(u8, field, "order")) return 0;
@@ -2498,6 +2637,14 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime std.mem.eql(u8, field, "text_indent")) return signedPixels(value);
+    if (comptime @FieldType(Style, field) == ?UnderlineLength) {
+        if (std.ascii.eqlIgnoreCase(value, "auto")) return .auto;
+        const number = try signedPixels(value);
+        const is_thickness = comptime std.mem.eql(u8, field, "text_decoration_thickness");
+        if (number < (if (is_thickness) @as(i32, 1) else -32) or number > 32) return error.UnsupportedValue;
+        return .{ .px = @intCast(number) };
+    }
     if (comptime std.mem.eql(u8, field, "contain")) return Containment.parse(value);
     if (comptime std.mem.eql(u8, field, "content_visibility")) {
         if (std.ascii.eqlIgnoreCase(value, "visible")) return .visible;
@@ -2620,6 +2767,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         else
             .{ .px = try signedPixels(value) },
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
+        JustifyItems => try keyword(value, JustifyItems, &.{ .{ "normal", .normal }, .{ "stretch", .stretch }, .{ "start", .start } }),
         Display => try keyword(value, Display, &.{
             .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid }, .{ "flow-root", .flow_root },
         }),
@@ -2666,7 +2814,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         FontVariations => try keyword(value, FontVariations, &.{.{ "normal", .normal }}),
         FontLigatures => try keyword(value, FontLigatures, &.{ .{ "normal", .normal }, .{ "none", .none } }),
         TextWrapStyle => try keyword(value, TextWrapStyle, &.{ .{ "auto", .auto }, .{ "balance", .balance } }),
-        ListStyle => try keyword(value, ListStyle, &.{ .{ "none", .none }, .{ "disc", .disc }, .{ "circle", .circle }, .{ "decimal", .decimal } }),
+        ListStyle => try keyword(value, ListStyle, &.{ .{ "none", .none }, .{ "disc", .disc }, .{ "circle", .circle }, .{ "decimal", .decimal }, .{ "square", .square } }),
         ListStylePosition => try keyword(value, ListStylePosition, &.{ .{ "outside", .outside }, .{ "inside", .inside } }),
         BoxSizing => try keyword(value, BoxSizing, &.{
             .{ "content-box", .content_box }, .{ "border-box", .border_box },
@@ -3218,7 +3366,10 @@ fn putDecoration(declarations: *Declarations, raw: []const u8, shorthand: bool, 
     declarations.putDeferred("text_decoration_line", index, pending, important);
     // Existing shorthand grammar accepts only currentColor or omitted ink.
     // Emit its reset at the same author order/importance as the line.
-    if (shorthand) declarations.putDeferred("text_decoration_color", comptime fieldIndex("text_decoration_color"), pending, important);
+    if (shorthand) {
+        declarations.putDeferred("text_decoration_color", comptime fieldIndex("text_decoration_color"), pending, important);
+        declarations.putDeferred("text_decoration_thickness", comptime fieldIndex("text_decoration_thickness"), pending, important);
+    }
 }
 
 fn resolveDecoration(specified: Deferred, inherited: ?TextDecorationLine, resolver: *vars.Resolver) ParseError!TextDecorationLine {
@@ -3368,7 +3519,7 @@ fn substitutedMarginComponent(value: []const u8, bases: FontBases) ParseError!?M
 
 fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
     if (deferred == .text_decoration) {
-        if (comptime @FieldType(Style, field) != ?TextDecorationColor) unreachable;
+        if (comptime @FieldType(Style, field) != ?TextDecorationColor and @FieldType(Style, field) != ?UnderlineLength) unreachable;
         const recipe = deferred.text_decoration;
         var scratch: [vars.max_tokens]u8 = undefined;
         const raw = if (recipe.variable) (try resolver.resolve(recipe.raw, 0, &scratch)) orelse return null else recipe.raw;
@@ -3376,6 +3527,8 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             error.InvalidSyntax => return null,
             else => return error.UncertifiedComputedValue,
         };
+        if (comptime @FieldType(Style, field) == ?UnderlineLength)
+            return if (decoration == .inherit) parent.style.text_decoration_thickness else .auto;
         return switch (decoration) {
             .inherit => parent.style.text_decoration_color,
             .line => null, // currentColor, without a stale lower-priority author tint
@@ -3407,6 +3560,23 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime !std.mem.eql(u8, field, "scroll_margin_top")) unreachable;
         return try resolvedScrollMargin(deferred.scroll_margin_expression, bases);
     }
+    if (deferred == .logical_padding_inherit) {
+        if (comptime !logicalPadding(field)) unreachable;
+        return inheritedLogicalPadding(field, parent.style);
+    }
+    if (deferred == .logical_padding_pair) {
+        if (comptime !logicalPadding(field)) unreachable;
+        const pair = deferred.logical_padding_pair;
+        var scratch: [vars.max_tokens]u8 = undefined;
+        const raw = (try resolver.resolve(pair.raw, 0, &scratch)) orelse return .{ .px = 0 };
+        if (std.ascii.eqlIgnoreCase(raw, "inherit")) return inheritedLogicalPadding(field, parent.style);
+        if (std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset")) return .{ .px = 0 };
+        const two = parseLogicalPaddingPair(raw) catch return error.UncertifiedComputedValue;
+        const value = two[@intFromBool(pair.end)];
+        if (std.ascii.startsWithIgnoreCase(value, "calc(")) return try computedSpacingMath(field, value, bases);
+        if (admitLength(field, value)) |length| return try computedLength(field, length, bases);
+        return parseLonghand(field, value) catch return error.UncertifiedComputedValue;
+    }
     if (deferred == .offset_expression) {
         if (comptime !isOffset(field)) unreachable;
         return try positionValue(deferred.offset_expression, bases);
@@ -3433,7 +3603,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -3453,6 +3623,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (std.ascii.eqlIgnoreCase(value, "inherit")) {
         if (comptime std.mem.eql(u8, field, "appearance")) return error.UncertifiedComputedValue;
         if (color_inherits) |flag| flag.* = true;
+        if (comptime logicalPadding(field)) return inheritedLogicalPadding(field, parent.style);
         return @field(parent.style, field);
     }
     if (std.ascii.eqlIgnoreCase(value, "initial")) {
@@ -3719,6 +3890,13 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
         _ = try parseScrollMargin(value);
         return declarations.putDeferred(field, index, .{ .scroll_margin_expression = value }, important);
     }
+    if (comptime @FieldType(Style, field) == ?UnderlineLength) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or (std.mem.eql(u8, field, "text_underline_offset") and std.ascii.eqlIgnoreCase(value, "unset")))
+            return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, @as(UnderlineLength, .auto), important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime @FieldType(Style, field) == ?TabSize) {
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putInherit(field, index, important);
@@ -3752,6 +3930,13 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
             return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, 0, important);
         return declarations.putDeferred(field, index, .{ .length = try letterSpacingLength(value) }, important);
+    }
+    if (comptime std.mem.eql(u8, field, "text_indent")) {
+        if (deferred) return error.UnsupportedValue;
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, 0, important);
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
     }
     if (comptime std.mem.eql(u8, field, "text_overflow")) {
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
@@ -3799,6 +3984,10 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
         if (std.ascii.eqlIgnoreCase(value, "revert") or std.ascii.eqlIgnoreCase(value, "revert-layer"))
             return error.UnsupportedValue;
         return declarations.put(field, index, parseLonghand(field, value) catch return, important);
+    }
+    if (comptime logicalPadding(field)) {
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, PaddingLength{ .px = 0 }, important);
     }
     if (comptime @FieldType(Style, field) == ?Width) {
         if (widthReset(field, value)) return declarations.putDeferred(field, index, .width_reset, important);
@@ -4260,7 +4449,7 @@ fn parseBoundedListStyle(value: []const u8) ParseError!BoundedListStyle {
         if (total > 3) return error.UnsupportedValue;
         if (std.ascii.eqlIgnoreCase(word, "none")) {
             none += 1;
-        } else if (keyword(word, ListStyle, &.{ .{ "disc", .disc }, .{ "circle", .circle }, .{ "decimal", .decimal } })) |parsed| {
+        } else if (keyword(word, ListStyle, &.{ .{ "disc", .disc }, .{ "circle", .circle }, .{ "decimal", .decimal }, .{ "square", .square } })) |parsed| {
             if (kind) return error.UnsupportedValue;
             out.kind = parsed;
             kind = true;
@@ -4280,6 +4469,24 @@ fn chromiumUnrecognizedTextDecoration(name: []const u8) bool {
         std.ascii.eqlIgnoreCase(name, "-webkit-text-decoration-color");
 }
 
+fn parseLogicalPaddingPair(raw: []const u8) ParseError![2][]const u8 {
+    var tokens: Visual.Tokens = .{ .raw = raw };
+    const first = (try tokens.next()) orelse return error.UnsupportedValue;
+    const second = (try tokens.next()) orelse first;
+    if (try tokens.next() != null) return error.UnsupportedValue;
+    return .{ first, second };
+}
+
+fn putLogicalPaddingPair(declarations: *Declarations, comptime fields: [2][]const u8, raw: []const u8, deferred: bool, important: bool) ParseError!void {
+    if (deferred) {
+        inline for (fields, 0..) |field, i|
+            declarations.putDeferred(field, comptime fieldIndex(field), .{ .logical_padding_pair = .{ .raw = raw, .end = i == 1 } }, important);
+        return;
+    }
+    const pair: [2][]const u8 = if (std.ascii.eqlIgnoreCase(raw, "inherit") or std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset")) .{ raw, raw } else try parseLogicalPaddingPair(raw);
+    inline for (fields, 0..) |field, i| try putLonghand(declarations, field, comptime fieldIndex(field), pair[i], false, important);
+}
+
 fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool) ParseError!Declarations {
     @setEvalBranchQuota(16000);
     var declarations: Declarations = .{};
@@ -4288,6 +4495,8 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
     var custom_count: usize = 0;
     var identity_count: usize = 0;
     while (try entries.next()) |raw| {
+        if (declarations.source_declaration == std.math.maxInt(u16)) return error.DeclarationLimit;
+        declarations.source_declaration += 1;
         const entry = DeclarationEntry.split(raw) catch |err| {
             // Preserve the previous error precedence for ordinary legacy input.
             if (custom_storage == null and ordinary_or_legacy_count == max_declarations) return error.DeclarationLimit;
@@ -4658,6 +4867,30 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                 try putLonghand(&declarations, edge, comptime fieldIndex(edge), sizes[i], false, important);
             continue;
         }
+        if (std.ascii.eqlIgnoreCase(name, "place-items")) {
+            if (deferred) return error.UnsupportedValue;
+            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+            var items = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+            const block = items.next() orelse return error.UnsupportedValue;
+            const inline_value = items.next() orelse block;
+            if (items.next() != null) return error.UnsupportedValue;
+            if (!wide) {
+                _ = try parseLonghand("align_items", block);
+                _ = try parseLonghand("justify_items", inline_value);
+            }
+            try putLonghand(&declarations, "align_items", comptime fieldIndex("align_items"), block, false, important);
+            try putLonghand(&declarations, "justify_items", comptime fieldIndex("justify_items"), inline_value, false, important);
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "justify-items") and deferred) return error.UnsupportedValue;
+        if (std.ascii.eqlIgnoreCase(name, "padding-inline")) {
+            try putLogicalPaddingPair(&declarations, .{ "padding_inline_start", "padding_inline_end" }, value, deferred, important);
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "padding-block")) {
+            try putLogicalPaddingPair(&declarations, .{ "padding_block_start", "padding_block_end" }, value, deferred, important);
+            continue;
+        }
         const is_padding = std.ascii.eqlIgnoreCase(name, "padding");
         const is_margin = std.ascii.eqlIgnoreCase(name, "margin");
         if (is_padding or is_margin) {
@@ -5018,14 +5251,14 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
 test "typed border color inherits explicit RGB from symmetric parent without inventing an edge" {
     const program = try parse("table{border-color:#dee2e6}tbody,tr,td{border-color:inherit;border-style:solid;border-width:0}td{border-bottom-width:1px}strong{border-color:inherit;border-top:2px solid red}");
     const table = try program.computeWithParent(.{ .tag = "table" }, &.{}, null, .{});
-    try std.testing.expectEqual(@as(?Borders,null), table.borders);
+    try std.testing.expectEqual(@as(?Borders, null), table.borders);
     const group = try program.computeWithParent(.{ .tag = "tbody" }, &.{}, null, table);
     const row = try program.computeWithParent(.{ .tag = "tr" }, &.{}, null, group);
     const cell = try program.computeWithParent(.{ .tag = "td" }, &.{}, null, row);
     const edge = cell.borders.?.get(.bottom);
-    try std.testing.expectEqual(@as(u32,1), edge.width);
+    try std.testing.expectEqual(@as(u32, 1), edge.width);
     try std.testing.expectEqual(BorderColor{ .rgb = .{ .r = 222, .g = 226, .b = 230 } }, edge.color);
-    try std.testing.expectEqual(@as(u32,0), cell.borders.?.get(.top).width);
+    try std.testing.expectEqual(@as(u32, 0), cell.borders.?.get(.top).width);
     const authored = try program.computeWithParent(.{ .tag = "strong" }, &.{}, null, table);
     try std.testing.expectEqual(BorderColor{ .rgb = .{ .r = 255, .g = 0, .b = 0 } }, authored.borders.?.get(.top).color);
 }
@@ -7143,8 +7376,12 @@ test "pinned author CSS drops vendor UI-invalid but retains standard form states
 
 test "only authenticated React metadata widens class and SVG path d byte storage" {
     const C = struct {
-        fn multiple(comptime length: usize) [length][]const u8 { return @splat("wide"); }
-        fn bytes(comptime length: usize) [length]u8 { return @splat('a'); }
+        fn multiple(comptime length: usize) [length][]const u8 {
+            return @splat("wide");
+        }
+        fn bytes(comptime length: usize) [length]u8 {
+            return @splat('a');
+        }
     };
     var e: Element = .{ .tag = "a", .classes = &C.multiple(32), .react_archive_metadata = true };
     try std.testing.expectError(error.ElementLimit, e.validate());
@@ -7156,8 +7393,7 @@ test "only authenticated React metadata widens class and SVG path d byte storage
     e.classes = &C.multiple(25);
     try std.testing.expectError(error.ElementLimit, e.validate());
 
-    e = .{ .tag = "path", .archive_attribute_budget = true, .react_archive_metadata = true,
-        .attributes = &.{.{ .name = "d", .value = &C.bytes(4096) }} };
+    e = .{ .tag = "path", .archive_attribute_budget = true, .react_archive_metadata = true, .attributes = &.{.{ .name = "d", .value = &C.bytes(4096) }} };
     try std.testing.expectError(error.ElementLimit, e.validate());
     e.react_archive_svg_path = true;
     try e.validate();
@@ -7252,4 +7488,72 @@ test "archived auto content visibility accepts intrinsic fallback and holds unre
     const style = try program.compute(.{ .tag = "div" });
     try std.testing.expectEqual(ContentVisibility.auto, style.content_visibility.?);
     try std.testing.expectEqual(IntrinsicHeight{ .remembered = true, .fallback_px = 23 }, style.contain_intrinsic_height.?);
+}
+
+test "marker ancestry accepts only its fully delimited positive topology" {
+    const shape = archiveMarkerAncestry(".prose ol li:where(:not(.not-prose,.not-prose *))::marker").?;
+    try std.testing.expectEqualStrings("prose", shape.class);
+    try std.testing.expectEqualStrings("ol", shape.list);
+    for ([_][]const u8{ ".prose ol li ::marker", ".prose>ol li::marker", ".prose ol li::marker,h1", ".prose ol li::before", ".prose ol li::marker:focus" }) |raw|
+        try std.testing.expect(archiveMarkerAncestry(raw) == null);
+}
+
+test "square remains distinct from disc and decimal" {
+    const sheet = try parse("ul{list-style:square outside}p{list-style-type:decimal}");
+    try std.testing.expectEqual(ListStyle.square, (try sheet.compute(.{ .tag = "ul" })).list_style.?);
+    try std.testing.expectEqual(ListStylePosition.outside, (try sheet.compute(.{ .tag = "ul" })).list_style_position.?);
+    try std.testing.expectEqual(ListStyle.decimal, (try sheet.compute(.{ .tag = "p" })).list_style.?);
+}
+
+test "logical padding respects physical precedence, direction, and CSS shorthand" {
+    const program = try parse("a{padding-left:3px;padding-inline-start:4px}b{padding-inline-start:4px;padding-left:3px}c{padding-inline-start:4px;padding-right:3px!important;direction:rtl}d{direction:rtl;padding-block-start:5px;padding-inline-end:6px}i{padding-inline-start:7px}i{padding-left:8px}u{padding-left:8px}u{padding-inline-start:7px}p{--edge:3px 5px;padding-block:2px;padding-inline:var(--edge)}");
+    try std.testing.expectEqual(PaddingLength{ .px = 4 }, (try program.compute(.{ .tag = "a" })).padding_left.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 3 }, (try program.compute(.{ .tag = "b" })).padding_left.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 3 }, (try program.compute(.{ .tag = "c" })).padding_right.?);
+    const d = try program.compute(.{ .tag = "d" });
+    try std.testing.expectEqual(PaddingLength{ .px = 5 }, d.padding_top.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 6 }, d.padding_left.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 8 }, (try program.compute(.{ .tag = "i" })).padding_left.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 7 }, (try program.compute(.{ .tag = "u" })).padding_left.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 9 }, (try program.computeWithContext(.{ .tag = "i" }, &.{}, "padding-inline-start:9px")).padding_left.?);
+    const shorthand = try program.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(PaddingLength{ .px = 3 }, shorthand.padding_left.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 5 }, shorthand.padding_right.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 2 }, shorthand.padding_bottom.?);
+}
+
+test "logical padding maps inheritance to the child's physical side" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const p = try parse("body{direction:rtl;padding-right:13px;padding-left:7px}h2{direction:ltr;padding-inline-start:var(--missing,inherit);padding-inline-end:2.5%;padding-block-end:calc(1em * 2)}h3{direction:ltr;padding-inline-start:inherit}");
+    const parent = try p.computeResolved(.{ .tag = "body" }, &.{}, null, .{}, alloc);
+    const child = try p.computeResolved(.{ .tag = "h2" }, &.{}, null, parent, alloc);
+    try std.testing.expectEqual(PaddingLength{ .px = 7 }, child.style.padding_left.?);
+    try std.testing.expectEqual(PaddingLength{ .percent = 2.5 }, child.style.padding_right.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 32 }, child.style.padding_bottom.?);
+    const direct = try p.computeResolved(.{ .tag = "h3" }, &.{}, null, parent, alloc);
+    try std.testing.expectEqual(PaddingLength{ .px = 7 }, direct.style.padding_left.?);
+    const loser = try parse("p{padding-inline-start:var(--bad);padding-left:5px}");
+    try std.testing.expectEqual(PaddingLength{ .px = 5 }, (try loser.compute(.{ .tag = "p" })).padding_left.?);
+}
+
+test "authored underline maps distinct geometry and correct reset boundaries" {
+    const program = try parse("div{text-underline-offset:3px;text-decoration-thickness:2px}p{text-decoration:underline}hr{text-decoration-thickness:2px!important;text-decoration:underline}b{text-underline-offset:-2px}");
+    const alloc = std.testing.allocator;
+    const parent = try program.computeResolved(.{ .tag = "div" }, &.{}, null, .{}, alloc);
+    const child = try program.computeResolved(.{ .tag = "p" }, &.{}, null, parent, alloc);
+    try std.testing.expectEqual(UnderlineLength{ .px = 3 }, child.style.text_underline_offset.?);
+    try std.testing.expect(child.style.text_decoration_thickness.? == .auto);
+    try std.testing.expectEqual(UnderlineLength{ .px = 2 }, (try program.compute(.{ .tag = "hr" })).text_decoration_thickness.?);
+    try std.testing.expectEqual(UnderlineLength{ .px = -2 }, (try program.compute(.{ .tag = "b" })).text_underline_offset.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("p{text-decoration-thickness:1.5px}"));
+}
+
+test "archive hover positive proof holds only for a complete outer branch" {
+    try std.testing.expect(archivePositiveHover(".prose a:hover:where(:not(.not-prose,.not-prose *))"));
+    try std.testing.expect(archivePositiveHover("div:hover a"));
+    for ([_][]const u8{ "a:not(:hover)", "a:is(:hover,p)", "a:has(:hover)", "a:hover,p", "a:hover:hover()", "[x=':hover']", "a:hover:unknown", "a:hover::before" }) |raw|
+        try std.testing.expect(!archivePositiveHover(raw));
+    try std.testing.expectError(error.UnsupportedSelector, parse("a:hover{display:block}"));
 }

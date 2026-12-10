@@ -226,9 +226,29 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 }
             }
         }
+        if (!escaped and css_profile.archiveEscapes() and index.initial_pointer_outside and cascade.archivePositiveHover(selector)) {
+            receipt.rules_proven_absent += 1;
+            receipt.rules_requiring_initial_pointer_absence += 1;
+            receipt.selector_branches_pruned_for_initial_pointer += 1;
+            if (receipt.absent_count < receipt.absent.len) {
+                receipt.absent[receipt.absent_count] = trace;
+                receipt.absent_count += 1;
+            }
+            continue;
+        }
         if (!escaped and cascade.definitelyMalformedSelectorListFor(selector, selector_profile)) {
             receipt.rules_discarded_invalid_selector += 1;
             continue;
+        }
+        if (!escaped and css_profile.archiveEscapes()) {
+            if (index.markerAncestryPossible) |possible| {
+                if (cascade.archiveMarkerAncestry(selector)) |shape| {
+                    if (!possible(index.ctx, shape.class, shape.list)) {
+                        recordAbsent(receipt, trace, selector, index, false, false);
+                        continue;
+                    }
+                }
+            }
         }
         if (!escaped and reach.definitelyAbsent(selector, index)) {
             recordAbsent(receipt, trace, selector, index, false, false);

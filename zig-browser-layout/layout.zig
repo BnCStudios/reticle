@@ -19,6 +19,7 @@ pub const GridTemplate = struct {
     stretch_rows: bool = true,
     align_columns: grid.Alignment = .start,
     align_rows: grid.Alignment = .start,
+    justify_items_at_start: bool = false,
     allow_visible_overflow: bool = false,
 };
 const flex_rows = @import("flex_row.zig");
@@ -190,6 +191,8 @@ pub const FaceMetrics = struct {
     ordinary_cell_extents_64: ?struct { above: u32, below: u32 } = null,
     /// Whole-run proof; valid only when publishing one uninterrupted line.
     ordinary_single_line_ink: ?struct { above: u32, below: u32 } = null,
+    /// Outward right edge of the exact verified positioned glyph run.
+    clipped_run_right_ink_64: ?u32 = null,
     /// Zero marks an unavailable glyph, not a usable zero advance.
     advances_64: [ascii_printable_count]u32,
     unicode: [max_unicode_glyphs]UnicodeGlyph = undefined,
@@ -400,6 +403,7 @@ pub const Block = struct {
     /// no other inline participants (a sibling block terminates the line).
     inline_grid_line: ?[2]i32 = null,
     blockified_grid_text: bool = false,
+    clipped_initial_indent: ?i32 = null,
     /// Preorder index of the direct normal-flow containing block.
     flow_parent: ?usize = null,
     // Transaction-internal auto cross-size from real ordinary flex-item
@@ -760,6 +764,7 @@ pub const LayoutError = error{
     InputLimit,
     BufferCapacity,
     UnsupportedGridScope,
+    UnsupportedTextIndent,
     UnsupportedMulticolScope,
     UnsupportedFloatScope,
 } || flex_rows.Error || grid.Error || multicol.Error || floats.Error;
@@ -878,7 +883,8 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
         const text_model = placed.lineModel();
         var spans = spansFor(block, text_model, opt);
         var accumulated_y_64: u32 = 0;
-        while (spans.next() catch unreachable) |span| {
+        while (block.clipped_initial_indent == null) {
+            const span = (spans.next() catch unreachable) orelse break;
             const extent = spanExtent(block, span, opt);
             const line_height_64 = extent.height();
             const offset = @as(u32, @intCast(next_line - first));
@@ -2604,6 +2610,23 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             model.content_width = inner / subpixels_per_px;
             model.inline_px64 = inner;
         }
+        const grid_item_at_start = grid_area != null and blocks[container.?].grid_template.?.justify_items_at_start;
+        if (grid_item_at_start and block.content_width == null and block.relative_width == null and
+            block.fractional_width == null and block.intrinsic_width == null)
+        {
+            const area = grid_area.?;
+            if (block.min_width != null or block.max_width != null or block.aspect_ratio != null or block.stretch.any() or
+                block.kind != .text or block.rtl_containing or block.percent_padding.any())
+                return error.UnsupportedGridScope;
+            const intrinsic = try intrinsicInlineSize(block);
+            const inset_64 = model.content_inset.horizontal() * subpixels_per_px;
+            // Scope: the available grid area contains the entire shaped
+            // line. Thus reducing the auto inline size to its one-line
+            // max-content contribution never changes row track sizing.
+            if (@as(u64, intrinsic.max_64) + inset_64 > area.width) return error.UnsupportedGridScope;
+            model.content_width = intrinsic.max_64 / subpixels_per_px;
+            model.inline_px64 = intrinsic.max_64;
+        }
         const atomic_line: ?inline_grid_text.Used = if (block.inline_grid_line) |outer| line: {
             if (block.content_width != null or block.relative_width != null or block.fractional_width != null or block.intrinsic_width != null or
                 block.min_width != null or block.max_width != null or block.content_height != null or block.relative_height != null or
@@ -2684,9 +2707,26 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 return error.UnsupportedFlexDescendantFlow;
         }
         var content_64: u32 = if (block.replaced_line) |line| line.height_64 else if (block.measured_compound_row) |row| row.height_64 else block.flex_flow_height_64 orelse 0;
+        if (block.clipped_initial_indent) |indent| {
+            const now = block.font orelse return error.UnsupportedTextIndent;
+            if (indent >= 0 or block.white_space != .nowrap or block.kind != .text or block.text.len == 0 or
+                block.forced_break or columns != null or block.flex_item or block.inline_metric_runs.len != 0 or
+                block.replaced_line != null or model.content_height == null)
+                return error.UnsupportedTextIndent;
+            const right_ink = now.face.clipped_run_right_ink_64 orelse measured: {
+                if (!now.face.tight_cell_ink and !now.face.ordinary_cell_ink and now.face.ordinary_single_line_ink == null)
+                    return error.UnsupportedTextIndent;
+                break :measured (try intrinsicInlineSize(block)).max_64;
+            };
+            if (@as(i64, indent) * subpixels_per_px + right_ink + model.content_inset.left * subpixels_per_px >= 0)
+                return error.UnsupportedTextIndent;
+            // The line still consumes its normal block-axis extent even
+            // though all of its proved ink lies left of the clipping edge.
+            content_64 = now.advanceY();
+        }
         // A flex item's tentative block width isn't its used width. The
         // flex solver reflows supported text after main sizing has finished.
-        if (flex_inline == null) while (try spans.next()) |span| {
+        if (flex_inline == null and block.clipped_initial_indent == null) while (try spans.next()) |span| {
             if (block.font == null and span.end - span.start > max_columns) return error.InvalidMetrics;
             const height = spanExtent(block, span, local).height();
             if (height > max_metric * subpixels_per_px) return error.InvalidMetrics;
@@ -2725,6 +2765,8 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         }
         if (atomic_line) |line| if (count != 1 or box_height_64 != line.block_size) return error.UnsupportedGridScope;
         if (block.blockified_grid_text and (grid_area == null or count != 1))
+            return error.UnsupportedGridScope;
+        if (grid_item_at_start and block.text.len != 0 and count != 1)
             return error.UnsupportedGridScope;
         prepared[i] = .{
             .model = model,

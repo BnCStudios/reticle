@@ -554,7 +554,7 @@ pub const FontSet = struct {
         } else return null;
         var representative = req;
         representative.text = req.text[first..][0..1];
-        const positioned_metrics = resolve(ctx, representative) orelse return null;
+        var positioned_metrics = resolve(ctx, representative) orelse return null;
         const id = positioned_metrics.face_id - CapturedFonts.first_id;
         const font = captured.nativeFace(positioned_metrics.face_id) orelse return null;
         const sfnt = captured.registry.preparedBytes(@fromBackingInt(@intCast(id))) orelse return null;
@@ -585,6 +585,19 @@ pub const FontSet = struct {
             .layout_advance_64 = slot.layout_advance_64,
             .draw_pen_65536 = slot.draw_pen_65536,
         };
+        if (req.measure_clip_ink) {
+            const em: i64 = font.metrics.units_per_em;
+            const size: i64 = @intFromFloat(req.font_px);
+            const divisor = em * 1024; // fixed-65536 pens to px64.
+            var right: i64 = 0;
+            for (glyphs[0..out.len], slots[0..out.len]) |glyph, slot| {
+                if ((font.outlines.designBounds(glyph) catch return null)) |bounds| {
+                    const numerator = @as(i64, slot.draw_pen_65536) * em + @as(i64, bounds.x_max) * size * 65536;
+                    right = @max(right, -@divFloor(-numerator, divisor));
+                }
+            }
+            positioned_metrics.clipped_run_right_ink_64 = std.math.cast(u32, right) orelse return null;
+        }
         return positioned_metrics;
     }
 

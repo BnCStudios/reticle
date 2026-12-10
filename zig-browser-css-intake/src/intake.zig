@@ -42,6 +42,7 @@ pub const FontRequest = struct {
     allow_ahem: bool = false,
     ligatures: cascade.FontLigatures = .normal,
     features: cascade.FontFeatures = .{},
+    measure_clip_ink: bool = false,
 };
 pub const PositionedAsciiGlyph = struct {
     layout_advance_64: u32,
@@ -184,6 +185,8 @@ pub const StyledBox = struct {
     opacity: f64 = 1,
     underline: bool = false,
     underline_color: ?cascade.Color = null,
+    underline_offset: cascade.UnderlineLength = .auto,
+    underline_thickness: cascade.UnderlineLength = .auto,
     column_rule: ?ColumnRule = null,
     paint_order: i64 = 0,
     cursor: ?cascade.CursorKeyword = null,
@@ -1071,6 +1074,8 @@ const Plan = struct {
     anonymous_flex_text: bool = false,
     solitary_inline_grid: bool = false,
     blockified_grid_text: bool = false,
+    grid_item_at_start: bool = false,
+    clipped_initial_indent: ?i32 = null,
     closed_select: bool = false,
     paint_font_px: f64 = cascade.initial_font_px,
     paint_root_font_px: f64 = cascade.initial_font_px,
@@ -1257,6 +1262,7 @@ fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, static_vi
             (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible,
         .row_gap = style.row_gap orelse 0,
         .column_gap = style.flexGridColumnGap(),
+        .justify_items_at_start = style.justify_items == .start,
     };
 }
 
@@ -2921,6 +2927,7 @@ pub fn buildTreeWithStyles(allocator: std.mem.Allocator, doc: dom.Document, attr
 const Presence = struct {
     nodes: []const NodeInfo,
     topology: ?dom.Document = null,
+    archive_marker_topology: ?dom.Document = null,
     tags: certified.TypeAnchors,
     source: []const u8,
     classes: std.StringHashMapUnmanaged(void) = .empty,
@@ -2948,6 +2955,28 @@ const Presence = struct {
             if (element.id) |id| try add(allocator, &self.ids, &self.ids_unknown, id);
         }
         return self;
+    }
+
+    fn markerAncestryPossible(ptr: *const anyopaque, class: []const u8, list: []const u8) bool {
+        const self: *const Presence = @ptrCast(@alignCast(ptr));
+        const doc = self.archive_marker_topology orelse return true;
+        if (self.nodes.len != doc.nodes.len or self.recovered) return true;
+        for (self.nodes, 0..) |node, i| {
+            const element = node.element orelse continue;
+            if (!dom.eq(element.tag, "li")) continue;
+            var parent = doc.nodes[i].parent;
+            var found_list = false;
+            while (parent) |j| : (parent = doc.nodes[j].parent) {
+                const ancestor = self.nodes[j];
+                const element_above = ancestor.element orelse continue;
+                if (found_list) {
+                    if (std.mem.indexOfScalar(u8, ancestor.attrs.classes orelse "", '&') != null) return true;
+                    for (element_above.classes) |cl| if (std.mem.eql(u8, cl, class)) return true;
+                }
+                if (dom.eq(element_above.tag, list)) found_list = true;
+            }
+        }
+        return false;
     }
 
     fn matchesBoundedChain(ptr: *const anyopaque, chain: @import("selector_reach.zig").BoundedChain) bool {
@@ -4654,6 +4683,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (fixed_stock_interaction and implied_shell == .none and !selector_index.classes_unknown and
             !prefs.recovered_static_html and !prefs.recovered_static_xhtml)
             selector_index.topology = doc;
+        if (fixed_stock_interaction and authenticated_archive and attrs == null and
+            !prefs.recovered_static_html and !prefs.recovered_static_xhtml)
+            selector_index.archive_marker_topology = doc;
         const styles = try proof_allocator.alloc([]const u8, indexes.len);
         var count: usize = 0;
         for (indexes) |entry| if (entry.attrs.style) |style_attr| {
@@ -4671,6 +4703,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .initial_press_absent = fixed_stock_interaction,
             .prune_wide_type_lists = fixed_stock_interaction and fixed_capture_attributes,
             .matchesBoundedChain = if (selector_index.topology != null) Presence.matchesBoundedChain else null,
+            .markerAncestryPossible = if (selector_index.archive_marker_topology != null) Presence.markerAncestryPossible else null,
             .initial_focus_absent = initialFocusAbsent(prefs, source),
             .stock_chromium_datetime_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
@@ -4966,6 +4999,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 if (computed.style.cursor != null and (prefs.scroll_behavior != .static_fixed_offset or !prefs.initial_pointer_outside or container_stage != null))
                     return error.UncertifiedStylesheet;
+                // justify-self does not apply to flex items. Retain
+                // the computed author property, without affecting real flex
+                // layout or the shorthand's independent align-items winner.
+                if (computed.style.justify_items != null and computed.style.display != .grid and computed.style.display != .none and
+                    computed.style.display != .flex and computed.style.display != .inline_flex)
+                    return error.UnsupportedGridScope;
                 if (computed.style.pointer_events != null and (!fixed_stock_interaction or container_stage != null))
                     return error.UnsupportedPointerEventsScope;
                 if (state.owner) |owner| {
@@ -4992,7 +5031,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const paint_containment = live_box and (auto_visibility or (contain_active and style.contain.?.content()));
                 if (live_box and (contain_active or auto_visibility)) {
                     const pad = paddingFor(style, options.padding) orelse layout.Insets{
-                        .top = options.padding, .right = options.padding, .bottom = options.padding, .left = options.padding,
+                        .top = options.padding,
+                        .right = options.padding,
+                        .bottom = options.padding,
+                        .left = options.padding,
                     };
                     if (!paint_containment or !fixed_stock_interaction or container_stage != null or
                         !dom.eq(tag, "div") or !isDirectBodyChild(doc, i, body_index) or state.owner != null or
@@ -5415,6 +5457,24 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         overflow_x == overflow_y and (overflow_x == .hidden or
                         (overflow_x == .visible and style.overflow_x == null and style.overflow_y == null));
                     const hidden_bfc = !svg_leaf and !flex_item and overflow_x == .hidden and overflow_y == .hidden;
+                    const clipped_initial_indent: ?i32 = indent: {
+                        const amount = style.text_indent orelse 0;
+                        if (amount == 0) break :indent null;
+                        const child = i + 1;
+                        if (amount > 0 or !fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
+                            !hidden_bfc or state.button or container_stage != null or generated.active() or generated.first_letter != null or
+                            generated_scope_count != 0 or style.display != .block or !isAny(tag, &.{ "div", "a", "p" }) or
+                            style.width == null or style.width.? != .px or style.height == null or style.height.? != .px or
+                            (style.white_space orelse .normal) != .nowrap or style.direction == .rtl or hasTranslation(style) or
+                            (style.position orelse .static) != .static or (style.text_transform orelse .none) != .none or
+                            (style.text_align orelse .start) != .left and (style.text_align orelse .start) != .start or
+                            (style.text_align_last orelse .auto) != .auto or (style.text_decoration_line orelse .none) != .none or
+                            child >= doc.nodes.len or doc.nodes[child].parent != @as(?u16, @intCast(i)) or
+                            doc.nodes[child].kind != .text or dom.trim(doc.nodes[child].value).len == 0 or
+                            (child + 1 < doc.nodes.len and doc.nodes[child + 1].parent == @as(?u16, @intCast(i))))
+                            return error.UnsupportedTextIndent;
+                        break :indent amount;
+                    };
                     // An auto/auto column is still a scroll container. This
                     // path must prove all actual paint/scroll extents fit it
                     // after placement; no fallback to overflow:visible.
@@ -6005,7 +6065,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (horizontal_rule) try horizontalRuleDefaults(&style, computed.font_px);
                     const inline_break = dom.eq(tag, "br");
                     const plain_list = isAny(tag, &.{ "ul", "ol" }) and style.list_style == .none;
-                    if (dom.eq(tag, "li") and (style.list_style == .disc or style.list_style == .circle or style.list_style == .decimal) and style.display == null)
+                    if (dom.eq(tag, "li") and (style.list_style == .disc or style.list_style == .circle or style.list_style == .decimal or style.list_style == .square) and style.display == null)
                         return error.UnsupportedListMarkerPaint;
                     const marker_free_item = dom.eq(tag, "li") and style.list_style == .none;
                     if (plain_list) {
@@ -6131,6 +6191,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         // without replacing the author-computed display value.
                         plans[state.owner.?].flow_root = is_flow_root or sizeContainer(style);
                         plans[state.owner.?].overflow_hidden_bfc = hidden_bfc;
+                        plans[state.owner.?].clipped_initial_indent = clipped_initial_indent;
                         plans[state.owner.?].paint_containment = paint_containment;
                         plans[state.owner.?].auto_visibility = auto_visibility;
                         plans[state.owner.?].intrinsic_height = if (style.contain_intrinsic_height) |intrinsic|
@@ -6205,6 +6266,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (grid_parent) |parent| {
                             if (plans[parent].grid_template == null) return error.UnsupportedGridScope;
                             plans[state.owner.?].grid_item = try mapGridItem(style, plans[parent].style);
+                            plans[state.owner.?].grid_item_at_start = plans[parent].grid_template.?.justify_items_at_start;
                         }
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].inline_svg_child = only_inline_svg;
@@ -6513,7 +6575,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (!trusted and text.len > 1 and ownerComputed(plan, states, body_strut).style.font_variant_ligatures == .none)
             return error.UnsupportedFontLigatureScope;
         if (plan.closed_select and text.len == 0) return error.UnsupportedClosedSelectOptions;
-        if (plan.overflow_hidden_bfc and (text.len != 0 or (nested_owner[plan_index] and !has_scope_sticky)))
+        if (plan.overflow_hidden_bfc and ((text.len != 0 and plan.clipped_initial_indent == null) or (nested_owner[plan_index] and !has_scope_sticky)))
             return error.UnsupportedFloatBfcClipping;
         if (plan.navigation_href != null and text.len == 0) return error.EmptyNavigationLinkLabel;
         if (plan.flex_item and text.len != 0 and !trusted) return error.UnsupportedFlexItemMetrics;
@@ -6531,7 +6593,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const bounded_scope = fixed_stock_interaction and fixed_capture_attributes and !unproved_direction and
                     !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                     !plan.anonymous_body and !plan.generated and source_index < doc.nodes.len and states[source_index].english_default_latin and
-                    (text.len >= 2 or !(strut.style.font_feature_settings orelse cascade.FontFeatures{}).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.blockified_grid_text) and
+                    (text.len >= 2 or !(strut.style.font_feature_settings orelse cascade.FontFeatures{}).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.blockified_grid_text or plan.grid_item_at_start) and
                     plan.columns == null and plan.navigation_href == null and plan.first_letter == null and strut.style.direction != .rtl and
                     (plan.style.text_decoration_line orelse .none) == .none and
                     (plan.style.text_transform orelse .none) == .none and (plan.style.text_align orelse .start) != .justify and
@@ -6550,6 +6612,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         .ligatures = strut.style.font_variant_ligatures orelse .normal,
                         .features = strut.style.font_feature_settings orelse .{},
                         .text = text,
+                        .measure_clip_ink = plan.clipped_initial_indent != null,
                     }, positions) orelse return error.UnsupportedCapturedAsciiShaping;
                     stored.* = try metricsWithLineHeight(strut, font_metrics);
                     positioned_runs[plan_index] = positions;
@@ -6675,6 +6738,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .inline_advances_64 = advances,
             .inline_metric_runs = typed_runs,
             .blockified_grid_text = plan.blockified_grid_text,
+            .clipped_initial_indent = plan.clipped_initial_indent,
             .inline_grid_line = if (plan.solitary_inline_grid) blk: {
                 var parent_strut = body_strut.computed;
                 parent_strut.style.letter_spacing = null;
@@ -7131,7 +7195,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // The current square color emitter needs an integral horizontal
     // edge; precise transparent text can still use the native px64 track.
     for (plans[0..count], geometry[0..count]) |plan, box| {
-        if (plan.solitary_inline_grid and plan.style.background_color != null and
+        if ((plan.solitary_inline_grid or plan.grid_item_at_start) and plan.style.background_color != null and
             box.horizontal != null and box.horizontal.?.width_px64 % layout.subpixels_per_px != 0)
             return error.UnsupportedInlineGridScope;
     }
@@ -7264,7 +7328,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 line.font.?.advance_64 > inner * layout.subpixels_per_px)
                 return error.UnsupportedClosedSelectTextFit;
         }
-        if (positioned_runs[i] != null and (box.line_count != 1 or
+        if (plan.clipped_initial_indent != null) {
+            if (box.line_count != 0 or (positioned_runs[i] != null and
+                (block.font == null or block.font.?.face.clipped_run_right_ink_64 == null)))
+                return error.UnsupportedTextIndent;
+        } else if (positioned_runs[i] != null and (box.line_count != 1 or
             next.lines[box.first_line].byte_start != 0 or next.lines[box.first_line].byte_end != block.text.len))
             return error.UnsupportedCapturedAsciiWrapping;
         if (block.font != null) {
@@ -7353,6 +7421,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .used_padding = box.resolved_percent_padding orelse block.padding orelse .{ .top = options.padding, .right = options.padding, .bottom = options.padding, .left = options.padding },
             .opacity = plan.style.opacity orelse 1,
             .underline = plan.style.text_decoration_line == .underline,
+            .underline_offset = plan.style.text_underline_offset orelse .auto,
+            .underline_thickness = plan.style.text_decoration_thickness orelse .auto,
             .underline_color = if (plan.style.text_decoration_color) |ink| switch (ink) {
                 .current_color => null,
                 .rgba => |color| color,
@@ -11370,7 +11440,8 @@ test "stock touch callout projection blanks only the exact audited inline spelli
     var archived_first = "-webkit-touch-callout:none".*;
     try std.testing.expectEqual(@as(usize, 1), try projectStockTouchCalloutBody(&archived_first));
     try cascade.checkArchiveInline(&archived_first);
-    try std.testing.expectError(error.UnsupportedProperty, cascade.checkArchiveInline("contain:content"));
+    // The containment property is now typed independently.
+    try cascade.checkArchiveInline("contain:content");
 }
 
 test "initial visibility selects real near layout and far intrinsic fallback without stale siblings" {
@@ -11403,7 +11474,31 @@ test "initial visibility selects real near layout and far intrinsic fallback wit
     try std.testing.expectEqual(@as(u32, 77), out.boxes[3].geometry.rect.height);
     try std.testing.expectEqual(@as(u32, 654), out.boxes[5].geometry.rect.y);
     opt.height = 200; // y=500 meets the exact viewport relevance edge.
-    try std.testing.expectError(error.UnsupportedContentVisibilityProximity,
-        buildWithPreferences(a, html, opt, prefs, null, &receipt, &out));
+    try std.testing.expectError(error.UnsupportedContentVisibilityProximity, buildWithPreferences(a, html, opt, prefs, null, &receipt, &out));
     try std.testing.expectEqual(@as(u32, 654), out.boxes[5].geometry.rect.y);
+}
+
+test "marker ancestry witness preserves real and encoded possible list origins" {
+    const alloc = std.testing.allocator;
+    const shape: cascade.MarkerAncestry = .{ .class = "prose", .list = "ol" };
+    for ([_]struct { html: []const u8, possible: bool }{
+        .{ .html = "<main class=prose><ol><li>Live</li></ol></main>", .possible = true },
+        .{ .html = "<main class=pr&#111;se><ol><li>Possible</li></ol></main>", .possible = true },
+        .{ .html = "<main class=prose><ul><li>Wrong list</li></ul></main><ol><li>Wrong ancestor</li></ol>", .possible = false },
+        .{ .html = "<main class=prose><ol></ol><li>Not nested</li></main>", .possible = false },
+        .{ .html = "<main><ol class=prose><li>Class only on the candidate list</li></ol></main>", .possible = false },
+    }) |control| {
+        const doc = try dom.parse(alloc, control.html, .{});
+        defer doc.deinit(alloc);
+        const indexes = try alloc.alloc(NodeInfo, doc.nodes.len);
+        defer alloc.free(indexes);
+        const previous = try alloc.alloc(?usize, doc.nodes.len);
+        defer alloc.free(previous);
+        var attrs: [64]cascade.Attribute = undefined;
+        var decoded: [512]u8 = undefined;
+        var buffer: AttributeBuffer = .{ .storage = &attrs, .decoded = &decoded };
+        try indexElements(control.html, null, doc, indexes, &buffer, previous, .none, false, null, false);
+        const index: Presence = .{ .nodes = indexes, .source = control.html, .archive_marker_topology = doc, .tags = .{} };
+        try std.testing.expectEqual(control.possible, Presence.markerAncestryPossible(&index, shape.class, shape.list));
+    }
 }
