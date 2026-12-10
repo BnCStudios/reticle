@@ -1,0 +1,9 @@
+/css/css-text/text-transform/text-transform-lowercase-101.xht
+/css/css-text/text-transform/text-transform-none-001.xht
+/css/css-text/text-transform/text-transform-uppercase-101.xht
+/css/css-text/white-space/break-spaces-newline-011.html
+/css/css-text/white-space/break-spaces-newline-012.html
+/css/css-text/white-space/break-spaces-newline-013.html
+/css/css-text/white-space/break-spaces-newline-014.html
+/css/css-text/white-space/break-spaces-newline-015.html
+/css/css-text/white-space/break-spaces-newline-016.html

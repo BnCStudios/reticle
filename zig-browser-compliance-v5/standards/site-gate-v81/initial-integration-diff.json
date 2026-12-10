@@ -1,0 +1,18 @@
+{
+  "baseline/observations.json": "85e61b7f04dd43322616282c25825788c2c64c267697b45501df7d5ee8ebc94c",
+  "baseline_renderer_sha256": "67052f06beda48e75b1b5ad6af9606ffa078819353df9d13be172e771b341ed9",
+  "candidate1/observations.json": "41f7a407d8d6446d349252c76ebaecfadd7da5298b5876637d75d8050c401f2b",
+  "candidate_renderer_sha256": "b9b03b9e8242b9dfd2cde0da214521f0f56aa0501b33e007e7c392a9bd8db820",
+  "counts": {
+    "desktop": {
+      "rejected": 10
+    }
+  },
+  "desktop_viewport": [
+    1280,
+    800
+  ],
+  "identical_result_rows": 10,
+  "new_frames": 0,
+  "original_observations_sha256": "70e40cd70ce9af4b8ed7c50723fe0709289f7a120a54b158f4d8396aa061ed01"
+}

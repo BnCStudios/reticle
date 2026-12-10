@@ -9,6 +9,9 @@ const Id = u16;
 const Allocator = std.mem.Allocator;
 const TemplateMode = enum { initial, body, table, table_body, row, column };
 pub const DocumentMode = enum { standards, limited_quirks, quirks };
+/// HTML tree-builder scripting state only. Both values are inert: no
+/// execution callback, resource loader, or navigation is part of this API.
+pub const ParserScripting = enum { disabled, enabled };
 const Phase = enum { before_head, head, after_head, body, after_body, frameset, after_frameset, after_after_frameset };
 pub const Namespace = enum { html, svg, math };
 pub const FragmentContext = struct { namespace: Namespace = .html, local_name: []const u8 };
@@ -193,7 +196,14 @@ pub const DocumentObservation = struct {
 /// Observe the parsed document mode and the one admitted document type.
 /// Public/system identifiers remain inert text; there is no DTD resolver.
 pub fn observeDocument(allocator: Allocator, source: []const u8, limits: Limits) !DocumentObservation {
-    var b = try buildDocument(allocator, source, limits, true, true, true);
+    return observeDocumentWithParserScripting(allocator, source, limits, .disabled);
+}
+
+/// A separate parser-only observation for mode-sensitive markup, e.g.
+/// noscript. Documents that depend on executed scripts for their final tree
+/// must be handled separately; this function never executes those scripts.
+pub fn observeDocumentWithParserScripting(allocator: Allocator, source: []const u8, limits: Limits, scripting: ParserScripting) !DocumentObservation {
+    var b = try buildDocumentWithParserScripting(allocator, source, limits, true, true, true, scripting);
     defer b.deinit();
     const doctype: ?DoctypeObservation = if (b.doctype) |d| .{
         .name = try std.ascii.allocLowerString(allocator, try Builder.normalizeMetadata(allocator, d.name)),
@@ -206,9 +216,13 @@ pub fn observeDocument(allocator: Allocator, source: []const u8, limits: Limits)
 }
 
 fn buildDocument(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool) !Builder {
+    return buildDocumentWithParserScripting(allocator, source, limits, detailed, retain_comments, retain_instructions, .disabled);
+}
+
+fn buildDocumentWithParserScripting(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool, scripting: ParserScripting) !Builder {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
-    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions };
+    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting };
     errdefer b.deinit();
     b.html = try b.insert(null, null, .element, "html", .html);
     try b.push(b.html);
@@ -246,6 +260,7 @@ const Builder = struct {
     has_selected_content: bool = false,
     retain_comments: bool = false,
     retain_instructions: bool = false,
+    parser_scripting: ParserScripting = .disabled,
     authored_html_start: bool = false,
     temporary_head: bool = false,
     document_after_html: bool = false,
@@ -569,7 +584,7 @@ const Builder = struct {
             if (!t.creates_node) return;
             if (self.retain_comments) return self.retainMetadata(t.value, null);
         }
-        if (self.phase == .head and self.inHeadNoscript()) {
+        if (self.parser_scripting == .disabled and self.phase == .head and self.inHeadNoscript()) {
             // In this inert builder scripting is disabled. Head noscript
             // permits only the head metadata subset; unsupported starts
             // are reprocessed after the noscript is implicitly closed.
@@ -1153,7 +1168,7 @@ const Builder = struct {
                 }
             }
             if (self.phase == .body and eq(name, "a")) try self.closePriorAnchor();
-            if (self.phase == .body and !ruby_annotation and !inBodyBlockStart(name) and !one(name, &.{ "caption", "col", "colgroup", "dt", "dd", "form", "li", "listing", "plaintext", "pre", "base", "basefont", "bgsound", "link", "meta", "noframes", "script", "style", "title", "table", "tbody", "td", "template", "tfoot", "th", "thead", "tr" })) {
+            if (self.phase == .body and !ruby_annotation and !self.isEnabledNoscript(name) and !inBodyBlockStart(name) and !one(name, &.{ "caption", "col", "colgroup", "dt", "dd", "form", "li", "listing", "plaintext", "pre", "base", "basefont", "bgsound", "link", "meta", "noframes", "script", "style", "title", "table", "tbody", "td", "template", "tfoot", "th", "thead", "tr" })) {
                 try self.reconstruct();
             }
             if (self.phase == .body and eq(name, "nobr")) {
@@ -1185,11 +1200,15 @@ const Builder = struct {
             self.scanner.enterText(.rcdata, name);
         } else if (eq(name, "script")) {
             self.scanner.enterText(.script, name);
-        } else if (one(name, &.{ "style", "xmp", "iframe", "noembed", "noframes" })) {
+        } else if (self.isEnabledNoscript(name) or one(name, &.{ "style", "xmp", "iframe", "noembed", "noframes" })) {
             self.scanner.enterText(.rawtext, name);
         } else if (eq(name, "plaintext")) {
             self.scanner.enterText(.plaintext, name);
         }
+    }
+
+    fn isEnabledNoscript(self: *const Builder, name: []const u8) bool {
+        return self.parser_scripting == .enabled and eq(name, "noscript");
     }
 
     fn inputIsHidden(self: *const Builder, id: Id) bool {

@@ -25,6 +25,8 @@ pub const Index = struct {
     stock_chromium_datetime_hosts_absent: bool = false,
     stock_chromium_inner_spin_hosts_absent: bool = false,
     stock_html_type_search_absent: bool = false,
+    stock_html_type_color_absent: bool = false,
+    stock_html_type_file_absent: bool = false,
     /// Optional immutable HTML first-frame evidence, never a partial DOM.
     /// Return true for names whose global absence cannot be established.
     containsAttributeName: ?*const fn (*const anyopaque, []const u8) bool = null,
@@ -77,6 +79,7 @@ pub const TypeAnchors = struct {
         nav,
         ol,
         pre,
+        progress,
         samp,
         section,
         select,
@@ -84,6 +87,7 @@ pub const TypeAnchors = struct {
         span,
         strong,
         sub,
+        summary,
         sup,
         textarea,
         time,
@@ -92,6 +96,10 @@ pub const TypeAnchors = struct {
     };
 
     pub fn fromStaticHtml(source: []const u8) TypeAnchors {
+        return fromStaticHtmlWithExplicitControls(source, false);
+    }
+
+    pub fn fromStaticHtmlWithExplicitControls(source: []const u8, control_anchors: bool) TypeAnchors {
         // The certificate's start-of-document check disallows alternative
         // encodings/BOM. Invalid UTF-8 or NULs disable this proof altogether
         // rather than assuming tokenizer replacement behavior.
@@ -103,7 +111,9 @@ pub const TypeAnchors = struct {
             // Treat legacy isindex opener as a possible input source even
             // though contemporary HTML does not synthesize an input for it.
             const legacy_input = comptime std.mem.eql(u8, field, "input");
-            if (direct or (legacy_input and std.ascii.findIgnoreCase(source, "<isindex") != null))
+            const scoped_control = comptime std.mem.eql(u8, field, "summary") or std.mem.eql(u8, field, "progress");
+            if (direct or (scoped_control and !control_anchors) or
+                (legacy_input and std.ascii.findIgnoreCase(source, "<isindex") != null))
                 result.candidates |= @as(u64, 1) << i;
         }
         return result;
@@ -172,6 +182,13 @@ pub fn definitelyAbsentWithoutDatetimeHosts(selector: []const u8, index: Index) 
 pub fn definitelyAbsentWithoutInnerSpinHosts(selector: []const u8, index: Index) bool {
     var disabled = index;
     disabled.stock_chromium_inner_spin_hosts_absent = false;
+    return definitelyAbsent(selector, disabled);
+}
+
+pub fn definitelyAbsentWithoutFileOrColorHosts(selector: []const u8, index: Index) bool {
+    var disabled = index;
+    disabled.stock_html_type_file_absent = false;
+    disabled.stock_html_type_color_absent = false;
     return definitelyAbsent(selector, disabled);
 }
 
@@ -493,7 +510,11 @@ const Parser = struct {
                         }
                         if (name_start == start + 2 and
                             ((self.index.stock_chromium_datetime_hosts_absent and datetime_hosts.knownDatetimePart(name)) or
-                                (self.index.stock_chromium_inner_spin_hosts_absent and std.ascii.eqlIgnoreCase(name, "-webkit-inner-spin-button"))))
+                                (self.index.stock_chromium_inner_spin_hosts_absent and std.ascii.eqlIgnoreCase(name, "-webkit-inner-spin-button")) or
+                                (self.index.stock_html_type_search_absent and std.ascii.eqlIgnoreCase(name, "-webkit-search-decoration")) or
+                                (self.index.stock_html_type_color_absent and std.ascii.eqlIgnoreCase(name, "-webkit-color-swatch-wrapper")) or
+                                (self.index.stock_html_type_file_absent and
+                                    (std.ascii.eqlIgnoreCase(name, "-webkit-file-upload-button") or std.ascii.eqlIgnoreCase(name, "file-selector-button")))))
                         {
                             self.skipSpace();
                             return switch (self.peek()) {
@@ -793,4 +814,16 @@ test "only closed terminal stock Chromium datetime parts borrow a host absence p
         "::-webkit-datetime-edit-day-field p",     "p::-webkit-datetime-edit-day-field",
         "::-webkit-datetime-edit-\\64 ay-field",   ":not(::-webkit-datetime-edit-day-field)",
     }) |value| try std.testing.expect(!definitelyAbsent(value, index));
+}
+
+test "summary and progress DOM elements require authored opener bytes" {
+    const missing = TypeAnchors.fromStaticHtmlWithExplicitControls("<!doctype html><details>Anonymous UA label</details>", true);
+    try std.testing.expect(!missing.couldContain("summary"));
+    try std.testing.expect(!missing.couldContain("progress"));
+    const present = TypeAnchors.fromStaticHtmlWithExplicitControls("<!doctype html><details><SUMMARY>Explicit</summary></details><!-- <progress> -->", true);
+    try std.testing.expect(present.couldContain("summary"));
+    try std.testing.expect(present.couldContain("progress")); // overapproximate uncertain source, never remove
+    try std.testing.expect(TypeAnchors.fromStaticHtmlWithExplicitControls("<!doctype html>\x00", true).couldContain("summary"));
+    try std.testing.expect(TypeAnchors.fromStaticHtml("<!doctype html>").couldContain("summary"));
+    try std.testing.expect(TypeAnchors.fromStaticHtml("<!doctype html>").couldContain("progress"));
 }

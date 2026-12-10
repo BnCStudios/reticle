@@ -1,0 +1,230 @@
+{
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "authored_sha256": "300d12254f1574c30ec0ecb52144a8c753421edc361a306c2e5bb05844079cb3",
+  "authored": [
+    {
+      "case": "outer-named",
+      "inferred_query": "true",
+      "computed": {
+        "outer": {
+          "rect": [
+            0,
+            0,
+            320,
+            90
+          ],
+          "color": "rgb(100, 164, 203)",
+          "name": "gauge"
+        },
+        "inner": {
+          "rect": [
+            0,
+            0,
+            160,
+            55
+          ],
+          "color": "rgb(142, 188, 158)",
+          "name": "other"
+        },
+        "target": {
+          "rect": [
+            0,
+            0,
+            80,
+            24
+          ],
+          "color": "rgb(30, 160, 70)",
+          "name": "none"
+        },
+        "neighbor": {
+          "rect": [
+            0,
+            90,
+            53,
+            22
+          ],
+          "color": "rgb(240, 200, 80)",
+          "name": "none"
+        }
+      },
+      "hit_at_65_10": "target",
+      "rgb_sha256": "7506fd06a8687a11a82721b73f85d4d2052bfd7c8adf93a2c4c1413ed589bcb3"
+    },
+    {
+      "case": "inner-named",
+      "inferred_query": "false",
+      "computed": {
+        "outer": {
+          "rect": [
+            0,
+            0,
+            320,
+            90
+          ],
+          "color": "rgb(100, 164, 203)",
+          "name": "gauge"
+        },
+        "inner": {
+          "rect": [
+            0,
+            0,
+            160,
+            55
+          ],
+          "color": "rgb(142, 188, 158)",
+          "name": "gauge"
+        },
+        "target": {
+          "rect": [
+            0,
+            0,
+            50,
+            24
+          ],
+          "color": "rgb(180, 70, 190)",
+          "name": "none"
+        },
+        "neighbor": {
+          "rect": [
+            0,
+            90,
+            53,
+            22
+          ],
+          "color": "rgb(240, 200, 80)",
+          "name": "none"
+        }
+      },
+      "hit_at_65_10": "inner",
+      "rgb_sha256": "e62f7e4bebfea4a8206b1ac6a26a28b5d56f3e484ede5274175712c442baea3d"
+    },
+    {
+      "case": "neither-named",
+      "inferred_query": "unknown",
+      "computed": {
+        "outer": {
+          "rect": [
+            0,
+            0,
+            320,
+            90
+          ],
+          "color": "rgb(100, 164, 203)",
+          "name": "other"
+        },
+        "inner": {
+          "rect": [
+            0,
+            0,
+            160,
+            55
+          ],
+          "color": "rgb(142, 188, 158)",
+          "name": "other"
+        },
+        "target": {
+          "rect": [
+            0,
+            0,
+            30,
+            24
+          ],
+          "color": "rgb(20, 40, 60)",
+          "name": "none"
+        },
+        "neighbor": {
+          "rect": [
+            0,
+            90,
+            53,
+            22
+          ],
+          "color": "rgb(240, 200, 80)",
+          "name": "none"
+        }
+      },
+      "hit_at_65_10": "inner",
+      "rgb_sha256": "8f2158ec56286d43ade9baf4f70103b45142f1cde59c844036ef67f805f67903"
+    },
+    {
+      "case": "outer-restored",
+      "inferred_query": "true",
+      "computed": {
+        "outer": {
+          "rect": [
+            0,
+            0,
+            320,
+            90
+          ],
+          "color": "rgb(100, 164, 203)",
+          "name": "gauge"
+        },
+        "inner": {
+          "rect": [
+            0,
+            0,
+            160,
+            55
+          ],
+          "color": "rgb(142, 188, 158)",
+          "name": "other"
+        },
+        "target": {
+          "rect": [
+            0,
+            0,
+            80,
+            24
+          ],
+          "color": "rgb(30, 160, 70)",
+          "name": "none"
+        },
+        "neighbor": {
+          "rect": [
+            0,
+            90,
+            53,
+            22
+          ],
+          "color": "rgb(240, 200, 80)",
+          "name": "none"
+        }
+      },
+      "hit_at_65_10": "target",
+      "rgb_sha256": "7506fd06a8687a11a82721b73f85d4d2052bfd7c8adf93a2c4c1413ed589bcb3"
+    }
+  ],
+  "original_harness": [
+    {
+      "path": "css/css-conditional/container-queries/size-container-writing-mode-change.html",
+      "blob": "33047dbb7584cacd3219fe7e32d622976be21aba",
+      "subtests": [
+        "PassInitial horizontal writing-modeAsserts runPassassert_equals(\"rgb(255, 0, 0)\", \"rgb(255, 0, 0)\")\n    at Test.<anonymous> ( /css/css-conditional/container-queries/size-container-writing-mode-change.html:29:5)",
+        "PassVertical writing-mode changes logical query evaluationAsserts runPassassert_equals(\"rgb(0, 128, 0)\", \"rgb(0, 128, 0)\")\n    at Test.<anonymous> ( /css/css-conditional/container-queries/size-container-writing-mode-change.html:34:5)"
+      ],
+      "engine": "Chromium only"
+    },
+    {
+      "path": "css/css-conditional/container-queries/query-container-name.html",
+      "blob": "615ffe8d0f135fe94d11564131d7144149f34db2",
+      "subtests": [
+        "Passmatch closest named containerAsserts runPassassert_equals(\"yes\", \"yes\")\n    at Test.<anonymous> ( /css/css-conditional/container-queries/query-container-name.html:25:5)",
+        "Passmatch ancestor named containerAsserts runPassassert_equals(\"yes\", \"yes\")\n    at Test.<anonymous> ( /css/css-conditional/container-queries/query-container-name.html:29:5)",
+        "Passno match for unused container nameAsserts runPassassert_equals(\"no\", \"no\")\n    at Test.<anonymous> ( /css/css-conditional/container-queries/query-container-name.html:33:5)",
+        "Passmatch named container in shadowAsserts runPassassert_equals(\"yes\", \"yes\")\n    at Test.<anonymous> ( /css/css-conditional/container-queries/query-container-name.html:58:5)",
+        "Passmatch named container in outer scopeAsserts runPassassert_equals(\"yes\", \"yes\")\n    at Test.<anonymous> ( /css/css-conditional/container-queries/query-container-name.html:62:5)"
+      ],
+      "engine": "Chromium only"
+    }
+  ],
+  "credit": false,
+  "native": {
+    "sha256": "d65f1cdc8b463298619f3833927ced8d9ef7c629bf43ce5410a15a106bd00fa1",
+    "document": "authored case initial revision",
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": "CSS admission did not certify the frame: UncertifiedStylesheet\nzig-styled-browser: UncertifiedStylesheet\n"
+  }
+}

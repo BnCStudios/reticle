@@ -21,6 +21,7 @@ pub const Receipt = struct {
     rules_requiring_datetime_host_absence: usize = 0,
     rules_requiring_inner_spin_host_absence: usize = 0,
     rules_requiring_search_type_absence: usize = 0,
+    rules_requiring_file_or_color_host_absence: usize = 0,
     rules_requiring_attribute_name_absence: usize = 0,
     rules_requiring_initial_pointer_absence: usize = 0,
     selector_branches_pruned_for_initial_pointer: usize = 0,
@@ -86,6 +87,8 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         index.stock_chromium_datetime_hosts_absent = false;
         index.stock_chromium_inner_spin_hosts_absent = false;
         index.stock_html_type_search_absent = false;
+        index.stock_html_type_color_absent = false;
+        index.stock_html_type_file_absent = false;
     }
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
@@ -177,6 +180,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             if (!reach.definitelyAbsentWithoutDatetimeHosts(selector, index)) receipt.rules_requiring_datetime_host_absence += 1;
             if (!reach.definitelyAbsentWithoutInnerSpinHosts(selector, index)) receipt.rules_requiring_inner_spin_host_absence += 1;
             if (!reach.definitelyAbsentWithoutHtmlTypeSearch(selector, index)) receipt.rules_requiring_search_type_absence += 1;
+            if (!reach.definitelyAbsentWithoutFileOrColorHosts(selector, index)) receipt.rules_requiring_file_or_color_host_absence += 1;
             if (receipt.absent_count < receipt.absent.len) {
                 receipt.absent[receipt.absent_count] = trace;
                 receipt.absent_count += 1;

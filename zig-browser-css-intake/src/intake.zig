@@ -2056,8 +2056,8 @@ const Presence = struct {
         try map.put(allocator, value, {});
     }
 
-    fn init(allocator: std.mem.Allocator, nodes: []const NodeInfo, source: []const u8, recovered: bool) !Presence {
-        var self: Presence = .{ .nodes = nodes, .tags = certified.TypeAnchors.fromStaticHtml(source), .source = source, .recovered = recovered };
+    fn init(allocator: std.mem.Allocator, nodes: []const NodeInfo, source: []const u8, recovered: bool, control_anchors: bool) !Presence {
+        var self: Presence = .{ .nodes = nodes, .tags = certified.TypeAnchors.fromStaticHtmlWithExplicitControls(source, control_anchors), .source = source, .recovered = recovered };
         for (nodes) |node| {
             const element = node.element orelse continue;
             for (element.classes) |class| try add(allocator, &self.classes, &self.classes_unknown, class);
@@ -2800,7 +2800,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 return error.UnprovenContainerFrame;
         }
         const proof_alloc = proof_storage.allocator();
-        const selector_index = try Presence.init(proof_alloc, indexes, source, false);
+        const selector_index = try Presence.init(proof_alloc, indexes, source, false, false);
         const compiled = try collector.collect(proof_alloc, raw, .{
             .generation = prefs.authored_container_generation.?,
             .width = options.width,
@@ -2850,7 +2850,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             return error.UncertifiedStylesheet;
         }
         const proof_allocator = proof_storage.allocator();
-        const selector_index = try Presence.init(proof_allocator, indexes, source, prefs.recovered_static_html or prefs.recovered_static_xhtml);
+        const selector_index = try Presence.init(proof_allocator, indexes, source, prefs.recovered_static_html or prefs.recovered_static_xhtml, prefs.reference_runtime == .chromium_158_linux_headless_stock and
+            prefs.scroll_behavior == .static_fixed_offset and
+            prefs.body_geometry == .standards_block_fixture and attrs == null and
+            initialFocusAbsent(prefs, source));
         const styles = try proof_allocator.alloc([]const u8, indexes.len);
         var count: usize = 0;
         for (indexes) |entry| if (entry.attrs.style) |style_attr| {
@@ -2872,6 +2875,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .stock_html_type_search_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 @import("search_type_absence.zig").definitelyAbsent(source),
+            .stock_html_type_color_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
+                @import("search_type_absence.zig").definitelyAbsentForControl(source, .color),
+            .stock_html_type_file_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
+                @import("search_type_absence.zig").definitelyAbsentForControl(source, .file),
             // Explicit fresh, script-disabled, top-level fixed frame only.
             // Do not infer immutable HTML membership for XML/recovered or
             // mutable documents. The byte bound caps each proof lookup.
@@ -6733,4 +6742,54 @@ test "stock projected search cancel part still refuses reachable source hosts" {
     receipt = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base ++ "<p>Other</p>", body_fixture_options, portable, loader, &receipt, &frame));
     try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+}
+
+test "stock bare form parts require the matching typed host to be proven absent" {
+    const base = "<!doctype html><link rel=stylesheet href=local.css>";
+    const Fixture = struct {
+        sheet: []const u8,
+        fn load(ctx: *anyopaque, href: []const u8, room: usize) anyerror![]const u8 {
+            if (!std.mem.eql(u8, href, "local.css")) return error.UnlistedFixture;
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            if (self.sheet.len > room) return error.StylesheetLimit;
+            return self.sheet;
+        }
+    };
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+    };
+    const cases = [_]struct { part: []const u8, live: []const u8, needs_search: bool = false }{
+        .{ .part = "::-webkit-search-decoration", .live = "search", .needs_search = true },
+        .{ .part = "::-webkit-color-swatch-wrapper", .live = "color" },
+        .{ .part = "::-webkit-file-upload-button", .live = "file" },
+        .{ .part = "::file-selector-button", .live = "file" },
+    };
+    inline for (cases) |row| {
+        var fixture: Fixture = .{ .sheet = "p{color:red}" ++ row.part ++ "{-webkit-appearance:none}" };
+        const loader: StylesheetLoader = .{ .ctx = &fixture, .load = Fixture.load };
+        var frame: Frame = .{};
+        var receipt: Certification = .{};
+        try buildWithPreferences(a, base ++ "<p>Prior</p>", body_fixture_options, prefs, loader, &receipt, &frame);
+        try std.testing.expectEqual(@as(usize, 1), if (row.needs_search) receipt.rules_requiring_search_type_absence else receipt.rules_requiring_file_or_color_host_absence);
+        for ([_][]const u8{
+            base ++ "<input type=" ++ row.live ++ ">",
+            base ++ "<input type=text type=" ++ row.live ++ ">",
+            base ++ "<input type='s&#101;arch'>",
+            base ++ "<input type=text autofocus>",
+            base ++ "<template shadowrootmode=open></template>",
+        }) |live| {
+            receipt = .{};
+            try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, live, body_fixture_options, prefs, loader, &receipt, &frame));
+            try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+        }
+        var portable = prefs;
+        portable.reference_runtime = .unspecified;
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base ++ "<p>Portable</p>", body_fixture_options, portable, loader, &receipt, &frame));
+        try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
+    }
 }

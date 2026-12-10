@@ -100,6 +100,7 @@ pub const CallableRef = struct {
     const reflect_native_base: u16 = 0xb000;
     const collection_native_base: u16 = 0xc000;
     const uri_native_base: u16 = 0xd000;
+    const boxed_value_native_base: u16 = 0xe000;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -2362,6 +2363,10 @@ const Parser = struct {
             try self.charge(true);
             return self.objectIntrinsic(native, receiver, args);
         }
+        if (ref.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base)) |native| {
+            try self.charge(true);
+            return self.primitiveBoxMethod(native.constructor(), receiver, .valueOf, args);
+        }
         if (ref.methodAs(ArrayMember, CallableRef.array_native_base)) |native| {
             try self.charge(true);
             return self.arrayMember(try self.arrayReceiver(receiver), native, args);
@@ -3061,6 +3066,31 @@ const Parser = struct {
 
     const BoxConstructor = enum { Number, Boolean, String, Object };
     const BoxMethod = enum { valueOf, toString };
+
+    const BoxedValueOf = enum {
+        Number,
+        Boolean,
+        String,
+
+        fn constructor(op: BoxedValueOf) BoxConstructor {
+            return switch (op) {
+                .Number => .Number,
+                .Boolean => .Boolean,
+                .String => .String,
+            };
+        }
+    };
+
+    fn boxedValueMethod(self: *Parser, ref: heap.Ref) Error!Value {
+        const primitive = (try self.state.objects.boxedPrimitive(ref)) orelse return error.UnsupportedSyntax;
+        const op: BoxedValueOf = switch (primitive) {
+            .number => .Number,
+            .boolean => .Boolean,
+            .string => .String,
+            else => return error.UnsupportedSyntax,
+        };
+        return .{ .callable = CallableRef.method(BoxedValueOf, op, CallableRef.boxed_value_native_base) };
+    }
     const CoercionHint = enum { number, string };
 
     fn boxedConstructor(name: []const u8) ?BoxConstructor {
@@ -3771,7 +3801,7 @@ const Parser = struct {
         for (order) |name| {
             const p: Property = .{ .object = ref, .key = try heap.Key.fromAscii(name) };
             if (try self.locateProperty(p, false)) |prop| native: {
-                if (try self.hasVirtualPrimitiveString(ref, prop)) break :native;
+                if (try self.hasVirtualPrimitiveMethod(ref, prop)) break :native;
                 const method = if (!prop.accessor) prop.value else if (prop.getter == .undefined) .undefined else try self.callFunction(prop.getter.callable, &.{}, value);
                 if (method != .callable) continue;
                 const converted = try self.callFunction(method.callable, &.{}, value);
@@ -3868,7 +3898,7 @@ const Parser = struct {
         const methods = [_][]const u8{ "valueOf", "toString" };
         for (methods, 0..) |name, index| {
             if (try self.locateProperty(.{ .object = ref, .key = try heap.Key.fromAscii(name) }, false)) |located| native: {
-                if (try self.hasVirtualPrimitiveString(ref, located)) break :native;
+                if (try self.hasVirtualPrimitiveMethod(ref, located)) break :native;
                 const own = located.value;
                 if (own != .callable) continue;
                 const converted = try self.callFunction(own.callable, &.{}, value);
@@ -4012,9 +4042,6 @@ const Parser = struct {
                     if (kind != .Object) {
                         if (std.meta.stringToEnum(BoxMethod, method)) |intrinsic|
                             return try self.primitiveBoxMethod(kind, first, intrinsic, args[@min(1, args.len)..]);
-                    } else if (std.mem.eql(u8, method, "valueOf")) {
-                        if (first == .undefined or first == .null or args.len == 0) return try self.raiseNative(.TypeError);
-                        return try self.makeBox(.Object, args[0..1]);
                     }
                 }
             }
@@ -4344,7 +4371,7 @@ const Parser = struct {
             const key = try heap.Key.fromAscii(method);
             const place: Property = .{ .object = owner, .key = key };
             if (try self.locateProperty(place, false)) |part| native: {
-                if (try self.hasVirtualPrimitiveString(owner, part)) break :native;
+                if (try self.hasVirtualPrimitiveMethod(owner, part)) break :native;
                 const f = try self.getLocated(part, owner);
                 if (f != .callable) continue;
                 const result = try self.callFunction(f.callable, &.{}, object);
@@ -4380,7 +4407,7 @@ const Parser = struct {
         return self.propertyKey(key);
     }
 
-    const ObjectIntrinsic = enum { Object, Array, hasOwnProperty, propertyIsEnumerable, isPrototypeOf, toString };
+    const ObjectIntrinsic = enum { Object, Array, hasOwnProperty, propertyIsEnumerable, isPrototypeOf, toString, valueOf };
 
     fn objectTag(self: *Parser, receiver: Value) Error![]const u8 {
         return switch (receiver) {
@@ -4431,11 +4458,17 @@ const Parser = struct {
         return .{ .string = result };
     }
 
-    fn hasVirtualPrimitiveString(self: *Parser, receiver: heap.Ref, present: LocatedProperty) Error!bool {
-        if (present.accessor or present.value != .callable or
-            present.value.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) != .toString) return false;
+    fn hasVirtualPrimitiveMethod(self: *Parser, receiver: heap.Ref, present: LocatedProperty) Error!bool {
+        if (present.accessor or present.value != .callable) return false;
+        const operation = present.value.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base) orelse return false;
         const root = self.state.object_prototype orelse return false;
-        return present.owner.identity(root) and (try self.state.objects.boxedPrimitive(receiver) != null or
+        if (!present.owner.identity(root)) return false;
+        // A default wrapper still has its distinct primitive prototype
+        // conversion methods above Object.prototype.
+        if (operation == .valueOf)
+            return (try self.state.objects.prototype(receiver)) == .standard and
+                (try self.state.objects.boxedPrimitive(receiver)) != null;
+        return operation == .toString and ((try self.state.objects.boxedPrimitive(receiver)) != null or
             try self.state.objects.errorClass(receiver) != null);
     }
     const PrototypeRoots = struct { object: bool = false, array: bool = false };
@@ -4446,6 +4479,11 @@ const Parser = struct {
             .Object => self.makeBox(.Object, args),
             .Array => self.makeArray(args, true),
             .toString => self.objectBaseString(receiver),
+            .valueOf => switch (receiver) {
+                .undefined, .null => self.raiseNative(.TypeError),
+                .object, .callable => receiver,
+                else => .{ .object = try self.state.objects.createBox(receiver) },
+            },
             .hasOwnProperty, .propertyIsEnumerable => blk: {
                 const ref = try self.arrayReceiver(receiver);
                 const key = try self.propertyKey(first);
@@ -4497,6 +4535,7 @@ const Parser = struct {
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("propertyIsEnumerable"), intrinsicObject(.propertyIsEnumerable));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("isPrototypeOf"), intrinsicObject(.isPrototypeOf));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("toString"), intrinsicObject(.toString));
+        try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("valueOf"), intrinsicObject(.valueOf));
         self.state.object_prototype = ref;
         return ref;
     }
@@ -4627,6 +4666,11 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "propertyIsEnumerable")) return intrinsicObject(.propertyIsEnumerable);
             if (std.mem.eql(u8, name, "isPrototypeOf")) return intrinsicObject(.isPrototypeOf);
             if (std.mem.eql(u8, name, "toString")) return intrinsicObject(.toString);
+            if (std.mem.eql(u8, name, "valueOf")) {
+                if ((try self.state.objects.prototype(p.object)) == .standard and
+                    (try self.state.objects.boxedPrimitive(p.object)) != null) return try self.boxedValueMethod(p.object);
+                return intrinsicObject(.valueOf);
+            }
             if (std.mem.eql(u8, name, "constructor")) return intrinsicObject(.Object);
         }
         return null;
@@ -4658,7 +4702,11 @@ const Parser = struct {
     }
 
     fn propertyGet(self: *Parser, p: Property) Error!Value {
-        if (try self.locateProperty(p, false)) |present| return self.getLocated(present, p.object);
+        if (try self.locateProperty(p, false)) |present| {
+            if (p.key == .name and std.mem.eql(u8, p.key.name.slice(), "valueOf") and
+                try self.hasVirtualPrimitiveMethod(p.object, present)) return self.boxedValueMethod(p.object);
+            return self.getLocated(present, p.object);
+        }
         if (try self.collectionSizeBrand(p)) |brand| {
             const collection = self.state.collections[p.object.slot] orelse return self.raiseNative(.TypeError);
             if (collection.brand != brand) return self.raiseNative(.TypeError);
@@ -6574,11 +6622,24 @@ const Parser = struct {
                     }
                     if (receiver.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |native| {
                         if (key.isLength()) {
-                            receiver = .{ .number = if (native == .toString) 0 else 1 };
+                            receiver = .{ .number = if (native == .toString or native == .valueOf) 0 else 1 };
                         } else if (std.mem.eql(u8, key.name.slice(), "name")) {
                             receiver = .{ .string = try String.init(@tagName(native)) };
-                        } else if (std.mem.eql(u8, key.name.slice(), "prototype") and (native == .Object or native == .Array)) {
-                            receiver = .{ .object = try self.prototypeRoot(if (native == .Object) .ordinary else .array) };
+                        } else if (std.mem.eql(u8, key.name.slice(), "prototype")) {
+                            receiver = if (native == .Object or native == .Array)
+                                .{ .object = try self.prototypeRoot(if (native == .Object) .ordinary else .array) }
+                            else
+                                .undefined;
+                        } else return error.UnsupportedSyntax;
+                        continue;
+                    }
+                    if (receiver.callable.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base) != null) {
+                        if (key.isLength()) {
+                            receiver = .{ .number = 0 };
+                        } else if (std.mem.eql(u8, key.name.slice(), "name")) {
+                            receiver = .{ .string = try String.init("valueOf") };
+                        } else if (std.mem.eql(u8, key.name.slice(), "prototype")) {
+                            receiver = .undefined;
                         } else return error.UnsupportedSyntax;
                         continue;
                     }
@@ -9610,4 +9671,21 @@ test "Object.prototype.toString uses receiver brands independent of constructor 
     , null);
     try std.testing.expect(result.boolean);
     try std.testing.expectError(error.UnsupportedSyntax, state.run("Object.prototype.toString.call(Object.create(Map.prototype));", null));
+}
+
+test "Object.prototype.valueOf preserves receiver identity and distinct wrapper methods" {
+    var vm: State = .{};
+    const result = try vm.run(
+        "const method=Object.prototype.valueOf;const o={x:1};" ++
+            "const wrapper=new Object('bees');const unbox=wrapper.valueOf;" ++
+            "const inherited=Object.create({valueOf:function(){return 9;}});" ++
+            "function ordinary(){}" ++
+            "o.valueOf()===o&&method.call(o)===o&&method.call(ordinary)===ordinary&&" ++
+            "method.call(wrapper)===wrapper&&unbox!==method&&unbox.call(wrapper)==='bees'&&" ++
+            "inherited.valueOf()===9&&method.name==='valueOf'&&method.length===0&&method.prototype===undefined;",
+        null,
+    );
+    try std.testing.expect(result == .boolean and result.boolean);
+    const bad = try vm.run("let rejected=false;try{Object.prototype.valueOf.call(null);}catch(e){rejected=e instanceof TypeError;}rejected;", null);
+    try std.testing.expect(bad == .boolean and bad.boolean);
 }

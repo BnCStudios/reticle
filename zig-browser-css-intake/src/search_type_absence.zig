@@ -1,4 +1,4 @@
-//! Exact type=search absence over original immutable HTML bytes. Not an
+//! Exact form-control type absence over original immutable HTML bytes. Not an
 //! HTML tokenizer, CSS evaluator, or evidence about effective input types.
 const std = @import("std");
 const ws = " \t\r\n\x0c";
@@ -9,7 +9,9 @@ fn space(c: u8) bool {
     return std.mem.indexOfScalar(u8, ws, c) != null;
 }
 
-fn possibleSearchValue(suffix: []const u8) bool {
+pub const ControlType = enum { search, color, file };
+
+fn possibleTypeValue(suffix: []const u8, wanted: ControlType) bool {
     // A type attribute's raw name is ASCII-case-insensitively "type".
     // After the name the tokenizer either encounters HTML space / '='
     // or there can be no nonempty type value on this lexical candidate.
@@ -33,7 +35,7 @@ fn possibleSearchValue(suffix: []const u8) bool {
         if (!(std.ascii.isAlphanumeric(c) or c == '-' or c == '_' or c == '/' or
             c == ':' or c == '.' or c == '+')) return true;
     }
-    return std.ascii.eqlIgnoreCase(candidate, "search");
+    return std.ascii.eqlIgnoreCase(candidate, @tagName(wanted));
 }
 
 /// Call only for a validated, scripts-off, fixed top-level HTML frame.
@@ -42,6 +44,10 @@ fn possibleSearchValue(suffix: []const u8) bool {
 /// an optimization. The raw scan catches duplicate/hidden authored type
 /// text and does not assume that selector matching uses input.type.
 pub fn definitelyAbsent(source: []const u8) bool {
+    return definitelyAbsentForControl(source, .search);
+}
+
+pub fn definitelyAbsentForControl(source: []const u8, wanted: ControlType) bool {
     if (source.len == 0 or source.len > max_source or !std.unicode.utf8ValidateSlice(source) or
         std.mem.indexOfScalar(u8, source, 0) != null or
         std.ascii.findIgnoreCase(source, "shadowroot") != null or
@@ -49,7 +55,7 @@ pub fn definitelyAbsent(source: []const u8) bool {
     var tail = source;
     var budget: usize = max_candidates;
     while (std.ascii.findIgnoreCase(tail, "type")) |at| {
-        if (budget == 0 or possibleSearchValue(tail[at + "type".len ..])) return false;
+        if (budget == 0 or possibleTypeValue(tail[at + "type".len ..], wanted)) return false;
         budget -= 1;
         tail = tail[at + 1 ..];
     }
@@ -68,4 +74,13 @@ test "input effective type and existence of unrelated type values are not used a
         "<template shadowrootmode=open></template>", "<input type=search>\x00",      "<input type=\"s\\earch\">",
         "<isindex>",
     }) |source| try std.testing.expect(!definitelyAbsent(source));
+}
+
+test "color and file absence retain live or ambiguous authored types" {
+    inline for (.{ ControlType.color, ControlType.file }) |kind| {
+        try std.testing.expect(definitelyAbsentForControl("<input type=text><button type=submit>", kind));
+        try std.testing.expect(!definitelyAbsentForControl("<input type=" ++ @tagName(kind) ++ ">", kind));
+        try std.testing.expect(!definitelyAbsentForControl("<input type=text type=" ++ @tagName(kind) ++ ">", kind));
+        try std.testing.expect(!definitelyAbsentForControl("<input type='&#102;ile'>", kind));
+    }
 }
