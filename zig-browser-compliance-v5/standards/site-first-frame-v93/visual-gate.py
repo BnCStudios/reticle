@@ -16,6 +16,10 @@ PINNED = {
         "navigation": (0,0,1280,95), "hero": (0,95,1280,560), "content": (0,560,1280,800),
     },
 }
+PINNED["https://tailwindcss.com/docs/installation/using-vite"] = {
+    "navigation": (0, 0, 1280, 80), "sidebar": (0, 80, 315, 800),
+    "article": (315, 80, 1000, 800),
+}
 VIEW = (1280, 800)
 def digest(p):
     return sha256(p.read_bytes()).hexdigest()
@@ -41,7 +45,10 @@ def main():
     a.add_argument("--frames",type=Path,required=True)
     a.add_argument("--out",type=Path,required=True)
     a.add_argument("--font-supplement",type=Path,help="Same archived page, with matching authenticated webfont routes on both engines")
+    a.add_argument("--target", type=int, default=2, help="Minimum nonflat native frames for this run")
     args=a.parse_args()
+    if not 1 <= args.target <= 10:
+        a.error("--target must be between 1 and 10")
     rec=json.loads(args.receipt.read_bytes())
     assert rec["schema"]==1 and tuple(rec["reference_viewport"])==VIEW
     assert len(rec["results"])==len({r["url"] for r in rec["results"]})==10
@@ -69,6 +76,8 @@ def main():
         row={"url":r["url"],"exact_linked_replay":bool(n),"font_enriched":font_enriched,
              "native":n.get("status",r["top_level_only"].get("status","not available")),
              "top_level_reason":r["top_level_only"].get("reason")}
+        if "stock_font_sha256" in r:
+            row["stock_font_sha256"]=r["stock_font_sha256"]
         if n.get("status")=="rendered_nonblank":
             from urllib.parse import urlsplit
             hostname=urlsplit(r["url"]).hostname
@@ -87,10 +96,10 @@ def main():
     assert rec["nonblank_linked_frames"]<=count<=rec["nonblank_linked_frames"]+int(bool(supplement))
     summary={"input_receipt_sha256":digest(args.receipt),"font_receipt_sha256":digest(args.font_supplement) if supplement else None,"renderer_sha256":rec["renderer_sha256"],
              "viewport":list(VIEW),"profile":"Exact archive, scripts disabled; render count is not visual equivalence or scripting/interaction support.",
-             "native_nonblank_count":count,"pinned_total":10,"target_met":count>=2,
+             "native_nonblank_count":count,"pinned_total":10,"target":args.target,"target_met":count>=args.target,
              "results":results}
     args.out.write_text(json.dumps(summary,indent=2)+"\n")
-    print(f"{count}/10 nonblank native first frames; target met={count>=2}")
+    print(f"{count}/10 nonblank native first frames; target met={count>=args.target}")
 
 if __name__=="__main__":
     main()

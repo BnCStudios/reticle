@@ -7,6 +7,7 @@ const latin = @import("latin_runs.zig");
 const weight_match = @import("font_weight_match.zig");
 const outline = @import("sfnt_outline.zig");
 const capture = @import("capture_font_registry.zig");
+const stock_fallback = @import("stock_font_fallback.zig");
 const ascii_identity = @import("sfnt_ascii_identity.zig");
 const ascii_run = @import("ascii_advance_run.zig");
 const pair_position = @import("sfnt_pair_position.zig");
@@ -162,7 +163,8 @@ const ahem_sha = "b719ecb31c5b21fc573c03f6421c74ac63c271a5a3ff841e34f9705fb94b84
 pub const ahem_face_id: u32 = 3;
 pub const punctuation_math_id: u32 = 4;
 pub const punctuation_symbols_id: u32 = 5;
-pub const max_face_id: u32 = CapturedFonts.first_id + CapturedFonts.max_faces - 1;
+const first_stock_face_id: u32 = CapturedFonts.first_id + CapturedFonts.max_faces;
+pub const max_face_id: u32 = first_stock_face_id + 3;
 const punctuation_symbols_sha = "876598db5f1e3bef2bc77c4d94c5b0d5d2c1620be4878a06f18fb5434e331688";
 
 const RegisteredPunctuation = struct {
@@ -232,11 +234,42 @@ pub const LatinResolution = union(enum) {
     unsupported_outline: struct { byte_start: usize, byte_end: usize, glyph_id: u16, reason: outline.OutlineError },
 };
 
+pub const StockCapture = struct {
+    source: stock_fallback.ArchiveFaces = .{},
+    host: stock_fallback.StockFaces,
+
+    pub fn init(bytes: [4][]const u8) !StockCapture {
+        return .{ .host = try stock_fallback.StockFaces.init(bytes) };
+    }
+
+    fn prepare(raw: *anyopaque, html: []const u8, sheets: []const []const u8) bool {
+        const self: *StockCapture = @ptrCast(@alignCast(raw));
+        return self.source.prepare(html, sheets);
+    }
+    fn enroll(raw: *anyopaque, rule: []const u8) bool {
+        const self: *StockCapture = @ptrCast(@alignCast(raw));
+        return self.source.admit(rule);
+    }
+    fn complete(raw: *anyopaque) bool {
+        const self: *StockCapture = @ptrCast(@alignCast(raw));
+        return self.source.finished();
+    }
+    fn sink(self: *StockCapture) intake.CaptureFaceSink {
+        self.source = .{};
+        return .{ .ctx = self, .prepare = prepare, .enroll = enroll, .complete = complete };
+    }
+
+    pub fn enrolled(self: *const StockCapture) usize {
+        return @popCount(self.source.proven);
+    }
+};
+
 pub const FontSet = struct {
     regular: ?Face,
     regular_sfnt: ?[]const u8 = null,
     bold_sfnt: ?[]const u8 = null,
     captured: ?*CapturedFonts = null,
+    stock: ?*StockCapture = null,
     bold: ?Face,
     ahem: ?Face = null,
     punctuation_fallback: ?RegisteredPunctuation = null,
@@ -266,11 +299,19 @@ pub const FontSet = struct {
         return .{ .regular = null, .bold = null, .captured = faces };
     }
 
+    pub fn withStock(stock: *StockCapture) FontSet {
+        return .{ .regular = null, .bold = null, .stock = stock };
+    }
+
     pub fn captureSink(self: *const FontSet) ?intake.CaptureFaceSink {
-        return if (self.captured) |faces| faces.sink() else null;
+        return if (self.captured) |faces| faces.sink() else if (self.stock) |host| host.sink() else null;
     }
 
     pub fn faceAt(self: *const FontSet, id: u32) ?*const Face {
+        if (self.stock) |host| {
+            if (!host.source.finished() or id < first_stock_face_id or id > max_face_id) return null;
+            return &host.host.face(@fromBackingInt(@intCast(id - first_stock_face_id))).view;
+        }
         if (self.captured) |faces| return faces.nativeFace(id);
         return switch (id) {
             1 => if (self.regular) |*regular| regular else null,
@@ -365,6 +406,11 @@ pub const FontSet = struct {
     }
 
     pub fn provider(self: *const FontSet) intake.TextMetricsProvider {
+        if (self.stock != null) return .{
+            .ctx = self,
+            .resolve = resolveStock,
+            .position_ascii = positionStock,
+        };
         return .{
             .ctx = self,
             .resolve = resolve,
@@ -572,6 +618,59 @@ pub const FontSet = struct {
             .draw_pen_65536 = slot.draw_pen_65536,
         };
         return metrics_for_run;
+    }
+
+    fn selectStock(self: *const FontSet, req: intake.FontRequest) ?stock_fallback.Id {
+        const host = self.stock orelse return null;
+        if (!host.source.finished() or req.allow_latin or req.allow_ahem or
+            req.letter_spacing_px != 0 or !std.math.isFinite(req.font_px) or
+            req.font_px < 8 or req.font_px > 96 or req.font_px != @floor(req.font_px) or
+            !std.math.isFinite(req.weight) or req.weight < 1 or req.weight > 900 or req.weight != @floor(req.weight))
+            return null;
+        const family = req.family orelse return null;
+        return stock_fallback.StockFaces.select(&family, @intFromFloat(req.weight), false, host.source.binding);
+    }
+
+    fn stockFaceMetrics(self: *const FontSet, id: stock_fallback.Id, px: f64) ?intake.FaceMetrics {
+        const key = first_stock_face_id + @as(u32, @backingInt(id));
+        const font = (self.faceAt(key) orelse return null).metrics;
+        const scale = px / @as(f64, @floatFromInt(font.units_per_em));
+        const asc = @as(f64, @floatFromInt(font.ascent)) * scale;
+        const desc = @as(f64, @floatFromInt(-@as(i32, font.descent))) * scale;
+        const leading = @as(f64, @floatFromInt(font.line_gap)) * scale;
+        return .{
+            .face_id = key,
+            .ascent_64 = fixed(asc),
+            .descent_64 = fixed(desc),
+            .normal_line_height = @intFromFloat(@ceil(asc + desc + leading)),
+            .x_height_64 = if (font.x_height) |h| fixed(@as(f64, @floatFromInt(h)) * scale) else null,
+            .advances_64 = @splat(0),
+        };
+    }
+
+    fn resolveStock(raw: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {
+        if (req.text.len != 1 or !std.ascii.isAlphabetic(req.text[0])) return null;
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const id = self.selectStock(req) orelse return null;
+        var slots: [1]stock_fallback.Slot = undefined;
+        _ = self.stock.?.host.position(id, @intFromFloat(req.font_px), req.text, &slots) catch return null;
+        var out = self.stockFaceMetrics(id, req.font_px) orelse return null;
+        out.advances_64[req.text[0] - ' '] = slots[0].layout_advance_64;
+        return out;
+    }
+
+    fn positionStock(raw: *const anyopaque, req: intake.FontRequest, output: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(raw));
+        const id = self.selectStock(req) orelse return null;
+        if (req.text.len < 2 or req.text.len > stock_fallback.limit or req.text.len != output.len) return null;
+        var slots: [stock_fallback.limit]stock_fallback.Slot = undefined;
+        _ = self.stock.?.host.position(id, @intFromFloat(req.font_px), req.text, slots[0..output.len]) catch return null;
+        const out = self.stockFaceMetrics(id, req.font_px) orelse return null;
+        for (output, slots[0..output.len]) |*destination, source| destination.* = .{
+            .layout_advance_64 = source.layout_advance_64,
+            .draw_pen_65536 = source.draw_pen_65536,
+        };
+        return out;
     }
 
     fn resolve(ctx: *const anyopaque, req: intake.FontRequest) ?intake.FaceMetrics {

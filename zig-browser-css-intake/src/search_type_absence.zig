@@ -70,6 +70,33 @@ pub fn definitelyAbsentWithBudget(source: []const u8, wanted: ControlType, fixed
     return true;
 }
 
+/// Bound whole authored bytes; do not infer absence from projected DOM.
+pub fn noInputOpenerInArchive(source: []const u8) bool {
+    if (source.len == 0 or source.len > 384 * 1024 or !std.unicode.utf8ValidateSlice(source) or
+        std.mem.indexOfScalar(u8, source, 0) != null) return false;
+    // Input elements cannot be implied by the HTML binding. Treat even
+    // lexical false positives (comments, attributes, longer names) as
+    // unknown. Keep shadow and legacy input synthesis out of this witness.
+    return std.ascii.findIgnoreCase(source, "<input") == null and
+        std.ascii.findIgnoreCase(source, "<isindex") == null and
+        std.ascii.findIgnoreCase(source, "shadowroot") == null;
+}
+
+test "archived no-input opener proof refuses late, ambiguous and legacy controls" {
+    const a = std.testing.allocator;
+    const padded = try a.alloc(u8, 384 * 1024 + 1);
+    defer a.free(padded);
+    @memset(padded, ' ');
+    try std.testing.expect(noInputOpenerInArchive(padded[0 .. padded.len - 1]));
+    try std.testing.expect(!noInputOpenerInArchive(padded));
+    for ([_][]const u8{ "<iNPut type='&#102;ile'>", "<isindex>", "<template shadowrootmode=open>", "<!-- <input -->" }) |witness| {
+        const region = padded[0 .. padded.len - 1];
+        @memcpy(region[region.len - witness.len ..], witness);
+        try std.testing.expect(!noInputOpenerInArchive(region));
+        @memset(region[region.len - witness.len ..], ' ');
+    }
+}
+
 test "input effective type and existence of unrelated type values are not used as selector proof" {
     for ([_][]const u8{
         "<input>",                             "<input type=text placeholder=Search>", "<meta name=search>",    "<link type='image/png'>",

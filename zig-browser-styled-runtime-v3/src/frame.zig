@@ -23,6 +23,7 @@ pub const CharacterReference = intake.CharacterReference;
 pub const StylesheetLoader = intake.StylesheetLoader;
 pub const ImportSheet = intake.ImportSheet;
 pub const TrustedFonts = native_text.FontSet;
+pub const StockCapture = native_text.StockCapture;
 pub const CapturedFonts = native_text.CapturedFonts;
 pub const AhemRegistration = intake.AhemRegistration;
 pub const default_options: layout.Options = .{ .width = 450, .height = 240, .outer = 16, .padding = 8, .cell_width = 10, .line_height = 18 };
@@ -209,7 +210,21 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             }
             decorated = (try addBackgroundSvg(&events, allocator, instances.count, page, box_index, options.scroll_y)) or decorated;
             if (item.inset_shadow) |shadow| {
-                if (shadow.color.a != 0) {
+                if (shadow.color.a != 0 and item.paint_sticky_inset_band) {
+                    // Clip a real no-blur inset to the used background
+                    // box. Its square integral band shares the background's
+                    // device-pixel snapped horizontal edges. Applying the
+                    // authored alpha over the true base leaves the ancestor
+                    // backdrop and each independent compositing phase intact.
+                    if (shadow.y != 0 or shadow.spread != 0 or shadow.x == 0 or @abs(shadow.x) > box.rect.width)
+                        return error.UnsupportedInsetShadowScope;
+                    const width = @abs(shadow.x);
+                    const x = box.rect.x + if (shadow.x < 0) box.rect.width - width else 0;
+                    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+                    if (layout.clipVertical(v.toRect(x, width), v.optional(), options.height, options.scroll_y)) |shade|
+                        try instances.pushVerticalRect(shade.rect, shade.precise, colorOf(shadow.color), box.id);
+                    decorated = true;
+                } else if (shadow.color.a != 0) {
                     const edges = item.border_edges;
                     const left = if (edges) |e| e.left.width else item.border_width;
                     const right = if (edges) |e| e.right.width else item.border_width;

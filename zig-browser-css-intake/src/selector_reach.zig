@@ -421,14 +421,19 @@ fn terminalPressed(raw: []const u8, supports_prefix: *const fn ([]const u8) bool
     return left.len != 0 and right.len != 0 and (supports_prefix(left) or simple_negative_class) and supports_prefix(right);
 }
 
-/// Both sides must be single supported element compounds. Do not infer
-/// anything from a space that could belong to an attribute or pseudo value.
+/// The bounded chain has two or three independently supported element
+/// compounds. Lexical whitespace cannot come from a functional/attribute
+/// argument. The caller already proved pointer/press absence separately.
 fn simpleDescendantPrefix(prefix: []const u8, supports: *const fn ([]const u8) bool) bool {
     if (std.mem.indexOfAny(u8, prefix, "[]()") != null) return false;
-    const separator = std.mem.indexOfAny(u8, prefix, " \t\r\n\x0c") orelse return false;
-    const left = prefix[0..separator];
-    const right = std.mem.trimStart(u8, prefix[separator..], " \t\r\n\x0c");
-    return left.len != 0 and right.len != 0 and supports(left) and supports(right);
+    var count: usize = 0;
+    var words = std.mem.tokenizeAny(u8, prefix, " \t\r\n\x0c");
+    while (words.next()) |word| {
+        if (!supports(word)) return false;
+        count += 1;
+        if (count > 3) return false;
+    }
+    return count >= 2;
 }
 
 fn space(ch: u8) bool {

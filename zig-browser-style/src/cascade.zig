@@ -34,6 +34,9 @@ const max_certified_ordinary_declarations = 32;
 const max_static_identity_declarations = 2;
 const max_compact_custom_declarations = 512;
 pub const max_element_classes = 16;
+pub const max_archive_classes = 24;
+pub const max_archive_class_bytes = 128;
+const max_archive_attribute_value = 3072;
 
 pub const ParseError = error{
     SourceLimit,
@@ -72,6 +75,27 @@ pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spaces };
 pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const TextWrapStyle = enum { auto, balance };
+const AnimationEffect = enum { none, possible };
+const AnimationDelay = struct {
+    seconds: [8]f64 = @splat(0),
+    len: u8 = 1,
+
+    fn parse(raw: []const u8) ParseError!AnimationDelay {
+        const serial = cssom_values.timeValue(raw, "animation-delay", true) catch return error.UnsupportedValue;
+        var parts = std.mem.splitScalar(u8, serial.slice(), ',');
+        var out: AnimationDelay = .{ .len = 0 };
+        while (parts.next()) |piece| {
+            const t = trim(piece);
+            if (out.len == out.seconds.len or t.len < 2 or t[t.len - 1] != 's') return error.UnsupportedValue;
+            const n = std.fmt.parseFloat(f64, t[0 .. t.len - 1]) catch return error.UnsupportedValue;
+            if (!std.math.isFinite(n)) return error.UnsupportedValue;
+            out.seconds[out.len] = n;
+            out.len += 1;
+        }
+        if (out.len == 0) return error.UnsupportedValue;
+        return out;
+    }
+};
 pub const FontLigatures = enum { normal, none };
 pub const TextOverflow = enum { clip, ellipsis };
 pub const BoxSizing = enum { content_box, border_box };
@@ -86,11 +110,16 @@ pub const BoxShadow = union(enum) {
         x: font.Length,
         y: font.Length,
         blur: font.Length,
+        spread: font.Length = .{ .magnitude = 0, .unit = .px },
         color: Color,
+
+        pub fn exactRasterSubset(item: @This()) bool {
+            return item.spread.magnitude == 0 and item.color.r == 0 and item.color.g == 0 and item.color.b == 0;
+        }
 
         fn resolve(item: @This(), em: f64, rem: f64) ParseError!@This() {
             var out = item;
-            inline for (.{ "x", "y", "blur" }) |name| {
+            inline for (.{ "x", "y", "blur", "spread" }) |name| {
                 const n = @field(item, name).resolve(em, rem);
                 if (!std.math.isFinite(n) or @abs(n) > 32768 or n != @trunc(n))
                     return error.UncertifiedComputedValue;
@@ -127,7 +156,7 @@ pub const ContainerAxis = enum { inline_axis, block_axis, min_axis, max_axis };
 pub const ContainerLength = struct { axis: ContainerAxis, units: f64 };
 pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, container_length: ContainerLength, auto, none, stretch };
 
-pub const GeneratedTarget = enum { before, after, first_letter, placeholder };
+pub const GeneratedTarget = enum { before, after, first_letter, placeholder, archive_inactive_backdrop };
 pub const directPunctuation = @import("unicode_punctuation.zig").directPunctuation;
 pub const GeneratedContent = @import("generated_content.zig").Value;
 
@@ -299,6 +328,10 @@ pub const Style = struct {
     white_space: ?WhiteSpace = null,
     overflow_wrap: ?OverflowWrap = null,
     text_wrap_style: ?TextWrapStyle = null,
+    // Renderer only tracks whether a winning animation name could run.
+    // Non-participating display:none boxes need no timeline or keyframe evaluation.
+    animation_effect: ?AnimationEffect = null,
+    animation_delay: ?AnimationDelay = null,
     text_overflow: ?TextOverflow = null,
     letter_spacing: ?f64 = null,
     color: ?Color = null,
@@ -406,13 +439,19 @@ pub const Element = struct {
     first_element_child: ?*const Element = null,
     has_text_child: bool = false,
     relational_tree_complete: bool = false,
+    // The fixed authenticated capture profile may carry larger authored data.
+    // This does not enlarge identifier syntax or accept an unsupported selector.
+    archive_attribute_budget: bool = false,
     pub fn validate(e: Element) error{ElementLimit}!void {
+        const max_classes: usize = if (e.archive_attribute_budget) max_archive_classes else max_element_classes;
+        const class_bytes: usize = if (e.archive_attribute_budget) max_archive_class_bytes else max_ident_bytes;
+        const attr_bytes: usize = if (e.archive_attribute_budget) max_archive_attribute_value else max_attribute_value;
         if (e.tag.len > max_ident_bytes or
             (e.id != null and e.id.?.len > max_ident_bytes) or
-            e.classes.len > max_element_classes or e.attributes.len > max_element_attributes)
+            e.classes.len > max_classes or e.attributes.len > max_element_attributes)
             return error.ElementLimit;
-        for (e.classes) |class| if (class.len > max_ident_bytes) return error.ElementLimit;
-        for (e.attributes) |attribute| if (attribute.name.len > max_ident_bytes or attribute.value.len > max_attribute_value) return error.ElementLimit;
+        for (e.classes) |class| if (class.len > class_bytes) return error.ElementLimit;
+        for (e.attributes) |attribute| if (attribute.name.len > max_ident_bytes or attribute.value.len > attr_bytes) return error.ElementLimit;
     }
 
     fn nameEqual(e: Element, a: []const u8, b: []const u8) bool {
@@ -428,7 +467,7 @@ pub const Element = struct {
     }
 };
 
-const Pseudo = enum { root, empty, disabled, enabled, checked, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
+const Pseudo = enum { root, archive_document_unmatched_host, empty, disabled, enabled, checked, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
 const Nth = struct {
     a: i32,
     b: i32,
@@ -500,7 +539,9 @@ const AttrTest = struct {
     }
 };
 const LogicalKind = enum { any, where, not, has };
+const class_escape = @import("css_name_escape.zig");
 const ParsedScope = struct {
+    escaped_classes: bool = false,
     depth: u8 = 0,
     inside_has: bool = false,
     history_free: bool = false,
@@ -508,7 +549,7 @@ const ParsedScope = struct {
     fn enter(scope: ParsedScope, is_has: bool) ParseError!ParsedScope {
         if (scope.depth == max_logical_depth) return error.SelectorLimit;
         if (is_has and scope.inside_has) return error.UnsupportedSelector;
-        return .{ .depth = scope.depth + 1, .inside_has = scope.inside_has or is_has, .history_free = scope.history_free };
+        return .{ .depth = scope.depth + 1, .inside_has = scope.inside_has or is_has, .history_free = scope.history_free, .escaped_classes = scope.escaped_classes };
     }
 };
 const FunctionalArgs = struct {
@@ -585,7 +626,7 @@ const Compound = struct {
         }
         for (self.classes[0..self.class_count]) |class| {
             for (element.classes) |actual| {
-                if (std.mem.eql(u8, class, actual)) break;
+                if (class_escape.eql(class, actual)) break;
             } else return false;
         }
         for (self.tests[0..self.tests_count]) |test_| {
@@ -594,6 +635,7 @@ const Compound = struct {
                 .not_attr => |a| !a.matches(element),
                 .pseudo => |p| switch (p) {
                     .root => element.root,
+                    .archive_document_unmatched_host => false,
                     // The history-free capture has no provider to consult.
                     .history_free_visited => false,
                     .history_free_link => if (element.nameEqual(element.tag, "a") or element.nameEqual(element.tag, "area"))
@@ -788,6 +830,11 @@ pub fn checkInline(raw: []const u8) ParseError!void {
     _ = try parseDeclarations(raw);
 }
 
+pub fn checkArchiveInline(raw: []const u8) ParseError!void {
+    var custom: [max_declarations]vars.Input = undefined;
+    _ = try parseDeclarationsWithStorage(raw, &custom, false, max_compact_ordinary_declarations, false);
+}
+
 /// A stage owner provides a verdict at the compiled source ordinal for
 /// this subject. Unknown is deliberately not false.
 pub const RuleState = enum { eligible, ineligible, unproven };
@@ -956,6 +1003,7 @@ pub const Program = struct {
     /// The owner supplies the origin's computed style as its pseudo parent;
     /// selector ancestors are the actual origin's ancestors.
     pub fn computeGeneratedWithScratch(self: *const Program, target: GeneratedTarget, element: Element, ancestors: []const Element, origin: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        if (target == .archive_inactive_backdrop) return error.UnsupportedSelector;
         return self.computeTargetWithScratch(target, element, ancestors, null, origin, allocator, scratch_allocator, null, false);
     }
 
@@ -1027,7 +1075,11 @@ pub const Program = struct {
         };
         if (inline_style) |raw| {
             if (raw.len > max_source) return error.SourceLimit;
-            const inline_declarations = try parseDeclarations(raw);
+            var fixed_custom: [max_declarations]vars.Input = undefined;
+            const inline_declarations = if (element.archive_attribute_budget)
+                try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false)
+            else
+                try parseDeclarations(raw);
             try inline_declarations.apply(inline_bit, null, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
             local = local or inline_declarations.custom_count != 0;
         }
@@ -1180,6 +1232,7 @@ pub const Program = struct {
             out.overflow_x = x.computeAgainst(y);
             out.overflow_y = y.computeAgainst(x);
         }
+        if (out.animation_effect == .possible and out.display != .none) return error.UncertifiedComputedValue;
         if (local) {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
@@ -1412,6 +1465,53 @@ fn ident(s: []const u8, offset: *usize) ParseError![]const u8 {
     }
     if (offset.* - start > max_ident_bytes) return error.SelectorLimit;
     return s[start..offset.*];
+}
+
+fn escapedClassIdent(s: []const u8, offset: *usize) ParseError![]const u8 {
+    const start = offset.*;
+    const starts = start < s.len and (s[start] == '\\' or
+        (s[start] == '-' and start + 1 < s.len and s[start + 1] == '\\'));
+    if (!starts and !identStarts(s, start)) return error.UnsupportedSelector;
+    var decoded: usize = 0;
+    while (offset.* < s.len) {
+        const ch = s[offset.*];
+        if (ch == '\\') {
+            const part = class_escape.consume(s, offset.*) catch return error.UnsupportedSelector;
+            offset.* = part.next;
+            decoded += part.len;
+        } else {
+            const n = if (std.ascii.isDigit(ch) or ch == '-') 1 else nameStartLen(s, offset.*);
+            if (n == 0) break;
+            offset.* += n;
+            decoded += n;
+        }
+        if (decoded > max_archive_class_bytes or offset.* - start > max_selector_bytes) return error.SelectorLimit;
+    }
+    return s[start..offset.*];
+}
+
+/// Only a full, single valid class selector may be projected by decoded
+/// class-token absence; never infer absence from a substring or malformed list.
+pub fn singleArchiveEscapedClass(source: []const u8, buffer: *[max_archive_class_bytes]u8) ?[]const u8 {
+    if (source.len < 2 or source[0] != '.') return null;
+    var i: usize = 1;
+    const ident_bytes = escapedClassIdent(source, &i) catch return null;
+    if (i != source.len) return null;
+    i = 0;
+    var n: usize = 0;
+    while (i < ident_bytes.len) {
+        if (ident_bytes[i] == '\\') {
+            const part = class_escape.consume(ident_bytes, i) catch return null;
+            @memcpy(buffer[n..][0..part.len], part.bytes[0..part.len]);
+            n += part.len;
+            i = part.next;
+        } else {
+            buffer[n] = ident_bytes[i];
+            n += 1;
+            i += 1;
+        }
+    }
+    return buffer[0..n];
 }
 
 fn skipSelectorComments(s: []const u8, i: *usize) ParseError!void {
@@ -1714,7 +1814,7 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
             '.' => {
                 if (out.class_count == max_selector_classes) return error.SelectorLimit;
                 try skipSelectorComments(s, i);
-                out.classes[out.class_count] = try ident(s, i);
+                out.classes[out.class_count] = if (scope.escaped_classes) try escapedClassIdent(s, i) else try ident(s, i);
                 out.class_count += 1;
             },
             '#' => {
@@ -1730,7 +1830,13 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                 const double = i.* < s.len and s[i.*] == ':';
                 if (double) i.* += 1;
                 const name = try ident(s, i);
-                const pseudo_target = keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after }, .{ "first-letter", .first_letter }, .{ "placeholder", .placeholder } }) catch null;
+                // No top-layer activation in this authenticated, pristine,
+                // scripts-off initial frame. Author syntax still remains valid
+                // and distinct from unrelated selector-list entries.
+                const pseudo_target = if (scope.escaped_classes and double and std.ascii.eqlIgnoreCase(name, "backdrop"))
+                    GeneratedTarget.archive_inactive_backdrop
+                else
+                    keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after }, .{ "first-letter", .first_letter }, .{ "placeholder", .placeholder } }) catch null;
                 if (pseudo_target) |target| {
                     if (target == .placeholder and !double) return error.UnsupportedSelector;
                     try skipSelectorComments(s, i);
@@ -1792,6 +1898,15 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                         continue;
                     }
                 }
+                // The authenticated capture has a document-scoped CSS
+                // source and no ShadowRoot style or script activation.
+                // :host is a valid selector here, but selects nothing;
+                // it must not invalidate the entire comma-separated list.
+                if (scope.escaped_classes and std.ascii.eqlIgnoreCase(name, "host") and (i.* == s.len or s[i.*] != '(')) {
+                    out.tests[out.tests_count] = .{ .pseudo = .archive_document_unmatched_host };
+                    out.tests_count += 1;
+                    continue;
+                }
                 for (nth_kinds, 0..) |nth_name, n| {
                     if (!std.ascii.eqlIgnoreCase(name, nth_name)) continue;
                     out.tests[out.tests_count] = .{ .nth = try parseNth(s, i, @fromBackingInt(@intCast(n)), scope) };
@@ -1837,7 +1952,7 @@ pub fn isSupportedElementCompoundSelector(selector: []const u8) bool {
     return true;
 }
 
-fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, history_free: bool) ParseError!Span {
+fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, profile: SourceProfile) ParseError!Span {
     const start = program.selectors_count;
     var i: usize = 0;
     while (true) {
@@ -1852,7 +1967,7 @@ fn parseSelectors(program: *Program, s: []const u8, per_rule_limit: usize, histo
         while (true) {
             if (program.parts_count == program.partView().len or program.parts_count - parts_start == max_selector_parts)
                 return error.SelectorLimit;
-            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = history_free });
+            const part = try parseCompoundDepth(s, &i, relation, &generated, .{ .history_free = profile.historyFree(), .escaped_classes = profile.archiveEscapes() });
             if (i - selector_start > max_selector_bytes) return error.SelectorLimit;
             if (program.captured) |store| store.parts[program.parts_count] = part else program.parts[program.parts_count] = part;
             program.parts_count += 1;
@@ -1938,7 +2053,7 @@ fn exteriorShadowLength(value: []const u8) ParseError!font.Length {
     return n;
 }
 
-fn boxShadow(value: []const u8) ParseError!BoxShadow {
+fn boxShadow(value: []const u8, extended: bool) ParseError!BoxShadow {
     if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
     var tokens: Visual.Tokens = .{ .raw = value };
     const first = (try tokens.next()) orelse return error.UnsupportedValue;
@@ -1948,8 +2063,10 @@ fn boxShadow(value: []const u8) ParseError!BoxShadow {
         const blur = try exteriorShadowLength((try tokens.next()) orelse return error.UnsupportedValue);
         if (blur.magnitude < 0) return error.UnsupportedValue;
         var color_text = (try tokens.next()) orelse return error.UnsupportedValue;
-        if (font.parse(color_text)) |spread| {
-            if (spread.unit == .percent or spread.magnitude != 0) return error.UnsupportedValue;
+        var spread: font.Length = .{ .magnitude = 0, .unit = .px };
+        if (font.parse(color_text)) |length| {
+            if (length.unit == .percent or (!extended and length.magnitude != 0)) return error.UnsupportedValue;
+            spread = length;
             color_text = (try tokens.next()) orelse return error.UnsupportedValue;
         }
         if ((try tokens.next()) != null) return error.UnsupportedValue;
@@ -1957,8 +2074,8 @@ fn boxShadow(value: []const u8) ParseError!BoxShadow {
             std.ascii.startsWithIgnoreCase(color_text, "rgb(") or std.ascii.startsWithIgnoreCase(color_text, "rgba(")))
             return error.UnsupportedValue;
         const solid = ColorCSSOM.paintSolidBackground(color_text, .{}) orelse return error.UnsupportedValue;
-        if (solid[0] != 0 or solid[1] != 0 or solid[2] != 0) return error.UnsupportedValue;
-        return .{ .exterior = .{ .x = x, .y = y, .blur = blur, .color = .{ .r = 0, .g = 0, .b = 0, .a = solid[3] } } };
+        if (!extended and (solid[0] != 0 or solid[1] != 0 or solid[2] != 0)) return error.UnsupportedValue;
+        return .{ .exterior = .{ .x = x, .y = y, .blur = blur, .spread = spread, .color = .{ .r = solid[0], .g = solid[1], .b = solid[2], .a = solid[3] } } };
     }
     const x = try signedPixels((try tokens.next()) orelse return error.UnsupportedValue);
     const y = try signedPixels((try tokens.next()) orelse return error.UnsupportedValue);
@@ -2267,6 +2384,8 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
     if (comptime std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style")) return .auto;
     if (comptime std.mem.eql(u8, field, "text_overflow")) return .clip;
+    if (comptime std.mem.eql(u8, field, "animation_effect")) return .none;
+    if (comptime std.mem.eql(u8, field, "animation_delay")) return .{};
     if (comptime std.mem.eql(u8, field, "letter_spacing")) return 0;
     if (comptime std.mem.eql(u8, field, "direction")) return .ltr;
     if (comptime @FieldType(Style, field) == ?Overflow) return .visible;
@@ -2439,7 +2558,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Grid.Line => try Grid.Line.parse(value),
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
-        BoxShadow => try boxShadow(value),
+        BoxShadow => try boxShadow(value, false),
         Outline.Length => try Outline.Length.parse(value, comptime std.mem.eql(u8, field, "outline_offset")),
         Outline.Stroke => Outline.Stroke.parse(value) orelse error.InvalidSyntax,
         Visibility => keyword(value, Visibility, &.{ .{ "visible", .visible }, .{ "hidden", .hidden }, .{ "collapse", .collapse } }) catch error.InvalidSyntax,
@@ -4055,6 +4174,57 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         const deferred = if (contains_var) (@import("conditional_value.zig").inspect(value) catch continue).has_var else false;
         if (!deferred and try definitelyInvalidBoxSize(name, value)) continue;
         const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
+        if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "box-shadow") and
+            !inherits and !std.ascii.eqlIgnoreCase(value, "initial") and !std.ascii.eqlIgnoreCase(value, "unset"))
+        {
+            declarations.put("box_shadow", comptime fieldIndex("box_shadow"), try boxShadow(value, true), important);
+            continue;
+        }
+        // This is an internal relevance bit, not an author CSS property.
+        if (std.ascii.eqlIgnoreCase(name, "animation-effect")) return error.UnsupportedProperty;
+        const animation_shorthand = std.ascii.eqlIgnoreCase(name, "animation");
+        if (std.ascii.eqlIgnoreCase(name, "animation-delay")) {
+            if (!standard_adjust) return error.UnsupportedProperty;
+            if (deferred) return error.UnsupportedValue;
+            const di = comptime fieldIndex("animation_delay");
+            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                try putLonghand(&declarations, "animation_delay", di, value, false, important);
+            } else {
+                declarations.put("animation_delay", di, try AnimationDelay.parse(value), important);
+            }
+            continue;
+        }
+        if (animation_shorthand or std.ascii.eqlIgnoreCase(name, "animation-name")) {
+            if (!standard_adjust) return error.UnsupportedProperty;
+            if (deferred) return error.UnsupportedValue;
+            const i = comptime fieldIndex("animation_effect");
+            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+            if (wide) {
+                try putLonghand(&declarations, "animation_effect", i, value, false, important);
+                if (animation_shorthand)
+                    try putLonghand(&declarations, "animation_delay", comptime fieldIndex("animation_delay"), value, false, important);
+            } else {
+                const names = if (animation_shorthand) names: {
+                    const bits = cssom_values.timelineComponents("animation", value) catch return error.UnsupportedValue;
+                    declarations.put("animation_delay", comptime fieldIndex("animation_delay"), try AnimationDelay.parse(bits[2].slice()), important);
+                    break :names bits[7];
+                } else switch (cssom_values.specified("animation-name", value)) {
+                    .valid => |v| v,
+                    else => return error.UnsupportedValue,
+                };
+                if (names.len == 0) return error.UnsupportedValue;
+                var potential: AnimationEffect = .none;
+                var parts = std.mem.splitScalar(u8, names.slice(), ',');
+                while (parts.next()) |part| {
+                    if (!std.ascii.eqlIgnoreCase(trim(part), "none")) {
+                        potential = .possible;
+                        break;
+                    }
+                }
+                declarations.put("animation_effect", i, potential, important);
+            }
+            continue;
+        }
         if (!containers and std.ascii.eqlIgnoreCase(name, "container-type")) return error.UnsupportedProperty;
         if (containers and !deferred and std.ascii.eqlIgnoreCase(name, "height")) {
             if (containerLength(value)) |cq| {
@@ -4555,9 +4725,17 @@ pub const SourceProfile = enum {
     container_inline,
     certified_linked,
     history_free_certified_linked,
+    archive_certified_linked,
+    archive_history_free_certified_linked,
 
     pub fn certifiedLinked(profile: SourceProfile) bool {
-        return profile == .certified_linked or profile == .history_free_certified_linked;
+        return profile == .certified_linked or profile == .history_free_certified_linked or profile.archiveEscapes();
+    }
+    fn historyFree(profile: SourceProfile) bool {
+        return profile == .history_free_certified_linked or profile == .archive_history_free_certified_linked;
+    }
+    pub fn archiveEscapes(profile: SourceProfile) bool {
+        return profile == .archive_certified_linked or profile == .archive_history_free_certified_linked;
     }
 };
 
@@ -4624,7 +4802,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const boundary = try @import("rule_boundary.zig").find(rest);
         const open = boundary.open;
         const close = boundary.close;
-        const selectors = try parseSelectors(program, trim(rest[0..open]), if (profile.certifiedLinked()) max_certified_capture_selector_list else max_selector_list, profile == .history_free_certified_linked);
+        const selectors = try parseSelectors(program, trim(rest[0..open]), if (profile.certifiedLinked()) max_certified_capture_selector_list else max_selector_list, profile);
         const body = rest[open + 1 .. close];
         const containers = profile == .container_inline;
         const ordinary_limit: usize = if (profile.certifiedLinked()) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
@@ -6610,4 +6788,93 @@ test "ch margins measure the used font and inherit computed px64, not the child 
     try std.testing.expectEqual(MarginLength{ .px64 = 352 }, main.style.margin_left.?);
     const child = try p.computeResolved(.{ .tag = "p" }, &.{.{ .tag = "main" }}, null, main, a);
     try std.testing.expectEqual(MarginLength{ .px64 = 352 }, child.style.margin_left.?);
+}
+
+test "archive class metadata retains late class and long attribute matching without loosening defaults" {
+    const program = try parse(".last[data-archive^='proof'] { display: none }");
+    const long_class = repeat("x", 110);
+    const long_value = "proof" ++ repeat("x", 2470);
+    const classes = [_][]const u8{&long_class} ++ (@as([16][]const u8, @splat("ordinary"))) ++ .{"last"};
+    const attributes = [_]Attribute{.{ .name = "data-archive", .value = long_value }};
+    var element: Element = .{ .tag = "div", .classes = &classes, .attributes = &attributes };
+    try std.testing.expectError(error.ElementLimit, element.validate());
+    element.archive_attribute_budget = true;
+    try std.testing.expectEqual(Display.none, (try program.compute(element)).display.?);
+    try std.testing.expectError(error.SelectorLimit, parse("." ++ long_class ++ " {display:none}"));
+    element.classes = &.{&repeat("x", max_archive_class_bytes + 1)};
+    try std.testing.expectError(error.ElementLimit, element.validate());
+    element.classes = &.{};
+    element.attributes = &.{.{ .name = "data-archive", .value = &repeat("x", max_archive_attribute_value + 1) }};
+    try std.testing.expectError(error.ElementLimit, element.validate());
+}
+
+test "certified archive escapes match decoded class atoms without changing specificity" {
+    const source = ".score{color:red}.top-1\\/2,.missing\\,entry{color:blue}.score.top-1\\/2{color:green}";
+    try std.testing.expectError(error.UnsupportedSelector, parse(source));
+    var program: Program = undefined;
+    try parseInto(source, .archive_certified_linked, &program);
+    try std.testing.expectEqual(try parseColor("green"), (try program.compute(.{ .tag = "p", .classes = &.{ "top-1/2", "score" } })).color.?);
+    try std.testing.expectEqual(try parseColor("blue"), (try program.compute(.{ .tag = "p", .classes = &.{"missing,entry"} })).color.?);
+    try std.testing.expectEqual(try parseColor("red"), (try program.compute(.{ .tag = "p", .classes = &.{ "top-1", "score" } })).color.?);
+    var decoded: [max_archive_class_bytes]u8 = undefined;
+    try std.testing.expectEqualStrings("25%", singleArchiveEscapedClass(".\\32 5\\%", &decoded).?);
+    try std.testing.expect(singleArchiveEscapedClass(".a\\,b, .c", &decoded) == null);
+    try std.testing.expect(singleArchiveEscapedClass(".a\\/b:hover", &decoded) == null);
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("[name=escaped\\/value]{color:red}", .archive_certified_linked, &program));
+}
+
+test "authenticated inline declaration budget preserves every authored winner" {
+    const source = "position:fixed;top:1px;left:1px;width:1px;height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border-width:0;display:none";
+    try std.testing.expectError(error.DeclarationLimit, checkInline(source));
+    try checkArchiveInline(source);
+    const program = try parse("span{display:block!important}");
+    const element: Element = .{ .tag = "span", .archive_attribute_budget = true };
+    const style = try program.computeWithContext(element, &.{}, source);
+    try std.testing.expectEqual(Display.block, style.display.?);
+    try std.testing.expectEqual(Clip.empty_rect, style.clip.?);
+    try std.testing.expectError(error.DeclarationLimit, checkArchiveInline(&repeat("display:block;", max_compact_ordinary_declarations + 1)));
+}
+
+test "document-scoped host is valid but never selects the root or other elements" {
+    const src = ":root,:host{color:green}:host{color:red}";
+    try std.testing.expectError(error.UnsupportedSelector, parse(src));
+    var program: Program = undefined;
+    try parseInto(src, .archive_certified_linked, &program);
+    try std.testing.expectEqual(try parseColor("green"), (try program.compute(.{ .tag = "html", .root = true })).color.?);
+    try std.testing.expect((try program.compute(.{ .tag = "div" })).color == null);
+    try std.testing.expectError(error.UnsupportedSelector, parseInto(":host(.x){color:red}", .archive_certified_linked, &program));
+}
+
+test "certified animation delay is typed, independently prioritized and reset by shorthand" {
+    var p: Program = undefined;
+    const source =
+        "main{display:none;animation:bounce .8s linear infinite;animation-delay:-800ms,calc(100ms + 50ms)!important}" ++
+        "main{animation:none 2s 1s}" ++
+        "p{display:none;animation-delay:inherit}" ++
+        "section{animation-delay:-.8s;animation:none}" ++
+        "i{animation:bounce .8s infinite;animation-delay:-.65s}";
+    try parseInto(source, .certified_linked, &p);
+    const main = try p.compute(.{ .tag = "main" });
+    try std.testing.expectEqual(AnimationEffect.none, main.animation_effect.?);
+    try std.testing.expectEqual(2, main.animation_delay.?.len);
+    try std.testing.expectEqual(-0.8, main.animation_delay.?.seconds[0]);
+    try std.testing.expectApproxEqAbs(0.15, main.animation_delay.?.seconds[1], 1e-15);
+    const paragraph = try p.computeWithParent(.{ .tag = "p" }, &.{.{ .tag = "main" }}, null, main);
+    try std.testing.expectEqual(main.animation_delay, paragraph.animation_delay);
+    const reset = try p.compute(.{ .tag = "section" });
+    try std.testing.expectEqualSlices(f64, &.{0}, reset.animation_delay.?.seconds[0..reset.animation_delay.?.len]);
+    try std.testing.expectError(error.UncertifiedComputedValue, p.compute(.{ .tag = "i" }));
+    try std.testing.expectError(error.UnsupportedProperty, parse("i{animation-delay:-1s}"));
+}
+
+test "inactive backdrop never changes non-backdrop members of a document reset" {
+    const raw = "*,:after,:before,::backdrop{box-sizing:border-box;margin:0}::backdrop{margin:10px!important}";
+    try std.testing.expectError(error.UnsupportedSelector, parse(raw));
+    var program: Program = undefined;
+    try parseInto(raw, .archive_certified_linked, &program);
+    const element: Element = .{ .tag = "div" };
+    const style = try program.compute(element);
+    try std.testing.expectEqual(BoxSizing.border_box, style.box_sizing.?);
+    try std.testing.expectEqual(MarginLength{ .px = 0 }, style.margin_left.?);
+    try std.testing.expectError(error.UnsupportedSelector, program.computeGeneratedWithScratch(.archive_inactive_backdrop, element, &.{}, .{}, std.testing.allocator, std.testing.allocator));
 }

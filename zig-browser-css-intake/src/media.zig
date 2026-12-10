@@ -452,6 +452,8 @@ const layer = @import("layer_plan.zig");
 pub const CaptureFaceSink = struct {
     ctx: *anyopaque,
     enroll: *const fn (*anyopaque, []const u8) bool,
+    prepare: ?*const fn (*anyopaque, []const u8, []const []const u8) bool = null,
+    complete: ?*const fn (*anyopaque) bool = null,
 };
 /// Optional only in a fixed scripts-off capture whose host has the full
 /// immutable element class inventory. False proves this exact ASCII name

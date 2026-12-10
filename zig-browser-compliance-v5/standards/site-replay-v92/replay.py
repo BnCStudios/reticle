@@ -8,6 +8,8 @@ from PIL import Image, ImageChops
 p=argparse.ArgumentParser(description=__doc__)
 for name in ('workspace','manifest','assets','renderer','chromium','dashboard-tool','out'):
     p.add_argument('--'+name,type=Path,required=True)
+p.add_argument('--dashboard-noto', nargs=2, type=Path, metavar=('REGULAR','BOLD'))
+p.add_argument('--tailwind-stock-fonts', nargs=4, type=Path, metavar=('INTER','INTER_BOLD','MONO','MONO_BOLD'))
 a=p.parse_args()
 root=a.workspace.resolve(strict=True)
 spec=importlib.util.spec_from_file_location('pair',a.dashboard_tool.resolve(strict=True))
@@ -29,6 +31,18 @@ with tempfile.TemporaryDirectory(prefix='ten-site-only-') as temp:
     assert top['zig_executable_sha256']==original_sha
 cache={x['final_url']:x['desktop'] for x in top['results']}
 rows=[]
+profile_pins={
+  'https://getbootstrap.com/docs/5.3/examples/dashboard/': (a.dashboard_noto, (
+    '89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d', 'e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5',
+  )),
+  'https://tailwindcss.com/docs/installation/using-vite': (a.tailwind_stock_fonts, (
+    'a414b48aa577ef2c62ebb135341ddeef33ee26a4f5dc9f787f93c1aab08ebb50', 'fbe825cbfc749317f57a1433d3905aa9d3f388732fd29b8e8a36f34845e3bc3e',
+    '54bf827eb99404e8f430c330ad30f063334f637eba0109b6a18d4f566a8e9dd8', '0d3c03d1b667192f91223660a3163325cf83132662fe4d9f7d6e596bf7a995c2',
+  )),
+}
+for files, expected in profile_pins.values():
+    if files:
+        assert tuple(pair.sha(f.read_bytes()) for f in files)==expected, 'stock font bytes differ from reference profile'
 def native(assets,flags):
     d=pair.DOC
     opts=['--certify-static','--fixed-first-frame','--standards-body-flow','--viewport','1280','800',
@@ -89,6 +103,15 @@ for historical,body in originals:
         pins[src[len(pair.ORIGIN):]]=data
     pair.ASSETS={path:(Path(path).name,'text/html' if path==pair.DOC else 'text/css',pair.sha(data)) for path,data in pins.items()}
     flags=['--expand-captured-css-budget'] if url=='https://vercel.com/' else []
+    if url in profile_pins:
+        files, font_hashes=profile_pins[url]
+        if files:
+            paths=[str(f.resolve(strict=True)) for f in files]
+            if url.startswith('https://getbootstrap.com/'):
+                flags+=['--font-regular',paths[0],'--font-bold',paths[1]]
+            else:
+                flags+=['--capture-tailwind-stock-fonts',*paths]
+            row['stock_font_sha256']=list(font_hashes)
     observed,native_png=native(pins,flags)
     reference,ref=pair.chromium(a.chromium.resolve(strict=True),pins)
     # A flat native raster is never a site frame. Permit the known Three demo

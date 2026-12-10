@@ -97,14 +97,19 @@ pub const PairTable = struct {
     /// Only the default Latin language's horizontal kern feature.
     /// The caller must separately establish substitution/other feature scope.
     pub fn parse(gpos: []const u8) Error!PairTable {
-        return parseBound(gpos, null);
+        return parseBound(gpos, null, false);
     }
 
     pub fn fromSfntForRun(sfnt: []const u8, glyphs: []const u16) Error!PairTable {
-        return parseBound(try sfntTable(sfnt, "GPOS"), glyphs);
+        return parseBound(try sfntTable(sfnt, "GPOS"), glyphs, false);
     }
 
-    fn parseBound(gpos: []const u8, run: ?[]const u16) Error!PairTable {
+    /// Requires pinned stock-English glyphs proven GDEF unclassified or base.
+    pub fn fromPinnedStockMarkFree(sfnt: []const u8, glyphs: []const u16) Error!PairTable {
+        return parseBound(try sfntTable(sfnt, "GPOS"), glyphs, true);
+    }
+
+    fn parseBound(gpos: []const u8, run: ?[]const u16, mark_free_stock: bool) Error!PairTable {
         switch (try u32At(gpos, 0)) {
             0x00010000 => {},
             0x00010001 => if (try u32At(gpos, 10) != 0) return error.UnsupportedPairTable,
@@ -143,7 +148,7 @@ pub const PairTable = struct {
                     try contextualInactive(lookup, run orelse return error.UnsupportedPairTable);
                     continue;
                 }
-                if ((kind != 2 and kind != 9) or (flags != 0 and flags != 8))
+                if ((kind != 2 and kind != 9) or (flags != 0 and flags != 8 and !(mark_free_stock and flags == 16)))
                     return error.UnsupportedPairTable;
                 out.selected[out.len] = ix;
                 out.len += 1;

@@ -437,6 +437,7 @@ pub const Block = struct {
     // through flex reflow and paint without rounding at the line-break step.
     flex_precise_text: bool = false,
     precise_ordinary_row: bool = false,
+    precise_ordinary_text: bool = false,
     /// Typed intrinsic-width flex row owned by an already measured row.
     nested_max_row: bool = false,
     /// Measured, not authored, content width used only while replaying a
@@ -454,6 +455,7 @@ pub const Block = struct {
     measured_detached_flex_inline_64: ?u32 = null,
     fractional_sidebar_member: bool = false,
     marker_free_nav_item: bool = false,
+    border_only_flex_rule: bool = false,
     exact_sidebar_nav_item: bool = false,
     proven_nav_row: bool = false,
     /// One proved replaced inline and the host line box it determines.
@@ -867,7 +869,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             const column_x = if (placed.columns) |columns| columns.x(fragment.column) catch unreachable else 0;
             const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + fragment.y_64;
             const origin_x = box_x + model.content_inset.left + column_x;
-            const line_width = if (block.flex_precise_text) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
+            const line_width = if (block.flex_precise_text or block.precise_ordinary_text) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
             const free_64 = if (block.font != null) line_width - span.advance_64 else 0;
             const chosen_align: Align = if (block.font) |font| alignment: {
                 const last = span.end == block.text.len or
@@ -879,7 +881,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             } else .left;
             const slots: u32 = if (chosen_align == .justify) @intCast(std.mem.count(u8, block.text[span.start..span.end], " ")) else 0;
             const distributed = if (slots != 0) free_64 else 0;
-            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.flex_precise_text) placed.inline_offset_px64 else 0) + switch (chosen_align) {
+            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.flex_precise_text or block.precise_ordinary_text) placed.inline_offset_px64 else 0) + switch (chosen_align) {
                 .left, .justify => @as(u32, 0),
                 .center => free_64 / 2,
                 .right => free_64,
@@ -1036,8 +1038,16 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
                         child.rtl_containing or child.flex_overflow != .visible or
                         (child.text.len != 0 and (child.font == null or !child.flex_precise_text)))
                         return error.UnsupportedFlexDescendantFlow;
-                    if (owner == scroll_column and (child.text.len != 0 or (child.flex_row == null and child.content_height == null)))
-                        return error.UnsupportedFlexDescendantFlow;
+                    if (owner == scroll_column and (child.text.len != 0 or (child.flex_row == null and child.content_height == null))) {
+                        const edges = child.border_edges orelse return error.UnsupportedFlexDescendantFlow;
+                        if (!child.border_only_flex_rule or child.text.len != 0 or child.content_width != null or
+                            child.content_height != null or child.relative_height != null or child.flex_row != null or
+                            edges.top == 0 or edges.right != 0 or edges.bottom != 0 or edges.left != 0 or
+                            !std.meta.eql(child.padding orelse Insets{}, Insets{}))
+                            return error.UnsupportedFlexDescendantFlow;
+                        // An empty auto-height block contributes its actual
+                        // border inset, not an invented content height.
+                    }
                     if (nested_sidebar[owner]) {
                         if (child.flex_row != null) return error.UnsupportedFlexDescendantFlow;
                         if (child.marker_free_nav_item) {
@@ -1085,7 +1095,9 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
                     scroll_column = j;
                     continue;
                 }
-                if (child.text.len != 0 or child.flex_item or child.flow_parent != null or
+                const direct_text = child.text.len != 0 and child.precise_ordinary_text and child.font != null and
+                    child.flex_row == null and child.flex_sizing == null and child.inline_metric_runs.len == 0 and !child.forced_break;
+                if ((child.text.len != 0 and !direct_text) or child.flex_item or child.flow_parent != null or
                     child.content_width != null or child.relative_width != null or child.fractional_width != null or
                     child.intrinsic_width != null or child.min_width != null or child.max_width != null or
                     child.min_height != null or child.max_height != null or child.aspect_ratio != null or child.percent_padding.any() or
@@ -1100,7 +1112,7 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
                         row.justify != (if (host.exact_sidebar_nav_item) @as(flex_rows.Justify,.start) else .space_between) or row.alignment != .center)
                         return error.UnsupportedFlexDescendantFlow;
                     row_root = j;
-                } else if (child.content_height == null) {
+                } else if (child.content_height == null and !direct_text) {
                     var nested_columns: usize = 0;
                     for (inner[j + 1 .. count]) |nested| if (nested.flow_parent == j and nested.fit_auto_scroll) {
                         nested_columns += 1;
@@ -1694,7 +1706,12 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             const inline_sizes = item.flex_inline.?;
             // CSS Flexbox §4.5: for this non-replaced/no-aspect-ratio
             // profile, min-content is capped by definite preferred/max width.
-            const suggested = if (specified) |px| @min(inline_sizes.min_64, px * subpixels_per_px) else inline_sizes.min_64;
+            const suggested = if (fractional and block.fractional_width != null)
+                @min(inline_sizes.min_64, item.model.exactWidth())
+            else if (specified) |px|
+                @min(inline_sizes.min_64, px * subpixels_per_px)
+            else
+                inline_sizes.min_64;
             break :minimum @min(suggested, max_64);
         } else @as(u32, 0);
         const automatic_cross = if (block.aspect_ratio != null)
@@ -2545,7 +2562,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         if (block.resolved_inline_basis_64) |basis_64| {
             if (block.flex_item or block.flow_parent != null or block.content_width != null or block.relative_width != null or
                 block.fractional_width != null or (block.flex_row != null and !block.precise_ordinary_row and !block.proven_nav_row) or
-                block.text.len != 0 or block.rtl_containing or
+                (block.text.len != 0 and !block.precise_ordinary_text) or block.rtl_containing or
                 local.padding != 0 or local.outer != 0 or ceilPx(basis_64) != local.width)
                 return error.UnsupportedFlexDescendantFlow;
             const inset = @as(u32, @intCast(block.margin.left + block.margin.right)) + model.content_inset.horizontal();
@@ -3844,7 +3861,7 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
     if (block.font) |font| return .{ .trusted = .{
         .text = block.text,
         .font = font,
-        .width_64 = if (block.flex_precise_text) model.exactWidth() else model.content_width * subpixels_per_px,
+        .width_64 = if (block.flex_precise_text or block.precise_ordinary_text) model.exactWidth() else model.content_width * subpixels_per_px,
         .white_space = block.white_space,
         .overflow_wrap = block.overflow_wrap,
         .simple_wrap = simpleWrap(block.text, block.forced_break or block.white_space == .pre_line),

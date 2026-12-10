@@ -117,6 +117,68 @@ fn chain(b: []const u8, run: []const u16, i: usize) Error!bool {
     _ = try len(b, at + after * 2, 4);
     return hit;
 }
+// Class-based chaining context (GSUB type 6 format 2). Only prove no
+// coverage+context match; never evaluate or suppress nested substitutions.
+fn chainClasses(b: []const u8, run: []const u16, start: usize) Error!bool {
+    if (try u(b, 0) != 2) return error.UnsupportedIdentityTable;
+    if (try covering(try off(b, 2), run[start], false) == null) return false;
+    const back_classes = try off(b, 4);
+    const input_classes = try off(b, 6);
+    const ahead_classes = try off(b, 8);
+    const lead = try covering(input_classes, run[start], true) orelse 0;
+    if (lead >= try len(b, 10, 2)) return false;
+    if (try u(b, 12 + lead * 2) == 0) return false;
+    const set = try off(b, 12 + lead * 2);
+    for (0..try len(set, 0, 2)) |i| {
+        const rule = try off(set, 2 + i * 2);
+        var at: usize = 0;
+        const back = try len(rule, at, 2);
+        var hit = start >= back;
+        at += 2;
+        if (hit) for (0..back) |k| {
+            if ((try covering(back_classes, run[start - k - 1], true) orelse 0) != try u(rule, at + 2 * k)) {
+                hit = false;
+                break;
+            }
+        };
+        at += back * 2;
+        const input = try u(rule, at);
+        if (input == 0 or input > limit or (try tail(rule, at + 2)).len < 2 * (@as(usize, input) - 1)) return error.InvalidIdentityTable;
+        at += 2;
+        hit = hit and input <= run.len - start;
+        if (hit) for (1..input) |k| {
+            if ((try covering(input_classes, run[start + k], true) orelse 0) != try u(rule, at + 2 * (k - 1))) {
+                hit = false;
+                break;
+            }
+        };
+        at += 2 * (@as(usize, input) - 1);
+        const ahead = try len(rule, at, 2);
+        at += 2;
+        hit = hit and ahead <= run.len - start - input;
+        if (hit) for (0..ahead) |k| {
+            if ((try covering(ahead_classes, run[start + input + k], true) orelse 0) != try u(rule, at + 2 * k)) {
+                hit = false;
+                break;
+            }
+        };
+        _ = try len(rule, at + ahead * 2, 4);
+        if (hit) return true;
+    }
+    return false;
+}
+
+fn contextCoverage(b: []const u8, run: []const u16, start: usize) Error!bool {
+    if (try u(b, 0) != 3) return error.UnsupportedIdentityTable;
+    const n = try u(b, 2);
+    const replacements = try u(b, 4);
+    if (n == 0 or n > limit or replacements > limit or
+        (try tail(b, 6)).len < @as(usize, n) * 2 + @as(usize, replacements) * 4)
+        return error.InvalidIdentityTable;
+    if (n > run.len - start) return false;
+    for (0..n) |k| if (try covering(try off(b, 6 + k * 2), run[start + k], false) == null) return false;
+    return true;
+}
 fn ligature(b: []const u8, run: []const u16, i: usize) Error!bool {
     if (try u(b, 0) != 1) return error.UnsupportedIdentityTable;
     const k = (try covering(try off(b, 2), run[i], false)) orelse return false;
@@ -134,7 +196,7 @@ fn ligature(b: []const u8, run: []const u16, i: usize) Error!bool {
     }
     return false;
 }
-fn verifyLookup(lookup: []const u8, run: []const u16, mark: bool, local_noto: bool) Error!void {
+fn verifyLookup(lookup: []const u8, run: []const u16, mark: bool, local_noto: bool, stock: bool) Error!void {
     const flags = try u(lookup, 2);
     if (flags != 0 and flags != 8 and !(mark and local_noto and flags == 16)) return error.UnsupportedIdentityTable;
     const outer = try u(lookup, 0);
@@ -142,7 +204,10 @@ fn verifyLookup(lookup: []const u8, run: []const u16, mark: bool, local_noto: bo
         const x = try extension(try off(lookup, 6 + 2 * i), outer, if (mark) 9 else 7);
         if (mark) {
             if (flags == 16 and x.kind != 6) return error.UnsupportedIdentityTable;
-            if (x.kind < 4 or x.kind > 6 or try u(x.body, 0) != 1) return error.UnsupportedIdentityTable;
+            // The pinned Mono font also uses a mark-feature SinglePos;
+            // verify no covered ASCII glyph, before considering positioning.
+            if (!((x.kind >= 4 and x.kind <= 6) or (stock and x.kind == 1)) or try u(x.body, 0) != 1)
+                return error.UnsupportedIdentityTable;
             const covers = try off(x.body, 2);
             for (run) |g| if (try covering(covers, g, false) != null) return error.UnsupportedIdentityTable;
             continue;
@@ -155,13 +220,23 @@ fn verifyLookup(lookup: []const u8, run: []const u16, mark: bool, local_noto: bo
                 for (run) |g| if (try covering(covers, g, false) != null) return error.SubstitutionNeeded;
             },
             4, 6 => for (0..run.len) |j| {
-                if (if (x.kind == 4) try ligature(x.body, run, j) else try chain(x.body, run, j)) return error.SubstitutionNeeded;
+                const match = if (x.kind == 4)
+                    try ligature(x.body, run, j)
+                else if (stock and try u(x.body, 0) == 2)
+                    try chainClasses(x.body, run, j)
+                else
+                    try chain(x.body, run, j);
+                if (match) return error.SubstitutionNeeded;
+            },
+            5 => {
+                if (!stock) return error.UnsupportedIdentityTable;
+                for (0..run.len) |j| if (try contextCoverage(x.body, run, j)) return error.SubstitutionNeeded;
             },
             else => return error.UnsupportedIdentityTable,
         }
     }
 }
-fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_noto: bool, disable_optional_ligatures: bool) Error!void {
+fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_noto: bool, disable_optional_ligatures: bool, stock: bool) Error!void {
     switch (try big(data, 0)) {
         0x00010000 => {},
         0x00010001 => if (try big(data, 10) != 0) return error.UnsupportedIdentityTable,
@@ -194,6 +269,8 @@ fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_not
             const name = try tag(features, at);
             const mark = positioning and oneOf(name, &.{ "mark", "mkmk" });
             if (positioning) {
+                // CSS feature defaults do not enable uppercase spacing.
+                if (stock and eq(name, "cpsp")) continue;
                 if (!mark and !eq(name, "kern")) return error.UnsupportedIdentityTable;
             } else {
                 // CSS font-variant-ligatures:none disables these optional
@@ -202,6 +279,10 @@ fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_not
                 if (disable_optional_ligatures and oneOf(name, &.{ "liga", "clig", "dlig", "hlig", "calt" })) continue;
                 if (oneOf(name, &.{ "aalt", "case", "dlig", "frac", "ordn", "sinf", "ss01", "ss02", "ss03", "ss04", "subs", "sups", "zero" })) continue;
                 if (local_noto and oneOf(name, &.{ "c2sc", "dnom", "lnum", "numr", "onum", "pnum", "rtlm", "salt", "smcp", "tnum" })) continue;
+                if (stock and oneOf(name, &.{
+                    "cv01", "cv02", "cv03", "cv04", "cv05", "cv06", "cv07", "cv08", "cv09", "cv10", "cv11", "cv12", "cv13", "cv14",
+                    "ss05", "ss06", "ss07", "ss08",
+                })) continue;
                 if (!oneOf(name, &.{ "ccmp", "locl", "liga", "clig", "calt", "rvrn", "rlig", "rclt" })) return error.UnsupportedIdentityTable;
             }
             const feat = try off(features, at + 4);
@@ -211,14 +292,14 @@ fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_not
                 if (index_lookup >= nl) return error.InvalidIdentityTable;
                 const lookup = try off(lookups, 2 + @as(usize, index_lookup) * 2);
                 if (mark) {
-                    try verifyLookup(lookup, run, true, local_noto);
+                    try verifyLookup(lookup, run, true, local_noto, stock);
                     continue;
                 }
                 if (std.mem.indexOfScalar(u16, selected[0..n], index_lookup) != null) continue;
                 if (n == selected.len) return error.UnsupportedIdentityTable;
                 selected[n] = index_lookup;
                 n += 1;
-                if (!positioning) try verifyLookup(lookup, run, false, local_noto);
+                if (!positioning) try verifyLookup(lookup, run, false, local_noto, stock);
             }
         }
         if (j == 0) {
@@ -229,27 +310,33 @@ fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_not
 }
 /// Caller binds a complete mark-free ASCII Latin run to explicit English.
 pub fn verify(font: []const u8, run: []const u16) Error!void {
-    return verifyBound(font, run, false, false);
+    return verifyBound(font, run, false, false, false);
 }
 
 /// Caller has verified the exact immutable Noto face and English/default
 /// feature scope. Optional alternates are inactive; mark filtering sets
 /// can never position this proved GDEF mark-free run.
 pub fn verifyPinnedLocalNoto(font: []const u8, run: []const u16) Error!void {
-    return verifyBound(font, run, true, false);
+    return verifyBound(font, run, true, false, false);
 }
 
 pub fn verifyWithoutOptionalLigatures(font: []const u8, run: []const u16, local_noto: bool) Error!void {
-    return verifyBound(font, run, local_noto, true);
+    return verifyBound(font, run, local_noto, true, false);
 }
 
-fn verifyBound(font: []const u8, run: []const u16, local_noto: bool, disable_optional_ligatures: bool) Error!void {
+/// Only for already SHA-pinned installed reference faces, English,
+// default feature settings and complete ASCII runs.
+pub fn verifyPinnedStockReference(font: []const u8, run: []const u16) Error!void {
+    return verifyBound(font, run, true, false, true);
+}
+
+fn verifyBound(font: []const u8, run: []const u16, local_noto: bool, disable_optional_ligatures: bool, stock: bool) Error!void {
     if (run.len == 0 or run.len > 256) return error.UnsupportedIdentityTable;
     const gdef = try table(font, "GDEF");
     const version = try big(gdef, 0);
     if (version != 0x00010000 and version != 0x00010002 and version != 0x00010003) return error.UnsupportedIdentityTable;
     const classes = try off(gdef, 4);
     for (run) |g| if (g == 0 or (try covering(classes, g, true) orelse 0) > 1) return error.UnsupportedIdentityTable;
-    try verifyLayout(try table(font, "GSUB"), run, false, local_noto, disable_optional_ligatures);
-    try verifyLayout(try table(font, "GPOS"), run, true, local_noto, false);
+    try verifyLayout(try table(font, "GSUB"), run, false, local_noto, disable_optional_ligatures, stock);
+    try verifyLayout(try table(font, "GPOS"), run, true, local_noto, false, stock);
 }

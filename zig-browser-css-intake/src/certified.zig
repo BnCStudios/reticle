@@ -140,19 +140,19 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
     defer allocator.free(refs);
     refs[0] = source;
     @memcpy(refs[1..], style_attributes);
-    for (refs) |raw| {
+    for (refs, 0..) |raw, ref_index| {
         // The existing unlayered rollback projection is not a general
         // rollback across named author layers. Reject until modeled.
         if (layers != null and std.ascii.findIgnoreCase(raw, "revert-layer") != null) {
             receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "LayerRollbackUnproven" };
             return error.UncertifiedStylesheet;
         }
-        if (std.mem.indexOfScalar(u8, raw, '\\') != null) {
+        if (!(ref_index == 0 and css_profile.archiveEscapes()) and std.mem.indexOfScalar(u8, raw, '\\') != null) {
             receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "EscapedTokensUnproven" };
             return error.UncertifiedStylesheet;
         }
     }
-    for (style_attributes) |raw| cascade.checkInline(raw) catch |err| {
+    for (style_attributes) |raw| (if (css_profile.archiveEscapes()) cascade.checkArchiveInline(raw) else cascade.checkInline(raw)) catch |err| {
         receipt.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = @errorName(err) };
         return error.UncertifiedStylesheet;
     };
@@ -206,11 +206,29 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         var pointer_pruned: usize = 0;
         var press_pruned: usize = 0;
         rest = trim(rest[boundary.close + 1 ..]);
-        if (cascade.definitelyMalformedSelectorListFor(selector, selector_profile)) {
+        const escaped = std.mem.indexOfScalar(u8, selector, '\\') != null;
+        if (css_profile.archiveEscapes() and std.mem.indexOfScalar(u8, rule[open + 1 .. close], '\\') != null) {
+            receipt.blocked = .{ .rule = trace, .reason = "EscapedDeclarationTokensUnproven" };
+            return error.UncertifiedStylesheet;
+        }
+        if (escaped and css_profile.archiveEscapes()) {
+            var decoded: [cascade.max_archive_class_bytes]u8 = undefined;
+            if (cascade.singleArchiveEscapedClass(selector, &decoded)) |class| {
+                if (!index.contains(index.ctx, .class, class)) {
+                    receipt.rules_proven_absent += 1;
+                    if (receipt.absent_count < receipt.absent.len) {
+                        receipt.absent[receipt.absent_count] = trace;
+                        receipt.absent_count += 1;
+                    }
+                    continue;
+                }
+            }
+        }
+        if (!escaped and cascade.definitelyMalformedSelectorListFor(selector, selector_profile)) {
             receipt.rules_discarded_invalid_selector += 1;
             continue;
         }
-        if (reach.definitelyAbsent(selector, index)) {
+        if (!escaped and reach.definitelyAbsent(selector, index)) {
             receipt.rules_proven_absent += 1;
             if (!reach.definitelyAbsentWithoutType(selector, index)) receipt.rules_requiring_type_absence += 1;
             if (!reach.definitelyAbsentWithoutPointer(selector, index)) receipt.rules_requiring_initial_pointer_absence += 1;
@@ -227,7 +245,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             }
             continue;
         }
-        if (index.prune_wide_type_lists and std.mem.count(u8, selector, ",") >= cascade.max_selector_list) {
+        if (!escaped and index.prune_wide_type_lists and std.mem.count(u8, selector, ",") >= cascade.max_selector_list) {
             if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
             const scratch_rule = rule_scratch.?;
             if (pruneWidePlainTypes(selector, index, scratch_rule)) |projection| {
@@ -242,7 +260,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         const project_hover = index.initial_pointer_outside and std.ascii.findIgnoreCase(selector, ":hover") != null;
         const project_press = index.initial_press_absent and index.initial_pointer_outside and
             index.initial_focus_absent and std.ascii.findIgnoreCase(selector, ":active") != null;
-        if (project_hover or project_press) {
+        if (!escaped and (project_hover or project_press)) {
             if (rule_scratch == null) rule_scratch = try allocator.alloc(u8, source.len);
             const projected_rule = rule_scratch.?;
             if (reach.projectInitialInteractionListFor(selector, projected_rule, cascade.max_selector_list, cascade.isSupportedElementCompoundSelector, project_hover, project_press, index.initial_focus_absent, css_profile.certifiedLinked())) |projection| {
