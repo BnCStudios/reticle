@@ -419,6 +419,8 @@ pub const StretchSizing = packed struct {
     }
 };
 
+pub const CardTextAlignment = enum { start, center, end };
+
 pub const Block = struct {
     id: u32,
     text: []const u8,
@@ -513,6 +515,8 @@ pub const Block = struct {
     grid_flow_contents: []const Block = &.{},
     grid_replaced_flex: ?GridReplacedFlex = null,
     owned_grid_card_role: OwnedGridCard.Role = .none,
+    grid_card_text: ?CardTextAlignment = null,
+    grid_card_weighted_suffix: bool = false,
     grid_intrinsic_row_leaf: bool = false,
     allow_visible_text_overflow: bool = false,
     /// This static block subtree has no clearance, anonymous leading
@@ -994,9 +998,9 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             const offset = @as(u32, @intCast(next_line - first));
             const fragment = if (placed.column_lines) |column_lines| column_lines.placement(offset) else multicol.Placement{ .column = 0, .y_64 = accumulated_y_64 };
             const column_x = if (placed.columns) |columns| columns.x(fragment.column) catch unreachable else 0;
-            const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + fragment.y_64;
+            const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + placed.grid_content_offset_64 + fragment.y_64;
             const origin_x = box_x + model.content_inset.left + column_x;
-            const line_width = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
+            const line_width = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf or block.grid_card_text != null) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
             const free_64 = if (block.font != null) line_width - span.advance_64 else 0;
             const chosen_align: Align = if (block.font) |font| alignment: {
                 const last = span.end == block.text.len or
@@ -1008,7 +1012,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             } else .left;
             const slots: u32 = if (chosen_align == .justify) @intCast(std.mem.count(u8, block.text[span.start..span.end], " ")) else 0;
             const distributed = if (slots != 0) free_64 else 0;
-            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf) placed.inline_offset_px64 else 0) + switch (chosen_align) {
+            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf or block.grid_card_text != null) placed.inline_offset_px64 else 0) + switch (chosen_align) {
                 .left, .justify => @as(u32, 0),
                 .center => free_64 / 2,
                 .right => free_64,
@@ -1854,6 +1858,7 @@ const DeferredClear = struct { clearer: usize, floating_child: usize };
 const Prepared = struct {
     inline_line: ?inline_grid_text.Used = null,
     fit_content_children: bool = false,
+    grid_content_offset_64: u32 = 0,
     deferred_root: ?DeferredClear = null,
     deferred_member: bool = false,
     inline_offset_px64: u6 = 0,
@@ -2728,15 +2733,37 @@ fn fractionalGridPaintLeaf(child: Block) bool {
         child.border_width == 0 and child.border_edges == null and !child.auto_margin.left and !child.auto_margin.right;
 }
 
+fn provedGridCardText(child: Block) bool {
+    return child.grid_card_text != null and child.kind == .text and child.text.len != 0 and child.font != null and
+        child.flex_item and child.grid_item != null and child.flex_row == null and child.grid_template == null and
+        child.grid_flow_contents.len == 0 and child.columns == null and child.flow_parent == null and
+        child.content_width == null and child.relative_width == null and child.fractional_width == null and
+        child.intrinsic_width == null and child.min_width == null and child.max_width == null and
+        child.content_height == null and child.relative_height == null and child.min_height == null and child.max_height == null and
+        child.aspect_ratio == null and child.replaced_line == null and child.replaced_block_height_64 == null and
+        !child.forced_break and child.floating == null and child.clear_float == .none and !child.flow_root and
+        !child.rtl_containing and !child.percent_padding.any() and !child.stretch.any() and
+        child.border_width == 0 and child.border_edges == null and std.meta.eql(child.auto_margin, AutoMargins{}) and
+        std.meta.eql(child.margin, Margins{}) and std.meta.eql(child.percent_margin, Margins{}) and
+        child.inline_metric_runs.len == 0 and !child.allow_visible_text_overflow;
+}
+
 fn gridNaturalBlockContribution(child: Block, width_64: u32, opt: Options) LayoutError!u32 {
-    if (width_64 == 0 or width_64 % subpixels_per_px != 0) return error.UnsupportedFractionalTrack;
+    if (width_64 == 0 or (width_64 % subpixels_per_px != 0 and !provedGridCardText(child)))
+        return error.UnsupportedFractionalTrack;
     var local = opt;
     local.width = width_64 / subpixels_per_px;
     local.containing_height = null;
     local.outer = 0;
     local.padding = 0;
     local.gap = 0;
-    const fit = try modelFor(local, child);
+    var fit = try modelFor(local, child);
+    if (child.grid_card_text != null) {
+        const edges = fit.content_inset.horizontal() * subpixels_per_px;
+        if (!provedGridCardText(child) or width_64 <= edges) return error.UnsupportedOwnedGridCard;
+        fit.inline_px64 = width_64 - edges;
+        local.cell_width = @min(local.cell_width, @max(@as(u32, 1), fit.content_width));
+    }
     var lines = spansFor(child, fit, local);
     var height: u32 = 0;
     while (try lines.next()) |span| {
@@ -3049,7 +3076,7 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
         return error.UnsupportedGridScope;
     for (areas, 0..) |slot, i| {
         const area = slot.area;
-        const owned_flow = children[i].grid_flow_contents.len != 0 or children[i].grid_replaced_flex != null;
+        const owned_flow = children[i].grid_flow_contents.len != 0 or children[i].grid_replaced_flex != null or provedGridCardText(children[i]);
         if ((!owned_flow and area.height % subpixels_per_px != 0) or area.width == 0 or
             ((area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) and !owned_flow and !fractionalGridPaintLeaf(children[i]) and
                 !(columns_axis.pinned_equal_flex_rounding and definiteEndSnapshotLeaf(children[i]))))
@@ -3342,6 +3369,12 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         const grid_item_inline_center = grid_inline == .center;
         const grid_item_inline_end = grid_inline == .end;
         const grid_item_block_center = grid_block == .center;
+        const card_text = if (block.grid_card_text) |align_mode| owned: {
+            const host = container orelse return error.UnsupportedOwnedGridCard;
+            if (!provedGridCardText(block) or grid_area == null or blocks[host].owned_grid_card_role != .card or
+                grid_inline != .stretch or grid_block != .stretch) return error.UnsupportedOwnedGridCard;
+            break :owned align_mode;
+        } else null;
         const replaced_flex: ?GridReplacedFlex.Use = if (block.grid_replaced_flex) |fit| solved: {
             const area = grid_area orelse return error.UnsupportedGridScope;
             if (grid_inline != .stretch or grid_block != .stretch or !block.flex_item or block.kind != .text or
@@ -3387,7 +3420,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             }
         }
         if (grid_area) |area| {
-            if (!grid_item_block_center and block.content_height == null and block.relative_height == null) {
+            if (!grid_item_block_center and card_text == null and block.content_height == null and block.relative_height == null) {
                 const height = area.height / subpixels_per_px;
                 const border = block.border_edges orelse Insets{ .top = block.border_width, .right = block.border_width, .bottom = block.border_width, .left = block.border_width };
                 const inset = (block.padding orelse Insets{}).vertical() + border.vertical();
@@ -3476,6 +3509,12 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         if (replaced_flex) |used| {
             model.content_width = used.inline_64 / subpixels_per_px;
             model.inline_px64 = used.inline_64;
+        } else if (card_text != null) {
+            const edges = model.content_inset.horizontal() * subpixels_per_px;
+            if (grid_area.?.width <= edges) return error.UnsupportedOwnedGridCard;
+            const exact = grid_area.?.width - edges;
+            model.content_width = exact / subpixels_per_px;
+            model.inline_px64 = exact;
         } else if (grid_area) |area| {
             if (area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) {
                 const measured_end = parent_grid_template.?.pinned_equal_flex_rounding and definiteEndSnapshotLeaf(block);
@@ -3671,6 +3710,17 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         }
         if (atomic_line) |line| if (count != 1 or box_height_64 != line.block_size) return error.UnsupportedGridScope;
         if (replaced_flex) |used| box_height_64 = used.block_64;
+        const card_text_offset: u32 = if (card_text) |alignment| shift: {
+            const area = grid_area.?;
+            if (area.height < box_height_64) return error.UnsupportedOwnedGridCard;
+            const free = area.height - box_height_64;
+            box_height_64 = area.height;
+            break :shift switch (alignment) {
+                .start => 0,
+                .center => free / 2,
+                .end => free,
+            };
+        } else 0;
         if (block.blockified_grid_text and (grid_area == null or count != 1))
             return error.UnsupportedGridScope;
         if (grid_item_at_start and block.text.len != 0 and count != 1)
@@ -3681,6 +3731,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
                 (local.width - model.content_width - model.content_inset.horizontal()) % 2 != 0) 32 else 0,
             .inline_line = atomic_line,
             .fit_content_children = nested_intrinsic != null,
+            .grid_content_offset_64 = card_text_offset,
             .height_64 = if (block.grid_flow_contents.len != 0) grid_area.?.height else box_height_64,
             .line_count = count,
             .text_overflow_edge_64 = if (text_overflows)
@@ -4994,10 +5045,10 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
     if (block.font) |font| return .{ .trusted = .{
         .text = block.text,
         .font = font,
-        .width_64 = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf) model.exactWidth() else model.content_width * subpixels_per_px,
+        .width_64 = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf or block.grid_card_text != null) model.exactWidth() else model.content_width * subpixels_per_px,
         .white_space = block.white_space,
         .overflow_wrap = block.overflow_wrap,
-        .simple_wrap = simpleWrap(block.text, block.forced_break or block.white_space == .pre_line),
+        .simple_wrap = simpleWrapForBlock(block),
         .forced_break = block.forced_break,
         .inline_advances_64 = block.inline_advances_64,
         .inline_metric_runs = block.inline_metric_runs,
@@ -5050,6 +5101,19 @@ fn simpleWrap(text: []const u8, forced_break: bool) bool {
     return true;
 }
 
+/// UAX #14 LB13 prevents a break before terminal infix separators
+/// in the authored ASCII Latin word. Existing space/hyphen handling
+/// remains the only discretionary break inside this bounded stratum.
+fn simpleWrapForBlock(block: Block) bool {
+    if (block.grid_card_weighted_suffix and !block.forced_break and block.white_space == .normal and block.text.len > 1) {
+        const end = block.text.len - 1;
+        const tail = block.text[end];
+        if ((tail == ':' or tail == ';' or tail == ',' or tail == '.') and std.ascii.isAlphabetic(block.text[end - 1]))
+            return simpleWrap(block.text[0..end], false);
+    }
+    return simpleWrap(block.text, block.forced_break or block.white_space == .pre_line);
+}
+
 fn simplePreserved(text: []const u8) bool {
     for (text) |c| {
         if (c != ' ' and c != '\n' and !std.ascii.isAlphanumeric(c)) return false;
@@ -5067,7 +5131,7 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
     const preserved_opportunities = block.white_space == .pre_wrap or block.white_space == .break_spaces;
     if (preserved_opportunities and (!simplePreserved(block.text) or block.overflow_wrap != .normal or block.inline_metric_runs.len != 0))
         return error.UnsupportedIntrinsicInlineSize;
-    if (block.white_space.collapsedSoftWrap() and !simpleWrap(block.text, block.forced_break or block.white_space == .pre_line))
+    if (block.white_space.collapsedSoftWrap() and !simpleWrapForBlock(block))
         return error.UnsupportedIntrinsicInlineSize;
     var cursor: usize = 0;
     var line: u32 = 0;
@@ -7052,4 +7116,37 @@ test "owned Grid card layout advances ordinary siblings with exact 2px collapsed
     blocks[3].margin.right = -25;
     try std.testing.expectError(error.UnsupportedOwnedGridCard, layout(&blocks, opts, &boxes, &.{}));
     try std.testing.expectEqualDeep(before, boxes);
+}
+
+test "card text is centered in its exact fractional area and does not move Grid siblings" {
+    const row = [_]grid.Track{.{ .fixed = .{ .px_64 = 40 * 64 + 32 } }};
+    const fr: grid.Track = .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale, .minimum_is_auto = true } };
+    const columns = [_]grid.Track{ fr, fr, fr };
+    var font = fixtureProportionalFont();
+    font.line_height_64 = 18 * 64;
+    font.alignment = .left;
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .padding = .{ .top = 1, .left = 24, .right = 24 } },
+        .{ .id = 2, .text = "", .flow_parent = 0, .owned_grid_card_role = .list, .margin = .{ .top = 3 } },
+        .{ .id = 3, .text = "", .flow_parent = 1, .owned_grid_card_role = .carrier, .border_edges = .{ .top = 2 } },
+        .{ .id = 4, .text = "", .flow_parent = 2, .owned_grid_card_role = .card, .grid_template = .{ .columns = &columns, .rows = &row, .pinned_equal_flex_rounding = true }, .margin = .{ .top = -2, .left = -24, .right = -24 } },
+        .{ .id = 5, .text = "WW", .font = &font, .flex_item = true, .grid_item = .{ .authored = .{ .column_start = .{ .positive = 2 } } }, .padding = .{ .left = 3 }, .grid_card_text = .center },
+        .{ .id = 6, .text = "", .content_height = 5 },
+    };
+    const opts: Options = .{ .width = 121, .height = 100, .gap = 0, .outer = 0, .padding = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [2]Line = undefined;
+    _ = try layout(&blocks, opts, &boxes, &lines);
+    const centered = boxes;
+    const centered_line = lines[0].font.?;
+    try std.testing.expect(centered_line.x_64 % 64 != 0);
+    const free = (40 - 18) * 64 + 32;
+    try std.testing.expectEqual(@as(u32, 4 * 64 + free / 2), centered_line.top_64);
+    blocks[4].grid_card_text = .end;
+    _ = try layout(&blocks, opts, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 4 * 64 + free), lines[0].font.?.top_64);
+    try std.testing.expectEqualDeep(centered, boxes);
+    blocks[4].grid_card_text = null;
+    try std.testing.expectError(error.UnsupportedFractionalTrack, layout(&blocks, opts, &boxes, &lines));
+    try std.testing.expectEqualDeep(centered, boxes);
 }

@@ -265,6 +265,7 @@ pub const Position = enum {
 pub const Offset = union(enum) { auto, px: i32, percent: i32, length_percentage: font.LengthPercentage };
 pub const Stack = union(enum) { auto, level: i32 };
 pub const Isolation = enum { auto, isolate };
+pub const MixBlendMode = enum { normal, multiply, luminosity };
 pub const Overflow = enum {
     visible,
     clip,
@@ -338,6 +339,7 @@ pub const Style = struct {
     contain: ?Containment = null,
     content_visibility: ?ContentVisibility = null,
     contain_intrinsic_height: ?IntrinsicHeight = null,
+    contain_intrinsic_width: ?IntrinsicHeight = null,
     float: ?Float = null,
     clear: ?Clear = null,
     position: ?Position = null,
@@ -373,6 +375,7 @@ pub const Style = struct {
     inset_block_end: ?Offset = null,
     z_index: ?Stack = null,
     isolation: ?Isolation = null,
+    mix_blend_mode: ?MixBlendMode = null,
     content: ?GeneratedContent = null,
     // Used palette of an authored or inherited scheme; null preserves legacy defaults.
     color_scheme: ?ColorScheme.Scheme = null,
@@ -1644,8 +1647,9 @@ pub const Program = struct {
             const offline = self.offline_images orelse return error.UnprovedBackgroundImageRoute;
             image.unavailable = offline.read(offline.ctx, path);
             if (image.unavailable == null) {
-                const lookup = offline.svg orelse return error.UnprovedBackgroundImageRoute;
-                image.hosted_svg = lookup(offline.ctx, path) orelse return error.UnprovedBackgroundImageRoute;
+                image.hosted_svg = if (offline.svg) |lookup| lookup(offline.ctx, path) else null;
+                image.hosted_png = if (offline.png) |lookup| lookup(offline.ctx, path) else null;
+                if ((image.hosted_svg == null) == (image.hosted_png == null)) return error.UnprovedBackgroundImageRoute;
             }
         };
         if (local) {
@@ -3547,7 +3551,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "container_type")) return .normal;
     if (comptime std.mem.eql(u8, field, "contain")) return .{};
     if (comptime std.mem.eql(u8, field, "content_visibility")) return .visible;
-    if (comptime std.mem.eql(u8, field, "contain_intrinsic_height")) return .{};
+    if (comptime (std.mem.eql(u8, field, "contain_intrinsic_height") or std.mem.eql(u8, field, "contain_intrinsic_width"))) return .{};
     if (comptime std.mem.eql(u8, field, "background_clip")) return .border_box;
     if (comptime std.mem.eql(u8, field, "background_attachment")) return .scroll;
     if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
@@ -3606,7 +3610,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         if (std.ascii.eqlIgnoreCase(value, "hidden")) return .hidden;
         return error.UnsupportedValue;
     }
-    if (comptime std.mem.eql(u8, field, "contain_intrinsic_height")) {
+    if (comptime (std.mem.eql(u8, field, "contain_intrinsic_height") or std.mem.eql(u8, field, "contain_intrinsic_width"))) {
         var bits = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
         const first = bits.next() orelse return error.UnsupportedValue;
         const recalled = std.ascii.eqlIgnoreCase(first, "auto");
@@ -3727,6 +3731,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
         JustifyItems => try keyword(value, JustifyItems, &.{ .{ "normal", .normal }, .{ "stretch", .stretch }, .{ "start", .start }, .{ "center", .center } }),
         Isolation => try keyword(value, Isolation, &.{ .{ "auto", .auto }, .{ "isolate", .isolate } }),
+        MixBlendMode => try keyword(value, MixBlendMode, &.{ .{ "normal", .normal }, .{ "multiply", .multiply }, .{ "luminosity", .luminosity } }),
         Display => try keyword(value, Display, &.{
             .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid }, .{ "flow-root", .flow_root },
         }),
@@ -5928,6 +5933,29 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
     return parseDeclarationsWithStorageFor(body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, false);
 }
 
+fn putIntrinsicSize(declarations: *Declarations, value: []const u8, important: bool) ParseError!void {
+    const fields = .{ "contain_intrinsic_width", "contain_intrinsic_height" };
+    if (FontShorthand.exactWord(value, "initial inherit unset revert revert-layer")) {
+        inline for (fields) |field|
+            try putLonghand(declarations, field, comptime fieldIndex(field), value, false, important);
+        return;
+    }
+    var tokens = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+    var sizes: [2]IntrinsicHeight = undefined;
+    var count: usize = 0;
+    while (tokens.next()) |first| {
+        if (count == sizes.len) return error.UnsupportedValue;
+        const remembered = std.ascii.eqlIgnoreCase(first, "auto");
+        const fallback = if (remembered) tokens.next() orelse return error.UnsupportedValue else first;
+        sizes[count] = .{ .remembered = remembered, .fallback_px = if (std.ascii.eqlIgnoreCase(fallback, "none")) null else try pixels(fallback, true) };
+        count += 1;
+    }
+    if (count == 0) return error.UnsupportedValue;
+    if (count == 1) sizes[1] = sizes[0];
+    inline for (fields, 0..) |field, index|
+        declarations.put(field, comptime fieldIndex(field), sizes[index], important);
+}
+
 fn provablyInvalidCaptureDeclaration(name: []const u8, value: []const u8) bool {
     // Apply normal CSS declaration recovery only when the independent
     // specified-CSSOM grammar can prove invalidity for one literal ident.
@@ -6566,6 +6594,13 @@ fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Inp
                     }
                 }
             }
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "mix-blend-mode") and !checked_capture_values)
+            return error.UnsupportedProperty;
+        if (std.ascii.eqlIgnoreCase(name, "contain-intrinsic-size")) {
+            if (!checked_capture_values or deferred) return error.UnsupportedProperty;
+            try putIntrinsicSize(&declarations, value, important);
             continue;
         }
         if (checked_capture_values and provablyInvalidCaptureDeclaration(name, value))

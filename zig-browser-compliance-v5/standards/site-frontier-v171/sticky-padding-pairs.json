@@ -1,0 +1,218 @@
+[
+  {
+    "name": "pre-stick-padding-offset",
+    "native": {
+      "exit": 0,
+      "stdout_bytes": 1596,
+      "stderr": ""
+    },
+    "chromium_geometry": [
+      0,
+      [
+        0,
+        28,
+        94,
+        30,
+        ""
+      ],
+      [
+        9,
+        35,
+        9,
+        8,
+        "sticky"
+      ]
+    ],
+    "different_pixels": 0,
+    "ok": true
+  },
+  {
+    "name": "stuck-padding-offset",
+    "native": {
+      "exit": 0,
+      "stdout_bytes": 1585,
+      "stderr": ""
+    },
+    "chromium_geometry": [
+      72,
+      [
+        0,
+        0,
+        94,
+        30,
+        ""
+      ],
+      [
+        9,
+        7,
+        9,
+        8,
+        "sticky"
+      ]
+    ],
+    "different_pixels": 0,
+    "ok": true
+  },
+  {
+    "name": "stuck-right-bottom",
+    "native": {
+      "exit": 0,
+      "stdout_bytes": 1587,
+      "stderr": ""
+    },
+    "chromium_geometry": [
+      72,
+      [
+        0,
+        0,
+        94,
+        30,
+        ""
+      ],
+      [
+        75,
+        16,
+        9,
+        8,
+        "sticky"
+      ]
+    ],
+    "different_pixels": 0,
+    "ok": true
+  },
+  {
+    "name": "visible-later-stacking-wins",
+    "native": {
+      "exit": 0,
+      "stdout_bytes": 1670,
+      "stderr": ""
+    },
+    "chromium_geometry": [
+      63,
+      [
+        0,
+        0,
+        94,
+        30,
+        ""
+      ],
+      [
+        9,
+        7,
+        9,
+        8,
+        "sticky"
+      ]
+    ],
+    "different_pixels": 0,
+    "ok": true
+  },
+  {
+    "name": "unknown-stacking-level",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedStickyScope\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedStickyScope\n"
+    },
+    "chromium_geometry": [
+      72,
+      [
+        0,
+        0,
+        94,
+        30,
+        ""
+      ],
+      [
+        9,
+        7,
+        9,
+        8,
+        "sticky"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  },
+  {
+    "name": "outside-proved-padding-box",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedPositionContainingBlock\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionContainingBlock\n"
+    },
+    "chromium_geometry": [
+      72,
+      [
+        0,
+        0,
+        94,
+        30,
+        ""
+      ],
+      [
+        1,
+        7,
+        9,
+        8,
+        "sticky"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  },
+  {
+    "name": "extra-descendant",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedDimensionTarget\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedDimensionTarget\n"
+    },
+    "chromium_geometry": [
+      72,
+      [
+        0,
+        0,
+        94,
+        30,
+        ""
+      ],
+      [
+        9,
+        7,
+        9,
+        8,
+        "sticky"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  },
+  {
+    "name": "live-filter-unimplemented",
+    "native": {
+      "exit": 1,
+      "stdout_bytes": 0,
+      "stderr": "CSS admission did not certify the frame: UnsupportedBackdropFilterStructure\nCSS admission progress: 6 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedBackdropFilterStructure\n"
+    },
+    "chromium_geometry": [
+      72,
+      [
+        0,
+        0,
+        94,
+        30,
+        ""
+      ],
+      [
+        9,
+        7,
+        9,
+        8,
+        "sticky"
+      ]
+    ],
+    "different_pixels": null,
+    "ok": true
+  }
+]

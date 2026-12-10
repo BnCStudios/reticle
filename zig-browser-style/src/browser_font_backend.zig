@@ -442,6 +442,7 @@ pub const FontSet = struct {
             .resolve = resolve,
             .font_zero_advance_64 = if (self.captured != null) capturedZeroAdvance else null,
             .position_ascii = if (self.captured != null) positionAscii else null,
+            .position_card_single_ascii = if (self.captured != null) positionCapturedSingleAscii else null,
             .position_local_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalAscii else null,
             .position_table_ascii = if (self.captured == null and self.regular_sfnt != null) positionTableAscii else null,
             .punctuation_fallback = self.punctuation_fallback != null,
@@ -562,14 +563,23 @@ pub const FontSet = struct {
     }
 
     fn positionAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        return positionCapturedAscii(ctx, req, out, false);
+    }
+
+    fn positionCapturedSingleAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph) ?intake.FaceMetrics {
+        if (req.text.len != 1 or req.text[0] <= ' ' or req.text[0] > '~') return null;
+        return positionCapturedAscii(ctx, req, out, true);
+    }
+
+    fn positionCapturedAscii(ctx: *const anyopaque, req: intake.FontRequest, out: []intake.PositionedAsciiGlyph, allow_single: bool) ?intake.FaceMetrics {
         if (!req.features.isNormal()) return null;
         const self: *const FontSet = @ptrCast(@alignCast(ctx));
         const captured = self.captured orelse return null;
-        if (req.text.len < 2 or req.text.len > ascii_run.limit or req.text.len != out.len or
+        if (req.text.len < (if (allow_single) @as(usize, 1) else 2) or req.text.len > ascii_run.limit or req.text.len != out.len or
             !std.math.isFinite(req.font_px) or req.font_px < 8 or req.font_px > 96 or req.font_px != @floor(req.font_px) or
             req.allow_latin or req.allow_ahem) return null;
         const first = for (req.text, 0..) |c, i| {
-            if (std.ascii.isAlphabetic(c)) break i;
+            if (allow_single or std.ascii.isAlphabetic(c)) break i;
         } else return null;
         var representative = req;
         representative.text = req.text[first..][0..1];

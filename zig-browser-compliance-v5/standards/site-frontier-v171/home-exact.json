@@ -1,0 +1,8 @@
+{
+  "document_sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+  "binary": "96f0b08e8d1f8a6d64155f38d24ef25d6f06747f4e5e4a25a9c1226d2a0087b7",
+  "exit": 1,
+  "stderr": "Archive CSS images: 19 authenticated SVGs, 1 authenticated indexed PNGs, 1 confirmed unavailable routes\nCSS capture fonts enrolled: 8 of 8 host-pinned faces before refusal\nCSS known unavailable local aliases recorded: 2\nCSS admission did not certify the frame: UnsupportedMixedFontRun\nCSS admission progress: 414 rules admitted (21 exact compact), 553 proven absent; 191 of 239 projected custom declarations retained\nCSS absent type-selector branches: 10\nCSS initial pointer proof: 2 selector branches pruned in admitted groups\nzig-styled-browser: UnsupportedMixedFontRun\n",
+  "stock_png_sha256": "ba15d20116dc34ed421cbfe346b3d983f88c7d6dd9a345e12879b5c85edf2367",
+  "stdout_bytes": 0
+}

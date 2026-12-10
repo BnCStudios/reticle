@@ -368,13 +368,21 @@ pub fn observeMissingImage(io: std.Io, port: u16, path: []const u8) !MissingImag
 /// endpoint. Mime, fixed length and no transfer coding are checked before
 /// streaming; the owner still must authenticate the entire returned body.
 pub fn observeAvailableSvg(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
+    return observeAvailableImage(io, port, path, body, "image/svg+xml");
+}
+
+pub fn observeAvailablePng(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
+    return observeAvailableImage(io, port, path, body, "image/png");
+}
+
+fn observeAvailableImage(io: std.Io, port: u16, path: []const u8, body: []u8, mime: []const u8) ![]const u8 {
     if (port < 1024 or !validDocumentPath(path) or path.len < 2 or path[path.len - 1] == '/' or body.len == 0 or body.len > 8192)
         return error.UnprovedBackgroundImageRoute;
     var host_buf: [21]u8 = undefined;
     const host = try std.fmt.bufPrint(&host_buf, "127.0.0.1:{d}", .{port});
     var request_scratch: [1024]u8 = undefined;
     var header_scratch: [wire.header_bytes_max]u8 = undefined;
-    var sink: SvgSink = .{ .writer = .fixed(body), .size = body.len };
+    var sink: CapturedImageSink = .{ .writer = .fixed(body), .size = body.len, .mime = mime };
     const response = try client.requestHttp1(
         io,
         .{ .ip_v4 = .{ 127, 0, 0, 1 }, .port = port },
@@ -382,7 +390,7 @@ pub fn observeAvailableSvg(io: std.Io, port: u16, path: []const u8, body: []u8) 
             .method = .GET,
             .path = path,
             .host = host,
-            .headers = &.{ .{ .name = "Accept", .value = "image/svg+xml" } },
+            .headers = &.{ .{ .name = "Accept", .value = mime } },
             .ssrf_policy = .{ .allow_loopback = true },
             .enforce_ssrf = true,
             .read_timeout_ms = operation_ms,
@@ -391,7 +399,7 @@ pub fn observeAvailableSvg(io: std.Io, port: u16, path: []const u8, body: []u8) 
             .idle_timeout_ms = idle_ms,
             .max_body_bytes = body.len,
             .keep_alive = false,
-            .response_sink = .{ .ctx = &sink, .selectWriter = SvgSink.select },
+            .response_sink = .{ .ctx = &sink, .selectWriter = CapturedImageSink.select },
         },
         &request_scratch,
         &header_scratch,
@@ -401,18 +409,19 @@ pub fn observeAvailableSvg(io: std.Io, port: u16, path: []const u8, body: []u8) 
     return sink.writer.buffered();
 }
 
-const SvgSink = struct {
+const CapturedImageSink = struct {
     writer: std.Io.Writer,
     size: usize,
+    mime: []const u8,
 
     fn select(ctx: *anyopaque, head: *const client.ResponseHead) anyerror!*std.Io.Writer {
-        const self: *SvgSink = @ptrCast(@alignCast(ctx));
+        const self: *CapturedImageSink = @ptrCast(@alignCast(ctx));
         if (head.status != 200 or head.parsed.content_length != self.size) return error.UnprovedBackgroundImageOutcome;
         var content_type = false;
         var content_length = false;
         for (head.parsed.headers[0..head.parsed.header_count]) |header| {
             if (std.ascii.eqlIgnoreCase(header.name, "Content-Type")) {
-                if (content_type or !std.ascii.eqlIgnoreCase(std.mem.trim(u8, header.value, " \t"), "image/svg+xml"))
+                if (content_type or !std.ascii.eqlIgnoreCase(std.mem.trim(u8, header.value, " \t"), self.mime))
                     return error.UnprovedBackgroundImageMediaType;
                 content_type = true;
             } else if (std.ascii.eqlIgnoreCase(header.name, "Content-Length")) {

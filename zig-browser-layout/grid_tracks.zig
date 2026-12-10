@@ -148,7 +148,7 @@ fn pinnedEqualFlex(axis: Axis, gap: u32, all_gaps: u32) Error!?AxisResult {
         return null;
     for (axis.tracks) |track| {
         if (track != .flex or track.flex.factor != scale or track.flex.minimum_is_auto or
-            track.flex.minimum != .px_64 or track.flex.minimum.px_64 != 0)
+            track.flex.minimum != .px_64)
             return null;
     }
     const free = available - all_gaps;
@@ -164,6 +164,9 @@ fn pinnedEqualFlex(axis: Axis, gap: u32, all_gaps: u32) Error!?AxisResult {
         const ideal = @as(f64, step) * @as(f64, @floatFromInt(i + 1));
         const end: u32 = @intFromFloat(@floor(ideal));
         if (end < before or end > free) return error.UnsupportedFractionalTrack;
+        // A measured auto minimum may be positive. This equal-fraction
+        // algorithm applies only when no actual track would freeze.
+        if (end - before < axis.tracks[i].flex.minimum.px_64) return null;
         const offset: u32 = @as(u32,@intCast(i)) * gap;
         slot.* = .{ .offset = try sum(before, offset), .size = end - before };
         before = end;

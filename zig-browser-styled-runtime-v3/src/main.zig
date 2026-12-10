@@ -133,8 +133,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             _ = std.fmt.hexToBytes(&digest, args[i + 1]) catch return error.UnprovedBackgroundCaptureSource;
             image_digest = digest;
             i += 2;
-        } else if (std.mem.eql(u8, args[i], "--expect-image-svg") and i + 3 < args.len) {
+        } else if ((std.mem.eql(u8, args[i], "--expect-image-svg") or std.mem.eql(u8, args[i], "--expect-image-png")) and i + 3 < args.len) {
             const route = args[i + 1];
+            const is_png = std.mem.eql(u8, args[i], "--expect-image-png");
             if (image_route_count == image_routes.len or !paint.OfflineImageCapture.rootResourcePath(route))
                 return error.UnprovedBackgroundImageRoute;
             for (image_routes[0..image_route_count]) |row| if (std.mem.eql(u8, route, row.path))
@@ -144,7 +145,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             _ = std.fmt.hexToBytes(&digest, args[i + 2]) catch return error.UnprovedBackgroundImageDigest;
             const len = try number(u16, args[i + 3], error.UnprovedBackgroundImageOutcome);
             if (len == 0 or len > paint.OfflineImageCapture.max_svg_bytes) return error.UnprovedBackgroundImageOutcome;
-            image_routes[image_route_count] = .{ .path = route, .svg = .{ .sha256 = digest, .size = len } };
+            image_routes[image_route_count] = if (is_png)
+                .{ .path = route, .png = .{ .sha256 = digest, .size = len } }
+            else
+                .{ .path = route, .svg = .{ .sha256 = digest, .size = len } };
             image_route_count += 1;
             i += 4;
         } else if (std.mem.eql(u8, args[i], "--expect-image-unavailable") and i + 1 < args.len) {
@@ -389,7 +393,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var image_capture: ?paint.OfflineImageCapture.Capture = if (image_digest) |digest| .{
         .expected = digest, .origin = capture_origin_raw.?, .document_path = document_path orelse transport.fixture_path,
         .routes = image_routes[0..image_route_count],
-        .witness = .{ .ctx = &image_wire, .observe = ImageWire.observe, .observe_svg = ImageWire.observeSvg },
+        .witness = .{ .ctx = &image_wire, .observe = ImageWire.observe, .observe_svg = ImageWire.observeSvg, .observe_png = ImageWire.observePng },
     } else null;
     if (port == null and document_path != null) return error.InvalidViewportArgument;
     if (expanded_capture_css_budget and capture_route_count + foreign_count == 0)
@@ -515,7 +519,16 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                     if (available == 0) {
                         diagnostics.print("Archive CSS images: {d} expected offline routes confirmed unavailable\n", .{scope.routes.len}) catch {};
                     } else {
-                        diagnostics.print("Archive CSS images: {d} authenticated available SVGs, {d} confirmed unavailable routes\n", .{ available, scope.routes.len - available }) catch {};
+                        const png_count = count_png: {
+                            var seen: usize = 0;
+                            for (scope.routes) |route| seen += @intFromBool(route.png != null and route.bytes != null);
+                            break :count_png seen;
+                        };
+                        if (png_count == 0) {
+                            diagnostics.print("Archive CSS images: {d} authenticated available SVGs, {d} confirmed unavailable routes\n", .{ available, scope.routes.len - available }) catch {};
+                        } else {
+                            diagnostics.print("Archive CSS images: {d} authenticated SVGs, {d} authenticated indexed PNGs, {d} confirmed unavailable routes\n", .{ available - png_count, png_count, scope.routes.len - available }) catch {};
+                        }
                     }
                 };
                 if (font_count != 0) diagnostics.print("CSS capture fonts enrolled: {d} of {d} host-pinned faces before refusal\n", .{ captured_fonts.activeCount(), font_count }) catch {};
@@ -746,6 +759,13 @@ const ImageWire = struct {
         const bytes = try self.storage.alloc(u8, count);
         errdefer self.storage.free(bytes);
         return transport.observeAvailableSvg(self.io, self.port, path, bytes);
+    }
+
+    fn observePng(ctx: *anyopaque, path: []const u8, count: usize) ![]const u8 {
+        const self: *ImageWire = @ptrCast(@alignCast(ctx));
+        const bytes = try self.storage.alloc(u8, count);
+        errdefer self.storage.free(bytes);
+        return transport.observeAvailablePng(self.io, self.port, path, bytes);
     }
 
     fn observe(ctx: *anyopaque, path: []const u8) !paint.OfflineImageCapture.Status {

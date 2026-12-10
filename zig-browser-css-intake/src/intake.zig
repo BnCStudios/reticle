@@ -60,6 +60,7 @@ pub const TextMetricsProvider = struct {
     resolve: *const fn (*const anyopaque, FontRequest) ?FaceMetrics,
     font_zero_advance_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     position_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    position_card_single_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
     /// Explicit pinned local English/ASCII consumer only; must establish
     /// one complete run with default shaping features and no wrap or fallback.
     position_local_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
@@ -1171,6 +1172,10 @@ fn impliedShell(doc: dom.Document) ImpliedShell {
     return shell;
 }
 
+fn inlineBlendDeclared(raw: ?[]const u8) bool {
+    return std.ascii.findIgnoreCase(raw orelse return false, "mix-blend-mode") != null;
+}
+
 fn boxlessCaptureStyle(style: cascade.Style) bool {
     // There is no principal box or stacking/containing-block effect in
     // this subset. Retain already-computed inherited values for children,
@@ -1701,6 +1706,8 @@ const Plan = struct {
     owned_marker_free_list: bool = false,
     owned_grid_card_role: layout.OwnedGridCard.Role = .none,
     card_pseudos: ?*const [2]CardPseudo = null,
+    grid_card_text: ?layout.CardTextAlignment = null,
+    card_weight_suffix: bool = false,
     blockified_legacy_inline_atomic: bool = false,
     grid_item_at_start: bool = false,
     clipped_initial_indent: ?i32 = null,
@@ -2192,6 +2199,17 @@ fn ordinaryFixedPaintOwner(doc: dom.Document, source: ?u16, owner: *const Plan, 
         (style.float orelse .none) == .none and style.z_index == null and style.isolation != .isolate and
         (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible and
         !hasPhysicalBorder(style) and !style.hasCornerPaint() and fixedSubtreeStyle(style);
+}
+
+fn cssBolderWeight(inherited: f64) f64 {
+    return if (inherited < 350) 400 else if (inherited < 550) 700 else if (inherited < 900) 900 else inherited;
+}
+
+fn isAnyCardTextDisplay(display: cascade.Display) bool {
+    return switch (display) {
+        .inline_box, .inline_block, .block => true,
+        else => false,
+    };
 }
 
 fn normalBlockTag(tag: []const u8) bool {
@@ -3543,7 +3561,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     if (prefs.offline_images) |images| {
         if (!initialFocusAbsent(prefs, source) or admitted.items.len == 0)
             return error.UnprovedBackgroundCaptureScope;
-        try images.prepare(image_transcript.?.finish());
+        try images.prepare(image_transcript.?.finish(), allocator);
     }
     if (admitted.items.len == 0) return 0;
     // Only an exact scripts-off initial capture may use absence to discard
@@ -4577,8 +4595,10 @@ const BodyFlow = struct {
                 var containing: layout.Rect = .{ .x = 0, .y = 0, .width = opt.width, .height = opt.height };
                 if (fixed) containing.y = opt.scroll_y;
                 if (placement.parent) |parent| {
-                    if (parent >= index or placements[parent].level != null or
-                        (placements[parent].position != .relative and placements[parent].position != .absolute))
+                    if (parent >= index) return error.UnsupportedPositionContainingBlock;
+                    if (placements[parent].position != .sticky and
+                        (placements[parent].level != null or
+                            (placements[parent].position != .relative and placements[parent].position != .absolute)))
                         return error.UnsupportedPositionContainingBlock;
                     const border = blocks[parent].border_edges orelse layout.Insets{
                         .top = blocks[parent].border_width,
@@ -4672,6 +4692,11 @@ const BodyFlow = struct {
                 const x = try positioned.axisOrigin(.{ .before = l, .after = r }, containing.width, box.rect.width, margin.left, margin.right, placement.auto_left, placement.auto_right, auto_x, .horizontal);
                 const y = try positioned.axisOrigin(.{ .before = t, .after = b }, containing.height, box.rect.height, margin.top, margin.bottom, placement.auto_top, placement.auto_bottom, auto_y, .vertical);
                 try positioned.shift(&box, lines, @as(i64, containing.x) + x, @as(i64, containing.y) + y, opt);
+                if (placement.parent) |parent| {
+                    if (placements[parent].position == .sticky and
+                        (box.horizontal != null or box.precise != null or !containmentRect(containing, box.rect)))
+                        return error.UnsupportedPositionContainingBlock;
+                }
                 if (block.clipped_control_label) {
                     // Only the proved single leaf can regain the action
                     // from the shifted border box. It may not escape its
@@ -6280,6 +6305,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .unspecified => .portable,
         }, linked_offsets, if (wide_capture_lists) certified_capture_profile else .linked);
     } else css[0..css_len];
+    // This envelope certifies inline effects on individual elements only.
+    // Reject stylesheet effects until equivalent paint ownership is tracked.
+    if (std.ascii.findIgnoreCase(compiler_source, "mix-blend-mode") != null)
+        return error.UnsupportedBlendPaintSource;
+    var inline_blend_pending: usize = 0;
+    for (indexes) |entry| if (inlineBlendDeclared(entry.attrs.style)) {
+        inline_blend_pending += 1;
+    };
     const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
     // Authentication of the document/origin/path/stylesheet transcript by
     // the existing asset broker grants rule storage only. In particular it
@@ -6469,7 +6502,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         break :linked stage;
     } else null;
     defer if (container_stage) |stage| allocator.destroy(stage);
-    if (container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
+    if (inline_blend_pending == 0 and container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
         try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
     {
         out.* = next.*;
@@ -6666,6 +6699,34 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 var generated: GeneratedBoxes = .{};
                 var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |sizing| sizing else null);
+                if (inlineBlendDeclared(node_attrs.style)) inline_blend_pending -= 1;
+                if ((computed.style.mix_blend_mode orelse .normal) != .normal) {
+                    // The mode is still parsed and cascaded. A supported
+                    // empty source has no pixels to blend; a live source
+                    // remains an explicit compositing gap.
+                    if (computed.style.display != .none) {
+                        const style = computed.style;
+                        const external_missing = if (style.background_image) |image|
+                            image.external_root != null and image.unavailable != null
+                        else
+                            false;
+                        if (!fixed_stock_interaction or !standards_body or prefs.offline_images == null or
+                            !prefs.offline_images.?.verified or !dom.eq(tag, "div") or
+                            style.display != .block or !external_missing or
+                            (style.background_color != null and style.background_color.?.a != 0) or
+                            (style.outline_style orelse .none) != .none or
+                            (style.box_shadow != null and style.box_shadow.? != .none) or
+                            (style.filter != null and style.filter.? != .none) or
+                            (style.backdrop_filter != null and style.backdrop_filter.? != .none) or
+                            (style.isolation orelse .auto) != .auto or hasPhysicalBorder(style) or
+                            generated.active() or generated.first_letter != null)
+                            return error.UnsupportedBlendPaintSource;
+                        for (doc.nodes[i + 1 ..]) |child| if (child.parent != null and child.parent.? == i)
+                            return error.UnsupportedBlendPaintSource;
+                        // Rendering proceeds with the original layout box
+                        // and action ID, but no destination paint operation.
+                    }
+                }
                 if (computed.style.display == .contents) {
                     if (!fixed_stock_interaction or !standards_body or !sheet.checked_capture_values or attrs != null or
                         prefs.navigation_links or grid_item or node_attrs.hidden or !dom.eq(tag, "div") or body_index == null or
@@ -6737,10 +6798,26 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const relative_bold = trusted and standards_body and isAny(tag, &.{ "b", "strong" }) and
                     (state.owner != null or direct_body_inline);
                 if (relative_bold and !computed.font_weight_authored and computed.style.display != .none and !node_attrs.hidden) {
-                    // UA bolder for normal-weight spans only. Other relative
-                    // weights need additional registered-face proofs.
-                    if (weightFor(state.computed) != 400) return error.UnsupportedTrustedTypographyElement;
-                    computed.style.font_weight = 700;
+                    const parent_weight = weightFor(state.computed);
+                    if (parent_weight == 400) {
+                        computed.style.font_weight = 700;
+                    } else {
+                        // A transparent glyph still has real metrics. Keep
+                        // the inherited font context and CSS Fonts bolder
+                        // request; the captured registry picks its face.
+                        const parent = node.parent orelse return error.UnsupportedTrustedTypographyElement;
+                        const owner = state.owner orelse return error.UnsupportedTrustedTypographyElement;
+                        const c = computed.style.color orelse return error.UnsupportedTrustedTypographyElement;
+                        if (!fixed_stock_interaction or !dom.eq(tag, "b") or plans[owner].grid_card_text == null or
+                            plans[owner].id != parent + 1 or plans[owner].card_weight_suffix or c.a != 0 or
+                            generated.active() or generated.first_letter != null or
+                            computed.style.display != null and computed.style.display != .inline_box or
+                            i + 1 >= doc.nodes.len or doc.nodes[i + 1].kind != .text or doc.nodes[i + 1].parent != @as(u16, @intCast(i)) or
+                            (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i))))
+                            return error.UnsupportedTrustedTypographyElement;
+                        computed.style.font_weight = cssBolderWeight(parent_weight);
+                        plans[owner].card_weight_suffix = true;
+                    }
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
@@ -6753,6 +6830,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const contain_active = if (style.contain) |c| c.active() else false;
                 const live_box = style.display != .none and !node_attrs.hidden;
                 const auto_visibility = live_box and style.content_visibility == .auto;
+                // The current compositor only skips a definite-width
+                // ordinary box. Its inline size cannot be affected by a
+                // remembered or synthetic intrinsic width. Never reuse
+                // that reasoning for shrink-to-fit or intrinsic queries.
+                if (live_box and style.contain_intrinsic_width != null and
+                    (auto_visibility or contain_active) and
+                    (!auto_visibility or style.width == null or style.width.? != .px))
+                    return error.UnsupportedContainmentScope;
                 if (live_box and style.content_visibility == .hidden) return error.UnsupportedContentVisibilityScope;
                 const paint_containment = live_box and (auto_visibility or (contain_active and style.contain.?.content()));
                 if (live_box and (contain_active or auto_visibility)) {
@@ -7779,8 +7864,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 if (source_anchor == prior) {
                                     const plan = plans[anchor.?];
                                     const pos = plan.style.position orelse .static;
-                                    if ((pos != .relative and pos != .absolute) or
-                                        (if (plan.style.z_index) |z| z == .level else false) or hasTranslation(plan.style))
+                                    const sticky_padding_box = pos == .sticky and sticky_profile and
+                                        node.parent == prior and isDirectBodyChild(doc, prior, body_index) and
+                                        !plan.flex_item and plan.flex_row == null and plan.grid_template == null;
+                                    if ((!sticky_padding_box and (pos != .relative and pos != .absolute)) or
+                                        (!sticky_padding_box and (if (plan.style.z_index) |z| z == .level else false)) or hasTranslation(plan.style))
                                         return error.UnsupportedPositionContainingBlock;
                                     reached_anchor = true;
                                     break;
@@ -8129,7 +8217,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         break :scope true;
                     };
                     if (state.within_flex_item and anchor_flex_holder == null and primary_flex_holder == null and !owned_intrinsic_inner and !ordinary_flex_descendant and
-                        !(if (state.owner) |owner| plans[owner].inline_svg_child == i else false) and !isAny(tag, &.{ "span", "br" }))
+                        !(if (state.owner) |owner| plans[owner].inline_svg_child == i or
+                            (plans[owner].card_weight_suffix and dom.eq(tag, "b") and node.parent != null and
+                                plans[owner].id == node.parent.? + 1 and computed.style.color != null and computed.style.color.?.a == 0) else false) and
+                        !isAny(tag, &.{ "span", "br" }))
                         return error.UnsupportedFlexItem;
                     if (opacity != 1 and (!standards_body or state.owner != null or generated.active()))
                         return error.UnsupportedOpacityGroup;
@@ -8492,6 +8583,28 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             plans[owner].flex_row != null and box_parent != null and plans[owner].id == box_parent.? + 1
                         else false) and
                         inertLegacyFlexLeaf(doc, i, indexes[i].element.?.attributes, style);
+                    const card_grid_text: ?layout.CardTextAlignment = card_text: {
+                        const owner = grid_parent orelse break :card_text null;
+                        if (plans[owner].owned_grid_card_role != .card or !fixed_stock_interaction or !trusted or !standards_body or
+                            node.parent == null or plans[owner].id != node.parent.? + 1 or !isAny(tag, &.{ "span", "div", "strong", "b" }) or
+                            !hasOnlyInlineChildren(doc, i) or !flex_item or position != .static or !fixedSubtreeStyle(style) or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            style.z_index != null or style.hasCornerPaint() or hasPhysicalBorder(style) or
+                            style.background_color != null or style.width != null or style.height != null or
+                            style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+                            style.aspect_ratio != null or !zeroFixedAnchorMargins(style) or percentagePaddingFor(style).any() or
+                            (style.display != null and !isAnyCardTextDisplay(style.display.?)) or
+                            (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
+                            (isAny(tag, &.{ "strong", "b" }) and !computed.font_weight_authored))
+                            break :card_text null;
+                        break :card_text switch (style.align_content orelse .normal) {
+                            .normal, .stretch, .start, .flex_start => .start,
+                            .center => .center,
+                            .end, .flex_end => .end,
+                            else => break :card_text null,
+                        };
+                    };
+                    if (card_grid_text != null) style.display = .block;
                     const blockified_inline_block = style.display == .inline_block and
                         standards_body and receipt != null and !generated.active() and
                         generated.first_letter == null and generated_scope_count == 0 and
@@ -8643,7 +8756,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     else
                         false;
                     if (flex_item and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right) or
-                        (!isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" }) and !(grid_item and button) and !nested_marker_free_item and !passive_flex_rule and !primary_flex_heading and !blockified_inline_grid and !inert_legacy_flex_leaf)))
+                        (!isAny(tag, &.{ "div", "section", "article", "main", "header", "footer", "nav", "aside", "span", "p", "a" }) and !(grid_item and button) and card_grid_text == null and !nested_marker_free_item and !passive_flex_rule and !primary_flex_heading and !blockified_inline_grid and !inert_legacy_flex_leaf)))
                         return error.UnsupportedFlexItem;
                     var href: ?[]const u8 = null;
                     const local_anchor = prefs.navigation_links and dom.eq(tag, "a");
@@ -8723,7 +8836,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !owned_plain_item and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and card_grid_text == null and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !owned_plain_item and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -8912,12 +9025,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         plans[state.owner.?].inline_svg_child = sole_inline_picture;
                         plans[state.owner.?].fixed_block_svg = fixed_graphic_anchor != null;
                         plans[state.owner.?].blockified_grid_text = blockified_inline_grid;
+                        plans[state.owner.?].grid_card_text = card_grid_text;
                         plans[state.owner.?].blockified_legacy_inline_atomic = blockified_inline_block;
                         plans[state.owner.?].passive_flex_rule = passive_flex_rule;
                         plans[state.owner.?].positioned_parent = position_parent;
                         plans[state.owner.?].static_position_parent = static_position_parent;
                         plans[state.owner.?].inline_static_block_start = inline_static_block_start;
-                        if (position == .relative or position.outOfFlow()) state.positioned_parent = state.owner;
+                        if (position == .sticky or position == .relative or position.outOfFlow()) state.positioned_parent = state.owner;
                         state.owned_auto_flex_host = if (!flex_item) owned_flex_chain else null;
                         if (state.owned_auto_flex_host) |host| plans[host].owned_intrinsic_row = true;
                         state.within_flex_item = flex_item or state.owned_auto_flex_host != null;
@@ -9285,6 +9399,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const text = next.labels[span.start..][0..span.len];
         if (plan.owned_grid_replaced_flex and (plan.grid_replaced_svg == null or text.len != 0))
             return error.UnsupportedSvgFlexViewport;
+        const weights = if (inline_weights) |entries| entries[span.start..][0..span.len] else &.{};
         if (!trusted and text.len != 0 and !usedFontFeatures(ownerComputed(plan, states, body_strut)).isNormal())
             return error.UnsupportedFontFeatureScope;
         if (!trusted and text.len > 1 and ownerComputed(plan, states, body_strut).style.font_variant_ligatures == .none)
@@ -9387,6 +9502,40 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 positioned_runs[plan_index] = positions;
                 break :metrics stored;
             }
+            if (plan.card_weight_suffix) {
+                const shape = provider.position_ascii orelse return error.UnsupportedMixedFontRun;
+                const shape_one = provider.position_card_single_ascii orelse return error.UnsupportedMixedFontRun;
+                if (text.len < 3 or text.len > 96 or weights.len != text.len or allow_breaks or mixed != null)
+                    return error.UnsupportedMixedFontRun;
+                const last = text.len - 1;
+                for (weights[0..last]) |weight| if (weight != 0) return error.UnsupportedMixedFontRun;
+                if (weights[last] != cssBolderWeight(weightFor(strut)) or weights[last] == weightFor(strut))
+                    return error.UnsupportedMixedFontRun;
+                const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
+                var request: FontRequest = .{
+                    .family = strut.style.font_family,
+                    .font_px = strut.font_px,
+                    .weight = weightFor(strut),
+                    .letter_spacing_px = strut.style.letter_spacing orelse 0,
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .features = usedFontFeatures(strut),
+                    .text = text[0..last],
+                };
+                const first = shape(provider.ctx, request, positions[0..last]) orelse return error.UnsupportedCapturedAsciiShaping;
+                request.text = text[last..];
+                request.weight = weights[last];
+                const final = shape_one(provider.ctx, request, positions[last..]) orelse return error.UnsupportedCapturedAsciiShaping;
+                if (first.ascent_64 != final.ascent_64 or first.descent_64 != final.descent_64 or
+                    first.normal_line_height != final.normal_line_height or positions[last].draw_pen_65536 != 0)
+                    return error.UnsupportedMixedFontRun;
+                var origin: u32 = 0;
+                for (positions[0..last]) |glyph| origin = std.math.add(u32, origin, glyph.layout_advance_64) catch return error.InputLimit;
+                positions[last].draw_pen_65536 = std.math.mul(u32, origin, 1024) catch return error.InputLimit;
+                try next.appendInlineGlyphFace(span.start + last, span.start + text.len, final.face_id, null);
+                stored.* = try metricsWithLineHeight(strut, first);
+                positioned_runs[plan_index] = positions;
+                break :metrics stored;
+            }
             if (provider.position_ascii) |position| {
                 const source_index = plan.id - 1;
                 // A retained authored zero-alpha line does not affect
@@ -9397,7 +9546,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const bounded_scope = fixed_stock_interaction and fixed_capture_attributes and !unproved_direction and
                     !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                     !plan.anonymous_body and !plan.generated and source_index < doc.nodes.len and states[source_index].english_default_latin and
-                    (text.len >= 2 or !usedFontFeatures(strut).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.blockified_grid_text or plan.grid_item_at_start) and
+                    (text.len >= 2 or !usedFontFeatures(strut).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.blockified_grid_text or plan.grid_item_at_start or plan.grid_card_text != null) and
                     plan.columns == null and plan.navigation_href == null and plan.first_letter == null and strut.style.direction != .rtl and
                     no_decoration_ink and
                     (plan.style.text_transform orelse .none) == .none and (plan.style.text_align orelse .start) != .justify and
@@ -9456,10 +9605,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             stored.* = try resolveTrustedMetricsWithPunctuation(provider, strut, text, allow_breaks, loaded_ahem, mixed != null);
             break :metrics stored;
         } else null;
-        const weights = if (inline_weights) |entries| entries[span.start..][0..span.len] else &.{};
         const advances: []const u32 = override: {
             if (positioned_runs[plan_index]) |positions| {
-                for (weights) |weight| if (weight != 0) return error.UnsupportedCapturedAsciiShaping;
+                if (!plan.card_weight_suffix) for (weights) |weight| if (weight != 0) return error.UnsupportedCapturedAsciiShaping;
                 const dense = try variable_storage.allocator().alloc(u32, positions.len);
                 for (dense, positions) |*destination, position| destination.* = position.layout_advance_64;
                 break :override dense;
@@ -9641,6 +9789,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .grid_item = plan.grid_item,
             .grid_owner = plan.grid_owner,
             .owned_grid_card_role = plan.owned_grid_card_role,
+            .grid_card_text = plan.grid_card_text,
+            .grid_card_weighted_suffix = plan.card_weight_suffix,
             .grid_replaced_flex = if (plan.grid_replaced_svg) |svg| svg.fit else null,
             .grid_inline_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.justify_self, true) else null,
             .grid_block_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.align_self, false) else null,
@@ -9925,14 +10075,21 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     }
     var sticky_flex_owners: [layout.max_blocks]?usize = @splat(null);
     var sticky_inset_band: [layout.max_blocks]bool = @splat(false);
+    var sticky_absolute_owners: [layout.max_blocks]?usize = @splat(null);
     if (any_sticky) {
         if (!root_viewport_overflow_visible) return error.UnsupportedStickyScrollport;
         var row_owner: ?usize = null;
         for (plans[0..count], blocks[0..count], placements[0..count], 0..) |plan, block, placement, i| {
+            if (placement.position == .absolute) {
+                const owner = placement.parent orelse return error.UnsupportedStickyScope;
+                if (receipt == null or attrs != null or prefs.reference_runtime != .chromium_158_linux_headless_stock or !stickyAbsoluteRect(doc, body_index, plans[0..count], blocks[0..count], placements[0..count], owner, i))
+                    return error.UnsupportedStickyScope;
+                sticky_absolute_owners[i] = owner;
+            }
             if ((placement.sticky_port == .unproved and !block.fit_auto_scroll and !(if (responsive_table) |t| t.plan == i else false)) or hasTranslation(plan.style) or
                 (placement.sticky_port != .visible and plan.style.hasCornerPaint()) or
                 block.grid_template != null or block.grid_item != null or
-                (placement.position != .static and placement.position != .sticky and placement.position != .fixed))
+                (placement.position != .static and placement.position != .sticky and placement.position != .fixed and sticky_absolute_owners[i] == null))
                 return error.UnsupportedStickyScope;
             if (block.flow_parent) |parent| {
                 if (placements[parent].position == .sticky or placements[parent].position == .fixed) return error.UnsupportedStickyScope;
@@ -10467,6 +10624,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         var bg_svg_bytes: [4096]u8 = undefined;
         const resolved_background = bg: {
             if (!hasBackgroundImage(plan.style) or hiddenVisibility(plan.style)) break :bg null;
+            if (plan.style.background_image.?.hosted_png != null) return error.UnsupportedIndexedPngPaint;
             const hosted = plan.style.background_image.?.hosted_svg;
             const light_hosted_control = plan.clipped_control_label and placements[i].position == .absolute and
                 hosted != null and prefs.color == .light and (plan.style.color_scheme orelse .light) == .light;
@@ -10553,6 +10711,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             for (pair) |piece| {
                 const target = try layout.OwnedGridCard.pseudoViewport(source_rect, physical, piece.side, piece.inset * 64, piece.width * 64);
                 if (!hasBackgroundImage(piece.style)) continue;
+                if (piece.style.background_image.?.hosted_png != null) return error.UnsupportedIndexedPngPaint;
                 // Do not reorder overlapping child effects. A generated
                 // image is only projectable onto a disjoint lane here.
                 for (plans[i + 1 .. count], i + 1 ..) |child, child_i| {
@@ -10751,7 +10910,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 placements[fixed_group.?.first].paintOrder()
             else if (hasTranslation(plan.style) and placements[i].position == .static)
                 1
-            else if (sticky_flex_owners[i]) |owner|
+            else if (sticky_absolute_owners[i] orelse sticky_flex_owners[i]) |owner|
                 next.boxes[owner].paint_order
             else if (capped_paint_parent) |owner|
                 next.boxes[owner].paint_order
@@ -10886,6 +11045,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 return error.UnsupportedPositionActions;
         }
     }
+    // Fast paths consuming an entire subtree must not accidentally erase
+    // a nested authored blend effect they have not independently proved.
+    if (inline_blend_pending != 0) return error.UnsupportedBlendPaintSource;
     out.* = next.*;
 }
 
@@ -11123,6 +11285,47 @@ fn svgViewportInkDisjoint(first: layout.Rect, second: layout.Rect) bool {
     const bleed: u64 = 2; // one snapped edge from each certified envelope
     return @as(u64, first.x) + first.width + bleed <= second.x or @as(u64, second.x) + second.width + bleed <= first.x or
         @as(u64, first.y) + first.height + bleed <= second.y or @as(u64, second.y) + second.height + bleed <= first.y;
+}
+
+/// Exactly one direct positioned rectangle inside a root sticky box.
+/// Resolve the actual padding-box anchor (already sticky-displaced); keep
+/// the child in its owner's phase. Mixed descendants require the paint graph.
+fn stickyAbsoluteRect(doc: dom.Document, body_index: ?usize, plans: []const Plan, blocks: []const layout.Block, places: []const positioned.Placement, owner: usize, child: usize) bool {
+    if (owner >= child or child != owner + 1 or places[owner].position != .sticky or
+        places[owner].sticky_port != .visible or (places[owner].level orelse 0) < 0 or
+        places[child].level != null or places[child].static_position_parent != null or places[child].inline_static_block_start)
+        return false;
+    const host = plans[owner];
+    const leaf = plans[child];
+    if (host.id == 0 or leaf.id <= host.id or leaf.id > doc.nodes.len or
+        !isDirectBodyChild(doc, host.id - 1, body_index) or doc.nodes[leaf.id - 1].parent != @as(?u16, @intCast(host.id - 1)))
+        return false;
+    var children: usize = 0;
+    for (doc.nodes[host.id..], host.id..) |node, i| {
+        if (node.parent == @as(?u16, @intCast(host.id - 1)) and node.kind == .element) {
+            children += 1;
+            if (i + 1 != leaf.id) return false;
+        }
+        if (node.parent == @as(?u16, @intCast(leaf.id - 1)) and node.kind == .element) return false;
+    }
+    if (children != 1) return false;
+    for ([_]usize{ owner, child }) |i| {
+        const plan = plans[i];
+        const block = blocks[i];
+        const style = plan.style;
+        if (plan.generated or plan.navigation_href != null or plan.flex_item or plan.flex_row != null or
+            plan.flow_parent != null or plan.grid_template != null or plan.columns != null or plan.first_letter != null or
+            block.text.len != 0 or block.kind != .text or block.content_height == null or block.relative_height != null or
+            block.fractional_width != null or plan.svg_picture != null or plan.inline_svg_line != null or
+            style.filter != null or style.backdrop_filter != null or style.clip != null or style.clip_path != null or
+            style.isolation != null or style.contain != null or hasTranslation(style) or hiddenVisibility(style) or
+            !stickyViewportVisible(style) or style.box_shadow != null or style.outline_style != null or
+            (style.opacity orelse 1) != 1 or style.hasCornerPaint() or hasBackgroundImage(style) or
+            (style.background_color != null and style.background_color.?.a != 255)) return false;
+    }
+    return blocks[child].content_width != null and
+        (!isAutoPositionInset(places[child].left) or !isAutoPositionInset(places[child].right)) and
+        (!isAutoPositionInset(places[child].top) or !isAutoPositionInset(places[child].bottom));
 }
 
 const opaque_isolation = @import("opaque_isolation_order.zig");
@@ -16367,4 +16570,34 @@ test "fixed replaced anchor box admits only absolute zero reset, not a typed per
     try std.testing.expect(hasFixedReplacedAnchorBox(.{.padding_left=.{.percent=0}}));
     try std.testing.expect(hasFixedReplacedAnchorBox(.{.padding_left=.{.px=1}}));
     try std.testing.expect(hasFixedReplacedAnchorBox(.{.background_color=.{.r=255,.g=255,.b=255}}));
+}
+
+test "absolute rectangle resolves actual displaced sticky padding box and inherits its paint phase" {
+    const source = "<!doctype html><style>body{margin:0}" ++
+        "#pre{height:28px}#sticky{position:sticky;top:0;z-index:4;width:84px;height:20px;padding:3px;border:2px solid #111;background:#ddd}" ++
+        "#inside{position:absolute;left:7px;top:5px;width:9px;height:8px;background:#f60}" ++
+        "#post{height:360px;background:white}</style><div id=pre></div>" ++
+        "<div id=sticky><div id=inside></div></div><div id=post></div>";
+    var prefs = body_fixture_preferences;
+    prefs.scroll_behavior = .static_fixed_offset;
+    prefs.initial_pointer_outside = true;
+    prefs.initial_focus = .fresh_scripts_off;
+    prefs.reference_runtime = .chromium_158_linux_headless_stock;
+    const frame = try a.create(Frame);
+    defer a.destroy(frame);
+    var receipt: Certification = .{};
+    var opt: layout.Options = .{ .width = 120, .height = 90, .outer = 0, .padding = 0, .gap = 0 };
+    for ([_]u32{ 0, 72 }) |scroll| {
+        opt.scroll_y = scroll;
+        prefs.initial_pointer_outside = scroll == 0;
+        prefs.initial_focus = if (scroll == 0) .fresh_scripts_off else .unproved;
+        frame.* = .{};
+        try buildWithPreferences(a, source, opt, prefs, null, &receipt, frame);
+        try std.testing.expectEqual(@as(usize, 4), frame.result.boxes_written);
+        const host, const child = .{ frame.boxes[1], frame.boxes[2] };
+        try std.testing.expectEqual(scroll +| (28 -| scroll), host.geometry.rect.y);
+        try std.testing.expectEqualDeep(layout.Rect{ .x = 9, .y = host.geometry.rect.y + 7, .width = 9, .height = 8 }, child.geometry.rect);
+        try std.testing.expectEqual(host.paint_order, child.paint_order);
+        try std.testing.expect(child.paint_order > frame.boxes[3].paint_order);
+    }
 }
