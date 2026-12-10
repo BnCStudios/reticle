@@ -891,7 +891,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
 pub const BorderImageBands = @import("border_image_bands.zig");
 pub const BorderImageSource = union(enum) { none, bands: BorderImageBands.Recipe };
 pub const BorderImageSlice = union(enum) { percent100, number: u32 };
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, line_height_minimum: f64, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -1062,6 +1062,30 @@ pub const max_captured_rules = 256;
 pub const max_archive_captured_rules = 512;
 pub const max_captured_selectors = 768;
 pub const max_captured_parts = 1536;
+
+// The immutable stock initial frame can allocate an exact shape measured
+// by the certificate, but no other parser/capture profile changes budget.
+const max_exact_initial_archive_rules: usize = 1536;
+const max_exact_initial_archive_selectors: usize = 3072;
+const max_exact_initial_archive_compounds: usize = 6144;
+const max_exact_initial_archive_store_bytes: usize = 24 * 1024 * 1024;
+
+pub const ExactArchiveCapacity = struct {
+    rules: usize,
+    selectors: usize,
+    compounds: usize,
+
+    fn validate(self: @This()) ParseError!void {
+        if (self.rules > max_exact_initial_archive_rules) return error.RuleLimit;
+        if (self.selectors > max_exact_initial_archive_selectors or self.compounds > max_exact_initial_archive_compounds)
+            return error.SelectorLimit;
+        if (self.rules > self.selectors or self.selectors > self.compounds) return error.InvalidSyntax;
+        // Individual bounds make this arithmetic safe on all supported
+        // platforms. This is a separate ceiling for the three fixed stores.
+        if (self.rules * @sizeOf(Rule) + self.selectors * @sizeOf(Selector) +
+            self.compounds * @sizeOf(Compound) > max_exact_initial_archive_store_bytes) return error.RuleLimit;
+    }
+};
 
 /// The rendering host selects and measures the actual font for U+0030.
 pub const FontZeroMeasure = struct {
@@ -1448,7 +1472,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.border_device_snap_1x and target == .after, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.border_device_snap_1x and target == .after, .computed_line_height = out.line_height, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -1969,6 +1993,68 @@ pub fn archiveRequiredFilteredHostClass(source: []const u8, decoded: []u8) ?[]co
     }
     if (pseudo.len == trailing.len and std.ascii.eqlIgnoreCase(pseudo, "::file-selector-button")) return decodeClassProofToken(token, decoded);
     return null;
+}
+
+/// Proof-only grammar for a complete two-class conjunction, optionally
+/// with positive trailing :active. Group callers must prove every arm.
+pub fn archiveRequiredTwoClassState(source: []const u8, decoded: []u8) ?[]const u8 {
+    if (source.len < 4 or source.len > max_selector_bytes or source[0] != '.') return null;
+    var at: usize = 1;
+    const first = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    if (at == source.len or source[at] != '.') return null;
+    at += 1;
+    _ = ident(source, &at) catch return null;
+    if (at != source.len and !std.ascii.eqlIgnoreCase(source[at..], ":active")) return null;
+    return decodeClassProofToken(first, decoded);
+}
+
+fn consumeArchiveUniversalDescendantClose(source: []const u8, at: *usize) bool {
+    if (at.* == source.len or !space(source[at.*])) return false;
+    skipSpace(source, at);
+    if (!std.mem.startsWith(u8, source[at.*..], "*)")) return false;
+    at.* += 2;
+    return true;
+}
+
+/// A mandatory ancestor in the exact nested, singleton positive shape
+/// :is(:is(.class *).qualifier *):not([attribute]). Neither :is() can
+/// supply an alternative; the terminal negation is only an extra filter.
+pub fn archiveRequiredDoubleDescendantClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    const opener = ":is(:is(.";
+    if (source.len > max_selector_bytes or !std.ascii.startsWithIgnoreCase(source, opener)) return null;
+    var at: usize = opener.len;
+    const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    if (!consumeArchiveUniversalDescendantClose(source, &at) or at == source.len or source[at] != '.') return null;
+    at += 1;
+    _ = ident(source, &at) catch return null;
+    if (!consumeArchiveUniversalDescendantClose(source, &at)) return null;
+    const filter = ":not([";
+    if (!std.ascii.startsWithIgnoreCase(source[at..], filter)) return null;
+    at += filter.len;
+    const attr = readAttribute(source, &at) catch return null;
+    if (attr.operator != .present or !std.mem.eql(u8, source[at..], ")")) return null;
+    return decodeClassProofToken(token, decoded);
+}
+
+/// A class-qualified exact attribute ancestor is required by a bare
+/// exact attribute descendant before the generated suffix. The empty
+/// :where() is recognized lexically, not interpreted as a style rule.
+pub fn archiveRequiredFilteredAttributeAncestorClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    if (source.len < 4 or source.len > max_selector_bytes or source[0] != '.') return null;
+    var at: usize = 1;
+    const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    if (at == source.len or source[at] != '[') return null;
+    at += 1;
+    const ancestor = readAttribute(source, &at) catch return null;
+    if (ancestor.operator != .exact or ancestor.case_explicit or at == source.len or !space(source[at])) return null;
+    skipSpace(source, &at);
+    if (at == source.len or source[at] != '[') return null;
+    at += 1;
+    const subject = readAttribute(source, &at) catch return null;
+    if (subject.operator != .exact or subject.case_explicit) return null;
+    if (!std.ascii.eqlIgnoreCase(source[at..], ":before:where()") and
+        !std.ascii.eqlIgnoreCase(source[at..], "::before:where()")) return null;
+    return decodeClassProofToken(token, decoded);
 }
 
 fn decodeClassProofToken(ident_bytes: []const u8, buffer: []u8) ?[]const u8 {
@@ -3481,7 +3567,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, stock_legacy_rgba_foreground: bool = false };
+const FontBases = struct { em: f64, rem: f64, computed_line_height: ?LineHeight.Computed = null, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, stock_legacy_rgba_foreground: bool = false };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -4330,6 +4416,10 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         const expression = font.parseFontSize(deferred.font_size_expression) catch return error.UnsupportedValue;
         return try evaluateFontSize(expression, bases);
     }
+    if (deferred == .line_height_minimum) {
+        if (comptime !std.mem.eql(u8, field, "min_height")) unreachable;
+        return try computeLineHeightMinimum(deferred.line_height_minimum, bases);
+    }
     if (deferred == .length) {
         if (comptime !isLengthField(field)) unreachable;
         return try computedLength(field, deferred.length, bases);
@@ -4524,6 +4614,9 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         return try evaluateFontSize(expression, bases);
     }
     if (comptime std.mem.eql(u8, field, "scroll_margin_top")) return try resolvedScrollMargin(value, bases);
+    if (comptime std.mem.eql(u8, field, "min_height")) {
+        if (try lineHeightMinimumMagnitude(value)) |units| return try computeLineHeightMinimum(units, bases);
+    }
     if (comptime std.mem.eql(u8, field, "letter_spacing")) {
         return try computedLength(field, letterSpacingLength(value) catch return error.UncertifiedComputedValue, bases);
     }
@@ -5001,7 +5094,27 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
     if (comptime isLengthField(field)) {
         if (admitLength(field, value)) |length| return declarations.putDeferred(field, index, .{ .length = length }, important);
     }
+    if (comptime std.mem.eql(u8, field, "min_height")) {
+        if (try lineHeightMinimumMagnitude(value)) |units| return declarations.putDeferred(field, index, .{ .line_height_minimum = units }, important);
+    }
     declarations.put(field, index, try parseLonghand(field, value), important);
+}
+
+fn lineHeightMinimumMagnitude(raw: []const u8) ParseError!?f64 {
+    const value = LineHeight.singleToken(raw) catch return null;
+    if (value.len <= 2 or !std.ascii.eqlIgnoreCase(value[value.len - 2 ..], "lh")) return null;
+    const magnitude = font.number(value[0 .. value.len - 2]) orelse return error.UnsupportedValue;
+    if (magnitude < 0) return error.UnsupportedValue;
+    return magnitude;
+}
+
+fn computeLineHeightMinimum(units: f64, bases: FontBases) ParseError!Height {
+    if (units == 0) return .{ .px = 0 };
+    const leading = (bases.computed_line_height orelse return error.UncertifiedComputedValue).used(bases.em) catch return error.ComputedLineHeightLimit;
+    if (leading == .font_metrics) return error.UncertifiedComputedValue;
+    // Preserve the existing integral min-height layout boundary. Never let
+    // unsupported fractional or font-metric-dependent minima disappear.
+    return computedLength("min_height", .{ .unit = .px, .magnitude = units * leading.px }, bases);
 }
 
 fn fontBoundaryError(err: FontFamily.Error) ParseError {
@@ -6292,14 +6405,30 @@ pub fn parseMeasuredCertifiedCaptureFor(source: []const u8, program: *Program, a
     return parseCaptureWithBudget(source, program, arena, marks, profile, true);
 }
 
+/// The host must have completed the immutable initial archive certificate on
+/// these exact bytes. Reparse with unchanged rule/declaration semantics and
+/// require all measured dimensions to agree. A failed scratch is discarded.
+pub fn parseExactInitialArchiveCapture(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: ExactArchiveCapacity) (ParseError || error{OutOfMemory})!void {
+    if (!profile.isTimelineFreeArchive() or source.len > max_linked_source) return error.SourceLimit;
+    try measured.validate();
+    try parseCaptureWithCapacity(source, program, arena, marks, profile, measured, true);
+}
+
 fn parseCaptureWithBudget(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: bool) (ParseError || error{OutOfMemory})!void {
     if (!profile.certifiedLinked() or source.len > max_linked_source) return error.SourceLimit;
-    const slots = if (measured) try archiveCaptureRuleCount(source) else max_captured_rules;
-    const rules = try arena.alloc(Rule, slots);
+    try parseCaptureWithCapacity(source, program, arena, marks, profile, .{
+        .rules = if (measured) try archiveCaptureRuleCount(source) else max_captured_rules,
+        .selectors = max_captured_selectors,
+        .compounds = max_captured_parts,
+    }, false);
+}
+
+fn parseCaptureWithCapacity(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, capacity: ExactArchiveCapacity, require_exact: bool) (ParseError || error{OutOfMemory})!void {
+    const rules = try arena.alloc(Rule, capacity.rules);
     errdefer arena.free(rules);
-    const selectors = try arena.alloc(Selector, max_captured_selectors);
+    const selectors = try arena.alloc(Selector, capacity.selectors);
     errdefer arena.free(selectors);
-    const parts = try arena.alloc(Compound, max_captured_parts);
+    const parts = try arena.alloc(Compound, capacity.compounds);
     errdefer arena.free(parts);
     // Reserve all three stores before changing caller scratch. The owner
     // discards scratch on semantic parse failure; no frame is published.
@@ -6308,6 +6437,8 @@ fn parseCaptureWithBudget(source: []const u8, program: *Program, arena: std.mem.
         .selectors = selectors,
         .parts = parts,
     });
+    if (require_exact and (program.count != capacity.rules or program.selectors_count != capacity.selectors or
+        program.parts_count != capacity.compounds)) return error.InvalidSyntax;
 }
 
 fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator, marks: ?[]const RuleLayer, captured: ?CapturedStore) (ParseError || error{OutOfMemory})!void {
@@ -9221,4 +9352,83 @@ test "required archived class gates positive filtering and bounded pseudo attach
         ".a:where(::before)::marker", ".a:where(.dark):not(.source)::marker", ".a:where(.dark):where()",
         ".a:nth-child(4n+1 of .b):before", ".a:nth-child(4n+1) :before", ".a:nth-child(4n+1):before:hover",
     }) |selector| try std.testing.expect(archiveRequiredFilteredHostClass(selector, &decoded) == null);
+}
+
+test "late archive missing classes remain necessary through complete lexical shapes" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    try std.testing.expectEqualStrings("[&.is-dragging]:cursor-grabbing", archiveRequiredTwoClassState(".\\[\\&\\.is-dragging\\]\\:cursor-grabbing.is-dragging", &decoded).?);
+    try std.testing.expectEqualStrings("[&.is-dragging]:active:cursor-grabbing", archiveRequiredTwoClassState(".\\[\\&\\.is-dragging\\]\\:active\\:cursor-grabbing.is-dragging:active", &decoded).?);
+    try std.testing.expectEqualStrings("**:[.line]:**:not-data-indent:animate-flash-code", archiveRequiredDoubleDescendantClass(":is(:is(.\\*\\*\\:\\[\\.line\\]\\:\\*\\*\\:not-data-indent\\:animate-flash-code *).line *):not([data-indent])", &decoded).?);
+    try std.testing.expectEqualStrings("DocSearch-Hit", archiveRequiredFilteredAttributeAncestorClass(".DocSearch-Hit[aria-selected=true] [title=\"Remove this search from favorites\"]:before:where()", &decoded).?);
+    for ([_][]const u8{ ".a.b:active,.live", ".a.b:not(:active)", ".a .b", ".a.b::after", ".a.b:active()" }) |x|
+        try std.testing.expect(archiveRequiredTwoClassState(x, &decoded) == null);
+    for ([_][]const u8{
+        ":is(:is(.a *, .live).b *):not([hidden])", ":is(:is(.a *).b *, .live):not([hidden])",
+        ":is(:is(.a *).b *):not([hidden=true])", ":is(:is(.a *).b *):not([hidden]),.live",
+        ":not(:is(.a *).b *):not([hidden])", ":is(:is(.a + *).b *):not([hidden])",
+    }) |x| try std.testing.expect(archiveRequiredDoubleDescendantClass(x, &decoded) == null);
+    for ([_][]const u8{
+        ".a[data-on=yes] [title=x]:before:where(.other)", ".a[data-on=yes] [title=x]:before:where(),.live",
+        ".a[data-on=yes]>[title=x]:before:where()", ".a[data-on=yes i] [title=x]:before:where()",
+        ".a[data-on=yes] .other[title=x]:before:where()", ".a[data-on=yes] [title]:before:where()",
+    }) |x| try std.testing.expect(archiveRequiredFilteredAttributeAncestorClass(x, &decoded) == null);
+}
+
+test "min-height lh reads the element computed line-height, not an actual line box" {
+    const program = try parse(".parent{font-size:10px;line-height:1.5}.solid{line-height:15px}.child{font-size:20px;min-height:1lh}.direct{line-height:22px}.variable{--m:2lh;min-height:var(--m)}");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const parent = try program.computeResolved(.{ .tag = "div", .classes = &.{"parent"} }, &.{}, null, .{}, a);
+    const fixed = try program.computeResolved(.{ .tag = "div", .classes = &.{ "parent", "solid" } }, &.{}, null, .{}, a);
+    const selector: Element = .{ .tag = "div", .classes = &.{"child"} };
+    try std.testing.expectEqual(@as(?Height, .{ .px = 30 }), (try program.computeResolved(selector, &.{}, null, parent, a)).style.min_height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 15 }), (try program.computeResolved(selector, &.{}, null, fixed, a)).style.min_height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 22 }), (try program.computeResolved(.{ .tag = "div", .classes = &.{ "child", "direct" } }, &.{}, null, parent, a)).style.min_height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 60 }), (try program.computeResolved(.{ .tag = "div", .classes = &.{ "child", "variable" } }, &.{}, null, parent, a)).style.min_height);
+    try std.testing.expectError(error.UncertifiedComputedValue, program.computeResolved(selector, &.{}, null, .{}, a));
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, program.computeResolved(selector, &.{}, "line-height:12.5px", parent, a));
+}
+
+test "archived escaped logical descendant computes the genuine subject min-height" {
+    var program: Program = undefined;
+    try parseInto(":is(.\\*\\*\\:\\[\\.line\\]\\:not-last\\:min-h-lh *).line:not(:last-child){min-height:1lh;line-height:20px}", .archive_certified_linked, &program);
+    const host: Element = .{ .tag = "code", .classes = &.{"**:[.line]:not-last:min-h-lh"} };
+    const subject: Element = .{ .tag = "span", .classes = &.{"line"} };
+    try std.testing.expectEqual(@as(?Height, .{ .px = 20 }), (try program.computeWithContext(subject, &.{host}, null)).min_height);
+    try std.testing.expectEqual(@as(?Height, null), (try program.computeWithContext(subject, &.{}, null)).min_height);
+    var last = subject;
+    last.last_child = true;
+    try std.testing.expectEqual(@as(?Height, null), (try program.computeWithContext(last, &.{host}, null)).min_height);
+}
+
+test "exact immutable archive capacity crosses legacy ceilings and remains checked" {
+    const a = std.testing.allocator;
+    const program = try a.create(Program);
+    defer a.destroy(program);
+    var storage = std.heap.ArenaAllocator.init(a);
+    defer storage.deinit();
+    const allocator = storage.allocator();
+    const profile: SourceProfile = .archive_initial_history_free_certified_linked;
+    const repeated: usize = 1151;
+    const rule = ".a>i,.b>b{color:red}";
+    const final = ".a>i,.b>b{color:green}";
+    const css = try allocator.alloc(u8, repeated * rule.len + final.len);
+    for (0..repeated) |i| @memcpy(css[i * rule.len ..][0..rule.len], rule);
+    @memcpy(css[repeated * rule.len ..], final);
+    const plan: ExactArchiveCapacity = .{ .rules = repeated + 1, .selectors = (repeated + 1) * 2, .compounds = (repeated + 1) * 4 };
+    try std.testing.expectError(error.RuleLimit, parseCertifiedCaptureFor(css, program, allocator, null, profile));
+    try std.testing.expectError(error.RuleLimit, parseMeasuredCertifiedCaptureFor(css, program, allocator, null, profile));
+    try std.testing.expectError(error.SourceLimit, parseExactInitialArchiveCapture(css, program, allocator, null, .archive_certified_linked, plan));
+    try parseExactInitialArchiveCapture(css, program, allocator, null, profile, plan);
+    try std.testing.expectEqual(plan.rules, program.ruleView().len);
+    try std.testing.expectEqual(plan.selectors, program.selectorView().len);
+    try std.testing.expectEqual(plan.compounds, program.partView().len);
+    const result = (try program.computeResolved(.{ .tag = "i" }, &.{.{ .tag = "div", .classes = &.{"a"} }}, null, .{}, allocator)).style;
+    try std.testing.expectEqual(Color{ .r = 0, .g = 128, .b = 0 }, result.color.?);
+    try std.testing.expectError(error.RuleLimit, parseExactInitialArchiveCapture("", program, allocator, null, profile, .{ .rules = max_exact_initial_archive_rules + 1, .selectors = 0, .compounds = 0 }));
+    try std.testing.expectError(error.SelectorLimit, parseExactInitialArchiveCapture("", program, allocator, null, profile, .{ .rules = 1, .selectors = max_exact_initial_archive_selectors + 1, .compounds = 0 }));
+    try std.testing.expectError(error.SelectorLimit, parseExactInitialArchiveCapture("", program, allocator, null, profile, .{ .rules = 1, .selectors = 1, .compounds = max_exact_initial_archive_compounds + 1 }));
+    try std.testing.expectError(error.InvalidSyntax, parseExactInitialArchiveCapture("p{color:red}", program, allocator, null, profile, .{ .rules = 1, .selectors = 2, .compounds = 2 }));
+    try std.testing.expectError(error.SelectorLimit, parseExactInitialArchiveCapture(".a>i{color:red}", program, allocator, null, profile, .{ .rules = 1, .selectors = 1, .compounds = 1 }));
 }

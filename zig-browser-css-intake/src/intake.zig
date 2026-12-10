@@ -5520,8 +5520,26 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         candidate == null and options.scroll_y == 0 and initialFocusAbsent(prefs, source) and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and prefs.capture_faces != null and
         (if (prefs.offline_images) |images| images.verified else false);
+    const exact_initial_archive = if (wide_capture_lists and timeline_free_archive) sized: {
+        // These counts belong to the actual retained compiler source. The
+        // existing document and linked-sheet transcript is authenticated
+        // before this scope; do not depend on optional image trust.
+        const trace = receipt.?;
+        const normal_rules: usize = if (measured_capture_rules) cascade.max_archive_captured_rules else cascade.max_captured_rules;
+        if (trace.rules_admitted <= normal_rules and trace.retained_selectors <= cascade.max_captured_selectors and
+            trace.retained_compounds <= cascade.max_captured_parts) break :sized null;
+        const capacity: cascade.ExactArchiveCapacity = .{
+            .rules = trace.rules_admitted,
+            .selectors = trace.retained_selectors,
+            .compounds = trace.retained_compounds,
+        };
+        trace.exact_archive_capacity = capacity;
+        break :sized capacity;
+    } else null;
     if (candidate) |compiled|
         try cascade.parseCompactLayeredInto(compiler_source, .container_inline, sheet, proof_storage.allocator(), compiled.layer_marks)
+    else if (exact_initial_archive) |capacity|
+        try cascade.parseExactInitialArchiveCapture(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, capacity)
     else if (measured_capture_rules)
         try cascade.parseMeasuredCertifiedCaptureFor(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile)
     else if (wide_capture_lists)

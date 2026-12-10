@@ -34,6 +34,9 @@ pub const Receipt = struct {
     pinned_ahem_loaded: bool = false,
     container_frame: ?@import("container_frame_stage.zig").Receipt = null,
     rules_admitted: usize = 0,
+    retained_selectors: usize = 0,
+    retained_compounds: usize = 0,
+    exact_archive_capacity: ?cascade.ExactArchiveCapacity = null,
     exact_compact_rules: usize = 0,
     fixed_scroll_declarations: usize = 0,
     static_cursor_declarations: usize = 0,
@@ -47,6 +50,13 @@ pub const Receipt = struct {
     absent: [32]Trace = undefined,
     absent_count: usize = 0,
     blocked: ?Block = null,
+
+    fn recordRetained(self: *Receipt, parsed: *const cascade.Program) void {
+        std.debug.assert(parsed.count == 1);
+        self.rules_admitted += 1;
+        self.retained_selectors += parsed.selectors_count;
+        self.retained_compounds += parsed.parts_count;
+    }
 
     pub fn absentTrace(self: *const Receipt) []const Trace {
         return self.absent[0..self.absent_count];
@@ -365,7 +375,9 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             {
                 var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
                 const required = cascade.archiveRequiredPseudoHostClassFor(selector, &decoded, selector_profile) orelse
-                    cascade.archiveRequiredFilteredHostClass(selector, &decoded) orelse if (err == error.SelectorLimit)
+                    cascade.archiveRequiredFilteredHostClass(selector, &decoded) orelse
+                    cascade.archiveRequiredDoubleDescendantClass(selector, &decoded) orelse
+                    cascade.archiveRequiredFilteredAttributeAncestorClass(selector, &decoded) orelse if (err == error.SelectorLimit)
                     cascade.archiveRequiredDeepPositiveClass(selector, &decoded)
                 else
                     cascade.archiveRequiredFailedCompoundClass(selector, &decoded);
@@ -401,7 +413,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                     if (rule.len > out.len - written) return error.CertificationLimit;
                     @memcpy(out[written..][0..rule.len], rule);
                     written += rule.len;
-                    receipt.rules_admitted += 1;
+                    receipt.recordRetained(parsed);
                     receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
                     receipt.selector_branches_pruned_for_initial_press += press_pruned;
                     receipt.exact_compact_rules += 1;
@@ -429,7 +441,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             try validateCompact(scratch.allocator(), out[start..written], parsed, trace, receipt, css_profile);
             _ = scratch.reset(.free_all);
         }
-        receipt.rules_admitted += 1;
+        receipt.recordRetained(parsed);
         receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
         receipt.selector_branches_pruned_for_initial_press += press_pruned;
     }
@@ -468,7 +480,8 @@ fn allArchivePositiveArmsAbsent(selector: []const u8, index: Index) bool {
         const class = cascade.archiveRequiredDeepPositiveClass(arm, &decoded) orelse
             cascade.archiveRequiredPseudoHostClass(arm, &decoded) orelse
             cascade.archiveRequiredFormStateClass(arm, &decoded) orelse
-            cascade.archiveRequiredFocusVisibleDescendantClass(arm, &decoded) orelse return false;
+            cascade.archiveRequiredFocusVisibleDescendantClass(arm, &decoded) orelse
+            cascade.archiveRequiredTwoClassState(arm, &decoded) orelse return false;
         if (index.contains(index.ctx, .class, class)) return false;
         count += 1;
     }
@@ -1122,4 +1135,60 @@ test "filtered pseudo host proof can only remove a whole unreachable archive rul
         try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
         try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
     }
+}
+
+test "late archive witnesses refuse to omit a live sibling or descendant selector" {
+    const Seen = struct {
+        fn contains(raw: *const anyopaque, kind: Kind, token: []const u8) bool {
+            const selected: *const ?[]const u8 = @ptrCast(@alignCast(raw));
+            return kind != .class or if (selected.*) |value| std.mem.eql(u8, value, token) else false;
+        }
+    };
+    var selected: ?[]const u8 = null;
+    const index: Index = .{ .ctx = &selected, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const controls = [_]struct { css: []const u8, live: []const u8 }{
+        .{ .css = ".\\[\\&\\.is-dragging\\]\\:cursor-grabbing.is-dragging,.\\[\\&\\.is-dragging\\]\\:active\\:cursor-grabbing.is-dragging:active{cursor:grabbing}", .live = "[&.is-dragging]:active:cursor-grabbing" },
+        .{ .css = ":is(:is(.\\*\\*\\:\\[\\.line\\]\\:\\*\\*\\:not-data-indent\\:animate-flash-code *).line *):not([data-indent]){animation:var(--animate-flash-code)}", .live = "**:[.line]:**:not-data-indent:animate-flash-code" },
+        .{ .css = ".DocSearch-Hit[aria-selected=true] [title=\"Remove this search from favorites\"]:before:where(){background-color:#36415366}", .live = "DocSearch-Hit" },
+    };
+    for (controls) |control| {
+        var receipt: Receipt = .{};
+        selected = null;
+        const projected = try projectLayeredWithOffsets(a, a, control.css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+        try std.testing.expectEqualStrings("", projected);
+        try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+        selected = control.live;
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, control.css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    }
+}
+
+test "certificate counts only retained selector grammar and verifies compiler dimensions" {
+    const Seen = struct {
+        fn contains(_: *const anyopaque, kind: Kind, _: []const u8) bool {
+            return kind != .class;
+        }
+    };
+    var token: u8 = 0;
+    const index: Index = .{ .ctx = &token, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".gone\\:only{color:blue}p>i,a{color:red}div p{color:black}";
+    var receipt: Receipt = .{};
+    const retained = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_initial_certified_linked);
+    try std.testing.expectEqualStrings("p>i,a{color:red}div p{color:black}", retained);
+    try std.testing.expectEqual(@as(usize, 2), receipt.rules_admitted);
+    try std.testing.expectEqual(@as(usize, 3), receipt.retained_selectors);
+    try std.testing.expectEqual(@as(usize, 5), receipt.retained_compounds);
+    const program = try a.create(cascade.Program);
+    try cascade.parseExactInitialArchiveCapture(retained, program, a, null, .archive_initial_certified_linked, .{
+        .rules = receipt.rules_admitted,
+        .selectors = receipt.retained_selectors,
+        .compounds = receipt.retained_compounds,
+    });
 }

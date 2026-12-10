@@ -512,6 +512,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                 if (receipt.rules_examined != 0) {
                     diagnostics.print("CSS admission progress: {d} rules admitted ({d} exact compact), {d} proven absent; {d} of {d} projected custom declarations retained\n", .{ receipt.rules_admitted, receipt.exact_compact_rules, receipt.rules_proven_absent, receipt.custom_declarations_retained, receipt.custom_declarations_examined }) catch {};
                 }
+                if (receipt.exact_archive_capacity) |capacity| {
+                    diagnostics.print("CSS exact archive compiler storage: {d} rules, {d} selectors, {d} compounds\n", .{
+                        capacity.rules, capacity.selectors, capacity.compounds,
+                    }) catch {};
+                }
                 if (receipt.selector_type_branches_proven_absent != 0) {
                     diagnostics.print("CSS absent type-selector branches: {d}\n", .{receipt.selector_type_branches_proven_absent}) catch {};
                 }

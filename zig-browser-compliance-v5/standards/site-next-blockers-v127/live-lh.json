@@ -1,0 +1,30 @@
+{
+  "fixture_sha256": "29f63b06507ff1313edf271bd45f6016b9729afb4dcf446591379e34b3089142",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "computed_height_marker_y": [
+    [
+      "30px",
+      30,
+      30
+    ],
+    [
+      "15px",
+      15,
+      48
+    ],
+    [
+      "22px",
+      22,
+      73
+    ],
+    [
+      "30px",
+      45,
+      121
+    ]
+  ],
+  "native_sha256": "5925e890dd4a8c329befeeede7d46d5f42cb2149c82554306097c7f4f2d5664c",
+  "native_rgb_sha256": "e5f87fe88c82c57b0ea38361bba0adf0251b83625cd67aea3dfe6ad4f9a428da",
+  "chromium_rgb_sha256": "e5f87fe88c82c57b0ea38361bba0adf0251b83625cd67aea3dfe6ad4f9a428da",
+  "different_pixels": 0
+}
