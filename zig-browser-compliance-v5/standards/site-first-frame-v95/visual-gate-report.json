@@ -1,0 +1,90 @@
+{
+  "input_receipt_sha256": "00ea76910c3d9f20ea53bc7cd88ef18fe1392751728e9f3b3f62c6d12c70f095",
+  "font_receipt_sha256": "daa9a899978307a1aa445e6e5c8d97e416eed64e05f422771028be846e2caf3c",
+  "renderer_sha256": "8f68ab3b942c0ada5d8a09a9bb40142d0514b103b771743d711cfa47c390868b",
+  "viewport": [
+    1280,
+    800
+  ],
+  "profile": "Exact archive, scripts disabled; render count is not visual equivalence or scripting/interaction support.",
+  "native_nonblank_count": 0,
+  "pinned_total": 10,
+  "target_met": false,
+  "results": [
+    {
+      "url": "https://www.mozilla.org/en-US/",
+      "exact_linked_replay": true,
+      "font_enriched": true,
+      "native": "rejected",
+      "top_level_reason": "UnsupportedExternalStylesheet",
+      "linked_reason": "zig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "url": "https://react.dev/",
+      "exact_linked_replay": true,
+      "font_enriched": false,
+      "native": "rejected",
+      "top_level_reason": "UnsupportedExternalStylesheet",
+      "linked_reason": "zig-styled-browser: UnsupportedAtRule"
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/",
+      "exact_linked_replay": false,
+      "font_enriched": false,
+      "native": "rejected",
+      "top_level_reason": "UnsupportedExternalStylesheet"
+    },
+    {
+      "url": "https://github.com/",
+      "exact_linked_replay": false,
+      "font_enriched": false,
+      "native": "rejected",
+      "top_level_reason": "UnsupportedExternalStylesheet"
+    },
+    {
+      "url": "https://tailwindcss.com/docs/installation/using-vite",
+      "exact_linked_replay": true,
+      "font_enriched": false,
+      "native": "rejected",
+      "top_level_reason": "UnsupportedExternalStylesheet",
+      "linked_reason": "zig-styled-browser: UnsupportedAtRule"
+    },
+    {
+      "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+      "exact_linked_replay": true,
+      "font_enriched": false,
+      "native": "rejected",
+      "top_level_reason": "UnsupportedExternalStylesheet",
+      "linked_reason": "zig-styled-browser: UnsupportedFlexAnonymousItem"
+    },
+    {
+      "url": "https://threejs.org/examples/webgl_geometry_cube.html",
+      "exact_linked_replay": true,
+      "font_enriched": false,
+      "native": "flat_no_content",
+      "top_level_reason": "UnsupportedExternalStylesheet"
+    },
+    {
+      "url": "https://www.openstreetmap.org/#map=11/37.7600/-122.4400",
+      "exact_linked_replay": false,
+      "font_enriched": false,
+      "native": "rejected",
+      "top_level_reason": "UnsupportedExternalStylesheet"
+    },
+    {
+      "url": "https://web.dev/blog",
+      "exact_linked_replay": false,
+      "font_enriched": false,
+      "native": "rejected",
+      "top_level_reason": "UnsupportedExternalStylesheet"
+    },
+    {
+      "url": "https://vercel.com/",
+      "exact_linked_replay": true,
+      "font_enriched": false,
+      "native": "rejected",
+      "top_level_reason": "UnsupportedExternalStylesheet",
+      "linked_reason": "zig-styled-browser: UnsupportedAtRule"
+    }
+  ]
+}

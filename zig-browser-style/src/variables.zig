@@ -1,4 +1,5 @@
 const std = @import("std");
+pub const registered = @import("registered_properties.zig");
 
 pub const max_properties = 24;
 pub const max_compact_properties = 512;
@@ -10,7 +11,7 @@ const max_nesting = 16;
 const max_reference_depth = 16;
 const spaces = " \t\r\n\x0c";
 
-pub const Error = error{ InvalidSyntax, UnsupportedValue, VariableLimit };
+pub const Error = error{ InvalidSyntax, UnsupportedValue, VariableLimit, UnsupportedPropertyRegistration };
 pub const Property = struct { name: []const u8, value: ?[]const u8 };
 pub const Input = struct {
     name: []const u8,
@@ -235,6 +236,7 @@ const Storage = union(enum) {
 };
 
 pub const Resolver = struct {
+    registrations: []const registered.Registration = &.{},
     parent: []const Property,
     storage: Storage = .{ .legacy = .{} },
     len: usize = 0,
@@ -281,6 +283,60 @@ pub const Resolver = struct {
         self.len = self.parent.len;
     }
 
+    pub fn applyRegistrations(self: *Resolver, regs: []const registered.Registration) Error!void {
+        self.registrations = regs;
+        for (regs) |reg| {
+            const items = self.entries();
+            const i = self.find(reg.name) orelse b: {
+                if (self.len == items.len) return error.VariableLimit;
+                defer self.len += 1;
+                break :b self.len;
+            };
+            items[i] = .{ .name = reg.name, .state = .ready, .value = self.defaultValue(reg) };
+        }
+    }
+
+    fn registration(self: *const Resolver, name: []const u8) ?registered.Registration {
+        for (self.registrations) |reg| if (std.mem.eql(u8, name, reg.name)) return reg;
+        return null;
+    }
+
+    const Inherited = struct { value: ?[]const u8 };
+    fn inherited(self: *const Resolver, name: []const u8) ?Inherited {
+        for (self.parent) |item| if (std.mem.eql(u8, item.name, name)) return .{ .value = item.value };
+        return null;
+    }
+
+    fn defaultValue(self: *const Resolver, reg: registered.Registration) ?[]const u8 {
+        if (reg.inherits) if (self.inherited(reg.name)) |p| return p.value;
+        return reg.initial;
+    }
+
+    fn registeredValue(self: *Resolver, reg: registered.Registration, value: ?[]const u8) Error!?[]const u8 {
+        // Chromium retains the guaranteed-invalid token for failed universal
+        // substitution; only typed registrations reset after this failure.
+        const raw = value orelse return if (reg.syntax == .universal) null else self.defaultValue(reg);
+        if (std.ascii.eqlIgnoreCase(raw, "inherit")) {
+            if (self.inherited(reg.name)) |p| return p.value;
+            return reg.initial;
+        }
+        if (std.ascii.eqlIgnoreCase(raw, "initial")) return reg.initial;
+        if (std.ascii.eqlIgnoreCase(raw, "unset") or std.ascii.eqlIgnoreCase(raw, "revert"))
+            return self.defaultValue(reg);
+        if (std.ascii.eqlIgnoreCase(raw, "revert-layer")) return error.UnsupportedPropertyRegistration;
+        return switch (registered.compute(reg.syntax, raw)) {
+            .borrowed => |bytes| bytes,
+            .encoded => |serial| b: {
+                const at = self.expanded_len;
+                const space = self.expanded();
+                try append(space, &self.expanded_len, serial.slice());
+                break :b space[at..self.expanded_len];
+            },
+            .invalid => self.defaultValue(reg),
+            .unsupported => error.UnsupportedPropertyRegistration,
+        };
+    }
+
     fn entries(self: *Resolver) []Entry {
         return switch (self.storage) {
             .legacy => |*store| &store.entries,
@@ -324,11 +380,16 @@ pub const Resolver = struct {
         return value;
     }
 
+    fn cycleValue(self: *const Resolver, name: []const u8) ?[]const u8 {
+        const reg = self.registration(name) orelse return null;
+        return if (reg.syntax == .universal) null else self.defaultValue(reg);
+    }
+
     fn resolveEntry(self: *Resolver, i: usize) Error!?[]const u8 {
         const items = self.entries();
         switch (items[i].state) {
             .ready => return items[i].value,
-            .cyclic => return null,
+            .cyclic => return self.cycleValue(items[i].name),
             .visiting => {
                 for (self.path[0..self.depth], 0..) |p, start| {
                     if (p != i) continue;
@@ -347,8 +408,9 @@ pub const Resolver = struct {
         items[i].state = .visiting;
         var scratch: [max_tokens]u8 = undefined;
         const read = try self.resolve(items[i].value.?, 0, &scratch);
-        if (items[i].state == .cyclic) return null;
-        const value = self.applyWideKeyword(items[i].name, read);
+        const reg = self.registration(items[i].name);
+        if (items[i].state == .cyclic) return self.cycleValue(items[i].name);
+        const value = if (reg) |r| try self.registeredValue(r, read) else self.applyWideKeyword(items[i].name, read);
         const stored = if (value) |resolved| b: {
             if (!pointsInside(resolved, &scratch)) break :b resolved;
             const start = self.expanded_len;
@@ -370,6 +432,9 @@ pub const Resolver = struct {
     }
 
     fn resolveTerm(self: *Resolver, term: Reference, depth: usize, scratch: []u8) Error!?[]const u8 {
+        // Stock Chromium substitutes a present typed value without applying
+        // the syntax check to an otherwise-unused fallback (unlike the TR
+        // §2.7.1 wording). Preserve the measured browser behavior.
         if (self.find(term.name)) |i| if (try self.resolveEntry(i)) |resolved| return resolved;
         if (term.fallback) |fallback| return self.resolve(fallback, depth + 1, scratch);
         return null;
@@ -408,7 +473,7 @@ pub const Resolver = struct {
         for (out, self.entries()[0..self.len]) |*p, item| {
             // A cycle retains its raw spelling in scratch for diagnostics,
             // but the computed custom property value is guaranteed-invalid.
-            const value = if (item.state == .cyclic) null else if (item.value) |original| blk: {
+            const value = if (item.state == .cyclic) self.cycleValue(item.name) else if (item.value) |original| blk: {
                 if (expanded_bytes.len == 0 or !pointsInside(original, expanded_bytes)) break :blk original;
                 const offset = @intFromPtr(original.ptr) - @intFromPtr(expanded_bytes.ptr);
                 break :blk storage[offset..][0..original.len];

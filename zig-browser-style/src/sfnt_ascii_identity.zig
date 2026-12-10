@@ -161,7 +161,7 @@ fn verifyLookup(lookup: []const u8, run: []const u16, mark: bool, local_noto: bo
         }
     }
 }
-fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_noto: bool) Error!void {
+fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_noto: bool, disable_optional_ligatures: bool) Error!void {
     switch (try big(data, 0)) {
         0x00010000 => {},
         0x00010001 => if (try big(data, 10) != 0) return error.UnsupportedIdentityTable,
@@ -196,6 +196,10 @@ fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_not
             if (positioning) {
                 if (!mark and !eq(name, "kern")) return error.UnsupportedIdentityTable;
             } else {
+                // CSS font-variant-ligatures:none disables these optional
+                // GSUB feature tags, not any required composition/ligature.
+                // A shared lookup remains visible under an active tag.
+                if (disable_optional_ligatures and oneOf(name, &.{ "liga", "clig", "dlig", "hlig", "calt" })) continue;
                 if (oneOf(name, &.{ "aalt", "case", "dlig", "frac", "ordn", "sinf", "ss01", "ss02", "ss03", "ss04", "subs", "sups", "zero" })) continue;
                 if (local_noto and oneOf(name, &.{ "c2sc", "dnom", "lnum", "numr", "onum", "pnum", "rtlm", "salt", "smcp", "tnum" })) continue;
                 if (!oneOf(name, &.{ "ccmp", "locl", "liga", "clig", "calt", "rvrn", "rlig", "rclt" })) return error.UnsupportedIdentityTable;
@@ -225,23 +229,27 @@ fn verifyLayout(data: []const u8, run: []const u16, positioning: bool, local_not
 }
 /// Caller binds a complete mark-free ASCII Latin run to explicit English.
 pub fn verify(font: []const u8, run: []const u16) Error!void {
-    return verifyBound(font, run, false);
+    return verifyBound(font, run, false, false);
 }
 
 /// Caller has verified the exact immutable Noto face and English/default
 /// feature scope. Optional alternates are inactive; mark filtering sets
 /// can never position this proved GDEF mark-free run.
 pub fn verifyPinnedLocalNoto(font: []const u8, run: []const u16) Error!void {
-    return verifyBound(font, run, true);
+    return verifyBound(font, run, true, false);
 }
 
-fn verifyBound(font: []const u8, run: []const u16, local_noto: bool) Error!void {
+pub fn verifyWithoutOptionalLigatures(font: []const u8, run: []const u16, local_noto: bool) Error!void {
+    return verifyBound(font, run, local_noto, true);
+}
+
+fn verifyBound(font: []const u8, run: []const u16, local_noto: bool, disable_optional_ligatures: bool) Error!void {
     if (run.len == 0 or run.len > 256) return error.UnsupportedIdentityTable;
     const gdef = try table(font, "GDEF");
     const version = try big(gdef, 0);
     if (version != 0x00010000 and version != 0x00010002 and version != 0x00010003) return error.UnsupportedIdentityTable;
     const classes = try off(gdef, 4);
     for (run) |g| if (g == 0 or (try covering(classes, g, true) orelse 0) > 1) return error.UnsupportedIdentityTable;
-    try verifyLayout(try table(font, "GSUB"), run, false, local_noto);
-    try verifyLayout(try table(font, "GPOS"), run, true, local_noto);
+    try verifyLayout(try table(font, "GSUB"), run, false, local_noto, disable_optional_ligatures);
+    try verifyLayout(try table(font, "GPOS"), run, true, local_noto, false);
 }

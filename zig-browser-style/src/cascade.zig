@@ -1,5 +1,7 @@
 const std = @import("std");
 const vars = @import("variables.zig");
+pub const RegisteredProperties = vars.registered;
+pub const customName = vars.isName;
 pub const SpecifiedAnswer = @import("cssom_values.zig").Answer;
 const cssom_values = @import("cssom_values.zig");
 pub const ColorCSSOM = @import("color_cssom.zig");
@@ -43,6 +45,7 @@ pub const ParseError = error{
     UnsupportedProperty,
     UnprovenConditionalRule,
     UnsupportedValue,
+    UnsupportedPropertyRegistration,
     UnsupportedAlphaColor,
     VariableLimit,
     UnsupportedFractionalGeometry,
@@ -68,6 +71,8 @@ pub const AlignSelf = Flex.SelfAlignment;
 pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spaces };
 pub const OverflowWrap = enum { normal, anywhere, break_word };
+pub const TextWrapStyle = enum { auto, balance };
+pub const FontLigatures = enum { normal, none };
 pub const TextOverflow = enum { clip, ellipsis };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
@@ -249,6 +254,7 @@ pub const Style = struct {
     // Used palette of an authored or inherited scheme; null preserves legacy defaults.
     color_scheme: ?ColorScheme.Scheme = null,
     pointer_events: ?PointerEvents = null,
+    cursor: ?CursorKeyword = null,
     list_style: ?ListStyle = null,
     list_style_position: ?ListStylePosition = null,
     display: ?Display = null,
@@ -292,9 +298,11 @@ pub const Style = struct {
 
     white_space: ?WhiteSpace = null,
     overflow_wrap: ?OverflowWrap = null,
+    text_wrap_style: ?TextWrapStyle = null,
     text_overflow: ?TextOverflow = null,
     letter_spacing: ?f64 = null,
     color: ?Color = null,
+    font_variant_ligatures: ?FontLigatures = null,
     font_size: ?f64 = null,
     font_weight: ?f64 = null,
     direction: ?Direction = null,
@@ -370,8 +378,10 @@ pub const max_program_parts = 128;
 const max_tests = 4;
 
 pub const PointerEvents = enum { auto, none };
+pub const CursorValue = @import("cursor_keyword.zig");
+pub const CursorKeyword = CursorValue.Keyword;
 /// The explicitly marker-free shorthand only.
-pub const ListStyle = enum { none, disc };
+pub const ListStyle = enum { none, disc, circle };
 pub const ListStylePosition = enum { outside, inside };
 
 pub const Element = struct {
@@ -682,7 +692,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, spacing_expression: []const u8, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -798,6 +808,12 @@ pub const max_captured_rules = 256;
 pub const max_captured_selectors = 768;
 pub const max_captured_parts = 1536;
 
+/// The rendering host selects and measures the actual font for U+0030.
+pub const FontZeroMeasure = struct {
+    ctx: *const anyopaque,
+    advance_64: *const fn (*const anyopaque, ?FontFamily.Computed, f64, f64) ?u32,
+};
+
 pub const Program = struct {
     certify_values: bool = false,
     border_device_snap_1x: bool = false,
@@ -806,8 +822,10 @@ pub const Program = struct {
     has_first_letter: bool = false,
     has_placeholder: bool = false,
     font_viewport: ?FontViewport = null,
+    font_zero: ?FontZeroMeasure = null,
     color_scheme_options: ColorScheme.Options = .{},
     compact_variables: bool = false,
+    registrations: []const RegisteredProperties.Registration = &.{},
     layer_aware: bool = false,
     rules: [max_rules]Rule = undefined,
     count: usize = 0,
@@ -832,6 +850,7 @@ pub const Program = struct {
         var next = try parse(source);
         next.color_scheme_options = self.color_scheme_options;
         next.font_viewport = self.font_viewport;
+        next.font_zero = self.font_zero;
         self.* = next;
     }
 
@@ -951,7 +970,7 @@ pub const Program = struct {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
-        var out: Style = .{ .fill = parent.style.fill, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .list_style = parent.style.list_style, .list_style_position = parent.style.list_style_position, .visibility = parent.style.visibility };
+        var out: Style = .{ .fill = parent.style.fill, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .cursor = parent.style.cursor, .list_style = parent.style.list_style, .list_style_position = parent.style.list_style_position, .visibility = parent.style.visibility };
         var priorities: [field_count]Importance = @splat(.{});
         var pending: [field_count]?Deferred = @splat(null);
         var text_color_inherits = false;
@@ -962,7 +981,8 @@ pub const Program = struct {
         else
             try vars.Resolver.init(parent.custom);
         defer if (self.compact_variables) resolver.deinitCompact(scratch_allocator);
-        var local = false;
+        try resolver.applyRegistrations(self.registrations);
+        var local = self.registrations.len != 0;
         for (self.ruleView()[0..self.count], 0..) |rule, ordinal| {
             var best: ?u32 = null;
             for (self.selectorView()[rule.selectors.start..rule.selectors.end]) |selector| {
@@ -1084,7 +1104,7 @@ pub const Program = struct {
                 const is_legacy_border = comptime std.mem.eql(u8, field, "border_width") or std.mem.eql(u8, field, "border_color");
                 if (!is_legacy_border or out.borders == null) {
                     if (pending[i]) |specified| {
-                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.border_device_snap_1x and target == .after, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
+                        @field(out, field) = try resolveDeferred(field, specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport, .retain_generated_inline_margin = self.border_device_snap_1x and target == .after, .font_zero = self.font_zero, .family = out.font_family, .weight = out.font_weight orelse 400, .stock_legacy_rgba_foreground = self.stock_legacy_rgba_foreground }, self.certify_values, self.color_scheme_options, out.color_scheme, if (comptime std.mem.eql(u8, field, "color")) &text_color_inherits else null);
                     }
                 }
             }
@@ -1134,6 +1154,9 @@ pub const Program = struct {
         }
         if (!priorities[comptime fieldIndex("caption_side")].present) out.caption_side = parent.style.caption_side;
         if (!priorities[comptime fieldIndex("overflow_wrap")].present) out.overflow_wrap = parent.style.overflow_wrap;
+        if (!priorities[comptime fieldIndex("font_variant_ligatures")].present)
+            out.font_variant_ligatures = parent.style.font_variant_ligatures;
+        if (!priorities[comptime fieldIndex("text_wrap_style")].present) out.text_wrap_style = parent.style.text_wrap_style;
         if (!priorities[comptime fieldIndex("letter_spacing")].present) out.letter_spacing = parent.style.letter_spacing;
         if (!priorities[comptime fieldIndex("text_align_last")].present) out.text_align_last = parent.style.text_align_last;
         if (!priorities[comptime fieldIndex("orphans")].present) out.orphans = parent.style.orphans;
@@ -2154,7 +2177,7 @@ pub fn supportsDeclaration(raw: []const u8) bool {
     const syntax = @import("conditional_value.zig").inspect(raw[sep + 1 ..]) catch return false;
     if (vars.isName(name)) return true;
     if (!syntax.has_var and (definitelyInvalidBoxSize(name, trim(raw[sep + 1 ..])) catch return false)) return false;
-    if (staticIdentity(name) != null) return false; // No general touch or text-inflation capability.
+    if (staticIdentity(name, false) != null) return false; // No general touch or text-inflation capability.
     if (syntax.has_var) {
         if (Visual.property(name) != null or std.ascii.eqlIgnoreCase(name, "text-decoration") or
             std.ascii.eqlIgnoreCase(name, "flex-flow") or std.ascii.eqlIgnoreCase(name, "gap") or std.ascii.eqlIgnoreCase(name, "columns") or std.ascii.eqlIgnoreCase(name, "column-rule") or
@@ -2235,13 +2258,14 @@ fn isScopedPaint(comptime field: []const u8) bool {
     return cornerIndex(field) != null or std.mem.eql(u8, field, "background_clip");
 }
 fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
+    if (comptime @FieldType(Style, field) == ?FontLigatures) return .normal;
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
     if (comptime @FieldType(Style, field) == ?Filter) return .none;
     if (comptime @FieldType(Style, field) == ?Clip) return .auto;
     if (comptime @FieldType(Style, field) == ?SvgFill) return .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
     if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
-    if (comptime std.mem.eql(u8, field, "text_align_last")) return .auto;
+    if (comptime std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style")) return .auto;
     if (comptime std.mem.eql(u8, field, "text_overflow")) return .clip;
     if (comptime std.mem.eql(u8, field, "letter_spacing")) return 0;
     if (comptime std.mem.eql(u8, field, "direction")) return .ltr;
@@ -2273,7 +2297,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "column_rule_color")) return .{ .color = .current_color };
     if (comptime isGap(field)) return 0;
     if (comptime cornerIndex(field) != null) return .{};
-    if (comptime std.mem.eql(u8, field, "pointer_events")) return .auto;
+    if (comptime std.mem.eql(u8, field, "pointer_events") or std.mem.eql(u8, field, "cursor")) return .auto;
     if (comptime std.mem.eql(u8, field, "appearance")) return .none;
     if (comptime std.mem.eql(u8, field, "box_sizing")) return .content_box;
     if (comptime std.mem.eql(u8, field, "container_type")) return .normal;
@@ -2419,8 +2443,14 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Outline.Length => try Outline.Length.parse(value, comptime std.mem.eql(u8, field, "outline_offset")),
         Outline.Stroke => Outline.Stroke.parse(value) orelse error.InvalidSyntax,
         Visibility => keyword(value, Visibility, &.{ .{ "visible", .visible }, .{ "hidden", .hidden }, .{ "collapse", .collapse } }) catch error.InvalidSyntax,
+        CursorKeyword => switch (CursorValue.parse(value) catch return error.UnsupportedValue) {
+            .keyword => |cursor| cursor,
+            else => return error.UnsupportedValue,
+        },
         PointerEvents => try keyword(value, PointerEvents, &.{ .{ "auto", .auto }, .{ "none", .none } }),
-        ListStyle => try keyword(value, ListStyle, &.{ .{ "none", .none }, .{ "disc", .disc } }),
+        FontLigatures => try keyword(value, FontLigatures, &.{ .{ "normal", .normal }, .{ "none", .none } }),
+        TextWrapStyle => try keyword(value, TextWrapStyle, &.{ .{ "auto", .auto }, .{ "balance", .balance } }),
+        ListStyle => try keyword(value, ListStyle, &.{ .{ "none", .none }, .{ "disc", .disc }, .{ "circle", .circle } }),
         ListStylePosition => try keyword(value, ListStylePosition, &.{ .{ "outside", .outside }, .{ "inside", .inside } }),
         BoxSizing => try keyword(value, BoxSizing, &.{
             .{ "content-box", .content_box }, .{ "border-box", .border_box },
@@ -2470,7 +2500,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, stock_legacy_rgba_foreground: bool = false };
+const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null, font_zero: ?FontZeroMeasure = null, family: ?FontFamily.Computed = null, weight: f64 = 400, border_device_snap_1x: bool = false, retain_generated_inline_margin: bool = false, stock_legacy_rgba_foreground: bool = false };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -3073,6 +3103,25 @@ fn computedBoxSizeMath(comptime field: []const u8, raw: []const u8, bases: FontB
     return try computedLength(field, .{ .unit = .px, .magnitude = @max(0, parts.px) }, bases);
 }
 
+fn parseChMargin(value: []const u8) ParseError!?f64 {
+    if (value.len <= 2 or !std.ascii.endsWithIgnoreCase(value, "ch")) return null;
+    const n = font.number(value[0 .. value.len - 2]) orelse return error.UnsupportedValue;
+    if (!std.math.isFinite(n) or @abs(n) > 128) return error.UnsupportedValue;
+    return n;
+}
+
+fn computedChMargin(units: f64, bases: FontBases) ParseError!MarginLength {
+    if (units == 0) return .{ .px = 0 };
+    const measure = bases.font_zero orelse return error.UncertifiedComputedValue;
+    const basis = measure.advance_64(measure.ctx, bases.family, bases.em, bases.weight) orelse
+        return error.UncertifiedComputedValue;
+    const wide = units * @as(f64, @floatFromInt(basis));
+    if (basis == 0 or !std.math.isFinite(wide) or @abs(wide) > font.max_px * 64)
+        return error.ComputedLengthLimit;
+    const used: i32 = @intFromFloat(wide);
+    return if (@mod(used, 64) == 0) .{ .px = @divExact(used, 64) } else .{ .px64 = used };
+}
+
 fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
     if (deferred == .text_decoration) {
         if (comptime @FieldType(Style, field) != ?TextDecorationColor) unreachable;
@@ -3099,6 +3148,10 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (deferred == .box_size_expression) {
         if (comptime @FieldType(Style, field) != ?Width and @FieldType(Style, field) != ?Height) unreachable;
         return try computedBoxSizeMath(field, deferred.box_size_expression, bases);
+    }
+    if (deferred == .ch_margin) {
+        if (comptime @FieldType(Style, field) != ?MarginLength) unreachable;
+        return try computedChMargin(deferred.ch_margin, bases);
     }
     if (deferred == .spacing_expression) {
         if (comptime @FieldType(Style, field) != ?PaddingLength and @FieldType(Style, field) != ?MarginLength) unreachable;
@@ -3132,7 +3185,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -3277,6 +3330,9 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     }
     if (comptime isLengthField(field)) {
         const T = @typeInfo(@FieldType(Style, field)).optional.child;
+        if (comptime T == MarginLength) {
+            if (try parseChMargin(value)) |units| return try computedChMargin(units, bases);
+        }
         if (comptime T == PaddingLength or T == MarginLength) {
             if (std.ascii.startsWithIgnoreCase(value, "calc(")) return computedSpacingMath(field, value, bases);
         }
@@ -3355,6 +3411,15 @@ fn widthReset(comptime field: []const u8, raw: []const u8) bool {
 }
 
 fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
+    if (comptime std.mem.eql(u8, field, "cursor")) {
+        if (deferred) return error.UnsupportedValue;
+        return switch (CursorValue.parse(value) catch return error.UnsupportedValue) {
+            .keyword => |cursor| declarations.put(field, index, cursor, important),
+            .inherit => declarations.putInherit(field, index, important),
+            .initial => declarations.put(field, index, CursorKeyword.auto, important),
+            .invalid => {},
+        };
+    }
     if (comptime std.mem.eql(u8, field, "list_style") or std.mem.eql(u8, field, "list_style_position")) {
         if (std.ascii.eqlIgnoreCase(value, "unset")) return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial"))
@@ -3423,6 +3488,18 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
             return declarations.putInherit(field, index, important);
         return declarations.put(field, index, try parseLonghand(field, value), important);
     }
+    if (comptime @FieldType(Style, field) == ?FontLigatures) {
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, FontLigatures.normal, important);
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
+    if (comptime @FieldType(Style, field) == ?TextWrapStyle) {
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, TextWrapStyle.auto, important);
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "direction")) {
         if (std.ascii.eqlIgnoreCase(value, "initial"))
             return declarations.put(field, index, if (comptime std.mem.eql(u8, field, "direction")) .ltr else .auto, important);
@@ -3455,6 +3532,10 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
             };
             return declarations.putDeferred(field, index, .{ .box_size_expression = value }, important);
         }
+    }
+    if (comptime @FieldType(Style, field) == ?MarginLength) {
+        if (try parseChMargin(value)) |units|
+            return declarations.putDeferred(field, index, .{ .ch_margin = units }, important);
     }
     if (comptime @FieldType(Style, field) == ?PaddingLength or @FieldType(Style, field) == ?MarginLength) {
         if (std.ascii.startsWithIgnoreCase(value, "calc(")) {
@@ -3737,6 +3818,13 @@ fn putFontShorthand(declarations: *Declarations, raw: []const u8, important: boo
     try putLonghand(declarations, "font_weight", comptime fieldIndex("font_weight"), shorthand.weight, false, important);
     try putLonghand(declarations, "line_height", comptime fieldIndex("line_height"), shorthand.leading, false, important);
     try putLonghand(declarations, "font_family", comptime fieldIndex("font_family"), shorthand.family, false, important);
+    const ligatures = comptime fieldIndex("font_variant_ligatures");
+    if (shorthand.wide) |directive| {
+        if (FontShorthand.exactWord(directive, "inherit unset revert revert-layer"))
+            declarations.putInherit("font_variant_ligatures", ligatures, important)
+        else
+            declarations.put("font_variant_ligatures", ligatures, FontLigatures.normal, important);
+    } else declarations.put("font_variant_ligatures", ligatures, FontLigatures.normal, important);
 }
 
 const DeclarationEntries = struct {
@@ -3776,7 +3864,8 @@ const DeclarationEntry = struct {
 
 const StaticIdentity = enum { text_size_adjust, tap_highlight_color };
 
-fn staticIdentity(name: []const u8) ?StaticIdentity {
+fn staticIdentity(name: []const u8, standard_adjust: bool) ?StaticIdentity {
+    if (standard_adjust and std.ascii.eqlIgnoreCase(name, "text-size-adjust")) return .text_size_adjust;
     if (std.ascii.eqlIgnoreCase(name, "-webkit-text-size-adjust")) return .text_size_adjust;
     if (std.ascii.eqlIgnoreCase(name, "-webkit-tap-highlight-color")) return .tap_highlight_color;
     return null;
@@ -3837,7 +3926,7 @@ fn putOutline(decs: *Declarations, value: []const u8, important: bool) ParseErro
 }
 
 fn parseDeclarations(body: []const u8) ParseError!Declarations {
-    return parseDeclarationsWithStorage(body, null, false, max_compact_ordinary_declarations);
+    return parseDeclarationsWithStorage(body, null, false, max_compact_ordinary_declarations, false);
 }
 
 fn containerLength(raw: []const u8) ?ContainerLength {
@@ -3881,7 +3970,7 @@ fn parseBoundedListStyle(value: []const u8) ParseError!BoundedListStyle {
         if (total > 3) return error.UnsupportedValue;
         if (std.ascii.eqlIgnoreCase(word, "none")) {
             none += 1;
-        } else if (keyword(word, ListStyle, &.{.{ "disc", .disc }})) |parsed| {
+        } else if (keyword(word, ListStyle, &.{ .{ "disc", .disc }, .{ "circle", .circle } })) |parsed| {
             if (kind) return error.UnsupportedValue;
             out.kind = parsed;
             kind = true;
@@ -3896,7 +3985,7 @@ fn parseBoundedListStyle(value: []const u8) ParseError!BoundedListStyle {
     return out;
 }
 
-fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize) ParseError!Declarations {
+fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool) ParseError!Declarations {
     @setEvalBranchQuota(10000);
     var declarations: Declarations = .{};
     var entries: DeclarationEntries = .{ .rest = body };
@@ -3913,7 +4002,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         // is balanced by the declaration lexer, but it must never become
         // an alias or outrank the standard property.
         if (std.ascii.eqlIgnoreCase(entry.name, "-webkit-text-decoration-color")) continue;
-        if (staticIdentity(entry.name)) |identity| {
+        if (staticIdentity(entry.name, standard_adjust)) |identity| {
             if (identity_count == max_static_identity_declarations) return error.DeclarationLimit;
             try checkStaticIdentity(identity, entry.value);
             identity_count += 1;
@@ -4176,6 +4265,25 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             }
             continue;
         }
+        if (std.ascii.eqlIgnoreCase(name, "text-wrap")) {
+            // The only admitted shorthand commands retain normal wrap mode.
+            // Intake constrains this lane to normal whitespace; we do not
+            // silently reset other white-space modes or accept pretty/stable.
+            if (deferred) return error.UnsupportedValue;
+            const style_token = style_token: {
+                var tokens: @import("visual_values.zig").Tokens = .{ .raw = value };
+                const first = (try tokens.next()) orelse return error.UnsupportedValue;
+                if (try tokens.next()) |second| {
+                    if ((try tokens.next()) != null) return error.UnsupportedValue;
+                    const selected = if (std.ascii.eqlIgnoreCase(first, "wrap")) second else if (std.ascii.eqlIgnoreCase(second, "wrap")) first else return error.UnsupportedValue;
+                    _ = try parseLonghand("text_wrap_style", selected);
+                    break :style_token selected;
+                }
+                break :style_token if (std.ascii.eqlIgnoreCase(first, "wrap")) "auto" else first;
+            };
+            try putLonghand(&declarations, "text_wrap_style", comptime fieldIndex("text_wrap_style"), style_token, false, important);
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "list-style-type")) {
             try putLonghand(&declarations, "list_style", comptime fieldIndex("list_style"), value, deferred, important);
             continue;
@@ -4245,17 +4353,17 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
 }
 
 fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!Declarations {
-    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations);
+    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations, false);
 }
 
-fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize) (ParseError || error{OutOfMemory})!Declarations {
+fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize, standard_adjust: bool) (ParseError || error{OutOfMemory})!Declarations {
     var entries: DeclarationEntries = .{ .rest = body };
     var custom_count: usize = 0;
     var ordinary_count: usize = 0;
     var identity_count: usize = 0;
     while (try entries.next()) |raw| {
         const entry = try DeclarationEntry.split(raw);
-        if (staticIdentity(entry.name) != null) {
+        if (staticIdentity(entry.name, standard_adjust) != null) {
             if (identity_count == max_static_identity_declarations) return error.DeclarationLimit;
             identity_count += 1;
         } else if (entry.isCustom()) {
@@ -4268,7 +4376,7 @@ fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, conta
     }
     const storage = try arena.alloc(vars.Input, custom_count);
     errdefer arena.free(storage);
-    return parseDeclarationsWithStorage(body, storage, containers, ordinary_limit);
+    return parseDeclarationsWithStorage(body, storage, containers, ordinary_limit, standard_adjust);
 }
 
 fn betweenRules(source: []const u8) ParseError![]const u8 {
@@ -4500,10 +4608,12 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_first_letter = false;
     program.has_placeholder = false;
     program.font_viewport = null;
+    program.font_zero = null;
     program.color_scheme_options = .{};
     program.compact_variables = compact_arena != null;
     program.layer_aware = marks != null;
     program.captured = captured;
+    program.registrations = &.{};
     var mark_index: usize = 0;
     program.count = 0;
     program.selectors_count = 0;
@@ -4518,8 +4628,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const body = rest[open + 1 .. close];
         const containers = profile == .container_inline;
         const ordinary_limit: usize = if (profile.certifiedLinked()) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
-        const declarations = parseDeclarationsWithStorage(body, null, containers, ordinary_limit) catch |err| switch (err) {
-            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit) else return err,
+        const declarations = parseDeclarationsWithStorage(body, null, containers, ordinary_limit, profile.certifiedLinked()) catch |err| switch (err) {
+            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked()) else return err,
             else => return err,
         };
         var selected_layer: ?u5 = null;
@@ -6427,4 +6537,77 @@ test "list style routes type and position independently through shorthand and in
     try std.testing.expectEqual(ListStylePosition.outside, reset.list_style_position.?);
     try std.testing.expectError(error.UnsupportedValue, parse("ul{list-style:disc inside outside}"));
     try std.testing.expectError(error.UnsupportedValue, parse("ul{list-style:url(example.svg)}"));
+}
+
+test "circle marker type accepts genuine shorthand and later reset" {
+    const sheet = try parse("ul{list-style:none circle inside}ol{list-style:circle outside;list-style-type:none}");
+    const visible = try sheet.compute(.{ .tag = "ul" });
+    try std.testing.expectEqual(ListStyle.circle, visible.list_style.?);
+    try std.testing.expectEqual(ListStylePosition.inside, visible.list_style_position.?);
+    const reset = try sheet.compute(.{ .tag = "ol" });
+    try std.testing.expectEqual(ListStyle.none, reset.list_style.?);
+    try std.testing.expectEqual(ListStylePosition.outside, reset.list_style_position.?);
+}
+
+test "text wrap balance uses valid modes, priority, and inherited longhand" {
+    const p = try parse("section{text-wrap:wrap balance}h1{text-wrap:balance!important;text-wrap:wrap}div{text-wrap:wrap}");
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const parent = try p.computeResolved(.{ .tag = "section" }, &.{}, null, .{}, a);
+    const child = try p.computeResolved(.{ .tag = "p" }, &.{.{ .tag = "section" }}, null, parent, a);
+    try std.testing.expectEqual(TextWrapStyle.balance, parent.style.text_wrap_style.?);
+    try std.testing.expectEqual(TextWrapStyle.balance, child.style.text_wrap_style.?);
+    try std.testing.expectEqual(TextWrapStyle.balance, (try p.compute(.{ .tag = "h1" })).text_wrap_style.?);
+    try std.testing.expectEqual(TextWrapStyle.auto, (try p.compute(.{ .tag = "div" })).text_wrap_style.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("p{text-wrap:nowrap balance}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("p{text-wrap:pretty}"));
+}
+
+test "optional ligature state inherits and font shorthand restores normal" {
+    const p = try parse("main{--mode:none;font-variant-ligatures:var(--mode)}.reset{font:40px/48px serif}");
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const main = try p.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, a);
+    const child = try p.computeResolved(.{ .tag = "p" }, &.{.{ .tag = "main" }}, null, main, a);
+    const reset = try p.computeResolved(.{ .tag = "p", .classes = &.{"reset"} }, &.{.{ .tag = "main" }}, null, main, a);
+    try std.testing.expectEqual(FontLigatures.none, main.style.font_variant_ligatures.?);
+    try std.testing.expectEqual(FontLigatures.none, child.style.font_variant_ligatures.?);
+    try std.testing.expectEqual(FontLigatures.normal, reset.style.font_variant_ligatures.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("p{font-variant-ligatures:no-common-ligatures contextual}"));
+}
+
+test "static cursor stays a typed inherited cascade value without accepting images" {
+    const p = try parse("div{cursor:alias!important;cursor:<value>!important}p.kind{cursor:nwse-resize}p.reset{cursor:initial}p.rollback{cursor:revert}");
+    const div = try p.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(@as(?CursorKeyword, .alias), div.cursor);
+    const inherited = try p.computeWithParent(.{ .tag = "p" }, &.{}, null, div);
+    try std.testing.expectEqual(@as(?CursorKeyword, .alias), inherited.cursor);
+    const kind = try p.computeWithParent(.{ .tag = "p", .classes = &.{"kind"} }, &.{}, "cursor: VeRTiCaL-TeXt", div);
+    try std.testing.expectEqual(@as(?CursorKeyword, .vertical_text), kind.cursor);
+    const reset = try p.computeWithParent(.{ .tag = "p", .classes = &.{"reset"} }, &.{}, null, div);
+    try std.testing.expectEqual(@as(?CursorKeyword, .auto), reset.cursor);
+    const rollback = try p.computeWithParent(.{ .tag = "p", .classes = &.{"rollback"} }, &.{}, null, div);
+    try std.testing.expectEqual(@as(?CursorKeyword, .alias), rollback.cursor);
+    try std.testing.expectError(error.UnsupportedValue, parse("div{cursor:url(/cursor.cur), auto}"));
+}
+
+test "ch margins measure the used font and inherit computed px64, not the child basis" {
+    var p = try parse("main{font-size:16px;font-weight:600;margin-left:.5ch}p{font-size:20px;margin-left:inherit}");
+    const Oracle = struct {
+        fn zero(_: *const anyopaque, _: ?FontFamily.Computed, size: f64, weight: f64) ?u32 {
+            return if (size == 16 and weight == 600) 704 else null;
+        }
+    };
+    const opaque_ctx: u8 = 0;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectError(error.UncertifiedComputedValue, p.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, a));
+    p.font_zero = .{ .ctx = &opaque_ctx, .advance_64 = Oracle.zero };
+    const main = try p.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(MarginLength{ .px64 = 352 }, main.style.margin_left.?);
+    const child = try p.computeResolved(.{ .tag = "p" }, &.{.{ .tag = "main" }}, null, main, a);
+    try std.testing.expectEqual(MarginLength{ .px64 = 352 }, child.style.margin_left.?);
 }

@@ -187,6 +187,8 @@ pub const FaceMetrics = struct {
     ordinary_cell_ink: bool = false,
     /// Rounded outward design-outline extents for the exact approved run.
     ordinary_cell_extents_64: ?struct { above: u32, below: u32 } = null,
+    /// Whole-run proof; valid only when publishing one uninterrupted line.
+    ordinary_single_line_ink: ?struct { above: u32, below: u32 } = null,
     /// Zero marks an unavailable glyph, not a usable zero advance.
     advances_64: [ascii_printable_count]u32,
     unicode: [max_unicode_glyphs]UnicodeGlyph = undefined,
@@ -261,6 +263,12 @@ pub const TextMetrics = struct {
         if (self.advanceY() >= self.face.ascent_64 + self.face.descent_64) return true;
         const ink = self.face.ordinary_cell_extents_64 orelse return false;
         if (!self.face.ordinary_cell_ink) return false;
+        const y = self.baseline(0);
+        return y >= ink.above and y + ink.below <= self.advanceY();
+    }
+
+    pub fn canFitWholeRunInkInLine(self: *const TextMetrics) bool {
+        const ink = self.face.ordinary_single_line_ink orelse return false;
         const y = self.baseline(0);
         return y >= ink.above and y + ink.below <= self.advanceY();
     }
@@ -442,6 +450,12 @@ pub const Block = struct {
     /// Internal replay only: bridge the solved containing inline basis
     /// into the ordinary auto width equation; not an authored width.
     resolved_inline_basis_64: ?u32 = null,
+    /// A nested flex formatting context replayed at its measured content width.
+    measured_detached_flex_inline_64: ?u32 = null,
+    fractional_sidebar_member: bool = false,
+    marker_free_nav_item: bool = false,
+    exact_sidebar_nav_item: bool = false,
+    proven_nav_row: bool = false,
     /// One proved replaced inline and the host line box it determines.
     replaced_line: ?struct { width_64: u32, height_64: u32 } = null,
     measured_compound_row: ?CompoundRowSize = null,
@@ -976,7 +990,7 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
         var count: usize = 0;
         for (blocks, 0..) |child, i| {
             if (owners[i] != original) continue;
-            if (count == 24 or child.kind != .text or (child.flex_item and child.admitted_flex_owner == null) or
+            if (count == (if (host.fractional_track_leaf) @as(usize, 64) else 24) or child.kind != .text or (child.flex_item and child.admitted_flex_owner == null) or
                 child.grid_template != null or child.grid_item != null or child.columns != null or
                 child.floating != null or child.clear_float != .none or child.flow_root or (child.flex_overflow != .visible and !child.fit_auto_scroll) or
                 child.relative_height != null or isPercentage(child.min_height) or isPercentage(child.max_height) or
@@ -1000,16 +1014,21 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
             count += 1;
         }
         if (count == 0) continue;
-        const measured_fractional_body = host.fractional_track_leaf and host.fractional_track_body;
+        const measured_fractional_body = (host.fractional_track_leaf and host.fractional_track_body) or host.exact_sidebar_nav_item;
         if (measured_fractional_body) {
-            if (count > 8 or host.content_height != null or host.relative_height != null or used_width[original] == 0)
+            if (count > (if (host.fractional_track_leaf) @as(usize,64) else 4) or host.content_height != null or host.relative_height != null or used_width[original] == 0)
                 return error.UnsupportedFlexDescendantFlow;
             precise_rows[original] = true;
             var row_root: ?usize = null;
             var toolbar: ?usize = null;
+            var scroll_column: ?usize = null;
+            var scroll_shell: ?usize = null;
+            var nested_sidebar: [64]bool = @splat(false);
+            var sidebar_nav_items: [64]bool = @splat(false);
+            var sidebar_nav_rows: [64]bool = @splat(false);
             for (inner[0..count], 0..) |*child, j| {
                 if (child.admitted_flex_owner) |owner| {
-                    if (owner >= j or (owner != row_root and owner != toolbar) or child.flow_parent != null or
+                    if (owner >= j or (owner != row_root and owner != toolbar and owner != scroll_column and !nested_sidebar[owner] and !sidebar_nav_rows[owner]) or child.flow_parent != null or
                         child.fractional_width != null or child.relative_width != null or
                         child.min_width != null or child.max_width != null or child.aspect_ratio != null or child.stretch.any() or
                         child.percent_padding.any() or child.percent_margin.left != 0 or child.percent_margin.right != 0 or
@@ -1017,12 +1036,53 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
                         child.rtl_containing or child.flex_overflow != .visible or
                         (child.text.len != 0 and (child.font == null or !child.flex_precise_text)))
                         return error.UnsupportedFlexDescendantFlow;
-                    if (child.flex_row) |row| {
-                        if (owner != row_root or toolbar != null or !child.nested_max_row or row.direction != .row or
-                            row.justify != .start or row.wrap_reverse or child.content_width != null or child.content_height != null)
-                            return error.UnsupportedFlexDescendantFlow;
-                        toolbar = j;
+                    if (owner == scroll_column and (child.text.len != 0 or (child.flex_row == null and child.content_height == null)))
+                        return error.UnsupportedFlexDescendantFlow;
+                    if (nested_sidebar[owner]) {
+                        if (child.flex_row != null) return error.UnsupportedFlexDescendantFlow;
+                        if (child.marker_free_nav_item) {
+                            sidebar_nav_items[j] = true;
+                            child.exact_sidebar_nav_item = true;
+                        }
                     }
+                    if (child.flex_row) |row| {
+                        if (owner == scroll_column) {
+                            if (row.direction != .column and (row.direction != .row or row.wrap or
+                                row.justify != .space_between or row.alignment != .center))
+                                return error.UnsupportedFlexDescendantFlow;
+                            nested_sidebar[j] = true;
+                            child.fractional_sidebar_member = true;
+                        } else {
+                            if (owner != row_root or toolbar != null or !child.nested_max_row or row.direction != .row or
+                                row.justify != .start or row.wrap_reverse or child.content_width != null or child.content_height != null)
+                                return error.UnsupportedFlexDescendantFlow;
+                            toolbar = j;
+                        }
+                    }
+                    continue;
+                }
+                if (child.flow_parent) |holder| {
+                    const row = child.flex_row orelse return error.UnsupportedFlexDescendantFlow;
+                    if (holder < j and sidebar_nav_items[holder] and child.proven_nav_row) {
+                        if (row.direction != .row or row.wrap or row.wrap_reverse or row.justify != .start or row.alignment != .center or
+                            child.flex_item or child.text.len != 0 or child.content_width != null or child.content_height != null or
+                            child.relative_width != null or child.fractional_width != null or child.intrinsic_width != null or
+                            child.min_width != null or child.max_width != null or child.min_height != null or child.max_height != null or
+                            child.percent_padding.any() or child.stretch.any() or child.aspect_ratio != null or
+                            child.auto_margin.left or child.auto_margin.right or child.margin.left < 0 or child.margin.right < 0)
+                            return error.UnsupportedFlexDescendantFlow;
+                        sidebar_nav_rows[j] = true;
+                        continue;
+                    }
+                    if (holder >= j or holder != scroll_shell or scroll_column != null or !child.fit_auto_scroll or
+                        row.direction != .column or row.wrap or row.wrap_reverse or row.alignment != .stretch or
+                        child.flex_item or child.text.len != 0 or child.content_width != null or child.content_height != null or
+                        child.relative_width != null or child.fractional_width != null or child.intrinsic_width != null or
+                        child.min_width != null or child.max_width != null or child.min_height != null or child.max_height != null or
+                        child.percent_padding.any() or child.stretch.any() or child.aspect_ratio != null or
+                        child.auto_margin.left or child.auto_margin.right or child.margin.left < 0 or child.margin.right < 0)
+                        return error.UnsupportedFlexDescendantFlow;
+                    scroll_column = j;
                     continue;
                 }
                 if (child.text.len != 0 or child.flex_item or child.flow_parent != null or
@@ -1034,11 +1094,20 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
                     child.flex_overflow != .visible)
                     return error.UnsupportedFlexDescendantFlow;
                 if (child.flex_row) |row| {
-                    if (!child.precise_ordinary_row or row_root != null or child.content_height != null or
-                        row.direction != .row or row.wrap or row.wrap_reverse or row.justify != .space_between or row.alignment != .center)
+                    if ((!child.precise_ordinary_row and !(host.exact_sidebar_nav_item and child.proven_nav_row)) or
+                        row_root != null or child.content_height != null or
+                        row.direction != .row or row.wrap or row.wrap_reverse or
+                        row.justify != (if (host.exact_sidebar_nav_item) @as(flex_rows.Justify,.start) else .space_between) or row.alignment != .center)
                         return error.UnsupportedFlexDescendantFlow;
                     row_root = j;
-                } else if (child.content_height == null) return error.UnsupportedFlexDescendantFlow;
+                } else if (child.content_height == null) {
+                    var nested_columns: usize = 0;
+                    for (inner[j + 1 .. count]) |nested| if (nested.flow_parent == j and nested.fit_auto_scroll) {
+                        nested_columns += 1;
+                    };
+                    if (scroll_shell != null or nested_columns != 1) return error.UnsupportedFlexDescendantFlow;
+                    scroll_shell = j;
+                }
                 child.resolved_inline_basis_64 = used_width[original];
             }
         }
@@ -1077,7 +1146,7 @@ fn prepareOrdinaryFlexSubtrees(blocks: []const Block, opt: Options, prepared: *[
         if (outer_slot[original]) |slot| {
             if (outer[slot].flex_flow_height_64) |height| {
                 const host = scratch[slot];
-                if (host.model.exactWidth() != used_width[original] or (host.inline_offset_px64 != 0 and !blocks[original].fractional_track_body) or
+                if (host.model.exactWidth() != used_width[original] or (host.inline_offset_px64 != 0 and !blocks[original].fractional_track_body and !blocks[original].exact_sidebar_nav_item) or
                     host.y_64 % subpixels_per_px != 0 or (!precise_rows[original] and host.height_64 % subpixels_per_px != 0) or
                     host.height_64 < @as(u64, height) + host.model.content_inset.vertical() * subpixels_per_px)
                     return error.UnsupportedFlexDescendantFlow;
@@ -1207,7 +1276,7 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         const host = blocks[i];
         if (widths[i] == 0 or (if (host.nested_max_row)
             widths[i] != outer[slots[i].?].measured_nested_row_inline_64.?
-        else widths[i] % subpixels_per_px != 0)) return error.UnsupportedFlexDescendantFlow;
+        else false)) return error.UnsupportedFlexDescendantFlow;
         var local = opt;
         var sub: [25]Block = undefined;
         var ids: [25]usize = undefined;
@@ -1221,8 +1290,16 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         sub[0].margin = .{};
         sub[0].percent_margin = .{};
         sub[0].relative_width = null;
-        sub[0].content_width = if (host.nested_max_row) null else widths[i] / subpixels_per_px;
+        const exact_detached = host.fractional_sidebar_member and !host.nested_max_row;
+        if (widths[i] % subpixels_per_px != 0 and !exact_detached and !host.nested_max_row)
+            return error.UnsupportedFlexDescendantFlow;
+        sub[0].content_width = if (host.nested_max_row or exact_detached) null else widths[i] / subpixels_per_px;
         if (host.nested_max_row) sub[0].measured_nested_row_inline_64 = widths[i];
+        if (exact_detached) {
+            const parent = blocks[host.admitted_flex_owner.?];
+            if (!parent.fit_auto_scroll or parent.flow_parent == null) return error.UnsupportedFlexDescendantFlow;
+            sub[0].measured_detached_flex_inline_64 = widths[i];
+        }
         sub[0].box_sizing = .content_box;
         const padding = host.padding orelse Insets.uniform(opt.padding);
         const border = host.border_edges orelse Insets.uniform(host.border_width);
@@ -1259,7 +1336,7 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         outer[slots[i].?].flex_flow_height_64 = height;
         const used_end_64 = widths[i] + (padding.horizontal() + border.left) * subpixels_per_px;
         for (ids[1..n], scratch[1..n]) |j, box| {
-            if ((host.flex_row.?.direction == .column and
+            if ((host.flex_row.?.direction == .column and !host.fractional_sidebar_member and
                 (box.inline_offset_px64 != 0 or box.y_64 % subpixels_per_px != 0 or box.height_64 % subpixels_per_px != 0)) or
                 box.x < border.left or box.x * subpixels_per_px + box.inline_offset_px64 + box.model.exactWidth() +
                 (box.model.content_inset.horizontal() + @as(u32, @intCast(@max(0, box.used_margin.right)))) * subpixels_per_px > used_end_64 or
@@ -1274,7 +1351,8 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: *[max_b
         if (slots[i]) |slot| {
             const box = scratch[slot];
             if (holders[i] and (box.model.exactWidth() != widths[i] or box.height_64 != heights[i] or
-                (!blocks[i].nested_max_row and (box.inline_offset_px64 != 0 or box.y_64 % subpixels_per_px != 0))))
+                (!blocks[i].nested_max_row and !blocks[i].fractional_sidebar_member and
+                    (box.inline_offset_px64 != 0 or box.y_64 % subpixels_per_px != 0))))
                 return error.UnsupportedFlexDescendantFlow;
             prepared[i] = box;
         } else {
@@ -1359,7 +1437,8 @@ fn finishFlex(container: usize, end: usize, blocks: []const Block, prepared: *[m
     const start = container + 1;
     const row = blocks[container].flex_row.?;
     if ((blocks[container].nested_max_row and blocks[container].measured_nested_row_inline_64 != null) or
-        (blocks[container].precise_ordinary_row and blocks[container].resolved_inline_basis_64 != null))
+        ((blocks[container].precise_ordinary_row or blocks[container].proven_nav_row) and blocks[container].resolved_inline_basis_64 != null) or
+        (blocks[container].measured_detached_flex_inline_64 != null and row.direction == .row))
         return finishAdvancedFlex(container, end, blocks, prepared, opt, true);
     const fractional = blocks[container].fractional_width != null or for (blocks[start..end]) |block| {
         if (block.fractional_width != null) break true;
@@ -1529,6 +1608,10 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     const reverse = row.direction == .row_reverse or row.direction == .column_reverse;
     const main_size = if (vertical) container_model.content_height else container_model.content_width;
     const cross_size = if (vertical) container_model.content_width else container_model.content_height;
+    const exact_column_cross = vertical and (blocks[container].fit_auto_scroll or blocks[container].measured_detached_flex_inline_64 != null) and
+        container_model.inline_px64 != null;
+    if (exact_column_cross and (row.wrap_reverse or row.alignment != .stretch))
+        return error.UnsupportedFractionalWidthScope;
     var inputs: [max_blocks]advanced_flex.Item = undefined;
     var positions: [max_blocks]advanced_flex.Slot = undefined;
     for (blocks[start..end], prepared[start..end], inputs[0 .. end - start]) |block, item, *input| {
@@ -1689,7 +1772,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     } else false;
     const planned = try advanced_flex.placeMeasured(inputs[0 .. end - start], .{
         .main = if (fractional) container_model.exactWidth() else if (main_size) |size| size * subpixels_per_px else null,
-        .cross = if (cross_size) |size| size * subpixels_per_px else null,
+        .cross = if (exact_column_cross) container_model.exactWidth() else if (cross_size) |size| size * subpixels_per_px else null,
         .main_gap = (if (vertical) row.row_gap else row.column_gap) * subpixels_per_px,
         .cross_gap = (if (vertical) row.column_gap else row.row_gap) * subpixels_per_px,
         .wrap = row.wrap,
@@ -1705,14 +1788,14 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         const x_64 = if (vertical) slot.cross else slot.main;
         const width_64 = if (vertical) slot.cross_size else slot.main_size;
         const fractional_box = x_64 % subpixels_per_px != 0 or width_64 % subpixels_per_px != 0;
-        if (!fractional and fractional_box and (!precise_items or block.kind != .text or
+        if (!fractional and !exact_column_cross and fractional_box and (!precise_items or block.kind != .text or
             (block.text.len != 0 and width_64 % subpixels_per_px != 0 and !block.flex_precise_text)))
             return error.UnsupportedFractionalFlexGap;
         const inset = item.model.content_inset.horizontal() * subpixels_per_px;
         if (width_64 < inset) return error.InvalidFlex;
         const used_content_64 = width_64 - inset;
         const used_content_width = used_content_64 / subpixels_per_px;
-        if (fractional or (precise_items and fractional_box)) {
+        if (fractional or ((precise_items or exact_column_cross) and fractional_box)) {
             item.model.inline_px64 = used_content_64;
             item.inline_offset_px64 = @intCast(x_64 % subpixels_per_px);
         }
@@ -2461,7 +2544,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 0);
         if (block.resolved_inline_basis_64) |basis_64| {
             if (block.flex_item or block.flow_parent != null or block.content_width != null or block.relative_width != null or
-                block.fractional_width != null or (block.flex_row != null and !block.precise_ordinary_row) or
+                block.fractional_width != null or (block.flex_row != null and !block.precise_ordinary_row and !block.proven_nav_row) or
                 block.text.len != 0 or block.rtl_containing or
                 local.padding != 0 or local.outer != 0 or ceilPx(basis_64) != local.width)
                 return error.UnsupportedFlexDescendantFlow;
@@ -2470,6 +2553,14 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             const used_64 = basis_64 - inset * subpixels_per_px;
             model.content_width = used_64 / subpixels_per_px;
             model.inline_px64 = used_64;
+        }
+        if (block.measured_detached_flex_inline_64) |width_64| {
+            if (block.flex_item or block.flex_row == null or block.flow_parent != null or block.text.len != 0 or
+                block.content_width != null or block.relative_width != null or block.fractional_width != null or
+                width_64 + model.content_inset.horizontal() * subpixels_per_px > local.width * subpixels_per_px)
+                return error.UnsupportedFlexDescendantFlow;
+            model.content_width = width_64 / subpixels_per_px;
+            model.inline_px64 = width_64;
         }
         if (block.nested_max_row and !block.flex_item) {
             const inner = block.measured_nested_row_inline_64 orelse return error.UnsupportedFlexDescendantFlow;
@@ -3551,7 +3642,18 @@ fn modelForNestedFlex(opt: Options, block: Block, parent: BoxModel) LayoutError!
     var projected = block;
     projected.margin.left = @intCast(left);
     projected.margin.right = @intCast(right);
-    return modelFor(local, projected);
+    var result = try modelFor(local, projected);
+    if (parent.inline_px64) |exact| {
+        if (!block.fit_auto_scroll or block.flex_row == null or block.flex_row.?.direction != .column or
+            block.margin.left < 0 or block.margin.right < 0)
+            return error.UnsupportedNestedFlex;
+        const used_inset = (@as(u32, @intCast(block.margin.left + block.margin.right)) +
+            result.content_inset.horizontal()) * subpixels_per_px;
+        if (used_inset >= exact) return error.UnsupportedNestedFlex;
+        result.inline_px64 = exact - used_inset;
+        result.content_width = result.inline_px64.? / subpixels_per_px;
+    }
+    return result;
 }
 
 /// Only ordinary in-flow boxes can resolve an automatic inline size
@@ -3773,6 +3875,11 @@ const SpanCursor = union(enum) {
     }
 };
 
+fn simpleLetterHyphen(text: []const u8, at: usize) bool {
+    return at != 0 and at + 1 < text.len and text[at] == '-' and
+        std.ascii.isAlphabetic(text[at - 1]) and std.ascii.isAlphabetic(text[at + 1]);
+}
+
 fn simpleWrap(text: []const u8, forced_break: bool) bool {
     if (forced_break) {
         var segments = std.mem.splitScalar(u8, text, '\n');
@@ -3781,12 +3888,12 @@ fn simpleWrap(text: []const u8, forced_break: bool) bool {
     }
     if (text.len == 0 or text[0] == ' ' or text[text.len - 1] == ' ') return false;
     var previous_space = false;
-    for (text) |byte| {
+    for (text, 0..) |byte, at| {
         if (byte == ' ') {
             if (previous_space) return false;
             previous_space = true;
         } else {
-            if (!std.ascii.isAlphanumeric(byte)) return false;
+            if (!std.ascii.isAlphanumeric(byte) and !simpleLetterHyphen(text, at)) return false;
             previous_space = false;
         }
     }
@@ -3844,6 +3951,10 @@ pub fn intrinsicInlineSize(block: Block) LayoutError!InlineIntrinsic {
                 // break-word uses the same emergency layout as anywhere,
                 // but unlike anywhere those breaks are not intrinsic.
                 word = std.math.add(u32, word, cluster.advance_64) catch return error.InputLimit;
+                if (block.white_space.collapsedSoftWrap() and simpleLetterHyphen(block.text, cursor)) {
+                    result.min_64 = @max(result.min_64, word);
+                    word = 0;
+                }
             }
         }
         cursor += cluster.byte_len;
@@ -3874,7 +3985,7 @@ const TrustedSpans = struct {
         const start = self.offset;
         var end = start;
         var width: u32 = 0;
-        var last_break: ?Span = null;
+        var last_break: ?struct { span: Span, resume_at: usize } = null;
         while (end < self.text.len) {
             const ch = self.text[end];
             if ((preserve or self.forced_break) and ch == '\n') {
@@ -3887,22 +3998,22 @@ const TrustedSpans = struct {
             }
             const cluster = clusterInRuns(self.font, self.text, self.inline_advances_64, self.inline_metric_runs, end) orelse return error.UnsupportedText;
             if (!breaks_after_space and ch == ' ' and end > start) {
-                last_break = .{ .start = start, .end = end, .advance_64 = width };
+                last_break = .{ .span = .{ .start = start, .end = end, .advance_64 = width }, .resume_at = end + 1 };
             }
             if (cluster.advance_64 > self.width_64 - width) {
                 if (breaks_after_space) {
                     if (self.overflow_wrap != .normal or !simplePreserved(self.text)) return error.UnsupportedTextWrapping;
                     const chosen = last_break orelse return error.UnsupportedTextWrapping;
-                    self.offset = chosen.end;
-                    return chosen;
+                    self.offset = chosen.resume_at;
+                    return chosen.span;
                 }
                 if (!self.white_space.collapsedSoftWrap()) return error.UnsupportedTextWrapping;
                 // Prefer ordinary soft opportunities. Emergency splitting
                 // is only proven for the existing simple collapsed-word profile.
                 if (!self.simple_wrap) return error.UnsupportedTextWrapping;
-                if (last_break) |span| {
-                    self.offset = span.end + 1;
-                    return span;
+                if (last_break) |chosen| {
+                    self.offset = chosen.resume_at;
+                    return chosen.span;
                 }
                 // Do not split a glyph or emit a non-advancing line when
                 // even its first glyph would protrude from the content box.
@@ -3910,10 +4021,11 @@ const TrustedSpans = struct {
                 self.offset = end;
                 return .{ .start = start, .end = end, .advance_64 = width };
             }
+            const opportunity = self.simple_wrap and self.white_space.collapsedSoftWrap() and simpleLetterHyphen(self.text, end);
             width += cluster.advance_64;
             end += cluster.byte_len;
-            if (breaks_after_space and ch == ' ')
-                last_break = .{ .start = start, .end = end, .advance_64 = width };
+            if ((breaks_after_space and ch == ' ') or opportunity)
+                last_break = .{ .span = .{ .start = start, .end = end, .advance_64 = width }, .resume_at = end };
         }
         if (self.white_space == .pre_wrap and end > start and self.text[end - 1] == ' ')
             return error.UnsupportedTextWrapping;
@@ -4306,7 +4418,7 @@ test "trusted metrics preflight atomically rejects unavailable glyphs overflow a
     _ = try layout(&blocks, opt, &boxes, &lines);
     const prev_boxes = boxes;
     const prev_lines = lines;
-    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{.{ .id = 5, .text = "Wi-Wi", .content_width = 22, .font = &font }}, opt, &boxes, &lines));
+    try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{.{ .id = 5, .text = "Wi--Wi", .content_width = 22, .font = &font }}, opt, &boxes, &lines));
     try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{.{ .id = 5, .text = "Wi Wi", .content_width = 22, .white_space = .nowrap, .font = &font }}, opt, &boxes, &lines));
     try std.testing.expectError(error.UnsupportedTextWrapping, layout(&.{.{ .id = 5, .text = "WiWi", .content_width = 22, .font = &font }}, opt, &boxes, &lines));
     font.face.advances_64['W' - ' '] = 0;
@@ -5277,4 +5389,74 @@ test "fractional width reaches primary row far-edge placement before paint proje
     try std.testing.expectEqual(@as(u32, 67498), boxes[4].horizontal.?.width_px64);
     try std.testing.expectEqual(@as(u32, 80960), boxes[6].horizontal.?.x_px64);
     try std.testing.expectEqual(@as(u32, 8), boxes[6].rect.y);
+}
+
+test "fractional sidebar width travels through auto-width shell and auto overflow stretch" {
+    const b: [8]Block = .{
+        .{ .id=1,.text="",.padding=.{.left=12,.right=12} },
+        .{ .id=2,.text="",.flow_parent=0,.flex_row=.{.wrap=true},.margin=.{.left=-12,.right=-12} },
+        .{ .id=3,.text="",.flex_item=true,.admitted_flex_owner=1,.fractional_track_leaf=true,
+           .fractional_width=.{.significand=1666666667,.scale=8,.unit=.percent},.content_height=31,.box_sizing=.border_box,
+           .max_width=.{.percent=100},.flex_sizing=.{.shrink=0},.padding=.{.left=6,.right=6} },
+        .{ .id=4,.text="",.flex_item=true,.admitted_flex_owner=1,.fractional_track_leaf=true,.fractional_track_body=true,
+           .fractional_width=.{.significand=8333333333,.scale=8,.unit=.percent},.box_sizing=.border_box,
+           .max_width=.{.percent=100},.flex_sizing=.{.shrink=0},.padding=.{.left=6,.right=6},.auto_margin=.{.left=true} },
+        .{ .id=5,.text="",.flow_parent=3,.padding=.{.left=2,.right=2,.top=1,.bottom=1} },
+        .{ .id=6,.text="",.flow_parent=4,.fit_auto_scroll=true,.flex_overflow=.scrollable,
+           .padding=.{.left=4,.right=4,.top=3,.bottom=3},.flex_row=.{.direction=.column,.row_gap=3} },
+        .{ .id=7,.text="",.flex_item=true,.admitted_flex_owner=5,.content_height=31 },
+        .{ .id=8,.text="",.flex_item=true,.admitted_flex_owner=5,.content_height=13,.content_width=21 },
+    };
+    const opt: Options = .{.width=1280,.height=90,.outer=0,.gap=0,.padding=0,.margin_collapse=.{.before=false,.after=false}};
+    var boxes:[b.len]Box=undefined;var lines:[1]Line=undefined;
+    _=try layout(&b,opt,&boxes,&lines);
+    try std.testing.expectEqual(@as(u32,14166),boxes[5].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32,67242),boxes[5].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32,14422),boxes[6].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32,66730),boxes[6].horizontal.?.width_px64);
+}
+
+test "two fractional sidebar flex contexts own their nested rows and preserve exact right edges" {
+    const b: [12]Block = .{
+        .{ .id=1,.text="",.padding=.{.left=12,.right=12} },
+        .{ .id=2,.text="",.flow_parent=0,.flex_row=.{.wrap=true},.margin=.{.left=-12,.right=-12} },
+        .{ .id=3,.text="",.flex_item=true,.admitted_flex_owner=1,.fractional_track_leaf=true,
+           .fractional_width=.{.significand=1666666667,.scale=8,.unit=.percent},.content_height=31,.box_sizing=.border_box,
+           .max_width=.{.percent=100},.flex_sizing=.{.shrink=0},.padding=.{.left=6,.right=6} },
+        .{ .id=4,.text="",.flex_item=true,.admitted_flex_owner=1,.fractional_track_leaf=true,.fractional_track_body=true,
+           .fractional_width=.{.significand=8333333333,.scale=8,.unit=.percent},.box_sizing=.border_box,
+           .max_width=.{.percent=100},.flex_sizing=.{.shrink=0},.padding=.{.left=6,.right=6},.auto_margin=.{.left=true} },
+        .{ .id=5,.text="",.flow_parent=3,.padding=.{.left=2,.right=2,.top=1,.bottom=1} },
+        .{ .id=6,.text="",.flow_parent=4,.fit_auto_scroll=true,.flex_overflow=.scrollable,
+           .padding=.{.left=4,.right=4,.top=3,.bottom=3},.flex_row=.{.direction=.column,.row_gap=3} },
+        .{ .id=7,.text="",.flex_item=true,.admitted_flex_owner=5,.padding=.{.left=2,.right=2,.top=1,.bottom=1},
+           .flex_row=.{.justify=.space_between,.alignment=.center} },
+        .{ .id=8,.text="",.flex_item=true,.admitted_flex_owner=6,.content_height=14,.content_width=23 },
+        .{ .id=9,.text="",.flex_item=true,.admitted_flex_owner=6,.content_height=16,.content_width=10 },
+        .{ .id=10,.text="",.flex_item=true,.admitted_flex_owner=5,.flex_row=.{.direction=.column,.wrap=true,.row_gap=2} },
+        .{ .id=11,.text="",.flex_item=true,.admitted_flex_owner=9,.content_height=31 },
+        .{ .id=12,.text="",.flex_item=true,.admitted_flex_owner=9,.content_height=13,.content_width=21 },
+    };
+    const opt: Options = .{.width=1280,.height=90,.outer=0,.gap=0,.padding=0,.margin_collapse=.{.before=false,.after=false}};
+    var boxes:[b.len]Box=undefined;var lines:[1]Line=undefined;
+    _=try layout(&b,opt,&boxes,&lines);
+    try std.testing.expectEqual(@as(u32,66730),boxes[6].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32,14550),boxes[7].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32,80384),boxes[8].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32,66730),boxes[10].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32,25),boxes[10].rect.y);
+}
+
+test "an authored letter-hyphen-letter opportunity keeps the hyphen on its native line" {
+    const font = fixtureProportionalFont();
+    const block: Block = .{ .id = 1, .text = "AB-CD", .content_width = 16, .font = &font };
+    const intrinsic = try intrinsicInlineSize(block);
+    try std.testing.expectEqual(@as(u32, 15 * subpixels_per_px), intrinsic.min_64);
+    try std.testing.expectEqual(@as(u32, 25 * subpixels_per_px), intrinsic.max_64);
+    var boxes: [1]Box = undefined; var lines: [3]Line = undefined;
+    _ = try layout(&.{block}, .{.width=40,.height=55,.outer=0,.padding=0,.gap=0}, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize,2),boxes[0].line_count);
+    try std.testing.expectEqual(@as(usize,3),lines[0].byte_end);
+    try std.testing.expectEqual(@as(usize,3),lines[1].byte_start);
+    try std.testing.expectEqual(@as(usize,5),lines[1].byte_end);
 }

@@ -461,7 +461,13 @@ pub const ClassPresence = struct {
     contains: *const fn (*const anyopaque, []const u8) bool,
 };
 
+pub const RegistrationSink = struct {
+    ctx: *anyopaque,
+    enroll: *const fn (*anyopaque, []const u8, []const u8, ?layer.Id) (error{UnsupportedPropertyRegistration} || std.mem.Allocator.Error)!void,
+};
+
 const LayerContext = struct {
+    registrations: ?RegistrationSink = null,
     plan: *layer.Plan,
     parent: ?layer.Id,
     base: usize,
@@ -484,7 +490,7 @@ pub const Origins = struct {
         self.count += 1;
     }
 };
-const GroupError = Error || keyframes.Error || layer.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, UnsupportedScrollBehaviorFeatureQuery, UnsupportedStaticCursorFeatureQuery, MediaDepth, SourceLimit };
+const GroupError = Error || keyframes.Error || layer.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, UnsupportedScrollBehaviorFeatureQuery, UnsupportedStaticCursorFeatureQuery, MediaDepth, SourceLimit, UnsupportedPropertyRegistration, OutOfMemory };
 
 fn mark(source: []const u8, begin: usize, needles: []const u8) GroupError!?usize {
     var i = begin;
@@ -879,7 +885,7 @@ fn group(
                 const ctx = layer_context orelse return error.UnsupportedAtRule;
                 if (kind.ptr != rest[1..].ptr) return error.UnsupportedLayerName;
                 const parent = if (active) try ctx.plan.block(ctx.parent, rule) else ctx.parent;
-                try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active, evaluate, motion, scheme, .{ .plan = ctx.plan, .parent = parent, .base = ctx.base, .origins = ctx.origins, .container_classes = ctx.container_classes });
+                try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active, evaluate, motion, scheme, .{ .plan = ctx.plan, .parent = parent, .base = ctx.base, .origins = ctx.origins, .container_classes = ctx.container_classes, .registrations = ctx.registrations });
                 rest = trim(rest[end + 1 ..]);
                 continue;
             }
@@ -897,6 +903,14 @@ fn group(
                 if (@import("container_values.zig").parse(rule) == null or
                     !containerLeavesAbsent(rest[open + 1 .. end], classes, 0))
                     return error.UnsupportedAtRule;
+                rest = trim(rest[end + 1 ..]);
+                continue;
+            }
+            if (eq(kind, "property")) {
+                const ctx = layer_context orelse return error.UnsupportedAtRule;
+                const sink = ctx.registrations orelse return error.UnsupportedAtRule;
+                if (kind.ptr != rest[1..].ptr) return error.UnsupportedPropertyRegistration;
+                if (active) try sink.enroll(sink.ctx, trim(rule), rest[open + 1 .. end], ctx.parent);
                 rest = trim(rest[end + 1 ..]);
                 continue;
             }
@@ -1173,6 +1187,24 @@ pub fn flattenCertifiedWithLinkedGuards(
     capture_faces: ?CaptureFaceSink,
     classes: ?ClassPresence,
 ) GroupError!usize {
+    return flattenCertifiedWithRegistrations(source, width, height, out, evaluate, motion, scheme, projection, plan, output_base, capture_faces, classes, null);
+}
+
+pub fn flattenCertifiedWithRegistrations(
+    source: []const u8,
+    width: u32,
+    height: u32,
+    out: []u8,
+    evaluate: CertifiedDeclarationSupport,
+    motion: MotionPreference,
+    scheme: ColorPreference,
+    projection: FeatureProjection,
+    plan: *layer.Plan,
+    output_base: usize,
+    capture_faces: ?CaptureFaceSink,
+    classes: ?ClassPresence,
+    registrations: ?RegistrationSink,
+) GroupError!usize {
     var len: usize = 0;
     try group(source, width, height, out, &len, 0, true, .{ .certified = .{ .function = evaluate, .projection = projection } }, motion, scheme, .{
         .plan = plan,
@@ -1180,6 +1212,7 @@ pub fn flattenCertifiedWithLinkedGuards(
         .base = output_base,
         .capture_faces = capture_faces,
         .container_classes = classes,
+        .registrations = registrations,
     });
     return len;
 }

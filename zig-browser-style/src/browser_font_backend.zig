@@ -25,6 +25,7 @@ pub const CapturedFonts = struct {
     registry: capture.Registry,
     rules: [max_faces]Rule = @splat(.{}),
     active: [max_faces]bool = @splat(false),
+    calibrated_zero: [max_faces]bool = @splat(false),
     unavailable_active: [unavailable_aliases.len]bool = @splat(false),
     prove_helvetica_absent: bool = false,
 
@@ -49,6 +50,15 @@ pub const CapturedFonts = struct {
             .ranges = &.{.{ .first = 32, .last = 126 }},
         }, resource, source);
         self.rules[@backingInt(id)] = rule;
+        const hashed = std.fmt.bytesToHex(resource.sfnt_sha256, .lower);
+        // Grid-fit calibration belongs to the prepared bytes, not the
+        // family label, URL, or arbitrary font registered under that name.
+        self.calibrated_zero[@backingInt(id)] = for ([_][]const u8{
+            "79b804f3c77385c19e293890a58edb5f5f67d21bf1d470f942ce488d2f806e0f",
+            "b00bebab1bbda6c19a982b6bbda267b213bdefdadf363a514a810449d6b7a68c",
+        }) |pin_value| {
+            if (std.mem.eql(u8, &hashed, pin_value)) break true;
+        } else false;
     }
 
     /// This is not ambient local-font discovery. The caller opts into the
@@ -340,10 +350,25 @@ pub const FontSet = struct {
         } };
     }
 
+    fn capturedZeroAdvance(ctx: *const anyopaque, family: @FieldType(intake.FontRequest, "family"), px: f64, weight: f64) ?u32 {
+        const self: *const FontSet = @ptrCast(@alignCast(ctx));
+        const faces = self.captured orelse return null;
+        if (!std.math.isFinite(px) or px < 8 or px > 96 or px != @floor(px)) return null;
+        const id = faces.select(.{ .family = family, .font_px = px, .weight = weight, .text = "0" }) orelse return null;
+        if (id < CapturedFonts.first_id or !faces.calibrated_zero[id - CapturedFonts.first_id]) return null;
+        const face = faces.nativeFace(id) orelse return null;
+        const advance = face.metrics.advanceForCodepoint('0') orelse return null;
+        // Same two-stage app-unit/device-grid rounding already used by
+        // trusted downloaded-font shaping. There is no glyph-pair tracking.
+        var slot: [1]ascii_run.Slot = undefined;
+        return ascii_run.positionDownloaded(&.{.{ .hmtx_advance = advance, .gpos_delta = 0 }}, face.metrics.units_per_em, @intFromFloat(px), &slot) catch null;
+    }
+
     pub fn provider(self: *const FontSet) intake.TextMetricsProvider {
         return .{
             .ctx = self,
             .resolve = resolve,
+            .font_zero_advance_64 = if (self.captured != null) capturedZeroAdvance else null,
             .position_ascii = if (self.captured != null) positionAscii else null,
             .position_local_ascii = if (self.captured == null and self.regular_sfnt != null) positionLocalAscii else null,
             .punctuation_fallback = self.punctuation_fallback != null,
@@ -489,7 +514,10 @@ pub const FontSet = struct {
             }
             glyphs[i] = font.glyph(byte) catch return null;
         }
-        ascii_identity.verify(sfnt, glyphs[0..out.len]) catch return null;
+        if (req.ligatures == .none)
+            ascii_identity.verifyWithoutOptionalLigatures(sfnt, glyphs[0..out.len], false) catch return null
+        else
+            ascii_identity.verify(sfnt, glyphs[0..out.len]) catch return null;
         const pairs = pair_position.PairTable.fromSfnt(sfnt) catch return null;
         for (req.text, 0..) |byte, i| {
             steps[i] = .{
@@ -527,7 +555,10 @@ pub const FontSet = struct {
         var glyphs: [ascii_run.limit]u16 = undefined;
         for (req.text, 0..) |byte, i| glyphs[i] = font.glyph(byte) catch return null;
         const proven = glyphs[0..out.len];
-        ascii_identity.verifyPinnedLocalNoto(sfnt, proven) catch return null;
+        if (req.ligatures == .none)
+            ascii_identity.verifyWithoutOptionalLigatures(sfnt, proven, true) catch return null
+        else
+            ascii_identity.verifyPinnedLocalNoto(sfnt, proven) catch return null;
         const pairs = pair_position.PairTable.fromSfntForRun(sfnt, proven) catch return null;
         var steps: [ascii_run.limit]ascii_run.Step = undefined;
         for (proven, 0..) |g, i| steps[i] = .{
@@ -586,7 +617,10 @@ pub const FontSet = struct {
             var below: u32 = 0;
             out.ordinary_cell_ink = for (req.text) |c| {
                 if (c == ' ' or c == '\n') continue;
-                if (!std.ascii.isAlphanumeric(c)) break false;
+                // Hyphen-minus is not intrinsically safe or unsafe. Use
+                // the same shaped-cell and outline bounds witness as the
+                // alphabetic neighbors, rather than dropping punctuation.
+                if (!std.ascii.isAlphanumeric(c) and c != '-') break false;
                 const glyph = font.glyphForCodepoint(c) orelse break false;
                 const advance = out.advances_64[c - ' '];
                 const bounds = face.outlines.designBounds(glyph) catch break false;
@@ -602,6 +636,33 @@ pub const FontSet = struct {
                 below = @max(below, @as(u32, @intFromFloat(@ceil(@max(0, y_lower)))));
             } else true;
             if (out.ordinary_cell_ink) out.ordinary_cell_extents_64 = .{ .above = above, .below = below };
+            // A rounded interior glyph advance can be slightly shorter
+            // than its outline without spilling out of an entire line.
+            // This witness is never a per-cell/wrappable-text certificate.
+            if (!out.ordinary_cell_ink and !req.allow_latin) single: {
+                const px_64 = scale * 64;
+                var pen: u32 = 0;
+                var right: f64 = 0;
+                var ink_above: u32 = 0;
+                var ink_below: u32 = 0;
+                for (req.text) |c| {
+                    if (c != ' ') {
+                        if (!std.ascii.isAlphanumeric(c) and c != '-') break :single;
+                        const glyph = font.glyphForCodepoint(c) orelse break :single;
+                        const bounds = (face.outlines.designBounds(glyph) catch break :single) orelse break :single;
+                        const start = @as(f64, @floatFromInt(pen)) + @as(f64, @floatFromInt(bounds.x_min)) * px_64;
+                        if (start < 0) break :single;
+                        right = @max(right, @as(f64, @floatFromInt(pen)) + @as(f64, @floatFromInt(bounds.x_max)) * px_64);
+                        ink_above = @max(ink_above, @as(u32, @intFromFloat(@ceil(@max(0, @as(f64, @floatFromInt(bounds.y_max)) * px_64)))));
+                        ink_below = @max(ink_below, @as(u32, @intFromFloat(@ceil(@max(0, -@as(f64, @floatFromInt(bounds.y_min)) * px_64)))));
+                    }
+                    const advance = out.advances_64[c - ' '];
+                    if (advance == 0) break :single;
+                    pen = std.math.add(u32, pen, advance) catch break :single;
+                }
+                if (right > @as(f64, @floatFromInt(pen))) break :single;
+                out.ordinary_single_line_ink = .{ .above = ink_above, .below = ink_below };
+            }
         }
         if (req.allow_latin) {
             if (id == ahem_face_id and bindAhemCanonicalPairs(face, req, &out)) return out;
