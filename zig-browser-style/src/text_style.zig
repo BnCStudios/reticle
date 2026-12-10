@@ -5,7 +5,8 @@
 const std = @import("std");
 const tokens = @import("line_height.zig");
 
-pub const Align = enum { start, end, left, right, center };
+pub const Align = enum { start, end, left, right, center, justify };
+pub const LastAlign = enum { auto, start, end, left, right, center, justify };
 pub const Wide = enum { inherit, initial, unset, revert, revert_layer };
 pub const Error = error{ InvalidSyntax, UnsupportedSyntax, TextStyleLimit };
 pub const initial_weight: f64 = 400;
@@ -59,7 +60,7 @@ pub const SpecifiedAlign = union(enum) {
                 .rtl => .left,
                 else => null,
             },
-            .left, .right, .center => |absolute| absolute,
+            .left, .right, .center, .justify => |absolute| absolute,
         };
     }
 };
@@ -91,9 +92,9 @@ pub fn parseAlign(raw: []const u8) Error!ParsedAlign {
     if (wide(value)) |directive| return .{ .wide = directive };
     if (keyword(value, Align)) |alignment| return .{ .value = .{ .keyword = alignment } };
     if (std.ascii.eqlIgnoreCase(value, "-webkit-match-parent")) return .{ .value = .webkit_match_parent };
-    // Do not simplify justification, match-parent, legacy UA alignment,
+    // Do not simplify match-parent, legacy UA alignment,
     // authored alignment characters, or future syntax to one of our modes.
-    if (value.len == 0) return error.InvalidSyntax;
+    if (value.len == 0 or std.ascii.eqlIgnoreCase(value, "auto")) return error.InvalidSyntax;
     return error.UnsupportedSyntax;
 }
 
@@ -135,8 +136,9 @@ test "font-weight full numeric range, CSS number tokens, and relative weights at
 test "text-align stays logical until layout and unsupported effects never alias to implemented modes" {
     for (std.enums.values(Align)) |value| try std.testing.expectEqual(value, (try parseAlign(@tagName(value))).value.keyword);
     try std.testing.expectEqual(Align.end, (try parseAlign(" /*lead*/ END /**/")).value.keyword);
+    try std.testing.expectError(error.InvalidSyntax, parseAlign("auto"));
     try std.testing.expectEqual(Wide.revert_layer, (try parseAlign("revert-layer")).wide);
     try std.testing.expectEqual(Wide.revert, (try parseWeight("revert")).wide);
-    for ([_][]const u8{ "justify", "justify-all", "match-parent", "-webkit-center", "'.'" }) |raw|
+    for ([_][]const u8{ "justify-all", "match-parent", "-webkit-center", "'.'" }) |raw|
         try std.testing.expectError(error.UnsupportedSyntax, parseAlign(raw));
 }

@@ -1,0 +1,60 @@
+[
+  {
+    "url": "https://react.dev/",
+    "historical": {
+      "bytes": 252513,
+      "sha256": "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e",
+      "sheets": [
+        "/_next/static/css/60bf68a92a5cf55a.css"
+      ],
+      "scripts": 15,
+      "noscript": 1,
+      "images": 45
+    },
+    "fresh": {
+      "bytes": 252513,
+      "sha256": "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e",
+      "sheets": [
+        "/_next/static/css/60bf68a92a5cf55a.css"
+      ],
+      "scripts": 15,
+      "noscript": 1,
+      "images": 45
+    }
+  },
+  {
+    "url": "https://www.mozilla.org/en-US/",
+    "error": "curl: (28) Connection timed out after 16002 milliseconds\n"
+  },
+  {
+    "url": "https://tailwindcss.com/docs/installation/using-vite",
+    "error": "curl: (28) Connection timed out after 16002 milliseconds\n"
+  },
+  {
+    "url": "https://vercel.com/",
+    "historical": {
+      "bytes": 608523,
+      "sha256": "a0ac46ffef8e41d8355951f6e13a9f72487b7faf4a2969838579cdd2d2624851",
+      "sheets": [
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+      ],
+      "scripts": 170,
+      "noscript": 0,
+      "images": 23
+    },
+    "fresh": {
+      "bytes": 616532,
+      "sha256": "699dd0fac9ba037bb65e7987036a7ea80b39937cb5e130f4580404d02d76c618",
+      "sheets": [
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/1x1trl-1hwrct.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/29vn9uggkwta8.css",
+        "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css"
+      ],
+      "scripts": 171,
+      "noscript": 0,
+      "images": 23
+    }
+  }
+]

@@ -1,0 +1,15 @@
+1/8 registry-tests.test.real CSS family, style, 400/500 pivot and weight mapping...OK
+2/8 registry-tests.test.real glyph metrics and outline identity for 642 scoped face-scalar pairs...Mozilla Text 400 normal: 59348 aggregate advance, 2011 outline commands
+Mozilla Text 600 normal: 59348 aggregate advance, 2039 outline commands
+Mozilla Text 700 normal: 59348 aggregate advance, 2047 outline commands
+Mozilla Headline 600 normal: 56813 aggregate advance, 2185 outline commands
+Optimistic Text 400 normal: 123156 aggregate advance, 2213 outline commands
+Optimistic Text 400 italic: 120558 aggregate advance, 2246 outline commands
+OK
+3/8 registry-tests.test.reject authentication mismatch before changing IDs, byte budget or output...OK
+4/8 registry-tests.test.registered decoded bytes and name/ranges are not borrowed from caller...OK
+5/8 registry-tests.test.nonoverlapping same-descriptor ranges and missing scalar refuse explicitly...OK
+6/8 registry-tests.test.bounded sixteen slots do not admit a seventeenth face...OK
+7/8 capture_font_registry.test.descriptors reject unbounded or ambiguous Unicode ranges and request URLs...OK
+8/8 capture_font_registry.test.repinned malformed SFNT cannot create a partial face...OK
+All 8 tests passed.

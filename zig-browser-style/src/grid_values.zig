@@ -2,21 +2,52 @@
 const std = @import("std");
 const space = " \t\n\r\x0c";
 pub const Error = error{UnsupportedValue};
+pub const Flow = enum {
+    row,
+    column,
+    row_dense,
+    column_dense,
+
+    pub fn parse(raw: []const u8) Error!Flow {
+        var tokens = std.mem.tokenizeAny(u8, raw, space);
+        var axis: ?bool = null;
+        var dense = false;
+        while (tokens.next()) |token| {
+            if (std.ascii.eqlIgnoreCase(token, "dense")) {
+                if (dense) return error.UnsupportedValue;
+                dense = true;
+            } else {
+                if (axis != null) return error.UnsupportedValue;
+                axis = if (std.ascii.eqlIgnoreCase(token, "column")) true else if (std.ascii.eqlIgnoreCase(token, "row")) false else return error.UnsupportedValue;
+            }
+        }
+        if (axis == null and !dense) return error.UnsupportedValue;
+        return if (axis orelse false) (if (dense) .column_dense else .column) else (if (dense) .row_dense else .row);
+    }
+};
+pub const AutoRepeat = struct { start: u8, len: u8 };
 pub const Track = struct {
     unit: enum { px64, percent },
     minimum: u32,
     /// Millionths of one fr, or null for fixed tracks.
     flex: ?u32 = null,
     minimum_is_auto: bool = false,
+    auto_track: bool = false,
 };
 pub const List = struct {
     tracks: [8]Track = undefined,
     len: u8 = 0,
+    auto_repeat: ?AutoRepeat = null,
 
     pub fn parse(raw: []const u8) Error!List {
         const text = std.mem.trim(u8, raw, space);
         if (std.ascii.eqlIgnoreCase(text, "none")) return .{};
         return parseTracks(text, true);
+    }
+
+    pub fn autoTracks(raw: []const u8) Error!List {
+        // The auto-track pattern doesn't accept repeat() or 'none'.
+        return parseTracks(std.mem.trim(u8, raw, space), false);
     }
 
     fn functionEnd(text: []const u8) Error!usize {
@@ -57,8 +88,19 @@ pub const List = struct {
                 // its body, not the count, which must be the first argument.
                 const args = start[7 .. next - 1];
                 const comma = std.mem.indexOfScalar(u8, args, ',') orelse return error.UnsupportedValue;
-                const count = try Line.positive(std.mem.trim(u8, args[0..comma], space));
+                const first = std.mem.trim(u8, args[0..comma], space);
                 const list = try parseTracks(std.mem.trim(u8, args[comma + 1 ..], space), false);
+                const auto_fill = std.ascii.eqlIgnoreCase(first, "auto-fill");
+                const count = if (auto_fill) concrete: {
+                    if (out.auto_repeat != null) return error.UnsupportedValue;
+                    for (list.tracks[0..list.len]) |item| {
+                        // Resolve only a definite pattern in this profile.
+                        if (item.auto_track or item.unit != .px64 or item.flex != null or item.minimum < 64)
+                            return error.UnsupportedValue;
+                    }
+                    out.auto_repeat = .{ .start = out.len, .len = list.len };
+                    break :concrete 1;
+                } else try Line.positive(first);
                 if (@as(usize, count) * list.len > out.tracks.len - out.len)
                     return error.UnsupportedValue;
                 for (0..count) |_| {
@@ -153,6 +195,7 @@ fn fixed(value: []const u8) Error!Track {
 }
 
 fn track(value: []const u8) Error!Track {
+    if (std.ascii.eqlIgnoreCase(value, "auto")) return .{ .unit = .px64, .minimum = 0, .auto_track = true };
     if (value.len >= 8 and std.ascii.eqlIgnoreCase(value[0..7], "minmax(")) {
         if (value[value.len - 1] != ')') return error.UnsupportedValue;
         const args = value[7 .. value.len - 1];
@@ -163,7 +206,14 @@ fn track(value: []const u8) Error!Track {
         else
             try fixed(minimum);
         const flex = std.mem.trim(u8, args[comma + 1 ..], space);
-        if (!std.ascii.endsWithIgnoreCase(flex, "fr")) return error.UnsupportedValue;
+        if (!std.ascii.endsWithIgnoreCase(flex, "fr")) {
+            const maximum = try fixed(flex);
+            // Equal or inverted definite same-unit limits collapse as
+            // specified; other finite tracks require a growth-limit phase.
+            if (t.minimum_is_auto or maximum.unit != t.unit or maximum.minimum > t.minimum)
+                return error.UnsupportedValue;
+            return t;
+        }
         t.flex = try number(flex[0 .. flex.len - 2], 1_000_000, 1_000_000_000);
         return t;
     }

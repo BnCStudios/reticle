@@ -191,6 +191,23 @@ pub fn build(b: *std.Build) void {
     const retain_renders = b.step("test-static-render-retention", "Check 2067 pinned default-profile inputs against the prior native renderer");
     retain_renders.dependOn(&b.addInstallFileWithDir(retention_report, .prefix, "upstream/static-render-retention.json").step);
 
+    const captured_reftests = b.addSystemCommand(&.{ python, "-B" });
+    captured_reftests.addFileArg(b.path(retention_dir ++ "linked-reftests-v87/replay.py"));
+    captured_reftests.addArgs(&.{ "--wpt", wpt_source, "--wpt-git", wpt_git, "--helper" });
+    captured_reftests.addFileArg(b.path(retention_dir ++ "wide_css.py"));
+    captured_reftests.addArg("--prior");
+    captured_reftests.addFileArg(b.path(retention_dir ++ "goal-css86/release-css-all-v86.json"));
+    captured_reftests.addArg("--renderer");
+    captured_reftests.addFileArg(.{ .cwd_relative = styled_candidate });
+    captured_reftests.addArg("--chromium");
+    captured_reftests.addFileArg(.{ .cwd_relative = browser });
+    if (rasterizer.len != 0) captured_reftests.addArgs(&.{ "--rasterizer", rasterizer });
+    captured_reftests.addArgs(&.{ "--include-recovered", "--jobs", b.fmt("{d}", .{css_jobs}), "--out" });
+    const linked_reftest_report = captured_reftests.addOutputFileArg("linked-reftests.json.gz");
+    captured_reftests.has_side_effects = true;
+    const replay_linked_reftests = b.step("test-linked-reftests", "Run pinned script-free original WPT pairs with closed linked CSS");
+    replay_linked_reftests.dependOn(&b.addInstallFileWithDir(linked_reftest_report, .prefix, "upstream/linked-reftests.json.gz").step);
+
     const snapshot_nodes_gate = b.addSystemCommand(&.{
         python,          "--",                                   "../zig-browser-compliance-v5/standards/document_nodes_v20.py",
         "--chromium",    browser,                                "--old-zig",

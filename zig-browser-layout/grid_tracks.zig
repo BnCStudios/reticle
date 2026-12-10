@@ -20,12 +20,16 @@ pub const Track = union(enum) {
     /// context before the geometry-only track sizing pass.
     flex: struct { minimum: Length, factor: u32, minimum_is_auto: bool = false },
     intrinsic: void,
+    auto: void,
 };
+
+pub const Alignment = enum { start, end, center, space_between, space_around, space_evenly };
 
 pub const Axis = struct {
     tracks: []const Track,
     available: ?u32 = null,
     gap: Length = .{ .px_64 = 0 },
+    alignment: Alignment = .start,
 };
 
 pub const Mode = enum { row_sparse, row_dense, column_sparse, column_dense };
@@ -90,6 +94,36 @@ fn resolve(length: Length, basis: ?u32) Error!u32 {
     return @intCast(px);
 }
 
+fn alignAxis(result: *AxisResult, axis: Axis) Error!void {
+    if (axis.alignment == .start) return;
+    const available = axis.available orelse return;
+    if (result.extent >= available) {
+        // Distributed alignment falls back to safe start on overflow.
+        // Unsafe positional end/center can require negative coordinates.
+        if (result.extent > available and (axis.alignment == .center or axis.alignment == .end))
+            return error.UnsupportedPlacementMode;
+        return;
+    }
+    const room: u64 = available - result.extent;
+    const n: u64 = @intCast(axis.tracks.len);
+    var last: u32 = 0;
+    for (result.slots[0..axis.tracks.len], 0..) |*slot, index| {
+        const k: u64 = @intCast(index);
+        const numerator, const denominator = switch (axis.alignment) {
+            .start => unreachable,
+            .end => .{ room, 1 },
+            .center => .{ room, 2 },
+            .space_between => if (n <= 1) .{ 0, 1 } else .{ room * k, n - 1 },
+            .space_around => .{ room * (2 * k + 1), 2 * n },
+            .space_evenly => .{ room * (k + 1), n + 1 },
+        };
+        if (numerator % denominator != 0) return error.UnsupportedFractionalTrack;
+        last = @intCast(numerator / denominator);
+        slot.offset = try sum(slot.offset, last);
+    }
+    result.extent = try sum(result.extent, last);
+}
+
 fn axes(axis: Axis) Error!AxisResult {
     if (axis.tracks.len == 0) return error.ImplicitTrackRequired;
     if (axis.tracks.len > max_tracks) return error.Capacity;
@@ -113,7 +147,7 @@ fn axes(axis: Axis) Error!AxisResult {
                 factors[i] = flex.factor;
                 break :blk try resolve(flex.minimum, axis.available);
             },
-            .intrinsic => return error.UnsupportedIntrinsicTrack,
+            .intrinsic, .auto => return error.UnsupportedIntrinsicTrack,
         };
         if (frozen[i]) fixed_sum = try sum(fixed_sum, size);
         base_sum = try sum(base_sum, size);
@@ -154,6 +188,7 @@ fn axes(axis: Axis) Error!AxisResult {
         result.extent = try sum(result.extent, slot.size);
         if (i + 1 != axis.tracks.len) result.extent = try sum(result.extent, gap);
     }
+    try alignAxis(&result, axis);
     return result;
 }
 
@@ -193,56 +228,104 @@ fn reserve(occupied: *Occupancy, item: Item, row: usize, column: usize) Cell {
     return .{ .row = row, .column = column };
 }
 
-/// CSS Grid § 8.5, sparse row placement on explicit tracks only. Preserve
-/// source indices even when the explicit placement phase runs first.
-pub fn locate(rows: usize, columns: usize, items: []const Item) Error![max_items]Cell {
-    if (rows > max_tracks or columns > max_tracks or items.len > max_items) return error.Capacity;
-    if (rows == 0 or columns == 0) return error.ImplicitTrackRequired;
+pub const Placement = struct { cells: [max_items]Cell = undefined, rows: usize, columns: usize };
+pub const Growth = struct { rows: bool = false, columns: bool = false };
+
+fn transpose(item: Item) Item {
+    return .{ .row_start = item.column_start, .column_start = item.row_start, .row_span = item.column_span, .column_span = item.row_span };
+}
+fn transposeGrowth(growth: Growth) Growth {
+    return .{ .rows = growth.columns, .columns = growth.rows };
+}
+
+/// Grid §8.5 in the logical progression direction, with bounded implicit
+/// tracks after the explicit grid. Transpose both axes for column flow.
+/// Retain source indices when explicitly positioned items reserve first.
+pub fn locateGrowing(explicit_rows: usize, explicit_columns: usize, items: []const Item, mode: Mode, growth: Growth) Error!Placement {
+    if (explicit_rows > max_tracks or explicit_columns > max_tracks or items.len > max_items) return error.Capacity;
+    const column_mode = mode == .column_sparse or mode == .column_dense;
+    const grow = if (column_mode) transposeGrowth(growth) else growth;
+    const dense = mode == .row_dense or mode == .column_dense;
+    var row_count = if (column_mode) explicit_columns else explicit_rows;
+    var col_count = if (column_mode) explicit_rows else explicit_columns;
+    const row_cap = if (grow.rows) max_tracks else row_count;
+    const col_cap = if (grow.columns) max_tracks else col_count;
     var occupied: Occupancy = @splat(0);
-    var positions: [max_items]Cell = undefined;
-    for (items, 0..) |item, i| {
-        try validate(item, rows, columns);
-        if (item.row_start) |r| if (item.column_start) |c| {
-            positions[i] = reserve(&occupied, item, r, c);
+    var result: Placement = undefined;
+    for (items, 0..) |source, i| {
+        const item = if (column_mode) transpose(source) else source;
+        try validate(item, row_cap, col_cap);
+        if (item.row_start) |row| {
+            row_count = @max(row_count, row + item.row_span);
+        }
+        if (item.column_start) |col| {
+            col_count = @max(col_count, col + item.column_span);
+        }
+        if (item.row_start) |row| if (item.column_start) |col| {
+            result.cells[i] = reserve(&occupied, item, row, col);
         };
     }
-    // Row-locked cells participate in phase two, before global auto
-    // placement, and maintain a distinct sparse cursor per starting row.
     var row_cursor: [max_tracks]usize = @splat(0);
-    for (items, 0..) |item, i| {
+    for (items, 0..) |source, i| {
+        const item = if (column_mode) transpose(source) else source;
         const row = item.row_start orelse continue;
         if (item.column_start != null) continue;
-        var column = row_cursor[row];
-        while (column <= columns - item.column_span and !freeAt(&occupied, item, row, column)) column += 1;
-        if (column > columns - item.column_span) return error.ImplicitTrackRequired;
-        positions[i] = reserve(&occupied, item, row, column);
-        row_cursor[row] = column + item.column_span;
+        var col = if (dense) 0 else row_cursor[row];
+        while (col <= col_cap - item.column_span and !freeAt(&occupied, item, row, col)) col += 1;
+        if (col > col_cap - item.column_span) return error.ImplicitTrackRequired;
+        result.cells[i] = reserve(&occupied, item, row, col);
+        row_cursor[row] = col + item.column_span;
+        col_count = @max(col_count, row_cursor[row]);
+    }
+    // The remaining phase flows along the minor axis. Clamp that axis
+    // after phase 3: only the progression axis may grow in phase 4.
+    for (items) |source| {
+        const item = if (column_mode) transpose(source) else source;
+        if (item.column_start == null) col_count = @max(col_count, item.column_span);
     }
     var row: usize = 0;
-    var column: usize = 0;
-    for (items, 0..) |item, i| {
+    var col: usize = 0;
+    for (items, 0..) |source, i| {
+        const item = if (column_mode) transpose(source) else source;
         if (item.row_start != null) continue;
+        if (dense) {
+            row = 0;
+            col = 0;
+        }
         if (item.column_start) |locked| {
-            if (locked < column) row += 1;
-            column = locked;
-            while (row <= rows - item.row_span and !freeAt(&occupied, item, row, column)) row += 1;
-            if (row > rows - item.row_span) return error.ImplicitTrackRequired;
-            positions[i] = reserve(&occupied, item, row, column);
+            if (locked < col) row += 1;
+            col = locked;
+            while (row <= row_cap - item.row_span and !freeAt(&occupied, item, row, col)) row += 1;
+            if (row > row_cap - item.row_span) return error.ImplicitTrackRequired;
+            result.cells[i] = reserve(&occupied, item, row, col);
         } else {
-            while (row <= rows - item.row_span) {
-                if (column > columns - item.column_span) {
-                    column = 0;
+            while (row <= row_cap - item.row_span) {
+                if (col > col_count - item.column_span) {
+                    col = 0;
                     row += 1;
-                } else if (freeAt(&occupied, item, row, column)) {
-                    positions[i] = reserve(&occupied, item, row, column);
+                } else if (freeAt(&occupied, item, row, col)) {
+                    result.cells[i] = reserve(&occupied, item, row, col);
                     break;
                 } else {
-                    column += 1;
+                    col += 1;
                 }
             } else return error.ImplicitTrackRequired;
         }
+        row_count = @max(row_count, row + item.row_span);
     }
-    return positions;
+    if (column_mode) for (result.cells[0..items.len]) |*cell| {
+        const old_row = cell.row;
+        cell.row = cell.column;
+        cell.column = old_row;
+    };
+    result.rows = if (column_mode) col_count else row_count;
+    result.columns = if (column_mode) row_count else col_count;
+    return result;
+}
+
+pub fn locate(rows: usize, columns: usize, items: []const Item) Error![max_items]Cell {
+    if (rows == 0 or columns == 0) return error.ImplicitTrackRequired;
+    return (try locateGrowing(rows, columns, items, .row_sparse, .{})).cells;
 }
 
 fn areaBetween(start: Slice, end: Slice) u32 {
@@ -253,16 +336,27 @@ fn areaBetween(start: Slice, end: Slice) u32 {
 /// order-modified source order, margins/alignment, and each item's layout
 /// within its returned area. Output remains untouched on all errors.
 pub fn place(options: Options, items: []const Item, output: []Placed) Error!Extent {
-    if (options.mode != .row_sparse) return error.UnsupportedPlacementMode;
     const rows = options.rows.tracks.len;
     const columns = options.columns.tracks.len;
     if (rows > max_tracks or columns > max_tracks or items.len > max_items or output.len < items.len) return error.Capacity;
     if (rows == 0 or columns == 0) return error.ImplicitTrackRequired;
-    const positions = try locate(rows, columns, items);
+    const positions = try locateGrowing(rows, columns, items, options.mode, .{});
+    return placeResolved(options, items, positions.cells[0..items.len], output);
+}
+
+/// Consume already attested placement without restarting sparse cursors
+/// after auto tracks and the implicit extents have become definite.
+pub fn placeResolved(options: Options, items: []const Item, positions: []const Cell, output: []Placed) Error!Extent {
+    if (positions.len != items.len or output.len < items.len) return error.Capacity;
+    for (items, positions) |item, cell| {
+        if (item.column_span == 0 or item.row_span == 0 or cell.column >= options.columns.tracks.len or cell.row >= options.rows.tracks.len or
+            item.column_span > options.columns.tracks.len - cell.column or item.row_span > options.rows.tracks.len - cell.row)
+            return error.ImplicitTrackRequired;
+    }
     const x_axis = try axes(options.columns);
     const y_axis = try axes(options.rows);
 
-    for (items, positions[0..items.len], output[0..items.len]) |item, cell, *out| {
+    for (items, positions, output[0..items.len]) |item, cell, *out| {
         const x = x_axis.slots[cell.column];
         const y = y_axis.slots[cell.row];
         out.* = .{
@@ -415,8 +509,8 @@ test "no output is committed when placement, any axis sizing, or profile validat
     opts.rows = .{ .tracks = &.{fr(0, scale)} };
     try std.testing.expectError(error.UnsupportedIndefiniteTrack, place(opts, &spec, &found));
     opts.rows = .{ .tracks = &.{fixed(20)} };
-    opts.mode = .row_dense;
-    try std.testing.expectError(error.UnsupportedPlacementMode, place(opts, &spec, &found));
+    opts.mode = .column_dense;
+    try std.testing.expectError(error.Capacity, place(opts, &spec, found[0..1]));
     try std.testing.expectEqualSlices(Placed, &.{ blank, blank }, &found);
 }
 
@@ -430,4 +524,35 @@ test "fractional unsupported cases and malformed tracks leave previous tracks in
         .{ .fixed = .{ .px_64 = max_extent } }, fixed(1),
     } }, &tracks));
     try std.testing.expectEqualSlices(Slice, &.{ blank, blank, blank }, &tracks);
+}
+
+test "distributed free space changes a spanned area without resizing member tracks" {
+    const tracks = [_]Track{ fixed(20), fixed(20), fixed(20) };
+    const rows = [_]Track{fixed(10)};
+    const items = [_]Item{
+        .{ .row_start = 0, .column_start = 0, .column_span = 2 },
+        .{ .row_start = 0, .column_start = 2 },
+    };
+    var got: [items.len]Placed = undefined;
+    const extent = try place(.{
+        .columns = .{ .tracks = &tracks, .available = 100 * 64, .gap = cssPx(5), .alignment = .space_between },
+        .rows = .{ .tracks = &rows },
+    }, &items, &got);
+    try std.testing.expectEqual(@as(u32, 100 * 64), extent.width);
+    try std.testing.expectEqual(@as(u32, 60 * 64), got[0].area.width);
+    try std.testing.expectEqual(@as(u32, 80 * 64), got[1].area.x);
+    try std.testing.expectEqual(@as(u32, 20 * 64), got[1].area.width);
+}
+
+test "distributed overflow uses start but unproved unsafe alignment stays atomic" {
+    const tracks = [_]Track{fixed(100)};
+    const prior: Slice = .{ .offset = 77, .size = 99 };
+    var got: [1]Slice = .{prior};
+    var axis: Axis = .{ .tracks = &tracks, .available = 50 * 64, .alignment = .space_around };
+    try std.testing.expectEqual(@as(u32, 100 * 64), try sizeTracks(axis, &got));
+    try std.testing.expectEqual(Slice{ .offset = 0, .size = 100 * 64 }, got[0]);
+    got[0] = prior;
+    axis.alignment = .center;
+    try std.testing.expectError(error.UnsupportedPlacementMode, sizeTracks(axis, &got));
+    try std.testing.expectEqual(prior, got[0]);
 }

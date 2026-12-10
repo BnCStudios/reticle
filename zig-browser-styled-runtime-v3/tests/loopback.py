@@ -313,7 +313,8 @@ button{color:#220000}.pick{color:#330000}#one{color:#440000}
             ("expanded distinct and ordered duplicate", [*routes[:23], routes[0]], routes[:23], True,
              [*routes[:23], routes[0]], None),
             ("expanded exact bound", routes[:32], routes[:32], True, routes[:32], None),
-            ("compiled rule bound unchanged", routes[:32], routes[:32], True, routes[:32], b"RuleLimit"),
+            ("certified capture admits beyond legacy compiled rule cap", routes[:32], routes[:32], True, routes[:32], None),
+            ("certified capture still enforces aggregate rule cap", routes[:32], routes[:32], True, routes[:32], b"RuleLimit"),
             ("expanded identity bound", routes, routes, True, (), b"InvalidCaptureStylesheetRoute"),
             ("expanded occurrence bound", [routes[0]] * 33, routes[:1], True,
              routes[:1] * 32, b"StylesheetLimit"),
@@ -324,11 +325,17 @@ button{color:#220000}.pick{color:#330000}#one{color:#440000}
             with self.subTest(name=name):
                 live_responses = responses
                 if name == "expanded exact bound":
-                    # Transport permits all 32 responses, while the separate
-                    # compiled-rule cap remains unchanged.
+                    # Independently witness all 32 fetches with final sheets empty.
                     live_responses = {**responses, **{
                         route:(200, "text/css", b"/* empty sheet */") for route in routes[29:32]
                     }}
+                if name == "certified capture still enforces aggregate rule cap":
+                    # Transport remains within its byte/identity bounds, but
+                    # 32 sheets × 9 matching rules exceed the 256-rule compiler cap.
+                    live_responses = {
+                        route: (status, mime, body * 9)
+                        for route, (status, mime, body) in responses.items()
+                    }
                 response, req = exchange_assets(markup(hrefs), live_responses, args(names, expanded))
                 if error in (b"InvalidCaptureStylesheetIdentity", b"InvalidCaptureStylesheetRoute"):
                     self.assertEqual(req, [])

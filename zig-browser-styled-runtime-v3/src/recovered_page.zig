@@ -29,9 +29,31 @@ fn isPinnedAhem(row: recovered_html.DomRow) bool {
     return href and rel;
 }
 
+fn isCapturedStylesheet(row: recovered_html.DomRow) bool {
+    if (row.kind != .element or row.origin != .authored or row.start_tag == null or
+        !std.mem.eql(u8, row.value, "link")) return false;
+    var href = false;
+    var rel = false;
+    for (row.attributes) |attr| {
+        if (attr.namespace != null) return false;
+        if (std.mem.eql(u8, attr.name, "href")) {
+            href = attr.value.len > 0;
+        } else if (std.mem.eql(u8, attr.name, "rel")) {
+            rel = std.ascii.eqlIgnoreCase(dom.trim(attr.value), "stylesheet");
+        } else if (std.mem.eql(u8, attr.name, "type")) {
+            if (!std.ascii.eqlIgnoreCase(dom.trim(attr.value), "text/css")) return false;
+        } else if (!std.mem.eql(u8, attr.name, "media") and !std.mem.eql(u8, attr.name, "integrity")) return false;
+    }
+    return href and rel;
+}
+
 pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: intake.Preferences, receipt: *intake.Certification, page: *intake.Frame) !void {
-    // Conservative byte prefilter also sees dropped or inert tokens. This
-    // lane has neither active document semantics nor a stylesheet loader.
+    return prepareWithCapture(allocator, source, options, prefs, null, receipt, page);
+}
+
+pub fn prepareWithCapture(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: intake.Preferences, capture: ?intake.StylesheetLoader, receipt: *intake.Certification, page: *intake.Frame) !void {
+    // Conservative byte prefilter also sees dropped or inert tokens.
+    // The only external authority is an explicit same-origin CSS capture.
     for ([_][]const u8{ "<script", "<noscript", "<template", "<iframe", "<object", "<embed", "<frameset", "<base" }) |deny| {
         if (std.ascii.findIgnoreCase(source, deny) != null) return error.UnsupportedRecoveredDocumentScope;
     }
@@ -50,6 +72,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout
     for (parsed.rows, 0..) |row, i| {
         if (row.namespace) |ns| if (!std.mem.eql(u8, ns, "http://www.w3.org/1999/xhtml")) return error.UnsupportedRecoveredNamespace;
         const stock_sheet = prefs.pinned_ahem != null and isPinnedAhem(row);
+        const captured_sheet = capture != null and isCapturedStylesheet(row);
         if (stock_sheet) {
             if (loaded_stock_link) return error.UnsupportedRecoveredExternalResource;
             loaded_stock_link = true;
@@ -61,7 +84,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout
                 std.ascii.eqlIgnoreCase(attr.name, "srcdoc") or
                 (std.ascii.eqlIgnoreCase(attr.name, "href") and !std.mem.eql(u8, row.value, "link")))
                 return error.UnsupportedRecoveredExternalResource;
-            if (!stock_sheet and std.mem.eql(u8, row.value, "link") and std.mem.eql(u8, attr.name, "rel")) {
+            if (!stock_sheet and !captured_sheet and std.mem.eql(u8, row.value, "link") and std.mem.eql(u8, attr.name, "rel")) {
                 var tokens = std.mem.tokenizeAny(u8, attr.value, " \t\r\n\x0c");
                 while (tokens.next()) |token| {
                     var allowed = false;
@@ -89,7 +112,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, options: layout
         nodes[i] = .{ .kind = row.kind, .parent = row.parent, .value = row.value };
         attrs[i] = .{ .attributes = props };
     }
-    try intake.buildCertifiedRecoveredTree(allocator, source, .{ .nodes = nodes }, attrs, options, prefs, receipt, page);
+    try intake.buildCertifiedRecoveredTreeWithCapture(allocator, source, .{ .nodes = nodes }, attrs, options, prefs, capture, receipt, page);
 }
 
 test "recovered static paragraph close preserves bytes and stylesheet" {

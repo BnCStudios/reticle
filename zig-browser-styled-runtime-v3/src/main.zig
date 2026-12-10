@@ -191,11 +191,14 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         options.padding = 0;
         options.gap = 0;
     }
-    if (http_html_bytes and (std.mem.eql(u8, args[1], "snapshot") or !certify_static or
-        use_scripted_view or use_stable_view or local_journey or count != 0 or recover_static_html or use_static_xhtml))
+    const from_stdin = std.mem.eql(u8, args[1], "snapshot");
+    const captured_recovery = recover_static_html and !from_stdin and http_html_bytes and capture_origin != null and
+        document_path != null and capture_route_count != 0 and foreign_count == 0 and !expanded_capture_css_budget;
+    if (http_html_bytes and (from_stdin or !certify_static or
+        use_scripted_view or use_stable_view or local_journey or count != 0 or use_static_xhtml))
         return error.InvalidViewportArgument;
     if (recover_static_html and use_static_xhtml) return error.InvalidViewportArgument;
-    if ((recover_static_html or use_static_xhtml) and (!std.mem.eql(u8, args[1], "snapshot") or !standards_body_flow or
+    if ((recover_static_html or use_static_xhtml) and ((!from_stdin and !captured_recovery) or !standards_body_flow or
         !certify_static or fixed_first_frame or use_scripted_view or use_stable_view or count != 0))
         return error.InvalidViewportArgument;
     if (container_first_frame and (!std.mem.eql(u8, args[1], "snapshot") or !certify_static or !fixed_first_frame or
@@ -252,7 +255,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         if (sheet.hasOrigin(origin)) return error.InvalidCaptureStylesheetIdentity;
     };
     if (capture_origin != null and (port == null or document_path == null or !certify_static or
-        use_scripted_view or use_stable_view or count != 0 or local_journey or recover_static_html or use_static_xhtml))
+        use_scripted_view or use_stable_view or count != 0 or local_journey or (recover_static_html and !captured_recovery) or use_static_xhtml))
         return error.InvalidViewportArgument;
     const path = document_path orelse transport.fixture_path;
     if (local_journey) {
@@ -303,7 +306,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     defer init.gpa.free(owned);
     var snapshot: std.Io.Writer.Allocating = .init(init.gpa);
     defer snapshot.deinit();
-    var assets: LocalStylesheets = .{ .io = init.io, .allocator = init.gpa, .port = port orelse 0, .document_path = path, .capture_origin = capture_origin, .capture_routes = capture_routes[0..capture_route_count], .foreign_sheets = foreign_sheets[0..foreign_count] };
+    var assets: LocalStylesheets = .{ .io = init.io, .allocator = init.gpa, .port = port orelse 0, .document_path = path, .capture_origin = capture_origin, .normalize_recovered_capture_paths = captured_recovery, .capture_routes = capture_routes[0..capture_route_count], .foreign_sheets = foreign_sheets[0..foreign_count] };
     defer assets.deinit();
     const loader: ?paint.StylesheetLoader = if (port != null) .{
         .ctx = &assets,
@@ -339,7 +342,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .expanded_capture_css_budget = expanded_capture_css_budget,
             .authored_container_generation = if (container_first_frame) 1 else null,
             .linked_css_byte_input = if (!http_html_bytes) .legacy else if (decoded_document_utf8) .utf8_document else .other_document_encoding,
-            .html_character_reference = if (http_html_bytes and !fixed_first_frame) htmlReference else null,
+            .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {
@@ -480,6 +483,7 @@ const LocalStylesheets = struct {
     document_path: []const u8,
     allocator: std.mem.Allocator,
     capture_origin: ?transport.CaptureOrigin = null,
+    normalize_recovered_capture_paths: bool = false,
     capture_routes: []const []const u8 = &.{},
     foreign_sheets: []const transport.ForeignStylesheet = &.{},
     scratch: ?[]u8 = null,
@@ -511,7 +515,10 @@ const LocalStylesheets = struct {
         if (self.capture_routes.len == 0 and self.foreign_sheets.len == 0)
             return transport.fetchCapturedStylesheetAt(self.io, self.port, self.document_path, self.capture_origin, href, scratch);
         var storage: [513]u8 = undefined;
-        const path = try transport.capturedStylesheetPath(self.document_path, self.capture_origin, href, &storage);
+        const path = if (self.normalize_recovered_capture_paths)
+            try transport.capturedRecoveredStylesheetPath(self.document_path, self.capture_origin orelse return error.InvalidCaptureOrigin, href, &storage)
+        else
+            try transport.capturedStylesheetPath(self.document_path, self.capture_origin, href, &storage);
         for (self.capture_routes) |allowed| {
             if (std.mem.eql(u8, path, allowed))
                 return transport.fetchStylesheetAt(self.io, self.port, "/", path, scratch);

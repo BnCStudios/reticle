@@ -1,0 +1,5 @@
+/css/css-color/hsl-011.html
+/css/css-color/light-dark-currentcolor.html
+/css/css-color/light-dark-inheritance.html
+/css/css-color/xyz-003.html
+/css/css-color/xyz-d65-003.html

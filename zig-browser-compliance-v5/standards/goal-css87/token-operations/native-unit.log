@@ -1,0 +1,18 @@
+1/11 cssom_tokens.test.CSS.escape code units retain surrogates and distinguish null and control codes...OK
+2/11 cssom_tokens.test.keyframe CSSOM parses named ranges and keeps old offsets when a setter fails...OK
+3/11 cssom_tokens.test.selector text canonicalizes combinators, attribute strings, escapes and An+B...OK
+4/11 cssom_tokens.test.default namespace changes the meaning of explicit any namespace for elements only...OK
+5/11 cssom_tokens.test.MediaList recognizes canonical query identity and rejects a multi-query append atomically...OK
+6/11 font_length.test.decimal CSS numbers, exponent, zero and rejected spellings...OK
+7/11 font_length.test.typed font calc adds length-percentage terms, preserves multiplication precedence and resolves real bases...OK
+8/11 font_length.test.typed font calc rejects mixed numbers, forged token whitespace and missing or unsupported bases...OK
+9/11 font_length.test.signed position calc does not resolve the layout percentage against font size...OK
+10/11 font_length.test.CSS physical dimensions share canonical conversion with position math...OK
+11/11 font_length.test.equivalent decimal physical tokens do not cross pixel quantum boundaries...OK
+All 11 tests passed.
+1/1 cssom_declarations.test.declaration setter differs from duplicate declaration importance and preserves custom case...OK
+All 1 tests passed.
+1/1 cssom_declarations.test.all masks only covered properties and preserves the mixed shorthand guard...OK
+All 1 tests passed.
+1/1 cssom_declarations.test.shorthand cssText cannot move across a different logical group...OK
+All 1 tests passed.

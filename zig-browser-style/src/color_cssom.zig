@@ -1531,7 +1531,7 @@ pub fn isPaintFunction(raw: []const u8) bool {
     if (same(raw, "currentcolor")) return true;
     const open = std.mem.indexOfScalar(u8, raw, '(') orelse return false;
     const name = raw[0..open];
-    return words(name, "color-mix contrast-color alpha") or (modeOf(name) != null and raw.len > open + 1 and relativeBody(raw[open + 1 ..]));
+    return words(name, "color-mix contrast-color alpha light-dark") or (modeOf(name) != null and raw.len > open + 1 and relativeBody(raw[open + 1 ..]));
 }
 
 pub fn paintFunction(raw: []const u8) ?[3]u8 {
@@ -1616,4 +1616,14 @@ test "specified relative alpha retains a bounded direct custom property without 
     try std.testing.expectEqualStrings("alpha(from red / var(--a))", pending.valid.slice());
     try std.testing.expect(computed("alpha(from red / var(--a))", .{}) == .unsupported);
     try std.testing.expect(specified("alpha(from red / var(notaCustomProperty))") == .unsupported);
+}
+
+test "light-dark is a computed color, not a serialized paint substitute" {
+    const source = "light-dark(currentColor, color-mix(in srgb, green, green))";
+    try std.testing.expect(isPaintFunction(source));
+    try std.testing.expectEqual(@as(?[3]u8, .{ 102, 51, 153 }), paintFunctionWithContext(source, .{ .scheme = .light, .current = "rebeccapurple" }));
+    try std.testing.expectEqual(@as(?[3]u8, .{ 0, 128, 0 }), paintFunctionWithContext(source, .{ .scheme = .dark, .current = "rebeccapurple" }));
+    try std.testing.expectEqual(@as(?[3]u8, null), paintFunctionWithContext(source, .{ .scheme = .light }));
+    try std.testing.expectEqual(@as(?[3]u8, null), paintFunctionWithContext("light-dark(green, nonsense)", .{ .scheme = .light }));
+    try std.testing.expectEqual(@as(?[3]u8, null), paintFunctionWithContext("light-dark(green, blue)", .{}));
 }

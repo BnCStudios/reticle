@@ -1,0 +1,340 @@
+//! Detached static SVG paint token extractor. It owns no URL loader or HTML
+//! serialization. Callers bind authored CSS and actual box geometry.
+const std = @import("std");
+const dom = @import("dom");
+const cascade = @import("cascade");
+
+pub const max_paths = 12;
+pub const max_path_bytes = 4096;
+pub const AttributeReader = struct {
+    ptr: *const anyopaque,
+    get: *const fn (*const anyopaque, usize) []const cascade.Attribute,
+    fn attrs(self: AttributeReader, i: usize) []const cascade.Attribute {
+        return self.get(self.ptr, i);
+    }
+};
+
+pub const Band = struct {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+};
+
+pub const Rule = enum { nonzero, evenodd };
+pub const Paint = union(enum) {
+    none,
+    current_color,
+    rgb: cascade.Color,
+
+    fn resolve(paint: Paint, inherited_color: cascade.Color) cascade.Color {
+        return switch (paint) {
+            .none => .{ .r = 0, .g = 0, .b = 0, .a = 0 },
+            .current_color => inherited_color,
+            .rgb => |c| c,
+        };
+    }
+};
+
+pub const Path = struct {
+    /// Numeric, grammar-checked path data only. XML markup is never carried.
+    data: []const u8,
+    rule: Rule,
+    paint: cascade.Color,
+};
+
+pub const Picture = struct {
+    view_box: Band,
+    paths: [max_paths]Path = undefined,
+    count: usize = 0,
+
+    fn push(self: *Picture, primitive: Path) !void {
+        if (self.count == self.paths.len) return error.SvgPathLimit;
+        self.paths[self.count] = primitive;
+        self.count += 1;
+    }
+
+    pub fn items(self: *const Picture) []const Path {
+        return self.paths[0..self.count];
+    }
+
+    /// Default preserveAspectRatio, xMidYMid meet. Origins are image-local.
+    pub fn fit(self: Picture, width: f64, height: f64) !Band {
+        if (!std.math.isFinite(width) or !std.math.isFinite(height) or width <= 0 or height <= 0 or width > 4096 or height > 4096)
+            return error.UnsupportedSvgViewport;
+        const scale = @min(width / self.view_box.width, height / self.view_box.height);
+        return .{
+            .x = (width - self.view_box.width * scale) / 2 - self.view_box.x * scale,
+            .y = (height - self.view_box.height * scale) / 2 - self.view_box.y * scale,
+            .width = scale,
+            .height = scale,
+        };
+    }
+};
+
+fn keyword(raw: []const u8, expected: []const u8) bool {
+    return std.mem.eql(u8, raw, expected);
+}
+
+pub fn optionalPaint(value: []const u8) !Paint {
+    if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
+    if (std.ascii.eqlIgnoreCase(value, "currentcolor")) return .current_color;
+    const rgba = cascade.ColorCSSOM.paintSolidBackground(value, .{}) orelse return error.UnsupportedSvgFill;
+    return .{ .rgb = .{ .r = rgba[0], .g = rgba[1], .b = rgba[2], .a = rgba[3] } };
+}
+
+fn ruleOf(value: []const u8) !Rule {
+    if (keyword(value, "evenodd")) return .evenodd;
+    if (keyword(value, "nonzero")) return .nonzero;
+    return error.UnsupportedSvgFillRule;
+}
+
+fn localName(raw: []const u8) bool {
+    if (raw.len == 0 or raw.len > 64 or !(std.ascii.isAlphabetic(raw[0]) or raw[0] == '_')) return false;
+    for (raw) |c| if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-') return false;
+    return true;
+}
+
+fn space(c: u8) bool {
+    return c == ' ' or c == '\t' or c == '\r' or c == '\n';
+}
+
+fn onlySpace(raw: []const u8) bool {
+    for (raw) |c| if (!space(c)) return false;
+    return true;
+}
+
+fn numeric(raw: []const u8, at: *usize) !f64 {
+    const start = at.*;
+    if (at.* < raw.len and (raw[at.*] == '+' or raw[at.*] == '-')) at.* += 1;
+    var count: usize = 0;
+    while (at.* < raw.len and std.ascii.isDigit(raw[at.*])) : (at.* += 1) count += 1;
+    if (at.* < raw.len and raw[at.*] == '.') {
+        at.* += 1;
+        while (at.* < raw.len and std.ascii.isDigit(raw[at.*])) : (at.* += 1) count += 1;
+    }
+    if (count == 0) return error.UnsupportedSvgNumber;
+    if (at.* < raw.len and (raw[at.*] == 'e' or raw[at.*] == 'E')) {
+        at.* += 1;
+        if (at.* < raw.len and (raw[at.*] == '+' or raw[at.*] == '-')) at.* += 1;
+        const exponent = at.*;
+        while (at.* < raw.len and std.ascii.isDigit(raw[at.*])) : (at.* += 1) {}
+        if (exponent == at.*) return error.UnsupportedSvgNumber;
+    }
+    if (at.* - start > 28) return error.UnsupportedSvgNumber;
+    const value = std.fmt.parseFloat(f64, raw[start..at.*]) catch return error.UnsupportedSvgNumber;
+    if (!std.math.isFinite(value) or @abs(value) > 32768) return error.UnsupportedSvgNumber;
+    return value;
+}
+
+fn skipSpace(raw: []const u8, at: *usize) void {
+    while (at.* < raw.len and space(raw[at.*])) at.* += 1;
+}
+
+fn skipSeparator(raw: []const u8, at: *usize) bool {
+    skipSpace(raw, at);
+    if (at.* < raw.len and raw[at.*] == ',') {
+        at.* += 1;
+        skipSpace(raw, at);
+        return true;
+    }
+    return false;
+}
+
+pub fn viewBox(raw: []const u8) !Band {
+    var at: usize = 0;
+    var terms: [4]f64 = undefined;
+    for (&terms, 0..) |*part, n| {
+        if (n == 0) skipSpace(raw, &at) else {
+            const before = at;
+            _ = skipSeparator(raw, &at);
+            if (before == at) return error.UnsupportedSvgViewBox;
+        }
+        part.* = try numeric(raw, &at);
+    }
+    skipSpace(raw, &at);
+    if (at != raw.len or terms[2] < 1.0 / 1024.0 or terms[3] < 1.0 / 1024.0) return error.UnsupportedSvgViewBox;
+    return .{ .x = terms[0], .y = terms[1], .width = terms[2], .height = terms[3] };
+}
+
+fn arity(cmd: u8) ?usize {
+    return switch (std.ascii.toUpper(cmd)) {
+        'M', 'L', 'T' => 2,
+        'H', 'V' => 1,
+        'S', 'Q' => 4,
+        'C' => 6,
+        'A' => 7,
+        'Z' => 0,
+        else => null,
+    };
+}
+
+pub fn validatePath(raw: []const u8) !void {
+    if (raw.len == 0 or raw.len > max_path_bytes) return error.SvgPathLimit;
+    var at: usize = 0;
+    var current: ?u8 = null;
+    var groups: usize = 0;
+    while (true) {
+        const comma = if (groups != 0 and current != null) skipSeparator(raw, &at) else result: {
+            skipSpace(raw, &at);
+            break :result false;
+        };
+        if (at == raw.len) {
+            if (comma or groups == 0) return error.UnsupportedSvgPath;
+            return;
+        }
+        if (arity(raw[at]) != null) {
+            if (comma or (groups == 0 and std.ascii.toUpper(raw[at]) != 'M')) return error.UnsupportedSvgPath;
+            current = raw[at];
+            at += 1;
+            skipSpace(raw, &at);
+        }
+        const command = current orelse return error.UnsupportedSvgPath;
+        const n = arity(command).?;
+        if (n == 0) current = null;
+        for (0..n) |i| {
+            if (i != 0) _ = skipSeparator(raw, &at);
+            if (std.ascii.toUpper(command) == 'A' and (i == 3 or i == 4)) {
+                if (at >= raw.len or (raw[at] != '0' and raw[at] != '1')) return error.UnsupportedSvgPath;
+                at += 1;
+            } else {
+                const number = try numeric(raw, &at);
+                if (std.ascii.toUpper(command) == 'A' and (i == 0 or i == 1) and number < 0)
+                    return error.UnsupportedSvgPath;
+            }
+        }
+        groups += 1;
+        if (groups > 512) return error.SvgPathLimit;
+        if (command == 'M' or command == 'm') current = if (command == 'M') 'L' else 'l';
+    }
+}
+
+fn unlinkOtherIds(doc: dom.Document, reader: AttributeReader, id: []const u8) !?usize {
+    var target: ?usize = null;
+    for (doc.nodes, 0..) |node, i| {
+        if (node.kind != .element) continue;
+        for (reader.attrs(i)) |attr| {
+            if (!keyword(attr.name, "id") or !keyword(attr.value, id)) continue;
+            if (target != null) return error.AmbiguousSvgSymbol;
+            target = i;
+        }
+    }
+    return target;
+}
+
+const ShapeStyle = struct {
+    inherited_fill: Paint,
+    inherited_rule: Rule,
+};
+
+fn attributeStyle(attr: cascade.Attribute, into: *ShapeStyle) !bool {
+    if (keyword(attr.name, "fill")) {
+        into.inherited_fill = try optionalPaint(attr.value);
+        return true;
+    }
+    if (keyword(attr.name, "fill-rule")) {
+        into.inherited_rule = try ruleOf(attr.value);
+        return true;
+    }
+    return false;
+}
+
+/// Resolve only an ordinary SVG host with immediate path children or one
+/// local symbol use. No external references, filters, paint servers, style
+/// attributes on the shape nodes, scripts, strings, raw markup, or actions.
+pub fn extract(doc: dom.Document, reader: AttributeReader, host: usize, fill: Paint, color: cascade.Color, implicit: Band) !Picture {
+    var paint: ShapeStyle = .{ .inherited_fill = fill, .inherited_rule = .nonzero };
+    var bounds = implicit;
+    for (reader.attrs(host)) |attr| {
+        if (keyword(attr.name, "viewBox")) bounds = try viewBox(attr.value) else if (keyword(attr.name, "xmlns")) {
+            if (!keyword(attr.value, "http://www.w3.org/2000/svg")) return error.UnsupportedSvgNamespace;
+        } else if (keyword(attr.name, "preserveAspectRatio")) {
+            if (!keyword(attr.value, "xMidYMid meet")) return error.UnsupportedSvgViewport;
+        } else if (!(try attributeStyle(attr, &paint)) and
+            !keyword(attr.name, "id") and !keyword(attr.name, "width") and !keyword(attr.name, "height") and
+            !keyword(attr.name, "class") and !keyword(attr.name, "aria-hidden") and
+            !keyword(attr.name, "style")) return error.UnsupportedSvgAttribute;
+    }
+    // Author/computed host CSS already won over presentation attributes.
+    // Use and path presentation inheritance can now override the host.
+    paint.inherited_fill = fill;
+    var picture: Picture = .{ .view_box = bounds };
+    var saw_use = false;
+    for (doc.nodes[host + 1 ..], host + 1..) |node, i| {
+        if (node.parent != @as(u16, @intCast(host))) continue;
+        if (node.kind == .text and onlySpace(node.value)) continue;
+        if (node.kind != .element) return error.UnsupportedSvgTopology;
+        if (keyword(node.value, "path")) {
+            if (saw_use) return error.UnsupportedSvgTopology;
+            try picture.push(try pathPrimitive(doc, reader, i, paint, color));
+            continue;
+        }
+        if (!keyword(node.value, "use") or saw_use or picture.count != 0) return error.UnsupportedSvgTopology;
+        saw_use = true;
+        var use_style = paint;
+        var href: ?[]const u8 = null;
+        var xlink: ?[]const u8 = null;
+        for (reader.attrs(i)) |attr| {
+            if (keyword(attr.name, "href")) {
+                if (href != null) return error.UnsupportedSvgAttribute;
+                href = attr.value;
+            } else if (keyword(attr.name, "xlink:href")) {
+                if (xlink != null) return error.UnsupportedSvgAttribute;
+                xlink = attr.value;
+            } else if (!(try attributeStyle(attr, &use_style))) return error.UnsupportedSvgAttribute;
+        }
+        if (i + 1 < doc.nodes.len and doc.nodes[i + 1].parent == @as(u16, @intCast(i))) return error.UnsupportedSvgTopology;
+        const local = href orelse xlink orelse continue; // Valid empty use.
+        if (local.len < 2 or local[0] != '#' or !localName(local[1..])) return error.UnsupportedSvgReference;
+        const target = (try unlinkOtherIds(doc, reader, local[1..])) orelse continue;
+        if (!keyword(doc.nodes[target].value, "symbol")) return error.UnsupportedSvgReference;
+        const defs = doc.nodes[target].parent orelse return error.UnsupportedSvgTopology;
+        if (!keyword(doc.nodes[defs].value, "svg")) return error.UnsupportedSvgTopology;
+        var symbol_view_box: ?Band = null;
+        for (reader.attrs(target)) |attr| {
+            if (keyword(attr.name, "viewBox")) symbol_view_box = try viewBox(attr.value) else if (!keyword(attr.name, "id") and !(try attributeStyle(attr, &use_style)))
+                return error.UnsupportedSvgAttribute;
+        }
+        // One nested viewport only. A use beneath an independent host
+        // viewBox does not reduce to the same single transform.
+        if (!std.meta.eql(bounds, implicit)) return error.UnsupportedSvgViewport;
+        picture.view_box = symbol_view_box orelse return error.UnsupportedSvgViewBox;
+        for (doc.nodes[target + 1 ..], target + 1..) |shape, j| {
+            if (shape.parent != @as(u16, @intCast(target))) continue;
+            if (shape.kind == .text and onlySpace(shape.value)) continue;
+            if (shape.kind != .element or !keyword(shape.value, "path")) return error.UnsupportedSvgTopology;
+            try picture.push(try pathPrimitive(doc, reader, j, use_style, color));
+        }
+    }
+    return picture;
+}
+
+fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inherited: ShapeStyle, color: cascade.Color) !Path {
+    if (index + 1 < doc.nodes.len and doc.nodes[index + 1].parent == @as(u16, @intCast(index))) return error.UnsupportedSvgTopology;
+    var style = inherited;
+    var geometry: ?[]const u8 = null;
+    for (reader.attrs(index)) |attr| {
+        if (keyword(attr.name, "d")) {
+            if (geometry != null) return error.UnsupportedSvgAttribute;
+            geometry = attr.value;
+        } else if (!(try attributeStyle(attr, &style))) return error.UnsupportedSvgAttribute;
+    }
+    const d = geometry orelse return error.UnsupportedSvgPath;
+    try validatePath(d);
+    return .{ .data = d, .rule = style.inherited_rule, .paint = style.inherited_fill.resolve(color) };
+}
+
+test "packed numeric SVG commands include arc flags and repeated moves; no raw markup" {
+    for ([_][]const u8{ "M0 0 1 2L4 5z", "M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0", "M1e-3.5 A2 3 0 10-4 -5z" }) |sample| try validatePath(sample);
+    for ([_][]const u8{ "L1 2", "M1", "M1,2,", "M1 2Z 3", "M1 2A2 3 0 2 0 4 5", "M1 2A-2 3 0 1 0 4 5", "M0 0\"/><script>" }) |sample| {
+        if (validatePath(sample)) |_| return error.BadSvgAccepted else |_| {}
+    }
+}
+
+test "viewBox uses one centered contain transform" {
+    const pic: Picture = .{ .view_box = try viewBox("-5, 3, 20, 10") };
+    const got = try pic.fit(80, 80);
+    try std.testing.expectEqual(Band{ .x = 20, .y = 8, .width = 4, .height = 4 }, got);
+    try std.testing.expectError(error.UnsupportedSvgViewBox, viewBox("0 0 -1 28"));
+    try std.testing.expectError(error.UnsupportedSvgViewBox, viewBox("0 0 1 20,"));
+}

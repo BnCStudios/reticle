@@ -1,0 +1,2304 @@
+{
+  "baseline_sha256": "c88d5548dc60f9ef4399c0002e6f9f055cd29be24a0923edf77874f7a5d56b14",
+  "blocked": {
+    "css/css-text/text-align/text-align-center-last-center.html": {
+      "css/css-text/text-align/text-align-center-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-center-last-default.html": {
+      "css/css-text/text-align/text-align-center-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-default.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-center-last-end.html": {
+      "css/css-text/text-align/text-align-center-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-center-last-justify.html": {
+      "css/css-text/text-align/text-align-center-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-center-last-start.html": {
+      "css/css-text/text-align/text-align-center-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-center-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-default-last-default.html": {
+      "css/css-text/text-align/text-align-default-last-default.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-009.html": {
+      "css/css-text/text-align/reference/text-align-end-ref-009.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-end-009.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-010.html": {
+      "css/css-text/text-align/reference/text-align-end-ref-010.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-end-010.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-014.html": {
+      "css/css-text/text-align/reference/text-align-end-ref-014.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-end-014.html": [
+        "UnsupportedTrustedTypographyElement",
+        "UnsupportedTrustedTypographyElement"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-015.html": {
+      "css/css-text/text-align/reference/text-align-end-ref-015.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-end-015.html": [
+        "UnsupportedTrustedTypographyElement",
+        "UnsupportedTrustedTypographyElement"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-016.html": {
+      "css/css-text/text-align/reference/text-align-end-ref-016.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-end-016.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-017.html": {
+      "css/css-text/text-align/reference/text-align-end-ref-015.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-end-017.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-last-center.html": {
+      "css/css-text/text-align/text-align-end-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-last-default.html": {
+      "css/css-text/text-align/text-align-end-last-default.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-last-end.html": {
+      "css/css-text/text-align/text-align-end-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-last-justify.html": {
+      "css/css-text/text-align/text-align-end-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-end-last-start.html": {
+      "css/css-text/text-align/text-align-end-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-end-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-001.html": {
+      "css/css-text/text-align/reference/text-align-justify-ref-001.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-001.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-002.html": {
+      "css/css-text/text-align/reference/text-align-justify-ref-002.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-002.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-003.html": {
+      "css/css-text/text-align/reference/text-align-justify-ref-003.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-003.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-004.html": {
+      "css/css-text/text-align/reference/text-align-justify-ref-004.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-004.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-005.html": {
+      "css/css-text/text-align/reference/text-align-justify-ref-005.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-005.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-006.html": {
+      "css/css-text/text-align/reference/text-align-justify-ref-006.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-006.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-bidi-control.html": {
+      "css/css-text/text-align/text-align-justify-bidi-control-ref.html": [
+        "UnsupportedFractionalGeometry",
+        "UnsupportedFractionalGeometry"
+      ],
+      "css/css-text/text-align/text-align-justify-bidi-control.html": [
+        "UnsupportedFractionalGeometry",
+        "UnsupportedFractionalGeometry"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-block-in-inline.html": {
+      "css/css-text/text-align/reference/text-align-justify-block-in-inline-ref.html": [
+        "UnsupportedDisplay",
+        "UnsupportedDisplay"
+      ],
+      "css/css-text/text-align/text-align-justify-block-in-inline.html": [
+        "admitted",
+        "admitted"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-last-center.html": {
+      "css/css-text/text-align/text-align-justify-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-last-default.html": {
+      "css/css-text/text-align/text-align-justify-last-default.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-last-end.html": {
+      "css/css-text/text-align/text-align-justify-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-last-justify.html": {
+      "css/css-text/text-align/text-align-justify-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-last-start.html": {
+      "css/css-text/text-align/text-align-justify-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-justify-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-shy-001.html": {
+      "css/css-text/text-align/reference/text-align-justify-shy-ref-001.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-shy-001.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-tabs-001.html": {
+      "css/css-text/text-align/reference/text-align-justify-tabs-001-ref.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-tabs-001.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-tabs-002.html": {
+      "css/css-text/text-align/reference/text-align-justify-tabs-002-ref.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-tabs-002.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-tabs-003.html": {
+      "css/css-text/text-align/reference/text-align-justify-tabs-002-ref.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-tabs-003.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justify-tabs-004.html": {
+      "css/css-text/text-align/reference/text-align-justify-tabs-002-ref.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justify-tabs-004.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justifyall-001.html": {
+      "css/css-text/text-align/reference/text-align-justifyall-ref-001.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justifyall-001.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justifyall-002.html": {
+      "css/css-text/text-align/reference/text-align-justifyall-ref-002.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justifyall-002.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justifyall-003.html": {
+      "css/css-text/text-align/reference/text-align-justifyall-ref-001.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justifyall-003.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justifyall-004.html": {
+      "css/css-text/text-align/reference/text-align-justifyall-ref-002.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justifyall-004.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justifyall-005.html": {
+      "css/css-text/text-align/reference/text-align-justifyall-ref-001.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justifyall-005.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-justifyall-006.html": {
+      "css/css-text/text-align/reference/text-align-justifyall-ref-002.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-justifyall-006.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-last-center.html": {
+      "css/css-text/text-align/text-align-last-center-ref.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ],
+      "css/css-text/text-align/text-align-last-center.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-last-end.html": {
+      "css/css-text/text-align/text-align-last-end-ref.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ],
+      "css/css-text/text-align/text-align-last-end.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-last-justify-block-in-inline.html": {
+      "css/css-text/text-align/reference/text-align-last-justify-block-in-inline-ref.html": [
+        "UnsupportedDisplay",
+        "UnsupportedDisplay"
+      ],
+      "css/css-text/text-align/text-align-last-justify-block-in-inline.html": [
+        "admitted",
+        "admitted"
+      ]
+    },
+    "css/css-text/text-align/text-align-last-justify-br.html": {
+      "css/css-text/text-align/text-align-last-justify-br-ref.html": [
+        "UnsupportedFloatScope",
+        "UnsupportedFloatScope"
+      ],
+      "css/css-text/text-align/text-align-last-justify-br.html": [
+        "UnsupportedText",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-last-justify-rtl.html": {
+      "css/css-text/text-align/text-align-last-justify-rtl-ref.html": [
+        "UnsupportedFloatScope",
+        "UnsupportedFloatScope"
+      ],
+      "css/css-text/text-align/text-align-last-justify-rtl.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-last-justify.html": {
+      "css/css-text/text-align/text-align-last-justify-ref.html": [
+        "UnsupportedFloatScope",
+        "UnsupportedFloatScope"
+      ],
+      "css/css-text/text-align/text-align-last-justify.html": [
+        "admitted",
+        "admitted"
+      ]
+    },
+    "css/css-text/text-align/text-align-last-start.html": {
+      "css/css-text/text-align/text-align-last-start-ref.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ],
+      "css/css-text/text-align/text-align-last-start.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-match-parent-001.html": {
+      "css/css-text/text-align/text-align-007-ref.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-match-parent-001.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-match-parent-01.html": {
+      "css/css-text/text-align/text-align-match-parent-01.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-match-parent-ref.html": [
+        "admitted",
+        "admitted"
+      ]
+    },
+    "css/css-text/text-align/text-align-match-parent-05.html": {
+      "css/css-text/text-align/text-align-match-parent-05-ref.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-match-parent-05.html": [
+        "UnclosedElement",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-match-parent-root-logical.html": {
+      "css/css-text/text-align/text-align-match-parent-root-logical.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ],
+      "css/css-text/text-align/text-align-match-parent-root-ltr-ref.html": [
+        "admitted",
+        "admitted"
+      ]
+    },
+    "css/css-text/text-align/text-align-match-parent-root-ltr.html": {
+      "css/css-text/text-align/text-align-match-parent-root-ltr-ref.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-match-parent-root-ltr.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-match-parent-root-rtl.html": {
+      "css/css-text/text-align/text-align-match-parent-root-rtl-ref.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-match-parent-root-rtl.html": [
+        "UncertifiedStylesheet",
+        "UncertifiedStylesheet"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-009.html": {
+      "css/css-text/text-align/reference/text-align-start-ref-009.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-start-009.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-010.html": {
+      "css/css-text/text-align/reference/text-align-start-ref-010.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-start-010.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-014.html": {
+      "css/css-text/text-align/reference/text-align-start-ref-014.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-start-014.html": [
+        "UnsupportedTrustedTypographyElement",
+        "UnsupportedTrustedTypographyElement"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-015.html": {
+      "css/css-text/text-align/reference/text-align-start-ref-015.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-start-015.html": [
+        "UnsupportedTrustedTypographyElement",
+        "UnsupportedTrustedTypographyElement"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-016.html": {
+      "css/css-text/text-align/reference/text-align-start-ref-016.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-start-016.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-017.html": {
+      "css/css-text/text-align/reference/text-align-start-ref-017.html": [
+        "admitted",
+        "admitted"
+      ],
+      "css/css-text/text-align/text-align-start-017.html": [
+        "UnsupportedTextDirection",
+        "UnsupportedTextDirection"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-last-center.html": {
+      "css/css-text/text-align/text-align-start-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-last-default.html": {
+      "css/css-text/text-align/text-align-start-last-default.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-last-end.html": {
+      "css/css-text/text-align/text-align-start-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-last-justify.html": {
+      "css/css-text/text-align/text-align-start-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    },
+    "css/css-text/text-align/text-align-start-last-start.html": {
+      "css/css-text/text-align/text-align-start-last-center.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-end.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-justify.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ],
+      "css/css-text/text-align/text-align-start-last-start.html": [
+        "UnsupportedTextEntity",
+        "UnsupportedText"
+      ]
+    }
+  },
+  "chromium": {
+    "css/css-text/text-align/text-align-006.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/text-align-006-ref.html",
+          "ref_blob": "550a03c3b36540933c784ab214c24c8d493e1950",
+          "reference_pixels": "aba26a8b7109b0e7826d58c3be0ca655a7dfc07515b768275a0bcdd29bc9b1f4",
+          "test_pixels": "aba26a8b7109b0e7826d58c3be0ca655a7dfc07515b768275a0bcdd29bc9b1f4"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": true,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-006-ref.html",
+              "reference": "959a6738caf485a515b459bfb7f2f384bfd949a17503e5bbbd0566d2517fb393",
+              "test": "959a6738caf485a515b459bfb7f2f384bfd949a17503e5bbbd0566d2517fb393"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": true,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-006-ref.html",
+              "reference": "959a6738caf485a515b459bfb7f2f384bfd949a17503e5bbbd0566d2517fb393",
+              "test": "959a6738caf485a515b459bfb7f2f384bfd949a17503e5bbbd0566d2517fb393"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "4e8c097f819eeb98f80e146094904a428665a40c",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-007.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/text-align-007-ref.html",
+          "ref_blob": "68c16429305391cd4d69f0051d7a31f822560d2c",
+          "reference_pixels": "d06635bf64536d63c4bf3fd251cff843f0d8bb909745727e9f129c5cf0afdd3e",
+          "test_pixels": "d06635bf64536d63c4bf3fd251cff843f0d8bb909745727e9f129c5cf0afdd3e"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-007-ref.html",
+              "reference": "d8efd8ac0bd08b9e45fe4a2c1cf9d6c22e136147089c9974b05a091788799f03",
+              "test": "d8efd8ac0bd08b9e45fe4a2c1cf9d6c22e136147089c9974b05a091788799f03"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-007-ref.html",
+              "reference": "d8efd8ac0bd08b9e45fe4a2c1cf9d6c22e136147089c9974b05a091788799f03",
+              "test": "d8efd8ac0bd08b9e45fe4a2c1cf9d6c22e136147089c9974b05a091788799f03"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "4d416123a9aab20ac0600ce01f052b71c0911fda",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-end-001.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-end-ref-001.html",
+          "ref_blob": "480b5681710c9be671bb225ad8e1a9e70f3b8cc6",
+          "reference_pixels": "8a0626551c092c70ae55a4e0ed8cd13d9a84d158487cbea72b2baba6eb9e7863",
+          "test_pixels": "8a0626551c092c70ae55a4e0ed8cd13d9a84d158487cbea72b2baba6eb9e7863"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-001.html",
+              "reference": "d6a98ef7a8fbe6dc87b1de810be3f7626bfd71304d6fdfd7d0d3b9e3514a53fa",
+              "test": "d6a98ef7a8fbe6dc87b1de810be3f7626bfd71304d6fdfd7d0d3b9e3514a53fa"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-001.html",
+              "reference": "d6a98ef7a8fbe6dc87b1de810be3f7626bfd71304d6fdfd7d0d3b9e3514a53fa",
+              "test": "d6a98ef7a8fbe6dc87b1de810be3f7626bfd71304d6fdfd7d0d3b9e3514a53fa"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "4570b22708a8b9a82687ee8d7cbeeb9acf1cc565",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-end-002.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-end-ref-002.html",
+          "ref_blob": "bab8bd715c352152bc2e7ea32c790f7e7a436882",
+          "reference_pixels": "8f3767302ada0fe7b09dd133b70d244cefaba15c9605376bd37cfd86f8b59d16",
+          "test_pixels": "8f3767302ada0fe7b09dd133b70d244cefaba15c9605376bd37cfd86f8b59d16"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-002.html",
+              "reference": "b828fdcb012b4f386f7578fa4e42b3b133e8ac7b58a126102112fe207254964a",
+              "test": "b828fdcb012b4f386f7578fa4e42b3b133e8ac7b58a126102112fe207254964a"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-002.html",
+              "reference": "b828fdcb012b4f386f7578fa4e42b3b133e8ac7b58a126102112fe207254964a",
+              "test": "b828fdcb012b4f386f7578fa4e42b3b133e8ac7b58a126102112fe207254964a"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "6144d4d511966fdb07821f94f0d9d469c4351728",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-end-003.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-end-ref-003.html",
+          "ref_blob": "c6710c64e0a65d4e769774832e06b4e0612e7672",
+          "reference_pixels": "2cff8cda60a5cbc1c6dccb04beceb6073f096bd0cb1c27e23aa5bb65459bf930",
+          "test_pixels": "2cff8cda60a5cbc1c6dccb04beceb6073f096bd0cb1c27e23aa5bb65459bf930"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-003.html",
+              "reference": "42a24954edf0dcd1e59bfb16b7c5a00280a7d3a7c7e5eccfc7c97050a28bea7c",
+              "test": "42a24954edf0dcd1e59bfb16b7c5a00280a7d3a7c7e5eccfc7c97050a28bea7c"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-003.html",
+              "reference": "42a24954edf0dcd1e59bfb16b7c5a00280a7d3a7c7e5eccfc7c97050a28bea7c",
+              "test": "42a24954edf0dcd1e59bfb16b7c5a00280a7d3a7c7e5eccfc7c97050a28bea7c"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "0539f6b79aa7ed17fcc71de6441da799a74aa0fb",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-end-004.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-end-ref-004.html",
+          "ref_blob": "010c6658410cbefbf898407bfd60bfe2ebba855f",
+          "reference_pixels": "e2f4e1954ec2825d402bfb480fa544c3038cd3fc3dadae4b39309a75e80f9be1",
+          "test_pixels": "e2f4e1954ec2825d402bfb480fa544c3038cd3fc3dadae4b39309a75e80f9be1"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-004.html",
+              "reference": "7fa0c948f4d860fdc3f7311bf8a5f48df5b35a9d170b2ee9b837a9c3a5baf50e",
+              "test": "7fa0c948f4d860fdc3f7311bf8a5f48df5b35a9d170b2ee9b837a9c3a5baf50e"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-004.html",
+              "reference": "7fa0c948f4d860fdc3f7311bf8a5f48df5b35a9d170b2ee9b837a9c3a5baf50e",
+              "test": "7fa0c948f4d860fdc3f7311bf8a5f48df5b35a9d170b2ee9b837a9c3a5baf50e"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "7e5badd9456c0f5c77a50de2e0551e0cb3494b2b",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-end-005.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-end-ref-005.html",
+          "ref_blob": "3510f890f39db411e4eb1887a41b2a523c2010ea",
+          "reference_pixels": "12576139f5a8f596967c00be2ed75f937037815d1717b49222dd2affbd57bbb5",
+          "test_pixels": "12576139f5a8f596967c00be2ed75f937037815d1717b49222dd2affbd57bbb5"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-005.html",
+              "reference": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6",
+              "test": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-005.html",
+              "reference": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6",
+              "test": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "94a41b59e0b3c463463fe8e664594c8b6edd825c",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-end-006.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-end-ref-006.html",
+          "ref_blob": "365e21fe9ba0fcddb50f6edb4ed77f4955ee91a4",
+          "reference_pixels": "9d3519ec2daecfcef7584c0e75647da004b06114958dae04223dc1223639e5c8",
+          "test_pixels": "9d3519ec2daecfcef7584c0e75647da004b06114958dae04223dc1223639e5c8"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-006.html",
+              "reference": "5e83bceacd93bfd91d160addb34d9b975831980e05f4d278b21a98fb907e01ee",
+              "test": "5e83bceacd93bfd91d160addb34d9b975831980e05f4d278b21a98fb907e01ee"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-006.html",
+              "reference": "5e83bceacd93bfd91d160addb34d9b975831980e05f4d278b21a98fb907e01ee",
+              "test": "5e83bceacd93bfd91d160addb34d9b975831980e05f4d278b21a98fb907e01ee"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "9e1006f7ab5b5743fde9f20b284c13604ae56576",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-end-007.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-end-ref-007.html",
+          "ref_blob": "9b7d51c21084a9e9f93a9c739eeb492d21bb1fe0",
+          "reference_pixels": "12576139f5a8f596967c00be2ed75f937037815d1717b49222dd2affbd57bbb5",
+          "test_pixels": "12576139f5a8f596967c00be2ed75f937037815d1717b49222dd2affbd57bbb5"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-007.html",
+              "reference": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6",
+              "test": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-007.html",
+              "reference": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6",
+              "test": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "2f4b5e4f50c41ab662622726c5a9941ebe2e5d99",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-end-008.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-end-ref-008.html",
+          "ref_blob": "9196a4de3f2314bb60dc2ed6ca5db3dd2916d9b8",
+          "reference_pixels": "35bdde3670bce20f37fd6d6c6880e154645bc2820e50c3e2dad213c4c6c7023b",
+          "test_pixels": "35bdde3670bce20f37fd6d6c6880e154645bc2820e50c3e2dad213c4c6c7023b"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-008.html",
+              "reference": "d67342f338d722465a2167c381875eb52e85f2495f49470ad908b887db151de1",
+              "test": "d67342f338d722465a2167c381875eb52e85f2495f49470ad908b887db151de1"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-end-ref-008.html",
+              "reference": "d67342f338d722465a2167c381875eb52e85f2495f49470ad908b887db151de1",
+              "test": "d67342f338d722465a2167c381875eb52e85f2495f49470ad908b887db151de1"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "88ced38fb591cbae9aeecce1ed045b2ad925ad8a",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-last-010.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+          "ref_blob": "2f26b42723d0e736ef8d01ddc72ec3cc5e69d088",
+          "reference_pixels": "34d64941dc61311fa05cf7e474f43787568954d791ef25f361b507dcd933c7d9",
+          "test_pixels": "34d64941dc61311fa05cf7e474f43787568954d791ef25f361b507dcd933c7d9"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+              "reference": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136",
+              "test": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+              "reference": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136",
+              "test": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "40d288ade328ea91c72d6c7abdff89f98c8139d4",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-last-011.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+          "ref_blob": "2f26b42723d0e736ef8d01ddc72ec3cc5e69d088",
+          "reference_pixels": "34d64941dc61311fa05cf7e474f43787568954d791ef25f361b507dcd933c7d9",
+          "test_pixels": "34d64941dc61311fa05cf7e474f43787568954d791ef25f361b507dcd933c7d9"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+              "reference": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136",
+              "test": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+              "reference": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136",
+              "test": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "83760f81bea467286a9e0b99cf04e93821ff39d5",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-last-015.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/text-align-last-015-ref.html",
+          "ref_blob": "75fc7d22c66b1e3180d08de2208e5b3eff6dec19",
+          "reference_pixels": "17359975ce4037b36a3ff94e011eb764e8dee860cd201cf58d494f8f4cf1f905",
+          "test_pixels": "17359975ce4037b36a3ff94e011eb764e8dee860cd201cf58d494f8f4cf1f905"
+        }
+      ],
+      "native": {
+        "True": {
+          "baseline_agrees": true,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-last-015-ref.html",
+              "reference": "17359975ce4037b36a3ff94e011eb764e8dee860cd201cf58d494f8f4cf1f905",
+              "test": "17359975ce4037b36a3ff94e011eb764e8dee860cd201cf58d494f8f4cf1f905"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "a0d8fa4df92c4b5a1cb1e37cfb1177bcaa71e3f7",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-last-simple.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/text-align-last-simple-ref.html",
+          "ref_blob": "3c8ba2e580ada15ac390743b0bd5eb90f2138d60",
+          "reference_pixels": "26bded4d355961c98fa144679f464ec8074963d3d83979f4291fbdb94da32695",
+          "test_pixels": "26bded4d355961c98fa144679f464ec8074963d3d83979f4291fbdb94da32695"
+        }
+      ],
+      "native": {
+        "True": {
+          "baseline_agrees": true,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/text-align-last-simple-ref.html",
+              "reference": "63903ed6772793753abcf7a7a50eebb16bea28762f485c63510200e5388c7832",
+              "test": "63903ed6772793753abcf7a7a50eebb16bea28762f485c63510200e5388c7832"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "6dabb111fafdcaf2e764b9a208c97341b4f74745",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-last-wins-001.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-last-wins-001-ref.html",
+          "ref_blob": "997d58a79884ac3086426da2a84b992019bfd100",
+          "reference_pixels": "df2a158286b179994aba9345e5d10ef633555d54b6789c877c9e829e6864bfe0",
+          "test_pixels": "df2a158286b179994aba9345e5d10ef633555d54b6789c877c9e829e6864bfe0"
+        }
+      ],
+      "native": {
+        "True": {
+          "baseline_agrees": true,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-last-wins-001-ref.html",
+              "reference": "753f79245feba95dec0b4cf4c16e4e1b78c45594a3abff5fe9508dae17b4e8d2",
+              "test": "753f79245feba95dec0b4cf4c16e4e1b78c45594a3abff5fe9508dae17b4e8d2"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "30f1a07864b073b1d11953be867f17c0e6ef129d",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-start-001.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-start-ref-001.html",
+          "ref_blob": "5d14b17626e26304fcf7d064474d9cb1429f8270",
+          "reference_pixels": "8654e11168b4cdafc7e6f4a21915c04fc688e434bf7704d6796fdef0a37ad2e9",
+          "test_pixels": "8654e11168b4cdafc7e6f4a21915c04fc688e434bf7704d6796fdef0a37ad2e9"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-001.html",
+              "reference": "53e767c90a6e56670ff8d2c4d1b627185d6ab133ff1d989fa137714ed1759a02",
+              "test": "53e767c90a6e56670ff8d2c4d1b627185d6ab133ff1d989fa137714ed1759a02"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-001.html",
+              "reference": "53e767c90a6e56670ff8d2c4d1b627185d6ab133ff1d989fa137714ed1759a02",
+              "test": "53e767c90a6e56670ff8d2c4d1b627185d6ab133ff1d989fa137714ed1759a02"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "3af1130f2c3d582114fed052b597895c5eaa419b",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-start-002.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-start-ref-002.html",
+          "ref_blob": "fc54ede6cc3a3737f0b1ac174587e45e392700b6",
+          "reference_pixels": "97ef2ce954bf7e320cf7f14936f6732e87d88e22812d19c659799d73aa16dabe",
+          "test_pixels": "97ef2ce954bf7e320cf7f14936f6732e87d88e22812d19c659799d73aa16dabe"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-002.html",
+              "reference": "6fc1f0cdd913cc3dd48e900bf51b8f82dac088c864a4601694b896af403723db",
+              "test": "6fc1f0cdd913cc3dd48e900bf51b8f82dac088c864a4601694b896af403723db"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-002.html",
+              "reference": "6fc1f0cdd913cc3dd48e900bf51b8f82dac088c864a4601694b896af403723db",
+              "test": "6fc1f0cdd913cc3dd48e900bf51b8f82dac088c864a4601694b896af403723db"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "27aad6fde678e08b5832b6c15cec331434960d47",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-start-003.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-start-ref-003.html",
+          "ref_blob": "fa5e76a2756721792df51f9540fc873bb1eb70bc",
+          "reference_pixels": "75b08ab6fcc4caad613db35436d07d51f0b7ae1664a053b6d910e557220c4cc1",
+          "test_pixels": "75b08ab6fcc4caad613db35436d07d51f0b7ae1664a053b6d910e557220c4cc1"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-003.html",
+              "reference": "bb3bb40089c15f61e664aa9385f2d4011241c96b9910b2b821cef823c17108ee",
+              "test": "bb3bb40089c15f61e664aa9385f2d4011241c96b9910b2b821cef823c17108ee"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-003.html",
+              "reference": "bb3bb40089c15f61e664aa9385f2d4011241c96b9910b2b821cef823c17108ee",
+              "test": "bb3bb40089c15f61e664aa9385f2d4011241c96b9910b2b821cef823c17108ee"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "9a007f09fb631a965710f35ccee9e3d714f8999e",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-start-004.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-start-ref-004.html",
+          "ref_blob": "1deee0c701f392c3999fa392f0de791e9c174163",
+          "reference_pixels": "25171df5b2c918771d977c269a368359952f21baf1b5daf65f845766fee4a33e",
+          "test_pixels": "25171df5b2c918771d977c269a368359952f21baf1b5daf65f845766fee4a33e"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-004.html",
+              "reference": "55e22d216dd20177188a9d8ce30f718ea62e0b4067d3b0df169c730e5ad130bd",
+              "test": "55e22d216dd20177188a9d8ce30f718ea62e0b4067d3b0df169c730e5ad130bd"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-004.html",
+              "reference": "55e22d216dd20177188a9d8ce30f718ea62e0b4067d3b0df169c730e5ad130bd",
+              "test": "55e22d216dd20177188a9d8ce30f718ea62e0b4067d3b0df169c730e5ad130bd"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "b1e01e3ed934e8e12bed36f86350624684441785",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-start-005.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-start-ref-005.html",
+          "ref_blob": "701845e99334b46c9920c802b3ca5026ec91a831",
+          "reference_pixels": "2b2d478b8105cafd6f0e8888ae83a05ca9937d3eb56a75cc6579df07c7809640",
+          "test_pixels": "2b2d478b8105cafd6f0e8888ae83a05ca9937d3eb56a75cc6579df07c7809640"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-005.html",
+              "reference": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144",
+              "test": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-005.html",
+              "reference": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144",
+              "test": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "37c61154803d7b9c9a7a648fce5e2d9b54f22edf",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-start-006.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-start-ref-006.html",
+          "ref_blob": "914df4654bf2c90e8ef3dfd10e0f48acd211babc",
+          "reference_pixels": "9f186e444974b744038a9aba85ebc46f8f30a438ee6f7ac669f3cfbc1b7f4fae",
+          "test_pixels": "9f186e444974b744038a9aba85ebc46f8f30a438ee6f7ac669f3cfbc1b7f4fae"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-006.html",
+              "reference": "6aeb55a2ba66185727268b35b42b0598a6b853b5e37734169972c3843240381f",
+              "test": "6aeb55a2ba66185727268b35b42b0598a6b853b5e37734169972c3843240381f"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-006.html",
+              "reference": "6aeb55a2ba66185727268b35b42b0598a6b853b5e37734169972c3843240381f",
+              "test": "6aeb55a2ba66185727268b35b42b0598a6b853b5e37734169972c3843240381f"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "b55c7cb7da61c147ba8b5a944c7da2c5f9d72368",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-start-007.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-start-ref-007.html",
+          "ref_blob": "62cca9b99ce0152908db65d61a55d17129e87d06",
+          "reference_pixels": "2b2d478b8105cafd6f0e8888ae83a05ca9937d3eb56a75cc6579df07c7809640",
+          "test_pixels": "2b2d478b8105cafd6f0e8888ae83a05ca9937d3eb56a75cc6579df07c7809640"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-007.html",
+              "reference": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144",
+              "test": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-007.html",
+              "reference": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144",
+              "test": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "f79c10947c766665f462810f74e2150432bdec1d",
+      "verified": true
+    },
+    "css/css-text/text-align/text-align-start-008.html": {
+      "chromium": [
+        {
+          "agrees": true,
+          "operator": "match",
+          "ref": "css/css-text/text-align/reference/text-align-start-ref-008.html",
+          "ref_blob": "1b09404b2fe2aeef4bc6a9fe8cba29b6af18c4cc",
+          "reference_pixels": "d1d4dbfed4d25254f65b88c46ccb9c3013a411daff156b6d58255e7a8f4c221a",
+          "test_pixels": "d1d4dbfed4d25254f65b88c46ccb9c3013a411daff156b6d58255e7a8f4c221a"
+        }
+      ],
+      "native": {
+        "False": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-008.html",
+              "reference": "bbb9385d3141be4a55e67ca2c8ebf108b26d39d30fc0150b901695f91d95b463",
+              "test": "bbb9385d3141be4a55e67ca2c8ebf108b26d39d30fc0150b901695f91d95b463"
+            }
+          ]
+        },
+        "True": {
+          "baseline_agrees": false,
+          "candidate": [
+            {
+              "agrees": true,
+              "ref": "css/css-text/text-align/reference/text-align-start-ref-008.html",
+              "reference": "bbb9385d3141be4a55e67ca2c8ebf108b26d39d30fc0150b901695f91d95b463",
+              "test": "bbb9385d3141be4a55e67ca2c8ebf108b26d39d30fc0150b901695f91d95b463"
+            }
+          ]
+        }
+      },
+      "profiles_verified": [
+        false,
+        true
+      ],
+      "routes_denied": [],
+      "test_blob": "81ff886f751bf46c96c511f921e5a2acae733e85",
+      "verified": true
+    }
+  },
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "denominator": 40514,
+  "excluded": [
+    [
+      "css/css-text/text-align/text-align-match-parent-02.html",
+      "non-closed-static-source"
+    ],
+    [
+      "css/css-text/text-align/text-align-match-parent-03.html",
+      "non-closed-static-source"
+    ],
+    [
+      "css/css-text/text-align/text-align-match-parent-04.html",
+      "non-closed-static-source"
+    ]
+  ],
+  "native": {
+    "css/css-text/text-align/text-align-006.html": {
+      "False": {
+        "baseline_agrees": true,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-006-ref.html",
+            "reference": "959a6738caf485a515b459bfb7f2f384bfd949a17503e5bbbd0566d2517fb393",
+            "test": "959a6738caf485a515b459bfb7f2f384bfd949a17503e5bbbd0566d2517fb393"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": true,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-006-ref.html",
+            "reference": "959a6738caf485a515b459bfb7f2f384bfd949a17503e5bbbd0566d2517fb393",
+            "test": "959a6738caf485a515b459bfb7f2f384bfd949a17503e5bbbd0566d2517fb393"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-007.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-007-ref.html",
+            "reference": "d8efd8ac0bd08b9e45fe4a2c1cf9d6c22e136147089c9974b05a091788799f03",
+            "test": "d8efd8ac0bd08b9e45fe4a2c1cf9d6c22e136147089c9974b05a091788799f03"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-007-ref.html",
+            "reference": "d8efd8ac0bd08b9e45fe4a2c1cf9d6c22e136147089c9974b05a091788799f03",
+            "test": "d8efd8ac0bd08b9e45fe4a2c1cf9d6c22e136147089c9974b05a091788799f03"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-end-001.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-001.html",
+            "reference": "d6a98ef7a8fbe6dc87b1de810be3f7626bfd71304d6fdfd7d0d3b9e3514a53fa",
+            "test": "d6a98ef7a8fbe6dc87b1de810be3f7626bfd71304d6fdfd7d0d3b9e3514a53fa"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-001.html",
+            "reference": "d6a98ef7a8fbe6dc87b1de810be3f7626bfd71304d6fdfd7d0d3b9e3514a53fa",
+            "test": "d6a98ef7a8fbe6dc87b1de810be3f7626bfd71304d6fdfd7d0d3b9e3514a53fa"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-end-002.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-002.html",
+            "reference": "b828fdcb012b4f386f7578fa4e42b3b133e8ac7b58a126102112fe207254964a",
+            "test": "b828fdcb012b4f386f7578fa4e42b3b133e8ac7b58a126102112fe207254964a"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-002.html",
+            "reference": "b828fdcb012b4f386f7578fa4e42b3b133e8ac7b58a126102112fe207254964a",
+            "test": "b828fdcb012b4f386f7578fa4e42b3b133e8ac7b58a126102112fe207254964a"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-end-003.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-003.html",
+            "reference": "42a24954edf0dcd1e59bfb16b7c5a00280a7d3a7c7e5eccfc7c97050a28bea7c",
+            "test": "42a24954edf0dcd1e59bfb16b7c5a00280a7d3a7c7e5eccfc7c97050a28bea7c"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-003.html",
+            "reference": "42a24954edf0dcd1e59bfb16b7c5a00280a7d3a7c7e5eccfc7c97050a28bea7c",
+            "test": "42a24954edf0dcd1e59bfb16b7c5a00280a7d3a7c7e5eccfc7c97050a28bea7c"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-end-004.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-004.html",
+            "reference": "7fa0c948f4d860fdc3f7311bf8a5f48df5b35a9d170b2ee9b837a9c3a5baf50e",
+            "test": "7fa0c948f4d860fdc3f7311bf8a5f48df5b35a9d170b2ee9b837a9c3a5baf50e"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-004.html",
+            "reference": "7fa0c948f4d860fdc3f7311bf8a5f48df5b35a9d170b2ee9b837a9c3a5baf50e",
+            "test": "7fa0c948f4d860fdc3f7311bf8a5f48df5b35a9d170b2ee9b837a9c3a5baf50e"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-end-005.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-005.html",
+            "reference": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6",
+            "test": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-005.html",
+            "reference": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6",
+            "test": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-end-006.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-006.html",
+            "reference": "5e83bceacd93bfd91d160addb34d9b975831980e05f4d278b21a98fb907e01ee",
+            "test": "5e83bceacd93bfd91d160addb34d9b975831980e05f4d278b21a98fb907e01ee"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-006.html",
+            "reference": "5e83bceacd93bfd91d160addb34d9b975831980e05f4d278b21a98fb907e01ee",
+            "test": "5e83bceacd93bfd91d160addb34d9b975831980e05f4d278b21a98fb907e01ee"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-end-007.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-007.html",
+            "reference": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6",
+            "test": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-007.html",
+            "reference": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6",
+            "test": "f562cd3b81968294ec43b8eecc6ae8cc6233b2687c8569c77d09baa59f5dc8f6"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-end-008.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-008.html",
+            "reference": "d67342f338d722465a2167c381875eb52e85f2495f49470ad908b887db151de1",
+            "test": "d67342f338d722465a2167c381875eb52e85f2495f49470ad908b887db151de1"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-end-ref-008.html",
+            "reference": "d67342f338d722465a2167c381875eb52e85f2495f49470ad908b887db151de1",
+            "test": "d67342f338d722465a2167c381875eb52e85f2495f49470ad908b887db151de1"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-last-010.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+            "reference": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136",
+            "test": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+            "reference": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136",
+            "test": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-last-011.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+            "reference": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136",
+            "test": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-last-010-ref.html",
+            "reference": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136",
+            "test": "44da44d6ae13d7692e041329e545321cd2a52f36ac8d4108aa824ca116e83136"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-last-015.html": {
+      "True": {
+        "baseline_agrees": true,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-last-015-ref.html",
+            "reference": "17359975ce4037b36a3ff94e011eb764e8dee860cd201cf58d494f8f4cf1f905",
+            "test": "17359975ce4037b36a3ff94e011eb764e8dee860cd201cf58d494f8f4cf1f905"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-last-simple.html": {
+      "True": {
+        "baseline_agrees": true,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/text-align-last-simple-ref.html",
+            "reference": "63903ed6772793753abcf7a7a50eebb16bea28762f485c63510200e5388c7832",
+            "test": "63903ed6772793753abcf7a7a50eebb16bea28762f485c63510200e5388c7832"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-last-wins-001.html": {
+      "True": {
+        "baseline_agrees": true,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-last-wins-001-ref.html",
+            "reference": "753f79245feba95dec0b4cf4c16e4e1b78c45594a3abff5fe9508dae17b4e8d2",
+            "test": "753f79245feba95dec0b4cf4c16e4e1b78c45594a3abff5fe9508dae17b4e8d2"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-start-001.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-001.html",
+            "reference": "53e767c90a6e56670ff8d2c4d1b627185d6ab133ff1d989fa137714ed1759a02",
+            "test": "53e767c90a6e56670ff8d2c4d1b627185d6ab133ff1d989fa137714ed1759a02"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-001.html",
+            "reference": "53e767c90a6e56670ff8d2c4d1b627185d6ab133ff1d989fa137714ed1759a02",
+            "test": "53e767c90a6e56670ff8d2c4d1b627185d6ab133ff1d989fa137714ed1759a02"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-start-002.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-002.html",
+            "reference": "6fc1f0cdd913cc3dd48e900bf51b8f82dac088c864a4601694b896af403723db",
+            "test": "6fc1f0cdd913cc3dd48e900bf51b8f82dac088c864a4601694b896af403723db"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-002.html",
+            "reference": "6fc1f0cdd913cc3dd48e900bf51b8f82dac088c864a4601694b896af403723db",
+            "test": "6fc1f0cdd913cc3dd48e900bf51b8f82dac088c864a4601694b896af403723db"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-start-003.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-003.html",
+            "reference": "bb3bb40089c15f61e664aa9385f2d4011241c96b9910b2b821cef823c17108ee",
+            "test": "bb3bb40089c15f61e664aa9385f2d4011241c96b9910b2b821cef823c17108ee"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-003.html",
+            "reference": "bb3bb40089c15f61e664aa9385f2d4011241c96b9910b2b821cef823c17108ee",
+            "test": "bb3bb40089c15f61e664aa9385f2d4011241c96b9910b2b821cef823c17108ee"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-start-004.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-004.html",
+            "reference": "55e22d216dd20177188a9d8ce30f718ea62e0b4067d3b0df169c730e5ad130bd",
+            "test": "55e22d216dd20177188a9d8ce30f718ea62e0b4067d3b0df169c730e5ad130bd"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-004.html",
+            "reference": "55e22d216dd20177188a9d8ce30f718ea62e0b4067d3b0df169c730e5ad130bd",
+            "test": "55e22d216dd20177188a9d8ce30f718ea62e0b4067d3b0df169c730e5ad130bd"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-start-005.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-005.html",
+            "reference": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144",
+            "test": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-005.html",
+            "reference": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144",
+            "test": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-start-006.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-006.html",
+            "reference": "6aeb55a2ba66185727268b35b42b0598a6b853b5e37734169972c3843240381f",
+            "test": "6aeb55a2ba66185727268b35b42b0598a6b853b5e37734169972c3843240381f"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-006.html",
+            "reference": "6aeb55a2ba66185727268b35b42b0598a6b853b5e37734169972c3843240381f",
+            "test": "6aeb55a2ba66185727268b35b42b0598a6b853b5e37734169972c3843240381f"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-start-007.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-007.html",
+            "reference": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144",
+            "test": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-007.html",
+            "reference": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144",
+            "test": "08536a731e86870d44ccc21d75bf1078b3c84897610a3faad58b611e31481144"
+          }
+        ]
+      }
+    },
+    "css/css-text/text-align/text-align-start-008.html": {
+      "False": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-008.html",
+            "reference": "bbb9385d3141be4a55e67ca2c8ebf108b26d39d30fc0150b901695f91d95b463",
+            "test": "bbb9385d3141be4a55e67ca2c8ebf108b26d39d30fc0150b901695f91d95b463"
+          }
+        ]
+      },
+      "True": {
+        "baseline_agrees": false,
+        "candidate": [
+          {
+            "agrees": true,
+            "ref": "css/css-text/text-align/reference/text-align-start-ref-008.html",
+            "reference": "bbb9385d3141be4a55e67ca2c8ebf108b26d39d30fc0150b901695f91d95b463",
+            "test": "bbb9385d3141be4a55e67ca2c8ebf108b26d39d30fc0150b901695f91d95b463"
+          }
+        ]
+      }
+    }
+  },
+  "native_sha256": "742352fdc97ab6fd80b3556feefa46b3f5b73637d2d8d23cd5219618defe7a86",
+  "new_verified_ids": [
+    "/css/css-text/text-align/text-align-007.html",
+    "/css/css-text/text-align/text-align-end-001.html",
+    "/css/css-text/text-align/text-align-end-002.html",
+    "/css/css-text/text-align/text-align-end-003.html",
+    "/css/css-text/text-align/text-align-end-004.html",
+    "/css/css-text/text-align/text-align-end-005.html",
+    "/css/css-text/text-align/text-align-end-006.html",
+    "/css/css-text/text-align/text-align-end-007.html",
+    "/css/css-text/text-align/text-align-end-008.html",
+    "/css/css-text/text-align/text-align-last-010.html",
+    "/css/css-text/text-align/text-align-last-011.html",
+    "/css/css-text/text-align/text-align-start-001.html",
+    "/css/css-text/text-align/text-align-start-002.html",
+    "/css/css-text/text-align/text-align-start-003.html",
+    "/css/css-text/text-align/text-align-start-004.html",
+    "/css/css-text/text-align/text-align-start-005.html",
+    "/css/css-text/text-align/text-align-start-006.html",
+    "/css/css-text/text-align/text-align-start-007.html",
+    "/css/css-text/text-align/text-align-start-008.html"
+  ],
+  "prior_sha256": "aef5850cd7069e453630c1f6fb50ff4185a0dae420ebe329e275e0876004dd9a",
+  "revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "static_roster_count": 88,
+  "viewport": [
+    800,
+    600
+  ]
+}

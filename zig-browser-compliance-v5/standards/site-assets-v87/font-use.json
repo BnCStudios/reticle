@@ -1,0 +1,733 @@
+{
+  "schema": 1,
+  "scope": "Historical HTML/CSS sha-pinned; font bytes retrieved directly, no historical response SHA. Only supplied original-response bodies over offline Chromium routing. Page scripts disabled. No claiming render parity or Zig support.",
+  "results": [
+    {
+      "url": "https://www.mozilla.org/en-US/",
+      "without_retrieved_fonts": {
+        "url": "https://www.mozilla.org/en-US/",
+        "png_sha256": "5f8861617bdfcbc80f47a8bfbf0147c353790e89a6f6106a112b78ec33a120bf",
+        "font_requests": [
+          {
+            "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-headline/MozillaHeadline-SemiBold.bccc6c46c123.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Bold.4af7ce689fd6.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Regular.71c103450d6d.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-SemiBold.b126cc23eddf.woff2",
+            "fulfilled": false
+          }
+        ],
+        "blocked_nonfont_requests": 35,
+        "css_fonts": [
+          {
+            "family": "Mozilla Headline",
+            "weight": "600",
+            "style": "normal",
+            "status": "error"
+          },
+          {
+            "family": "Mozilla Text",
+            "weight": "400",
+            "style": "normal",
+            "status": "error"
+          },
+          {
+            "family": "Mozilla Text",
+            "weight": "600",
+            "style": "normal",
+            "status": "error"
+          },
+          {
+            "family": "Mozilla Text",
+            "weight": "700",
+            "style": "normal",
+            "status": "error"
+          }
+        ],
+        "witnesses": [
+          {
+            "selector": "body:nth-child(2) > aside:nth-child(3) > button:nth-child(2)",
+            "tag": "button",
+            "fontFamily": "\"Mozilla Text\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "400",
+            "fontStyle": "normal",
+            "rectPx64": [
+              79360,
+              896,
+              1536,
+              1536
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Liberation Sans",
+                "postScriptName": "LiberationSans",
+                "isCustomFont": false,
+                "glyphCount": 5
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(5) > main:nth-child(1) > div:nth-child(1) > section:nth-child(1) > div:nth-child(2) > h1:nth-child(1)",
+            "tag": "h1",
+            "fontFamily": "\"Mozilla Headline\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              8170,
+              13856,
+              45675,
+              10240
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Liberation Sans",
+                "postScriptName": "LiberationSans-Bold",
+                "isCustomFont": false,
+                "glyphCount": 17
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(5) > main:nth-child(1) > div:nth-child(1) > section:nth-child(1) > div:nth-child(2) > p:nth-child(2)",
+            "tag": "p",
+            "fontFamily": "\"Mozilla Text\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "400",
+            "fontStyle": "normal",
+            "rectPx64": [
+              8170,
+              25120,
+              45675,
+              3840
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Liberation Sans",
+                "postScriptName": "LiberationSans",
+                "isCustomFont": false,
+                "glyphCount": 92
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(5) > main:nth-child(1) > div:nth-child(1) > section:nth-child(1) > div:nth-child(2) > p:nth-child(3) > a:nth-child(1)",
+            "tag": "a",
+            "fontFamily": "\"Mozilla Headline\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              8170,
+              32992,
+              11010,
+              1728
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Liberation Sans",
+                "postScriptName": "LiberationSans-Bold",
+                "isCustomFont": false,
+                "glyphCount": 14
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(5) > main:nth-child(1) > div:nth-child(3) > section:nth-child(1) > header:nth-child(1) > h2:nth-child(1)",
+            "tag": "h2",
+            "fontFamily": "\"Mozilla Headline\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              1536,
+              49721,
+              78848,
+              3714
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Liberation Sans",
+                "postScriptName": "LiberationSans-Bold",
+                "isCustomFont": false,
+                "glyphCount": 23
+              }
+            ]
+          }
+        ]
+      },
+      "with_retrieved_fonts": {
+        "url": "https://www.mozilla.org/en-US/",
+        "png_sha256": "f75293949dc4f9e56caad28348bcd685646e5ae4c51a9fcba8a6e0f99851f932",
+        "font_requests": [
+          {
+            "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-headline/MozillaHeadline-SemiBold.bccc6c46c123.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Bold.4af7ce689fd6.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Regular.71c103450d6d.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-SemiBold.b126cc23eddf.woff2",
+            "fulfilled": true
+          }
+        ],
+        "blocked_nonfont_requests": 35,
+        "css_fonts": [
+          {
+            "family": "Mozilla Headline",
+            "weight": "600",
+            "style": "normal",
+            "status": "loaded"
+          },
+          {
+            "family": "Mozilla Text",
+            "weight": "400",
+            "style": "normal",
+            "status": "loaded"
+          },
+          {
+            "family": "Mozilla Text",
+            "weight": "600",
+            "style": "normal",
+            "status": "loaded"
+          },
+          {
+            "family": "Mozilla Text",
+            "weight": "700",
+            "style": "normal",
+            "status": "loaded"
+          }
+        ],
+        "witnesses": [
+          {
+            "selector": "body:nth-child(2) > aside:nth-child(3) > button:nth-child(2)",
+            "tag": "button",
+            "fontFamily": "\"Mozilla Text\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "400",
+            "fontStyle": "normal",
+            "rectPx64": [
+              79360,
+              896,
+              1536,
+              1536
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Mozilla Text",
+                "postScriptName": "MozillaText-Regular",
+                "isCustomFont": true,
+                "glyphCount": 5
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(5) > main:nth-child(1) > div:nth-child(1) > section:nth-child(1) > div:nth-child(2) > h1:nth-child(1)",
+            "tag": "h1",
+            "fontFamily": "\"Mozilla Headline\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              8170,
+              13856,
+              45675,
+              5120
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Mozilla Headline SemiBold",
+                "postScriptName": "MozillaHeadline-SemiBold",
+                "isCustomFont": true,
+                "glyphCount": 18
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(5) > main:nth-child(1) > div:nth-child(1) > section:nth-child(1) > div:nth-child(2) > p:nth-child(2)",
+            "tag": "p",
+            "fontFamily": "\"Mozilla Text\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "400",
+            "fontStyle": "normal",
+            "rectPx64": [
+              8170,
+              20000,
+              45675,
+              3840
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Mozilla Text",
+                "postScriptName": "MozillaText-Regular",
+                "isCustomFont": true,
+                "glyphCount": 91
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(5) > main:nth-child(1) > div:nth-child(1) > section:nth-child(1) > div:nth-child(2) > p:nth-child(3) > a:nth-child(1)",
+            "tag": "a",
+            "fontFamily": "\"Mozilla Headline\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              8170,
+              27808,
+              10944,
+              1856
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Mozilla Headline SemiBold",
+                "postScriptName": "MozillaHeadline-SemiBold",
+                "isCustomFont": true,
+                "glyphCount": 14
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(5) > main:nth-child(1) > div:nth-child(3) > section:nth-child(1) > header:nth-child(1) > h2:nth-child(1)",
+            "tag": "h2",
+            "fontFamily": "\"Mozilla Headline\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              1536,
+              44601,
+              78848,
+              3850
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Mozilla Headline SemiBold",
+                "postScriptName": "MozillaHeadline-SemiBold",
+                "isCustomFont": true,
+                "glyphCount": 23
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(5) > main:nth-child(1) > div:nth-child(3) > section:nth-child(1) > header:nth-child(1) > p:nth-child(2)",
+            "tag": "p",
+            "fontFamily": "\"Mozilla Text\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif",
+            "fontWeight": "500",
+            "fontStyle": "normal",
+            "rectPx64": [
+              1536,
+              49475,
+              78848,
+              1920
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Mozilla Text",
+                "postScriptName": "MozillaText-Regular",
+                "isCustomFont": true,
+                "glyphCount": 104
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "url": "https://react.dev/",
+      "without_retrieved_fonts": {
+        "url": "https://react.dev/",
+        "png_sha256": "41c6ba49c20ef1c9ebe6352d50482b601612c72549a728681dce301d1dfa01a1",
+        "font_requests": [
+          {
+            "url": "https://react.dev/fonts/Optimistic_Display_W_Bd.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Display_W_Md.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Display_W_SBd.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Text_W_Bd.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Text_W_It.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Text_W_Md.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Text_W_Rg.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://react.dev/fonts/Source-Code-Pro-Bold.woff2",
+            "fulfilled": false
+          },
+          {
+            "url": "https://react.dev/fonts/Source-Code-Pro-Regular.woff2",
+            "fulfilled": false
+          }
+        ],
+        "blocked_nonfont_requests": 44,
+        "css_fonts": [
+          {
+            "family": "Source Code Pro",
+            "weight": "400",
+            "style": "normal",
+            "status": "error"
+          },
+          {
+            "family": "Optimistic Display",
+            "weight": "500",
+            "style": "normal",
+            "status": "error"
+          },
+          {
+            "family": "Optimistic Display",
+            "weight": "600",
+            "style": "normal",
+            "status": "error"
+          },
+          {
+            "family": "Optimistic Text",
+            "weight": "400",
+            "style": "normal",
+            "status": "error"
+          },
+          {
+            "family": "Optimistic Text",
+            "weight": "400",
+            "style": "italic",
+            "status": "error"
+          },
+          {
+            "family": "Optimistic Text",
+            "weight": "500",
+            "style": "normal",
+            "status": "error"
+          },
+          {
+            "family": "Optimistic Text",
+            "weight": "700",
+            "style": "normal",
+            "status": "error"
+          }
+        ],
+        "witnesses": [
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(2) > nav:nth-child(1) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
+            "tag": "button",
+            "fontFamily": "\"Optimistic Text\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "500",
+            "fontStyle": "normal",
+            "rectPx64": [
+              7194,
+              768,
+              40107,
+              2560
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Noto Sans",
+                "postScriptName": "NotoSans-Regular",
+                "isCustomFont": false,
+                "glyphCount": 6
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(3) > main:nth-child(1) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > h1:nth-child(3)",
+            "tag": "h1",
+            "fontFamily": "\"Optimistic Display\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              36295,
+              18483,
+              9329,
+              4576
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Noto Sans",
+                "postScriptName": "NotoSans-Bold",
+                "isCustomFont": false,
+                "glyphCount": 5
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(3) > main:nth-child(1) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > p:nth-child(4)",
+            "tag": "p",
+            "fontFamily": "\"Optimistic Display\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "400",
+            "fontStyle": "normal",
+            "rectPx64": [
+              19176,
+              23059,
+              43568,
+              3328
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Noto Sans",
+                "postScriptName": "NotoSans-Regular",
+                "isCustomFont": false,
+                "glyphCount": 46
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(3) > main:nth-child(1) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(5) > a:nth-child(1)",
+            "tag": "a",
+            "fontFamily": "\"Optimistic Text\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "700",
+            "fontStyle": "normal",
+            "rectPx64": [
+              30604,
+              27667,
+              9529,
+              3032
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Noto Sans",
+                "postScriptName": "NotoSans-Bold",
+                "isCustomFont": false,
+                "glyphCount": 11
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(3) > main:nth-child(1) > article:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > h2:nth-child(1)",
+            "tag": "h2",
+            "fontFamily": "\"Optimistic Display\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              22528,
+              46123,
+              36864,
+              7654
+            ],
+            "glyphFonts": [
+              {
+                "familyName": "Noto Sans",
+                "postScriptName": "NotoSans-Bold",
+                "isCustomFont": false,
+                "glyphCount": 37
+              }
+            ]
+          }
+        ]
+      },
+      "with_retrieved_fonts": {
+        "url": "https://react.dev/",
+        "png_sha256": "f26c7402c3819e73a87d630dfa8ee24ccf105f012e7864d6b72ec0942ba5a465",
+        "font_requests": [
+          {
+            "url": "https://react.dev/fonts/Optimistic_Display_W_Bd.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Display_W_Md.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Display_W_SBd.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Text_W_Bd.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Text_W_It.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Text_W_Md.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://react.dev/fonts/Optimistic_Text_W_Rg.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://react.dev/fonts/Source-Code-Pro-Bold.woff2",
+            "fulfilled": true
+          },
+          {
+            "url": "https://react.dev/fonts/Source-Code-Pro-Regular.woff2",
+            "fulfilled": true
+          }
+        ],
+        "blocked_nonfont_requests": 44,
+        "css_fonts": [
+          {
+            "family": "Source Code Pro",
+            "weight": "400",
+            "style": "normal",
+            "status": "loaded"
+          },
+          {
+            "family": "Optimistic Display",
+            "weight": "500",
+            "style": "normal",
+            "status": "loaded"
+          },
+          {
+            "family": "Optimistic Display",
+            "weight": "600",
+            "style": "normal",
+            "status": "loaded"
+          },
+          {
+            "family": "Optimistic Text",
+            "weight": "400",
+            "style": "normal",
+            "status": "loaded"
+          },
+          {
+            "family": "Optimistic Text",
+            "weight": "400",
+            "style": "italic",
+            "status": "loaded"
+          },
+          {
+            "family": "Optimistic Text",
+            "weight": "500",
+            "style": "normal",
+            "status": "loaded"
+          },
+          {
+            "family": "Optimistic Text",
+            "weight": "700",
+            "style": "normal",
+            "status": "loaded"
+          }
+        ],
+        "witnesses": [
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(2) > nav:nth-child(1) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
+            "tag": "button",
+            "fontFamily": "\"Optimistic Text\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "500",
+            "fontStyle": "normal",
+            "rectPx64": [
+              7168,
+              768,
+              39424,
+              2560
+            ],
+            "glyphFonts": [
+              {
+                "familyName": ".\u007f",
+                "postScriptName": "\u00e5\u00bd\u00bf",
+                "isCustomFont": true,
+                "glyphCount": 6
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(3) > main:nth-child(1) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > h1:nth-child(3)",
+            "tag": "h1",
+            "fontFamily": "\"Optimistic Display\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              36320,
+              18483,
+              9280,
+              4576
+            ],
+            "glyphFonts": [
+              {
+                "familyName": ".\u007f",
+                "postScriptName": "\u00e5\u00bd\u00bf",
+                "isCustomFont": true,
+                "glyphCount": 5
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(3) > main:nth-child(1) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > p:nth-child(4)",
+            "tag": "p",
+            "fontFamily": "\"Optimistic Display\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "400",
+            "fontStyle": "normal",
+            "rectPx64": [
+              19296,
+              23059,
+              43328,
+              3328
+            ],
+            "glyphFonts": [
+              {
+                "familyName": ".\u007f",
+                "postScriptName": "\u00e5\u00bd\u00bf",
+                "isCustomFont": true,
+                "glyphCount": 46
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(3) > main:nth-child(1) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(5) > a:nth-child(1)",
+            "tag": "a",
+            "fontFamily": "\"Optimistic Text\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "700",
+            "fontStyle": "normal",
+            "rectPx64": [
+              30496,
+              27667,
+              9600,
+              3032
+            ],
+            "glyphFonts": [
+              {
+                "familyName": ".\u007f",
+                "postScriptName": "\u00e5\u00bd\u00bf",
+                "isCustomFont": true,
+                "glyphCount": 11
+              }
+            ]
+          },
+          {
+            "selector": "body:nth-child(2) > div:nth-child(32) > div:nth-child(3) > main:nth-child(1) > article:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > h2:nth-child(1)",
+            "tag": "h2",
+            "fontFamily": "\"Optimistic Display\", -apple-system, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+            "fontWeight": "600",
+            "fontStyle": "normal",
+            "rectPx64": [
+              22528,
+              46123,
+              36864,
+              7654
+            ],
+            "glyphFonts": [
+              {
+                "familyName": ".\u007f",
+                "postScriptName": "\u00e5\u00bd\u00bf",
+                "isCustomFont": true,
+                "glyphCount": 37
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

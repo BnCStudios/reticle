@@ -74,8 +74,7 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
         if (loader != null or prefs.recovered_static_html) return error.InvalidStageTree;
         try static_xhtml.prepare(allocator, source, options, prefs, receipt orelse return error.InvalidStageTree, page);
     } else if (prefs.recovered_static_html) {
-        if (loader != null) return error.UnsupportedRecoveredExternalResource;
-        try recovered.prepare(allocator, source, options, prefs, receipt orelse return error.InvalidStageTree, page);
+        try recovered.prepareWithCapture(allocator, source, options, prefs, loader, receipt orelse return error.InvalidStageTree, page);
     } else try intake.buildWithPreferences(allocator, source, options, prefs, loader, receipt, page);
     // The named standards fixture models a browser's opaque default canvas,
     // not the legacy prototype's tinted paper. Explicit and propagated ink
@@ -155,7 +154,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             if (page.hit(rect.x, hit_y) != box.id) return error.InconsistentHit;
             const identity = if (identities) |resolver| resolver.lookup(resolver.state, item.source_node) else null;
             if (identities == null or identity != null) {
-                actions[action_count] = .{ .id = box.id, .name = label, .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .href = page.navigationHref(box_index) };
+                actions[action_count] = .{ .id = box.id, .name = page.actionName(box_index, label), .rect = rect, .key = identity, .vertical_64 = box.visible_precise, .href = page.navigationHref(box_index) };
                 action_count += 1;
             }
         }
@@ -193,18 +192,21 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                     const h = v.height_64 -| ((top + bottom) * unit);
                     const w = box.rect.width -| (left + right);
                     if (w != 0 and h != 0) {
-                        // An inset hole is erased when either dimension is
-                        // fully covered by the two opposite spread edges.
                         const width_px64 = if (box.horizontal) |horiz| horiz.width_px64 -| ((left + right) * unit) else w * unit;
-                        if (shadow.spread * 2 * unit < width_px64 and shadow.spread * 2 * unit < h)
-                            return error.UnsupportedInsetShadowPartialCoverage;
-                        const inside: layout.VerticalGeometry = .{ .y_64 = v.y_64 + top * unit, .height_64 = h };
-                        const region = inside.toRect(box.rect.x + left, w);
-                        if (layout.clipVertical(region, inside.optional(), options.height, options.scroll_y)) |shadow_clip| {
-                            const fill = if (shadow.color.a == 255) shadow.color else compositeStockOpaqueShadow(shadow.color, item.background_color) orelse
-                                return error.UnsupportedInsetShadowBackdrop;
-                            decorated = decorated or shadow_clip.precise != null;
-                            try instances.pushVerticalRect(shadow_clip.rect, shadow_clip.precise, colorOf(fill), box.id);
+                        const full_legacy = shadow.x == 0 and shadow.y == 0 and
+                            (shadow.spread * 2 * unit >= width_px64 or shadow.spread * 2 * unit >= h);
+                        const fill = if (shadow.color.a == 255) shadow.color else compositeStockOpaqueShadow(shadow.color, item.background_color) orelse
+                            return error.UnsupportedInsetShadowBackdrop;
+                        if (full_legacy) {
+                            const inside: layout.VerticalGeometry = .{ .y_64 = v.y_64 + top * unit, .height_64 = h };
+                            const region = inside.toRect(box.rect.x + left, w);
+                            if (layout.clipVertical(region, inside.optional(), options.height, options.scroll_y)) |shadow_clip| {
+                                decorated = decorated or shadow_clip.precise != null;
+                                try instances.pushVerticalRect(shadow_clip.rect, shadow_clip.precise, colorOf(fill), box.id);
+                            }
+                        } else {
+                            if (box.horizontal != null) return error.UnsupportedInsetShadowPartialCoverage;
+                            decorated = (try paintInsetBands(&instances, box.id, box.rect.x + left, v.y_64 + top * unit, w, h, shadow, fill, options)) or decorated;
                         }
                     }
                 }
@@ -224,6 +226,18 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 } else try paintBorder(&instances, box.rect, item.border_width, options, border, box.id);
             }
         }
+        if (page.svg_graphics[box_index]) |graphic| if (graphic.count != 0) {
+            if (box.visible == null or box.horizontal != null or box.continuations != null or box.actionable)
+                return error.UnsupportedSvgGeometry;
+            try addEvent(&events, allocator, instances.count, .{ .svg = .{
+                .graphic = graphic,
+                .page = page,
+                .rect = box.rect,
+                .vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect),
+                .scroll_y = options.scroll_y,
+            } });
+            decorated = true;
+        };
         if (item.column_rule) |rule| {
             if (box.column_decoration) |columns| {
                 const vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
@@ -391,7 +405,15 @@ const PaintPoint = struct { x: i64, y: i64 };
 const PaintEdge = struct { width: u32, color: [4]f32 };
 const BorderPolygon = struct { points: [4]PaintPoint, color: [4]f32 };
 const Underline = struct { x_64: u32, y: i64, width_64: u32, thickness: u32, color: [4]f32 };
+const SvgPaint = struct {
+    graphic: intake.SvgGraphic,
+    page: *const intake.Frame,
+    rect: layout.Rect,
+    vertical: layout.VerticalGeometry,
+    scroll_y: u32,
+};
 const PaintMaterial = union(enum) {
+    svg: SvgPaint,
     glyph: OutlinePlacement,
     border: BorderPolygon,
     rounded: RoundedPaint,
@@ -475,6 +497,39 @@ fn addRounded(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, 
     if (!contour.nonempty()) return;
     try addEvent(events, allocator, index, .{ .rounded = .{ .outer = contour, .inner = if (hole) |p| if (p.nonempty()) p else null else null, .color = color } });
 }
+/// Difference of the padding rectangle and its offset, spread-adjusted
+/// hole. The four stripes do not overlap, even under a translucent tint.
+fn paintInsetBands(instances: *PaintQueue, id: u32, x: u32, y_64: u32, width: u32, height_64: u32, shadow: @FieldType(cascade.BoxShadow, "inset"), fill: cascade.Color, options: layout.Options) !bool {
+    const unit = layout.subpixels_per_px;
+    const wide: i64 = width;
+    const high: i64 = height_64;
+    const shift_x: i64 = shadow.x;
+    const shift_y: i64 = @as(i64, shadow.y) * unit;
+    const spread: i64 = shadow.spread;
+    const l: u32 = @intCast(std.math.clamp(shift_x + spread, 0, wide));
+    const r: u32 = @intCast(std.math.clamp(wide + shift_x - spread, l, wide));
+    const t: u32 = @intCast(std.math.clamp(shift_y + spread * unit, 0, high));
+    const b: u32 = @intCast(std.math.clamp(high + shift_y - spread * unit, t, high));
+    const Band = struct { x: u32, y: u32, width: u32, height: u32 };
+    const bands: [4]Band = if (l == r or t == b) .{
+        .{ .x = 0, .y = 0, .width = width, .height = height_64 }, .{ .x = 0, .y = 0, .width = 0, .height = 0 }, .{ .x = 0, .y = 0, .width = 0, .height = 0 }, .{ .x = 0, .y = 0, .width = 0, .height = 0 },
+    } else .{
+        .{ .x = 0, .y = 0, .width = width, .height = t }, .{ .x = 0, .y = b, .width = width, .height = height_64 - b },
+        .{ .x = 0, .y = t, .width = l, .height = b - t }, .{ .x = r, .y = t, .width = width - r, .height = b - t },
+    };
+    var precise = false;
+    for (bands) |band| {
+        if (band.width == 0 or band.height == 0) continue;
+        const vertical: layout.VerticalGeometry = .{ .y_64 = y_64 + band.y, .height_64 = band.height };
+        const region = vertical.toRect(x + band.x, band.width);
+        if (layout.clipVertical(region, vertical.optional(), options.height, options.scroll_y)) |clip| {
+            precise = precise or clip.precise != null;
+            try instances.pushVerticalRect(clip.rect, clip.precise, colorOf(fill), id);
+        }
+    }
+    return precise;
+}
+
 /// Match stock Chromium's pinned 8-bit premultiplied blend only when
 /// the opaque authored background is directly underneath the full inset.
 fn compositeStockOpaqueShadow(src: cascade.Color, backdrop: ?cascade.Color) ?cascade.Color {
@@ -716,6 +771,27 @@ fn outlinedKey(glyph: OutlinePlacement) u32 {
     return glyph.face_id * 65_536 + glyph.glyph_id.?;
 }
 
+fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint) !void {
+    const v = svg.graphic.view_box;
+    try w.print("<svg data-kind=\"svg-path-viewport\" x=\"{d}\" y=\"", .{svg.rect.x});
+    try writePoint64(w, @as(i64, svg.vertical.y_64) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
+    try w.print("\" width=\"{d}\" height=\"", .{svg.rect.width});
+    try writePoint64(w, svg.vertical.height_64);
+    try w.print("\" viewBox=\"{d:.8} {d:.8} {d:.8} {d:.8}\" overflow=\"hidden\">\n", .{ v.x, v.y, v.width, v.height });
+    for (svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count]) |path| {
+        if (path.fill.a == 0) continue;
+        const color = colorOf(path.fill);
+        try w.print("<path fill=\"#{s}\" fill-rule=\"{s}\"", .{ colorHex(color), @tagName(path.rule) });
+        try writeFillAlpha(w, color[3]);
+        try w.writeAll(" d=\"");
+        // Strict SVG command, punctuation and numeric grammar has already
+        // validated the owned token stream. No markup enters this branch.
+        try w.writeAll(svg.page.svgPathData(path));
+        try w.writeAll("\"/>\n");
+    }
+    try w.writeAll("</svg>\n");
+}
+
 fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, rects: []const Instance, placed: []const PaintEvent, fonts: ?*const TrustedFonts) !void {
     try w.print(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {d} {d}\" width=\"{d}\" height=\"{d}\">\n" ++
@@ -780,6 +856,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                         @as(f64, @floatFromInt(g.y_64)) / 64,   scale,     -scale,                             colorHex(g.color),
                     });
                 },
+                .svg => |svg| try writeSvgGraphic(w, svg),
                 .underline => |u| {
                     try w.writeAll("<rect data-kind=\"trusted-underline\" x=\"");
                     try writePoint64(w, u.x_64);

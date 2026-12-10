@@ -46,9 +46,11 @@ fn quantize(base: [3]f64, scale: f64, offset: f64) [3]u8 {
     return result;
 }
 
-/// Absolute, opaque, in-gamut CSS Color 4 HSL/HWB. Missing channels,
-/// relative colors, non-opaque alpha, and out-of-range components that
-/// need general color-space handling remain explicitly unsupported.
+/// Opaque CSS Color 4 HSL/HWB samples for the SDR raster. Extended
+/// Modern HSL saturation stays extended until device conversion. The
+/// legacy comma grammar clamps saturation before conversion, matching
+/// the observed Chromium compatibility behavior. Missing channels,
+/// and HSL lightness outside the measured range stay unsupported.
 pub fn parse(raw: []const u8) ?[3]u8 {
     const open = std.mem.indexOfScalar(u8, raw, '(') orelse return null;
     const name = raw[0..open];
@@ -92,8 +94,9 @@ pub fn parse(raw: []const u8) ?[3]u8 {
         }
         return quantize(chromatic(hue), 100 - (a + b), a);
     }
-    if (a > 100 or b > 100) return null;
-    const chroma = (100 - @abs(2 * b - 100)) * (@max(a, 0) / 100);
+    if (a > 1_000_000 or b > 100) return null;
+    const saturation = if (legacy) std.math.clamp(a, 0, 100) else @max(a, 0);
+    const chroma = (100 - @abs(2 * b - 100)) * (saturation / 100);
     return quantize(chromatic(hue), chroma, b - chroma / 2);
 }
 
@@ -107,6 +110,14 @@ test "opaque colors normalize hue, clamp negative saturation, and normalize gray
     try eq(@as(?[3]u8, .{ 51, 179, 51 }), parse("hwb(120 20% 30%)"));
     try eq(@as(?[3]u8, .{ 170, 170, 170 }), parse("hwb(0 200% 100%)"));
     try eq(@as(?[3]u8, .{ 137, 137, 137 }), parse("hwb(120 70% 60%)"));
-    for ([_][]const u8{ "hwb(0,10%,20%)", "hsl(10 deg,20%,30%)", "hsl(0,20,30%)", "hsl(0 20% 30% /.5)", "hsl(none 20% 30%)", "hsl(3e999turn 20% 30%)", "hsl(0 120% 40%)" }) |value|
+    for ([_][]const u8{ "hwb(0,10%,20%)", "hsl(10 deg,20%,30%)", "hsl(0,20,30%)", "hsl(0 20% 30% /.5)", "hsl(none 20% 30%)", "hsl(3e999turn 20% 30%)", "hsl(0 1000001% 40%)", "hsl(60 140% 120%)" }) |value|
         try eq(@as(?[3]u8, null), parse(value));
+}
+
+test "extended HSL saturation is applied before clipping at the SDR surface" {
+    const eq = std.testing.expectEqual;
+    try eq(@as(?[3]u8, .{ 0, 255, 0 }), parse("hsl(120deg 140% 50%)"));
+    try eq(@as(?[3]u8, .{ 153, 0, 0 }), parse("hsl(0, 200%, 30%)"));
+    try eq(@as(?[3]u8, .{ 230, 0, 0 }), parse("hsla(360deg 200 30% / 1)"));
+    try eq(@as(?[3]u8, .{ 255, 255, 34 }), parse("hsl(.16666666666666666turn 117% 60%)"));
 }

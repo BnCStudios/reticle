@@ -1,0 +1,78 @@
+{
+  "atomic_controls": [
+    {
+      "error": "UnlistedCaptureStylesheet",
+      "name": "undeclared-link",
+      "requested": [
+        "/css/demo/page.html"
+      ]
+    },
+    {
+      "error": "UnsupportedRecoveredDocumentScope",
+      "name": "inactive-script-disabled",
+      "requested": [
+        "/css/demo/page.html"
+      ]
+    },
+    {
+      "error": "StylesheetOriginMismatch",
+      "name": "iri-is-not-authority",
+      "requested": [
+        "/css/demo/page.html"
+      ]
+    },
+    {
+      "error": "NotStylesheet",
+      "name": "style-mime",
+      "requested": [
+        "/css/demo/page.html",
+        "/css/theme.css"
+      ]
+    },
+    {
+      "error": "StylesheetIntegrityMismatch",
+      "name": "integrity",
+      "requested": [
+        "/css/demo/page.html",
+        "/css/theme.css"
+      ]
+    }
+  ],
+  "baseline_sha256": "c79be00b38551bb45e786a45fc9ccdb40cbde1069191bbfbcea52405f69a196a",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "exact_authored": [
+    {
+      "name": "relative",
+      "native_routes": [
+        "/css/demo/page.html",
+        "/css/theme.css"
+      ],
+      "rgb_sha256": "4e9f6e7bfdc7aee5ad338ad32f6a5b341442455df91e8efd64be1774faae2b1d"
+    },
+    {
+      "name": "root",
+      "native_routes": [
+        "/css/demo/page.html",
+        "/css/theme.css"
+      ],
+      "rgb_sha256": "4e9f6e7bfdc7aee5ad338ad32f6a5b341442455df91e8efd64be1774faae2b1d"
+    },
+    {
+      "name": "same-origin",
+      "native_routes": [
+        "/css/demo/page.html",
+        "/css/theme.css"
+      ],
+      "rgb_sha256": "4e9f6e7bfdc7aee5ad338ad32f6a5b341442455df91e8efd64be1774faae2b1d"
+    },
+    {
+      "name": "integrity",
+      "native_routes": [
+        "/css/demo/page.html",
+        "/css/theme.css"
+      ],
+      "rgb_sha256": "4e9f6e7bfdc7aee5ad338ad32f6a5b341442455df91e8efd64be1774faae2b1d"
+    }
+  ],
+  "renderer_sha256": "a7d2c49043ac16f02bdf3d6534cb6f0cb5233f8bc6a3f941a73b612b421312bc"
+}

@@ -70,7 +70,7 @@ pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
 pub const BoxShadow = union(enum) {
     none,
-    inset: struct { spread: u32, color: Color },
+    inset: struct { spread: u32, x: i32 = 0, y: i32 = 0, color: Color },
 };
 const Visual = @import("visual_values.zig");
 pub const BorderSide = Visual.Side;
@@ -105,6 +105,7 @@ pub const GeneratedContent = @import("generated_content.zig").Value;
 
 const TextStyle = @import("text_style.zig");
 pub const TextAlign = TextStyle.Align;
+pub const TextAlignLast = TextStyle.LastAlign;
 pub const TextTransform = enum { none, uppercase, lowercase };
 pub const TextDecorationLine = enum { none, underline };
 pub const TextDecorationColor = union(enum) { current_color, rgba: Color };
@@ -120,7 +121,18 @@ pub const BackgroundClip = enum { border_box, padding_box, content_box };
 pub const Filter = enum { none };
 
 pub const Translate = @import("translate_values.zig");
-pub const Position = enum { static, relative, absolute, sticky };
+pub const SvgFill = union(enum) { none, current_color, rgb: Color };
+pub const Clip = enum { auto, empty_rect };
+pub const Position = enum {
+    static,
+    relative,
+    absolute,
+    sticky,
+    fixed,
+    pub fn outOfFlow(self: Position) bool {
+        return self == .absolute or self == .fixed;
+    }
+};
 pub const Offset = union(enum) { auto, px: i32, percent: i32, length_percentage: font.LengthPercentage };
 pub const Stack = union(enum) { auto, level: i32 };
 pub const Overflow = enum {
@@ -190,6 +202,8 @@ pub const Style = struct {
     float: ?Float = null,
     clear: ?Clear = null,
     position: ?Position = null,
+    clip: ?Clip = null,
+    fill: ?SvgFill = null,
     border_top_left_radius: ?PaintRadius.Pair = null,
     border_top_right_radius: ?PaintRadius.Pair = null,
     border_bottom_right_radius: ?PaintRadius.Pair = null,
@@ -211,6 +225,9 @@ pub const Style = struct {
     display: ?Display = null,
     grid_template_columns: ?Grid.List = null,
     grid_template_rows: ?Grid.List = null,
+    grid_auto_columns: ?Grid.List = null,
+    grid_auto_rows: ?Grid.List = null,
+    grid_auto_flow: ?Grid.Flow = null,
     grid_column_start: ?Grid.Line = null,
     grid_column_end: ?Grid.Line = null,
     grid_row_start: ?Grid.Line = null,
@@ -249,7 +266,9 @@ pub const Style = struct {
     color: ?Color = null,
     font_size: ?f64 = null,
     font_weight: ?f64 = null,
+    direction: ?Direction = null,
     text_align: ?TextAlign = null,
+    text_align_last: ?TextAlignLast = null,
     text_transform: ?TextTransform = null,
     text_decoration_line: ?TextDecorationLine = null,
     text_decoration_color: ?TextDecorationColor = null,
@@ -326,6 +345,8 @@ pub const Element = struct {
     enabled: bool = false,
     checked: bool = false,
     checked_unproved: bool = false,
+    focus: ?bool = null,
+    focus_within: ?bool = null,
     first_child: bool = false,
     last_child: bool = false,
     previous_element: ?*const Element = null,
@@ -355,7 +376,7 @@ pub const Element = struct {
     }
 };
 
-const Pseudo = enum { root, empty, disabled, enabled, checked, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type };
+const Pseudo = enum { root, empty, disabled, enabled, checked, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type };
 const Nth = struct {
     a: i32,
     b: i32,
@@ -446,7 +467,7 @@ const FunctionalArgs = struct {
 };
 const Logical = struct { kind: LogicalKind, args: FunctionalArgs };
 const Language = @import("language_range.zig");
-const Direction = enum { ltr, rtl };
+pub const Direction = enum { ltr, rtl };
 const Qualifier = union(enum) { attr: AttrTest, not_attr: AttrTest, pseudo: Pseudo, nth: Nth, logical: Logical, lang: Language.List, dir: Direction };
 
 fn localLanguage(element: Element) ?[]const u8 {
@@ -524,6 +545,8 @@ const Compound = struct {
                     .enabled => element.enabled,
                     .disabled => element.disabled,
                     .checked => if (element.checked_unproved) return error.UnsupportedSelector else element.checked,
+                    .focus => element.focus orelse return error.UnsupportedSelector,
+                    .focus_within => element.focus_within orelse return error.UnsupportedSelector,
                     .first_child => element.first_child,
                     .last_child => element.last_child,
                     .only_child => element.first_child and element.last_child,
@@ -715,8 +738,18 @@ pub const RuleFrontier = struct {
     state: *const fn (*const anyopaque, RuleIdentity) RuleState,
 };
 
+const CapturedStore = struct {
+    rules: []Rule,
+    selectors: []Selector,
+    parts: []Compound,
+};
+pub const max_captured_rules = 256;
+pub const max_captured_selectors = 768;
+pub const max_captured_parts = 1536;
+
 pub const Program = struct {
     certify_values: bool = false,
+    border_device_snap_1x: bool = false,
     has_generated: bool = false,
     has_first_letter: bool = false,
     has_placeholder: bool = false,
@@ -730,6 +763,17 @@ pub const Program = struct {
     selectors_count: usize = 0,
     parts: [max_program_parts]Compound = undefined,
     parts_count: usize = 0,
+    captured: ?CapturedStore = null,
+
+    fn ruleView(self: *const Program) []const Rule {
+        return if (self.captured) |store| store.rules else &self.rules;
+    }
+    fn selectorView(self: *const Program) []const Selector {
+        return if (self.captured) |store| store.selectors else &self.selectors;
+    }
+    fn partView(self: *const Program) []const Compound {
+        return if (self.captured) |store| store.parts else &self.parts;
+    }
 
     /// A failed replacement leaves the previous program untouched.
     pub fn replace(self: *Program, source: []const u8) ParseError!void {
@@ -783,7 +827,7 @@ pub const Program = struct {
     }
 
     pub fn ruleIdentityAt(self: *const Program, offset: usize) ?RuleIdentity {
-        for (self.rules[0..self.count], 0..) |rule, ordinal|
+        for (self.ruleView()[0..self.count], 0..) |rule, ordinal|
             if (rule.source_offset == offset)
                 return .{ .ordinal = ordinal, .source_offset = offset, .layer = rule.layer };
         return null;
@@ -791,9 +835,9 @@ pub const Program = struct {
 
     pub fn matchesFirstLetter(self: *const Program, element: Element, ancestors: []const Element) ParseError!bool {
         if (!self.has_first_letter) return false;
-        for (self.selectors[0..self.selectors_count]) |selector| {
+        for (self.selectorView()[0..self.selectors_count]) |selector| {
             if (selector.generated == .first_letter and
-                try matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors))
+                try matchesChain(self.partView()[selector.parts.start..selector.parts.end], element, ancestors))
                 return true;
         }
         return false;
@@ -801,9 +845,9 @@ pub const Program = struct {
 
     pub fn matchesPlaceholder(self: *const Program, element: Element, ancestors: []const Element) ParseError!bool {
         if (!self.has_placeholder) return false;
-        for (self.selectors[0..self.selectors_count]) |selector| {
+        for (self.selectorView()[0..self.selectors_count]) |selector| {
             if (selector.generated == .placeholder and
-                try matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors))
+                try matchesChain(self.partView()[selector.parts.start..selector.parts.end], element, ancestors))
                 return true;
         }
         return false;
@@ -820,7 +864,7 @@ pub const Program = struct {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
-        var out: Style = .{ .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .list_style = parent.style.list_style };
+        var out: Style = .{ .fill = parent.style.fill, .text_transform = parent.style.text_transform, .pointer_events = parent.style.pointer_events, .list_style = parent.style.list_style };
         var priorities: [field_count]Importance = @splat(.{});
         var pending: [field_count]?Deferred = @splat(null);
         var text_color_inherits = false;
@@ -832,12 +876,12 @@ pub const Program = struct {
             try vars.Resolver.init(parent.custom);
         defer if (self.compact_variables) resolver.deinitCompact(scratch_allocator);
         var local = false;
-        for (self.rules[0..self.count], 0..) |rule, ordinal| {
+        for (self.ruleView()[0..self.count], 0..) |rule, ordinal| {
             var best: ?u32 = null;
-            for (self.selectors[rule.selectors.start..rule.selectors.end]) |selector| {
+            for (self.selectorView()[rule.selectors.start..rule.selectors.end]) |selector| {
                 if (selector.generated != target) continue;
                 if (best != null and best.? >= selector.rank) continue;
-                if (try matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors)) best = selector.rank;
+                if (try matchesChain(self.partView()[selector.parts.start..selector.parts.end], element, ancestors)) best = selector.rank;
             }
             if (best) |rank| {
                 if (frontier) |gate| switch (gate.state(gate.ctx, .{ .ordinal = ordinal, .source_offset = rule.source_offset, .layer = rule.layer })) {
@@ -912,7 +956,11 @@ pub const Program = struct {
         out.font_weight = try resolveTextStyle("font_weight", pending[font_weight_index], parent.style.font_weight, if (weight_from_inline) stylesheet_font_weight else null, &resolver, &weight_authored, weight_from_inline and stylesheet_weight_authored, .unknown);
         const align_from_inline = priorities[text_align_index].order & inline_bit != 0;
         var align_authored = priorities[text_align_index].present;
-        out.text_align = try resolveTextStyle("text_align", pending[text_align_index], parent.style.text_align, if (align_from_inline) stylesheet_text_align else null, &resolver, &align_authored, align_from_inline and stylesheet_align_authored, if (target == null) parentTextDirection(element, ancestors) else .unknown);
+        const align_parent: TextStyle.Direction = if (parent.style.direction) |direction| switch (direction) {
+            .ltr => .ltr,
+            .rtl => .rtl,
+        } else if (target == null) parentTextDirection(element, ancestors) else .unknown;
+        out.text_align = try resolveTextStyle("text_align", pending[text_align_index], parent.style.text_align, if (align_from_inline) stylesheet_text_align else null, &resolver, &align_authored, align_from_inline and stylesheet_align_authored, align_parent);
         out.font_family = try resolveFontFamily(.{
             .specified = pending[font_family_index],
             .value = out.font_family orelse inherited_font_family,
@@ -928,7 +976,7 @@ pub const Program = struct {
             out.opacity = try resolveOpacity(specified, parent.style.opacity, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity else null, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity_value else null, &resolver);
         }
         if (borders.active or (borders.all_inherit and parent.style.borders != null)) {
-            out.borders = try borders.compute(&stylesheet_borders, parent.style.borders, &resolver, .{ .em = font_px, .rem = root_font_px }, out.color_scheme orelse self.color_scheme_options.browser_default);
+            out.borders = try borders.compute(&stylesheet_borders, parent.style.borders, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default);
             // New consumers get one consistent edge model, not stale symmetric fallback.
             out.border_width = null;
             out.border_color = null;
@@ -984,8 +1032,17 @@ pub const Program = struct {
                 else => out.background_color = try resolveDeferred("background_color", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport }, self.certify_values, self.color_scheme_options, out.color_scheme, null),
             }
         }
+        if (!priorities[comptime fieldIndex("direction")].present) {
+            // A known HTML direction is a presentational hint. A cascaded
+            // CSS value has already had the chance to win the property.
+            out.direction = if (target == null)
+                (localDirection(element) catch null) orelse parent.style.direction
+            else
+                parent.style.direction;
+        }
         if (!priorities[comptime fieldIndex("caption_side")].present) out.caption_side = parent.style.caption_side;
         if (!priorities[comptime fieldIndex("overflow_wrap")].present) out.overflow_wrap = parent.style.overflow_wrap;
+        if (!priorities[comptime fieldIndex("text_align_last")].present) out.text_align_last = parent.style.text_align_last;
         if (!priorities[comptime fieldIndex("orphans")].present) out.orphans = parent.style.orphans;
         if (!priorities[comptime fieldIndex("widows")].present) out.widows = parent.style.widows;
         inline for (corner_fields) |field| if (@field(out, field)) |pair| {
@@ -1609,9 +1666,10 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                     break;
                 } else {
                     out.tests[out.tests_count] = .{ .pseudo = keyword(name, Pseudo, &.{
-                        .{ "root", .root },                   .{ "empty", .empty },               .{ "checked", .checked },           .{ "enabled", .enabled },
-                        .{ "disabled", .disabled },           .{ "first-child", .first_child },   .{ "last-child", .last_child },     .{ "only-child", .only_child },
-                        .{ "first-of-type", .first_of_type }, .{ "last-of-type", .last_of_type }, .{ "only-of-type", .only_of_type },
+                        .{ "root", .root },                 .{ "empty", .empty },               .{ "checked", .checked },             .{ "enabled", .enabled },
+                        .{ "disabled", .disabled },         .{ "first-child", .first_child },   .{ "last-child", .last_child },       .{ "only-child", .only_child },
+                        .{ "focus", .focus },               .{ "focus-within", .focus_within }, .{ "first-of-type", .first_of_type }, .{ "last-of-type", .last_of_type },
+                        .{ "only-of-type", .only_of_type },
                     }) catch return error.UnsupportedSelector };
                     out.tests_count += 1;
                 }
@@ -1650,7 +1708,7 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
     const start = program.selectors_count;
     var i: usize = 0;
     while (true) {
-        if (program.selectors_count == max_program_selectors or program.selectors_count - start == max_selector_list)
+        if (program.selectors_count == program.selectorView().len or program.selectors_count - start == max_selector_list)
             return error.SelectorLimit;
         try skipSelectorTrivia(s, &i);
         const selector_start = i;
@@ -1659,11 +1717,11 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
         var relation: Relation = .start;
         var generated: ?GeneratedTarget = null;
         while (true) {
-            if (program.parts_count == max_program_parts or program.parts_count - parts_start == max_selector_parts)
+            if (program.parts_count == program.partView().len or program.parts_count - parts_start == max_selector_parts)
                 return error.SelectorLimit;
             const part = try parseCompound(s, &i, relation, &generated);
             if (i - selector_start > max_selector_bytes) return error.SelectorLimit;
-            program.parts[program.parts_count] = part;
+            if (program.captured) |store| store.parts[program.parts_count] = part else program.parts[program.parts_count] = part;
             program.parts_count += 1;
             rank += part.rank();
             try skipSelectorTrivia(s, &i);
@@ -1680,7 +1738,8 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
                 try skipSelectorTrivia(s, &i);
             }
         }
-        program.selectors[program.selectors_count] = .{ .parts = .{ .start = parts_start, .end = program.parts_count }, .rank = rank + @as(u32, @intFromBool(generated != null)), .generated = generated };
+        const selector: Selector = .{ .parts = .{ .start = parts_start, .end = program.parts_count }, .rank = rank + @as(u32, @intFromBool(generated != null)), .generated = generated };
+        if (program.captured) |store| store.selectors[program.selectors_count] = selector else program.selectors[program.selectors_count] = selector;
         program.selectors_count += 1;
         program.has_generated = program.has_generated or generated != null;
         program.has_first_letter = program.has_first_letter or generated == .first_letter;
@@ -1745,16 +1804,24 @@ fn insetBoxShadow(value: []const u8) ParseError!BoxShadow {
     var tokens: Visual.Tokens = .{ .raw = value };
     if (!std.ascii.eqlIgnoreCase((try tokens.next()) orelse return error.UnsupportedValue, "inset"))
         return error.UnsupportedValue;
-    for (0..3) |_| if ((try pixels((try tokens.next()) orelse return error.UnsupportedValue, true)) != 0)
-        return error.UnsupportedValue;
-    const spread = try pixels((try tokens.next()) orelse return error.UnsupportedValue, false);
-    const token = (try tokens.next()) orelse return error.UnsupportedValue;
+    const x = try signedPixels((try tokens.next()) orelse return error.UnsupportedValue);
+    const y = try signedPixels((try tokens.next()) orelse return error.UnsupportedValue);
+    var token = (try tokens.next()) orelse return error.UnsupportedValue;
+    var spread: u32 = 0;
+    if (pixels(token, true)) |blur| {
+        if (blur != 0) return error.UnsupportedValue;
+        token = (try tokens.next()) orelse return error.UnsupportedValue;
+        if (pixels(token, true)) |distance| {
+            spread = distance;
+            token = (try tokens.next()) orelse return error.UnsupportedValue;
+        } else |_| {}
+    } else |_| {}
     if ((try tokens.next()) != null) return error.UnsupportedValue;
     const color = parseColor(token) catch blk: {
         const c = ColorCSSOM.paintSolidBackground(token, .{}) orelse return error.UnsupportedValue;
         break :blk Color{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
     };
-    return .{ .inset = .{ .spread = spread, .color = color } };
+    return .{ .inset = .{ .spread = spread, .x = x, .y = y, .color = color } };
 }
 
 fn pixels(value: []const u8, allow_zero: bool) ParseError!u32 {
@@ -1865,6 +1932,9 @@ fn definitelyInvalidBoxSize(name: []const u8, value: []const u8) ParseError!bool
 
 fn canonicalProperty(name: []const u8) []const u8 {
     if (std.ascii.eqlIgnoreCase(name, "word-wrap")) return "overflow-wrap";
+    if (std.ascii.eqlIgnoreCase(name, "grid-gap")) return "gap";
+    if (std.ascii.eqlIgnoreCase(name, "grid-row-gap")) return "row-gap";
+    if (std.ascii.eqlIgnoreCase(name, "grid-column-gap")) return "column-gap";
     if (std.ascii.eqlIgnoreCase(name, "-webkit-appearance")) return "appearance";
     return name;
 }
@@ -1994,6 +2064,16 @@ pub fn supportsDeclaration(raw: []const u8) bool {
         _ = TextStyle.parseWeight(trim(raw[sep + 1 ..])) catch return false;
         return true;
     }
+    if (std.ascii.eqlIgnoreCase(name, "direction")) {
+        const value = trim(raw[sep + 1 ..]);
+        if (!isLineHeightWide(value)) _ = parseLonghand("direction", value) catch return false;
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "text-align-last")) {
+        const value = trim(raw[sep + 1 ..]);
+        if (!isLineHeightWide(value)) _ = parseLonghand("text_align_last", value) catch return false;
+        return true;
+    }
     if (std.ascii.eqlIgnoreCase(name, "text-align")) {
         _ = TextStyle.parseAlign(trim(raw[sep + 1 ..])) catch return false;
         return true;
@@ -2023,13 +2103,19 @@ fn isScopedPaint(comptime field: []const u8) bool {
 fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
     if (comptime @FieldType(Style, field) == ?Filter) return .none;
+    if (comptime @FieldType(Style, field) == ?Clip) return .auto;
+    if (comptime @FieldType(Style, field) == ?SvgFill) return .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
     if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
+    if (comptime std.mem.eql(u8, field, "text_align_last")) return .auto;
+    if (comptime std.mem.eql(u8, field, "direction")) return .ltr;
     if (comptime @FieldType(Style, field) == ?Overflow) return .visible;
     if (comptime std.mem.eql(u8, field, "content")) return .suppressed;
     if (comptime std.mem.eql(u8, field, "text_transform")) return .none;
     if (comptime isOffset(field)) return .auto;
     if (comptime @FieldType(Style, field) == ?Height) return if (std.mem.eql(u8, field, "max_height")) .none else .auto;
+    if (comptime @FieldType(Style, field) == ?Grid.List) return .{};
+    if (comptime @FieldType(Style, field) == ?Grid.Flow) return .row;
     if (comptime @FieldType(Style, field) == ?MarginLength) return .{ .px = 0 };
     if (comptime std.mem.eql(u8, field, "font_size")) return font.initial_px;
     if (comptime std.mem.eql(u8, field, "flex_direction")) return .row;
@@ -2118,7 +2204,20 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         },
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
         Overflow => try overflowValue(value),
-        Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute }, .{ "sticky", .sticky } }),
+        SvgFill => blk: {
+            if (std.ascii.eqlIgnoreCase(value, "none")) break :blk .none;
+            if (std.ascii.eqlIgnoreCase(value, "currentcolor")) break :blk .current_color;
+            const c = ColorCSSOM.paintSolidBackground(value, .{}) orelse return error.UnsupportedValue;
+            break :blk .{ .rgb = .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] } };
+        },
+        Clip => blk: {
+            const authored = cssom_values.computeClipRect(value, null) catch return error.UnsupportedValue;
+            var canonical = authored;
+            if (std.mem.eql(u8, canonical.slice(), "auto")) break :blk .auto;
+            if (!std.mem.eql(u8, canonical.slice(), "rect(0px, 0px, 0px, 0px)")) return error.UnsupportedValue;
+            break :blk .empty_rect;
+        },
+        Position => try keyword(value, Position, &.{ .{ "static", .static }, .{ "relative", .relative }, .{ "absolute", .absolute }, .{ "sticky", .sticky }, .{ "fixed", .fixed } }),
         PaddingLength => blk: {
             if (!std.mem.endsWith(u8, value, "%")) break :blk .{ .px = try pixels(value, true) };
             const percent = font.number(value[0 .. value.len - 1]) orelse return error.UnsupportedValue;
@@ -2145,6 +2244,11 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         OverflowWrap => try keyword(value, OverflowWrap, &.{
             .{ "normal", .normal }, .{ "anywhere", .anywhere }, .{ "break-word", .break_word },
         }),
+        Direction => try keyword(LineHeight.singleToken(value) catch return error.UnsupportedValue, Direction, &.{ .{ "ltr", .ltr }, .{ "rtl", .rtl } }),
+        TextAlignLast => try keyword(LineHeight.singleToken(value) catch return error.UnsupportedValue, TextAlignLast, &.{
+            .{ "auto", .auto },   .{ "start", .start },   .{ "end", .end },         .{ "left", .left },
+            .{ "right", .right }, .{ "center", .center }, .{ "justify", .justify },
+        }),
         WhiteSpace => try keyword(value, WhiteSpace, &.{
             .{ "normal", .normal }, .{ "nowrap", .nowrap }, .{ "pre", .pre }, .{ "pre-wrap", .pre_wrap }, .{ "pre-line", .pre_line }, .{ "break-spaces", .break_spaces },
         }),
@@ -2157,7 +2261,13 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             if (parseColor(value)) |old| break :blk old else |err| break :blk invisibleText(value, .{}) orelse return err;
         } else try parseColor(value),
         ColorScheme.Scheme, LineHeight.Computed, FontFamily.Computed, TextAlign, TextDecorationLine => unreachable,
-        Grid.List => try Grid.List.parse(value),
+        Grid.List => if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            .{}
+        else if (comptime std.mem.eql(u8, field, "grid_auto_columns") or std.mem.eql(u8, field, "grid_auto_rows"))
+            try Grid.List.autoTracks(value)
+        else
+            try Grid.List.parse(value),
+        Grid.Flow => if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) .row else try Grid.Flow.parse(value),
         Grid.Line => try Grid.Line.parse(value),
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
@@ -2209,7 +2319,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     };
 }
 
-const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null };
+const FontBases = struct { em: f64, rem: f64, viewport: ?FontViewport = null, border_device_snap_1x: bool = false };
 
 fn isGap(comptime field: []const u8) bool {
     return std.mem.eql(u8, field, "row_gap") or std.mem.eql(u8, field, "column_gap");
@@ -2284,6 +2394,13 @@ fn computedLength(comptime field: []const u8, length: font.Length, bases: FontBa
         // coordinates by truncating toward zero in CSS px64.
         return .{ .px64 = @intFromFloat(px * 64) };
     }
+    if (comptime std.mem.eql(u8, field, "border_width")) {
+        if (bases.border_device_snap_1x and px >= 0) {
+            // CSS Values 4: keep zero, round a positive sub-device-pixel
+            // border up to one, and otherwise round down to device pixels.
+            return @intFromFloat(if (px == 0) 0 else @max(1, @floor(px)));
+        }
+    }
     const integral = @round(px);
     // Only eliminate insignificant binary64 noise, not actual subpixel lengths.
     if (@abs(px - integral) > 1e-9) {
@@ -2304,8 +2421,8 @@ fn isLineHeightWide(value: []const u8) bool {
     return false;
 }
 
-/// The actual parent's HTML direction. CSS direction is not projected by
-/// the certified style engine. Unresolved auto direction fails closed.
+/// Low-level callers may provide selector ancestry without computed
+/// styles. In those cases look to HTML metadata, not CSS inference.
 fn parentTextDirection(element: Element, ancestors: []const Element) TextStyle.Direction {
     if (ancestors.len == 0 and (element.root or element.nameEqual(element.tag, "html"))) return .root;
     for (ancestors) |parent| {
@@ -2784,7 +2901,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -3003,6 +3120,15 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putInherit(field, index, important);
         return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
+    if (comptime std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "direction")) {
+        if (std.ascii.eqlIgnoreCase(value, "initial"))
+            return declarations.put(field, index, if (comptime std.mem.eql(u8, field, "direction")) .ltr else .auto, important);
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "revert") or std.ascii.eqlIgnoreCase(value, "revert-layer"))
+            return error.UnsupportedValue;
+        return declarations.put(field, index, parseLonghand(field, value) catch return, important);
     }
     if (comptime std.mem.eql(u8, field, "overflow_wrap")) {
         if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, .normal, important);
@@ -3465,10 +3591,11 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         }
         if (std.ascii.eqlIgnoreCase(name, "all")) {
             if (!inherits) return error.UnsupportedValue;
-            // The current Style fields are all reset by 'all'; the excluded
-            // properties (direction, unicode-bidi, custom props) aren't fields.
+            // The shorthand excludes direction, unicode-bidi, and custom properties.
             inline for (style_fields, 0..) |field, index| {
-                if (comptime std.mem.eql(u8, field, "text_decoration_line"))
+                if (comptime std.mem.eql(u8, field, "direction")) {
+                    // No cascade slot.
+                } else if (comptime std.mem.eql(u8, field, "text_decoration_line"))
                     try putDecoration(&declarations, "inherit", false, false, important)
                 else
                     declarations.putInherit(field, index, important);
@@ -3521,6 +3648,20 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                 if (deferred) declarations.putDeferred(field, index, .{ .columns_shorthand = value }, important) else {
                     const component = if (pair) |p| (if (comptime std.mem.eql(u8, field, "column_count")) p.count else p.width) else value;
                     try putLonghand(&declarations, field, index, component, false, important);
+                }
+            }
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "grid-template")) {
+            if (deferred) return error.UnsupportedValue;
+            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+            const none = std.ascii.eqlIgnoreCase(value, "none");
+            const slash = if (wide or none) null else std.mem.indexOfScalar(u8, value, '/') orelse return error.UnsupportedValue;
+            inline for (.{ "grid_template_rows", "grid_template_columns" }, 0..) |field, axis| {
+                const index = comptime fieldIndex(field);
+                if (wide) try putLonghand(&declarations, field, index, value, false, important) else {
+                    const component = if (slash) |pos| (if (axis == 0) value[0..pos] else value[pos + 1 ..]) else value;
+                    declarations.put(field, index, try Grid.List.parse(component), important);
                 }
             }
             continue;
@@ -3881,7 +4022,7 @@ pub const SourceProfile = enum { inline_only, linked, container_inline };
 /// Linked input must have been admitted by the caller under a separate
 /// transport capability. Rule, selector and value limits are identical.
 pub fn parseInto(source: []const u8, profile: SourceProfile, program: *Program) ParseError!void {
-    parseIntoPolicy(source, profile, program, null, null) catch |err| switch (err) {
+    parseIntoPolicy(source, profile, program, null, null, null) catch |err| switch (err) {
         error.OutOfMemory => unreachable,
         else => |known| return known,
     };
@@ -3889,19 +4030,33 @@ pub fn parseInto(source: []const u8, profile: SourceProfile, program: *Program) 
 
 /// The arena and source bytes must outlive this compiled Program.
 pub fn parseCompactInto(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!void {
-    return parseIntoPolicy(source, profile, program, arena, null);
+    return parseIntoPolicy(source, profile, program, arena, null, null);
 }
 
 /// Mark offsets refer to exact retained rule beginnings in certified bytes.
 /// A non-null empty list still distinguishes a source with declared layers.
 pub fn parseCompactLayeredInto(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator, marks: []const RuleLayer) (ParseError || error{OutOfMemory})!void {
-    return parseIntoPolicy(source, profile, program, arena, marks);
+    return parseIntoPolicy(source, profile, program, arena, marks, null);
 }
 
-fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator, marks: ?[]const RuleLayer) (ParseError || error{OutOfMemory})!void {
+/// A caller that has certified exact linked bytes and complete static
+/// selector topology can retain a larger *aggregate* CSS program. Existing
+/// per-rule grammar, source checks, selector recursion and match fuel remain
+/// the same. Arena storage is bounded and never shared with legacy parsing.
+pub fn parseCertifiedCaptureInto(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer) (ParseError || error{OutOfMemory})!void {
+    if (source.len > max_linked_source) return error.SourceLimit;
+    return parseIntoPolicy(source, .linked, program, arena, marks, .{
+        .rules = try arena.alloc(Rule, max_captured_rules),
+        .selectors = try arena.alloc(Selector, max_captured_selectors),
+        .parts = try arena.alloc(Compound, max_captured_parts),
+    });
+}
+
+fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator, marks: ?[]const RuleLayer, captured: ?CapturedStore) (ParseError || error{OutOfMemory})!void {
     const byte_limit: usize = if (profile == .linked) max_linked_source else max_source;
     if (source.len > byte_limit) return error.SourceLimit;
     program.certify_values = false;
+    program.border_device_snap_1x = false;
     program.has_generated = false;
     program.has_first_letter = false;
     program.has_placeholder = false;
@@ -3909,13 +4064,14 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.color_scheme_options = .{};
     program.compact_variables = compact_arena != null;
     program.layer_aware = marks != null;
+    program.captured = captured;
     var mark_index: usize = 0;
     program.count = 0;
     program.selectors_count = 0;
     program.parts_count = 0;
     var rest = try betweenRules(source);
     while (rest.len != 0) {
-        if (program.count == max_rules) return error.RuleLimit;
+        if (program.count == program.ruleView().len) return error.RuleLimit;
         const boundary = try @import("rule_boundary.zig").find(rest);
         const open = boundary.open;
         const close = boundary.close;
@@ -3928,7 +4084,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         };
         var selected_layer: ?u5 = null;
         if (marks) |layers| {
-            for (program.selectors[selectors.start..selectors.end]) |sel| {
+            for (program.selectorView()[selectors.start..selectors.end]) |sel| {
                 if (sel.rank >= specificity_bound) return error.SelectorLimit;
             }
             const offset = source.len - rest.len;
@@ -3939,7 +4095,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
                 mark_index += 1;
             }
         }
-        program.rules[program.count] = .{ .selectors = selectors, .declarations = declarations, .layer = selected_layer, .source_offset = source.len - rest.len };
+        const rule: Rule = .{ .selectors = selectors, .declarations = declarations, .layer = selected_layer, .source_offset = source.len - rest.len };
+        if (program.captured) |store| store.rules[program.count] = rule else program.rules[program.count] = rule;
         program.count += 1;
         rest = try betweenRules(rest[close + 1 ..]);
     }
@@ -4689,10 +4846,11 @@ test "font-weight rejects invalid candidates and text-align rejects unsupported 
     try std.testing.expect(!supportsDeclaration("font-weight:0"));
     try std.testing.expect(!supportsDeclaration("font-weight:5px"));
     try std.testing.expect(supportsDeclaration("font-weight:424.5"));
-    try std.testing.expect(!supportsDeclaration("text-align:justify"));
+    try std.testing.expect(supportsDeclaration("text-align:justify"));
+    try std.testing.expect(!supportsDeclaration("text-align:auto"));
     try std.testing.expect(supportsDeclaration("text-align:end"));
     try std.testing.expectError(error.UnsupportedValue, parse("p{text-align:match-parent}"));
-    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeWithContext(.{ .tag = "p" }, &.{}, "text-align:var(--x,justify)"));
+    try std.testing.expectEqual(TextAlign.justify, (try sheet.computeWithContext(.{ .tag = "p" }, &.{}, "text-align:var(--x,justify)")).text_align.?);
 }
 
 test "static touch and text-inflation identities preserve exact frozen Bootstrap body declaration envelope" {
@@ -5580,4 +5738,72 @@ test "decoration ink has independent alpha and shorthand priority, and no Chromi
     try std.testing.expectEqual(@as(?TextDecorationColor, null), (try sheet.compute(.{ .tag = "div" })).text_decoration_color);
     try std.testing.expectEqual(@as(?TextDecorationColor, .{ .rgba = .{ .r = 255, .g = 0, .b = 0 } }), (try sheet.compute(.{ .tag = "span" })).text_decoration_color);
     try std.testing.expect(!supportsDeclaration("-webkit-text-decoration-color:blue"));
+}
+
+test "focus selectors retain exact specificity and require an observed state" {
+    var program = try parse("span.target:not(:focus):not(:focus-within){width:1px;clip:rect(0,0,0,0)} span.target{width:12px}");
+    const target: Element = .{ .tag = "span", .classes = &.{"target"}, .focus = false, .focus_within = false };
+    const unfocused = try program.compute(target);
+    try std.testing.expectEqual(Width{ .px = 1 }, unfocused.width.?);
+    try std.testing.expectEqual(Clip.empty_rect, unfocused.clip.?);
+    var focused = target;
+    focused.focus = true;
+    focused.focus_within = true;
+    try std.testing.expectEqual(Width{ .px = 12 }, (try program.compute(focused)).width.?);
+    var unknown = target;
+    unknown.focus_within = null;
+    try std.testing.expectError(error.UnsupportedSelector, program.compute(unknown));
+}
+
+test "last line alignment inherits, resets, and retains earlier values after invalid direct syntax" {
+    const sheet = try parse("main{text-align-last:right} div{--align:center;text-align-last:var(--align)} p{text-align-last:end;text-align-last:bogus} aside{text-align-last:initial}");
+    const main: Element = .{ .tag = "main" };
+    var storage: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer storage.deinit();
+    const alloc = storage.allocator();
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, alloc);
+    try std.testing.expectEqual(TextAlignLast.right, parent.style.text_align_last.?);
+    const child = try sheet.computeResolved(.{ .tag = "span" }, &.{main}, null, parent, alloc);
+    try std.testing.expectEqual(TextAlignLast.right, child.style.text_align_last.?);
+    for ([_]struct { []const u8, TextAlignLast }{ .{ "div", .center }, .{ "p", .end }, .{ "aside", .auto } }) |row| {
+        const value = try sheet.computeResolved(.{ .tag = row[0] }, &.{main}, null, parent, alloc);
+        try std.testing.expectEqual(row[1], value.style.text_align_last.?);
+    }
+    try std.testing.expect(supportsDeclaration("text-align-last:justify"));
+    try std.testing.expect(!supportsDeclaration("text-align-last:sideways"));
+}
+
+test "bounded captured aggregate retains the same winner beyond the legacy array" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const sample = comptime repeat("p{width:1px}", 174) ++ "p#chosen{width:24px}p{width:36px}";
+    const program = try arena.allocator().create(Program);
+    try std.testing.expectError(error.RuleLimit, parseInto(sample, .linked, program));
+    try parseCertifiedCaptureInto(sample, program, arena.allocator(), null);
+    try std.testing.expectEqual(@as(usize, 176), program.count);
+    try std.testing.expectEqual(Width{ .px = 24 }, (try program.computeResolved(.{ .tag = "p", .id = "chosen" }, &.{}, null, .{}, arena.allocator())).style.width.?);
+    try std.testing.expectEqual(Width{ .px = 36 }, (try program.computeResolved(.{ .tag = "p" }, &.{}, null, .{}, arena.allocator())).style.width.?);
+    try std.testing.expectError(error.RuleLimit, parseCertifiedCaptureInto(&(comptime repeat("p{width:1px}", max_captured_rules + 1)), program, arena.allocator(), null));
+}
+
+test "direction inherits HTML hints unless CSS direction explicitly wins, and all does not reset it" {
+    const attrs = [_]Attribute{.{ .name = "dir", .value = "RTL" }};
+    const child_attrs = [_]Attribute{.{ .name = "dir", .value = "ltr" }};
+    const main: Element = .{ .tag = "main", .attributes = &attrs };
+    const sheet = try parse("em{direction:inherit} strong{direction:ltr} span{direction:ltr;all:inherit}");
+    var storage: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer storage.deinit();
+    const alloc = storage.allocator();
+    const parent = try sheet.computeResolved(main, &.{}, null, .{}, alloc);
+    try std.testing.expectEqual(Direction.rtl, parent.style.direction.?);
+    for ([_]struct { []const u8, []const Attribute, Direction }{
+        .{ "p", &.{}, .rtl },
+        .{ "p", &child_attrs, .ltr },
+        .{ "em", &child_attrs, .rtl },
+        .{ "strong", &attrs, .ltr },
+        .{ "span", &attrs, .ltr },
+    }) |row| {
+        const child = try sheet.computeResolved(.{ .tag = row[0], .attributes = row[1] }, &.{main}, null, parent, alloc);
+        try std.testing.expectEqual(row[2], child.style.direction.?);
+    }
 }

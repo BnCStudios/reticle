@@ -1,0 +1,476 @@
+{
+  "authored": {
+    "around-negative-free-space-safe-position": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "snapshot_sha256": "d6d10a77cf59a7b3803fec6cf4a9b17e45f5c9a09adcbff65e09f4d34b0c2dff",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            100
+          ]
+        ],
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "tracks": [
+          "100px",
+          "100px"
+        ]
+      },
+      "html_sha256": "98a10e8eb35cef8b6827dfe30e41f899b2b94773d61abb7b5de81b69b512f6c2"
+    },
+    "between-negative-free-space-start": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "snapshot_sha256": "57f631ec282f2039ed57fcd496acd9c0f7dc43bcde7cdc0fb2bd93455fca3489",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            100
+          ]
+        ],
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "tracks": [
+          "100px",
+          "100px"
+        ]
+      },
+      "html_sha256": "94ac708c5e684c7d96e4803ccb13051692e79b5230831c06ad2d173a9d57436f"
+    },
+    "content-center": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "f5b0689a4ca7f571af2593c96561a58fa936c7be087b0ca5b3b7cef65a912338",
+        "snapshot_sha256": "077e8a44fff123362e68ca7fb17845b2fd57e46cb50dbda42f85cf30d7a6af9d",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            25,
+            30,
+            50,
+            40
+          ]
+        ],
+        "rgb_sha256": "f5b0689a4ca7f571af2593c96561a58fa936c7be087b0ca5b3b7cef65a912338",
+        "tracks": [
+          "50px",
+          "40px"
+        ]
+      },
+      "html_sha256": "bdda5925ee402e0e3102bad3d9d3dcfc82c46a26e2592a0607773a867800c15b"
+    },
+    "content-end-inside-border": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "503cd852f635f71b73378318cdb94b40d35aa50653a7dd573d19062e02294621",
+        "snapshot_sha256": "2ac7668530c068c8ed162e7ff195391e8638bcbcbb2f8d02357203b560c60fc6",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            77,
+            67,
+            30,
+            40
+          ]
+        ],
+        "rgb_sha256": "503cd852f635f71b73378318cdb94b40d35aa50653a7dd573d19062e02294621",
+        "tracks": [
+          "30px",
+          "40px"
+        ]
+      },
+      "html_sha256": "77b32b4b7ec80b8adea406d05afbfc2e3e2bfa793bf44b513a361650382ade71"
+    },
+    "content-space-around": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "e0e25231ff5c839c3d07fde2be49d7d76d7ceb88b71146903487b33df3cf007b",
+        "snapshot_sha256": "1c846f10d993b8a412fbe116cfbecdab8e96551524c3df7c6c2bf051d2b37c4c",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            15,
+            15,
+            20,
+            20
+          ],
+          [
+            65,
+            15,
+            20,
+            20
+          ],
+          [
+            15,
+            65,
+            20,
+            20
+          ],
+          [
+            65,
+            65,
+            20,
+            20
+          ]
+        ],
+        "rgb_sha256": "e0e25231ff5c839c3d07fde2be49d7d76d7ceb88b71146903487b33df3cf007b",
+        "tracks": [
+          "20px 20px",
+          "20px 20px"
+        ]
+      },
+      "html_sha256": "4f0a60e67536728684282969d090c4d9d6aaf98c848b6416633b4db4d9a436ed"
+    },
+    "content-space-between": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "ec57aa4cb7f002f657429dcb0864715ea334f9f174f9097d6db28ff9b53aecf0",
+        "snapshot_sha256": "0b90d79d47b3d84343c99479fb8cd473ec54ae86b6811ea6cacc88c42a929b25",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            20,
+            20
+          ],
+          [
+            80,
+            0,
+            20,
+            20
+          ],
+          [
+            0,
+            80,
+            20,
+            20
+          ],
+          [
+            80,
+            80,
+            20,
+            20
+          ]
+        ],
+        "rgb_sha256": "ec57aa4cb7f002f657429dcb0864715ea334f9f174f9097d6db28ff9b53aecf0",
+        "tracks": [
+          "20px 20px",
+          "20px 20px"
+        ]
+      },
+      "html_sha256": "f3ba0b1da3fa3bb9951436a36e8c0603885ab1dcecebc98a75b08ff33ee0b92b"
+    },
+    "content-space-evenly": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "0ed3707d0af98042c5e6f09b811337bf1d6c78023a8c4aa19c2189787301c81a",
+        "snapshot_sha256": "ef9be58ed7e9dc2ea90c755922d22615eb0d853d228ee2ebb616b15324b33559",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            20,
+            20,
+            20,
+            20
+          ],
+          [
+            60,
+            20,
+            20,
+            20
+          ],
+          [
+            20,
+            60,
+            20,
+            20
+          ],
+          [
+            60,
+            60,
+            20,
+            20
+          ]
+        ],
+        "rgb_sha256": "0ed3707d0af98042c5e6f09b811337bf1d6c78023a8c4aa19c2189787301c81a",
+        "tracks": [
+          "20px 20px",
+          "20px 20px"
+        ]
+      },
+      "html_sha256": "1927210eb195669b1d047a00f4190bd5df2944dbe8897438a0323365f00e700e"
+    },
+    "evenly-negative-free-space-safe-position": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "snapshot_sha256": "e7ec0d06c327576ec15ecc1ffd1af7782fa34a1fa20cb3616427f92ec0720a97",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            100
+          ]
+        ],
+        "rgb_sha256": "35ed73027f6fe1b3a9fa67609643246e7288ee3c23260420f84371f25628e1fa",
+        "tracks": [
+          "100px",
+          "100px"
+        ]
+      },
+      "html_sha256": "31381acb54097bc9badb53663decdad5834c3e071a740ad005755f6973a44342"
+    },
+    "single-slot-around-centers": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "0cb643189fa877138f6b1b4abaf50bb97c5d09a1fccc4dc074a6339c71e17f7c",
+        "snapshot_sha256": "e75dc6107fd803c0f82c98fe796039bdb9f23be146e2526b8b18e968f8d79b9c",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            30,
+            30,
+            20,
+            20
+          ]
+        ],
+        "rgb_sha256": "0cb643189fa877138f6b1b4abaf50bb97c5d09a1fccc4dc074a6339c71e17f7c",
+        "tracks": [
+          "20px",
+          "20px"
+        ]
+      },
+      "html_sha256": "e7ac84423100e0fa8672dcb2b64d84932ab8d6b412a3dfef7779b2b5ccfb62d2"
+    },
+    "single-slot-between-falls-back-start": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "4fe9d4c2c9ad562462ebd14eb88f19822dc708f91787671cbf402761fc397ff7",
+        "snapshot_sha256": "c8b3bd3aa53480e7921c992ab4e9e5cd8ff910f9e657340389a1d90088a56817",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            20,
+            20
+          ]
+        ],
+        "rgb_sha256": "4fe9d4c2c9ad562462ebd14eb88f19822dc708f91787671cbf402761fc397ff7",
+        "tracks": [
+          "20px",
+          "20px"
+        ]
+      },
+      "html_sha256": "42ba914c508584a94fa1d9c2e3f8cf4fe8a9f5ebb46f9405ff27edf9144d3cc9"
+    },
+    "spanning-area-includes-extra-gutters": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "b721fda483b1d11f46da35863af3969f4606c397aea34a92c52155eb8c61b1f3",
+        "snapshot_sha256": "314143dd83069ee59816250343187fee102248ff644e02025a33c885367f5195",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            60,
+            50
+          ],
+          [
+            80,
+            0,
+            20,
+            50
+          ]
+        ],
+        "rgb_sha256": "b721fda483b1d11f46da35863af3969f4606c397aea34a92c52155eb8c61b1f3",
+        "tracks": [
+          "20px 20px 20px",
+          "50px"
+        ]
+      },
+      "html_sha256": "eff7abca19d1c15bfccb7b9741d3c3a221e34271809d4dc5b27dbed0974a0315"
+    },
+    "visible-overflow-keeps-both-axes": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "7389e12feb2df317bbd03c2e7eb41b2328b6687a37cb6441380251f62ef81490",
+        "snapshot_sha256": "d5c562fb95ad351314c238125836a874344c661b0dd941a8a50febbab09720e8",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            30
+          ],
+          [
+            40,
+            40,
+            30,
+            100
+          ]
+        ],
+        "rgb_sha256": "7389e12feb2df317bbd03c2e7eb41b2328b6687a37cb6441380251f62ef81490",
+        "tracks": [
+          "40px 40px",
+          "40px 40px"
+        ]
+      },
+      "html_sha256": "c60d72a97178c10bfdc0aa94c74595002df1a56d5dc48ec6b207f4899ab90e72"
+    },
+    "visible-overflow-keeps-source-paint-order": {
+      "baseline": {
+        "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+        "status": "refused",
+        "stdout": 0
+      },
+      "candidate": {
+        "rgb_sha256": "eb51b0db229dc01b8e7502ee6f1f2abeda924b0d9132a7adf080fda681105f83",
+        "snapshot_sha256": "fa45457425e287d3f3f75dc72416777eee3e1b3618360e8f13cb260acf1caa93",
+        "status": "rendered"
+      },
+      "chromium": {
+        "items": [
+          [
+            0,
+            0,
+            100,
+            100
+          ],
+          [
+            40,
+            40,
+            60,
+            60
+          ]
+        ],
+        "rgb_sha256": "eb51b0db229dc01b8e7502ee6f1f2abeda924b0d9132a7adf080fda681105f83",
+        "tracks": [
+          "40px 40px",
+          "40px 40px"
+        ]
+      },
+      "html_sha256": "5423a68f0db8af1846e0793c70f6cdfb171378cae8ad6fcf8efd90f97e994864"
+    }
+  },
+  "dimensions": [
+    420,
+    260
+  ],
+  "negative": {
+    "clipped-overflow-not-visible": {
+      "error": "CSS admission did not certify the frame: UnsupportedFloatScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFloatScope",
+      "status": "refused",
+      "stdout": 0
+    },
+    "indefinite-block-bound-not-a-final-alignment-proof": {
+      "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+      "status": "refused",
+      "stdout": 0
+    },
+    "unproved-fractional-inline-center": {
+      "error": "CSS admission did not certify the frame: UnsupportedFractionalTrack\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFractionalTrack",
+      "status": "refused",
+      "stdout": 0
+    },
+    "unproved-opacity-overflow": {
+      "error": "CSS admission did not certify the frame: UnsupportedGridScope\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedGridScope",
+      "status": "refused",
+      "stdout": 0
+    },
+    "unsafe-negative-center-not-silently-start": {
+      "error": "CSS admission did not certify the frame: UnsupportedPlacementMode\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPlacementMode",
+      "status": "refused",
+      "stdout": 0
+    }
+  },
+  "pins": {
+    "baseline": "555c2e522020d430a95ae3ceee02f4aabe16522ca6ef2885d46465f41d4fd664",
+    "candidate": "7aaa64c14439a56f34fbb2ef5db4bb4fd08c5a724e93f2b9c7d9a73cc0c2dd96",
+    "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  }
+}

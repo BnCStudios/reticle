@@ -266,6 +266,45 @@ fn validSegment(segment: []const u8) bool {
     return true;
 }
 
+/// Resolve literal dot segments only for the opt-in recovered capture. The
+/// CLI must compare this canonical path against its exact capture route list
+/// before any request. The normal and foreign capture paths stay unchanged.
+pub fn capturedRecoveredStylesheetPath(document_path: []const u8, origin: CaptureOrigin, href: []const u8, storage: *[513]u8) ![]const u8 {
+    if (!validDocumentPath(document_path)) return error.InvalidStylesheetReference;
+    const route = try replayHref(origin, href);
+    if (route.len == 0 or route.len > storage.len - 1 or !std.ascii.endsWithIgnoreCase(route, ".css"))
+        return error.InvalidStylesheetReference;
+    const absolute = route[0] == '/';
+    const dir = if (absolute) "/" else document_path[0 .. std.mem.lastIndexOfScalar(u8, document_path, '/').? + 1];
+    @memcpy(storage[0..dir.len], dir);
+    var used = dir.len;
+    var segments = std.mem.splitScalar(u8, if (absolute) route[1..] else route, '/');
+    while (segments.next()) |segment| {
+        if (std.mem.eql(u8, segment, ".")) continue;
+        if (std.mem.eql(u8, segment, "..")) {
+            if (used > 1) used = std.mem.lastIndexOfScalar(u8, storage[0 .. used - 1], '/').? + 1;
+            continue;
+        }
+        if (!validSegment(segment) or segment.len > storage.len - used) return error.InvalidStylesheetReference;
+        @memcpy(storage[used..][0..segment.len], segment);
+        used += segment.len;
+        if (segments.peek() != null) {
+            if (used == storage.len) return error.InvalidStylesheetReference;
+            storage[used] = '/';
+            used += 1;
+        }
+    }
+    return storage[0..used];
+}
+
+test "opt-in capture normalizes authored relative CSS without broadening the legacy route" {
+    const origin = try CaptureOrigin.parse("https://example.test");
+    var path: [513]u8 = undefined;
+    try std.testing.expectEqualStrings("/css/common/theme.css", try capturedRecoveredStylesheetPath("/css/suite/test.html", origin, "../common/./theme.css", &path));
+    try std.testing.expectEqualStrings("/css/theme.css", try capturedRecoveredStylesheetPath("/css/test.html", origin, "/css/pack/../theme.css", &path));
+    try std.testing.expectError(error.InvalidStylesheetReference, capturedStylesheetPath("/css/suite/test.html", origin, "../common/theme.css", &path));
+}
+
 fn stylesheetPath(document_path: []const u8, href: []const u8, storage: *[513]u8) ![]const u8 {
     if (href.len == 0 or href.len > storage.len - 1) return error.InvalidStylesheetReference;
     const bare = if (href[0] == '/') href[1..] else href;
