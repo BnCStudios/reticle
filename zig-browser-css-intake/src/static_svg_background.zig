@@ -90,7 +90,7 @@ fn decode(encoded: []const u8, out: []u8) Error![]const u8 {
     return out[0..used];
 }
 
-const Intrinsic = struct {
+pub const Intrinsic = struct {
     picture: svg.Picture,
     width: f64,
     height: f64,
@@ -125,7 +125,7 @@ pub const ExpectedDimensions = struct { width: f64, height: f64 };
 /// Parse already authenticated raw bytes. Deliberately excludes external
 /// references, styles/scripts, transforms, strokes, groups, masks and clips.
 /// Namespace, explicit attributes and a finite path grammar are all checked.
-fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsic {
+pub fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsic {
     if (bytes.len == 0 or bytes.len > 8192) return error.UnsupportedBackgroundSvg;
     for (bytes) |c| if ((c < 0x20 and !isSpace(c)) or c > 0x7e) return error.UnsupportedBackgroundSvg;
     var raw = bytes;

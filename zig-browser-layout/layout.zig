@@ -399,9 +399,14 @@ pub const Block = struct {
     relative_width: ?u32 = null,
     fractional_width: ?FractionalWidth = null,
     intrinsic_width: ?IntrinsicWidth = null,
+    /// Admitted ordinary non-replaced block box, not SVG/image/control or
+    /// an anonymous/positioned paint plan. Only used as a child's witness.
+    ordinary_fit_child: bool = false,
     min_width: ?Width = null,
     max_width: ?Width = null,
     content_height: ?u32 = null,
+    /// CSS used content height of an independently proved replaced block.
+    replaced_block_height_64: ?u32 = null,
     relative_height: ?u32 = null,
     aspect_ratio: ?AspectRatio = null,
     min_height: ?Width = null,
@@ -468,6 +473,7 @@ pub const Block = struct {
     /// its own specified height even if the child list extends beyond it.
     clip_contained_child_overflow: bool = false,
     grid_overflow_leaf: bool = false,
+    grid_fractional_paint_leaf: bool = false,
     allow_visible_text_overflow: bool = false,
     /// This static block subtree has no clearance, anonymous leading
     /// inline lines, positioned boxes or independent formatting context.
@@ -1575,6 +1581,7 @@ const DeferredClear = struct { clearer: usize, floating_child: usize };
 
 const Prepared = struct {
     inline_line: ?inline_grid_text.Used = null,
+    fit_content_children: bool = false,
     deferred_root: ?DeferredClear = null,
     deferred_member: bool = false,
     inline_offset_px64: u6 = 0,
@@ -2229,6 +2236,20 @@ fn extendGridTracks(out: *[grid.max_tracks]grid.Track, explicit: usize, count: u
 /// Solve nonspanning auto-track base sizes and the final equal stretch
 /// share for definite free space. Any intrinsic contribution not proved by
 /// the ordinary leaf model remains outside this track profile.
+fn fractionalGridPaintLeaf(child: Block) bool {
+    return child.grid_fractional_paint_leaf and child.kind == .text and child.text.len == 0 and
+        child.font == null and child.grid_template == null and child.flex_row == null and child.columns == null and
+        child.inline_grid_line == null and child.replaced_line == null and child.floating == null and
+        child.grid_inline_self != .center and child.grid_inline_self != .start and
+        child.content_width == null and child.intrinsic_width == null and child.relative_width == null and
+        child.fractional_width == null and child.relative_height == null and child.aspect_ratio == null and
+        child.min_width == null and child.max_width == null and !child.stretch.any() and
+        !child.rtl_containing and std.meta.eql(child.margin, Margins{}) and
+        std.meta.eql(child.percent_margin, @TypeOf(child.percent_margin){}) and
+        std.meta.eql(child.padding orelse Insets{}, Insets{}) and !child.percent_padding.any() and
+        child.border_width == 0 and child.border_edges == null and !child.auto_margin.left and !child.auto_margin.right;
+}
+
 fn gridNaturalBlockContribution(child: Block, width_64: u32, opt: Options) LayoutError!u32 {
     if (width_64 == 0 or width_64 % subpixels_per_px != 0) return error.UnsupportedFractionalTrack;
     var local = opt;
@@ -2453,8 +2474,8 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
         return error.UnsupportedGridScope;
     for (areas, 0..) |slot, i| {
         const area = slot.area;
-        if (area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0 or
-            area.height % subpixels_per_px != 0 or area.width == 0)
+        if (area.height % subpixels_per_px != 0 or area.width == 0 or
+            ((area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) and !fractionalGridPaintLeaf(children[i])))
             return error.UnsupportedFractionalTrack;
         if (area.height == 0) {
             // An occupied implicit auto row can still have zero used
@@ -2538,7 +2559,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         if (block.id == 0 or (block.kind != .control and block.disabled)) return error.InvalidNode;
         var local = opt;
         if (block.flow_parent) |parent| {
-            if (parent >= i or blocks[parent].intrinsic_width != null or block.flex_item or
+            if (parent >= i or (blocks[parent].intrinsic_width != null and !prepared[parent].fit_content_children) or block.flex_item or
                 blocks[parent].flex_row != null or blocks[parent].grid_template != null or blocks[parent].flex_item or
                 blocks[parent].kind != .text or blocks[parent].text.len != 0 or
                 (block.margin.top < 0 and !block.allow_nested_leading_margin) or block.margin.bottom < 0 or
@@ -2757,6 +2778,11 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             prepared[container.?].model.exactWidth()
         else
             null;
+        const nested_intrinsic = if (block.intrinsic_width == .fit_content and block.kind == .text and
+            block.flex_row == null and block.grid_template == null and !block.flex_item and opt.margin_collapse != null)
+            try fitContentChildren(blocks, i)
+        else
+            null;
         var model = if (block.flow_parent != null and block.flex_row != null)
             try modelForNestedFlex(local, block, prepared[block.flow_parent.?].model)
         else if (block.fractional_width != null or flex_basis_64 != null)
@@ -2765,7 +2791,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             try modelForBlock(local, block, if (definiteRatioInline(block, local))
                 try ratioChildMinimum(blocks, i)
             else
-                0);
+                0, nested_intrinsic);
         if (block.resolved_inline_basis_64) |basis_64| {
             if (block.flex_item or block.flow_parent != null or block.content_width != null or block.relative_width != null or
                 block.fractional_width != null or (block.flex_row != null and !block.precise_ordinary_row and !block.proven_nav_row) or
@@ -2792,6 +2818,16 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 return error.UnsupportedFlexDescendantFlow;
             model.content_width = inner / subpixels_per_px;
             model.inline_px64 = inner;
+        }
+        if (grid_area) |area| {
+            if (area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) {
+                if (!fractionalGridPaintLeaf(block) or grid_inline != .stretch or model.content_inset.horizontal() != 0 or
+                    prepared[container.?].inline_offset_px64 != 0) return error.UnsupportedFractionalTrack;
+                // Width is the snapped track solver's exact area; never
+                // floor it in the published geometry or cumulative x.
+                model.content_width = area.width / subpixels_per_px;
+                model.inline_px64 = area.width;
+            }
         }
         const grid_item_at_start = grid_inline == .start;
         if (grid_item_at_start and block.content_width == null and block.relative_width == null and
@@ -2889,7 +2925,18 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 compound.width_64 > max_viewport_axis * subpixels_per_px or compound.height_64 > 128 * subpixels_per_px)
                 return error.UnsupportedFlexDescendantFlow;
         }
-        var content_64: u32 = if (block.replaced_line) |line| line.height_64 else if (block.measured_compound_row) |row| row.height_64 else block.flex_flow_height_64 orelse 0;
+        if (block.replaced_block_height_64) |height| {
+            if (height == 0 or height > max_viewport_axis * subpixels_per_px or
+                block.kind != .text or block.text.len != 0 or block.content_width == null or
+                block.flex_item or block.flex_row != null or block.grid_template != null or block.grid_item != null or
+                block.floating != null or block.clear_float != .none or block.flow_parent != null or block.columns != null or
+                block.content_height != null or block.relative_height != null or block.aspect_ratio != null or
+                block.min_height != null or block.max_height != null or block.replaced_line != null or
+                block.measured_compound_row != null or block.flex_flow_height_64 != null or model.content_inset.vertical() != 0)
+                return error.InvalidMetrics;
+        }
+        var content_64: u32 = block.replaced_block_height_64 orelse
+            (if (block.replaced_line) |line| line.height_64 else if (block.measured_compound_row) |row| row.height_64 else block.flex_flow_height_64 orelse 0);
         if (block.clipped_initial_indent) |indent| {
             const now = block.font orelse return error.UnsupportedTextIndent;
             if (indent >= 0 or block.white_space != .nowrap or block.kind != .text or block.text.len == 0 or
@@ -2954,6 +3001,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         prepared[i] = .{
             .model = model,
             .inline_line = atomic_line,
+            .fit_content_children = nested_intrinsic != null,
             .height_64 = box_height_64,
             .line_count = count,
             .text_overflow_edge_64 = if (text_overflows)
@@ -4014,11 +4062,68 @@ fn ratioChildMinimum(blocks: []const Block, owner: usize) LayoutError!u32 {
     return minimum;
 }
 
-fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
-    return modelForBlock(opt, block, 0);
+/// Direct ordinary block children contribute the greatest outer min-content
+/// and max-content widths independently. Percent max widths on non-replaced
+/// children are cyclic in this intrinsic pass, and return to the ordinary
+/// used-width solver once the containing box is known. Do not extrapolate to
+/// replaced children, floats, flex/grid contributions, or recursive trees.
+fn fitContentChildren(blocks: []const Block, owner: usize) LayoutError!?InlineIntrinsic {
+    var result: ?InlineIntrinsic = null;
+    for (blocks[owner + 1 ..], owner + 1..) |child, i| {
+        const parent = child.flow_parent orelse continue;
+        if (parent < owner or parent >= i) continue;
+        if (parent != owner) {
+            var cursor = parent;
+            while (blocks[cursor].flow_parent) |higher| {
+                if (higher >= cursor or higher < owner) break;
+                if (higher == owner) return error.UnsupportedIntrinsicInlineSize;
+                cursor = higher;
+            }
+            continue;
+        }
+        const host = blocks[owner];
+        if (host.text.len != 0 or host.flow_root or host.columns != null or
+            host.floating != null or host.clear_float != .none or host.aspect_ratio != null or
+            host.rtl_containing or host.stretch.any() or
+            !child.ordinary_fit_child or child.kind != .text or child.flex_item or child.flex_row != null or
+            child.grid_template != null or child.grid_item != null or child.columns != null or
+            child.floating != null or child.clear_float != .none or child.flow_root or
+            child.replaced_line != null or child.aspect_ratio != null or child.stretch.any() or
+            child.intrinsic_width != null or child.relative_width != null or child.fractional_width != null or
+            child.percent_padding.any() or child.percent_margin.left != 0 or child.percent_margin.right != 0 or
+            child.auto_margin.left or child.auto_margin.right or child.margin.left < 0 or child.margin.right < 0)
+            return error.UnsupportedIntrinsicInlineSize;
+        const pads = child.padding orelse Insets{};
+        const border = child.border_edges orelse Insets.uniform(child.border_width);
+        if (!pads.bounded() or !border.bounded() or !child.margin.bounded()) return error.InvalidMetrics;
+        const edges = pads.horizontal() + border.horizontal();
+        const margin: u32 = @intCast(child.margin.left + child.margin.right);
+        const base = if (child.content_width) |fixed| size: {
+            const content = (try innerSize(fixed, child.box_sizing, edges)).? * subpixels_per_px;
+            break :size InlineIntrinsic{ .min_64 = content, .max_64 = content };
+        } else try intrinsicInlineSize(child);
+        const min_content: u32 = if (child.min_width) |bound| switch (bound) {
+            .px => |px| (try innerSize(px, child.box_sizing, edges)).? * subpixels_per_px,
+            .percent => return error.UnsupportedIntrinsicInlineSize,
+        } else 0;
+        const max_content: u32 = if (child.max_width) |bound| switch (bound) {
+            .px => |px| (try innerSize(px, child.box_sizing, edges)).? * subpixels_per_px,
+            .percent => std.math.maxInt(u32),
+        } else std.math.maxInt(u32);
+        const inset = (edges + margin) * subpixels_per_px;
+        var merged = result orelse InlineIntrinsic{ .min_64 = 0, .max_64 = 0 };
+        merged.min_64 = @max(merged.min_64, @max(min_content, @min(base.min_64, max_content)) + inset);
+        merged.max_64 = @max(merged.max_64, @max(min_content, @min(base.max_64, max_content)) + inset);
+        result = merged;
+    }
+    return result;
 }
 
-fn modelForBlock(opt: Options, block: Block, child_minimum: u32) LayoutError!BoxModel {
+fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
+    return modelForBlock(opt, block, 0, null);
+}
+
+fn modelForBlock(opt: Options, block: Block, child_minimum: u32, child_intrinsic: ?InlineIntrinsic) LayoutError!BoxModel {
     if (block.fractional_width != null) return error.UnsupportedFractionalWidthScope;
     const pads = block.padding orelse Insets.uniform(opt.padding);
     const edges = block.border_edges orelse Insets.uniform(block.border_width);
@@ -4071,7 +4176,8 @@ fn modelForBlock(opt: Options, block: Block, child_minimum: u32) LayoutError!Box
             return error.UnsupportedIntrinsicInlineSize;
         // Intrinsic contributions here describe the content; both CSS
         // box-sizing modes add padding/border to this content's used size.
-        break :want try (try intrinsicInlineSize(block)).used(mode, available);
+        const contributions = child_intrinsic orelse try intrinsicInlineSize(block);
+        break :want try contributions.used(mode, available);
     } else (try innerSize(authored, block.box_sizing, inset.horizontal())) orelse available;
     if (inline_max) |max| width = @min(width, max);
     // CSS applies the minimum last, including when it exceeds the maximum.
@@ -5786,4 +5892,62 @@ test "text box metrics transfer signed leading and retain fractional cap" {
     var absent = face;
     absent.cap_height_64 = null;
     try std.testing.expect(trim.extents(absent, 4096) == null);
+}
+
+test "fit-content measures real ordinary child min-max, then resolves percentage max in used layout" {
+    const font = fixtureProportionalFont();
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .intrinsic_width = .fit_content, .padding = Insets.uniform(3) },
+        .{ .id = 2, .text = "WW WWW", .font = &font, .flow_parent = 0, .ordinary_fit_child = true },
+        .{ .id = 3, .text = "", .content_height = 9 },
+    };
+    const measures = (try fitContentChildren(&blocks, 0)).?;
+    try std.testing.expectEqual(InlineIntrinsic{ .min_64 = 27 * 64, .max_64 = 47 * 64 }, measures);
+    try std.testing.expectEqual(@as(u32, 27), try measures.used(.fit_content, 20));
+    var opt: Options = .{ .width = 42, .height = 120, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [3]Box = undefined;
+    var lines: [4]Line = undefined;
+    try std.testing.expectEqual(@as(usize, 2), (try layout(&blocks, opt, &boxes, &lines)).lines_written);
+    try std.testing.expectEqual(@as(u32, 42), boxes[0].rect.width);
+    try std.testing.expectEqual(@as(u32, 36), boxes[1].rect.width);
+    opt.width = 90;
+    try std.testing.expectEqual(@as(usize, 1), (try layout(&blocks, opt, &boxes, &lines)).lines_written);
+    try std.testing.expectEqual(@as(u32, 53), boxes[0].rect.width);
+    try std.testing.expectEqual(@as(u32, 47), boxes[1].rect.width);
+
+    blocks[1].text = "";
+    blocks[1].font = null;
+    blocks[1].content_width = 80;
+    blocks[1].max_width = .{ .percent = 100 };
+    blocks[0].max_width = .{ .px = 61 };
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 67), boxes[0].rect.width);
+    try std.testing.expectEqual(@as(u32, 61), boxes[1].rect.width);
+    blocks[1].ordinary_fit_child = false;
+    try std.testing.expectError(error.UnsupportedIntrinsicInlineSize, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqual(@as(u32, 67), boxes[0].rect.width);
+}
+
+test "compact grid's fractional paint leaf preserves all used track coordinates" {
+    const cols: [12]grid.Track = @splat(.{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = 1_000_000 } });
+    const rows: [1]grid.Track = .{.{ .fixed = .{ .px_64 = 12 * subpixels_per_px } }};
+    var source: [14]Block = undefined;
+    source[0] = .{ .id = 1, .text = "", .content_width = 281, .grid_template = .{ .columns = &cols, .rows = &rows, .column_gap = 4 } };
+    for (0..12) |i| source[i + 1] = .{ .id = @intCast(i + 2), .text = "", .flex_item = true, .grid_item = .{}, .grid_fractional_paint_leaf = true };
+    source[13] = .{ .id = 14, .text = "", .content_height = 5 };
+    var boxes: [14]Box = undefined;
+    var lines: [1]Line = undefined;
+    const opt: Options = .{ .width = 360, .height = 96, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    _ = try layout(&source, opt, &boxes, &lines);
+    for (boxes[1..13], 0..) |box, i| {
+        const horizontal = box.horizontal.?;
+        try std.testing.expectEqual(@as(u32, @intCast(i * (19 * 64 + 48 + 4 * 64))), horizontal.x_px64);
+        try std.testing.expectEqual(@as(u32, 19 * 64 + 48), horizontal.width_px64);
+        try std.testing.expectEqual(@as(u32, 12), box.rect.height);
+    }
+    try std.testing.expectEqual(@as(u32, 12), boxes[13].rect.y);
+    const saved = boxes;
+    source[3].grid_fractional_paint_leaf = false;
+    try std.testing.expectError(error.UnsupportedFractionalTrack, layout(&source, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(saved, boxes);
 }

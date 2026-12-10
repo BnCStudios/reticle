@@ -182,7 +182,7 @@ pub const TextAlign = TextStyle.Align;
 pub const TextAlignLast = TextStyle.LastAlign;
 pub const TextTransform = enum { none, uppercase, lowercase };
 pub const TextDecorationLine = enum { none, underline };
-pub const UnderlineLength = union(enum) { auto, px: i8 };
+pub const UnderlineLength = union(enum) { auto, px: i8, fractional_px: f64 };
 pub const TextDecorationColor = union(enum) { current_color, rgba: Color };
 pub const FontFamily = @import("font_family.zig");
 pub const LineHeight = @import("line_height.zig");
@@ -926,7 +926,7 @@ const Declarations = struct {
                 }
             }
         }
-        borders.merge(self.borders, priority, layer, layer_aware);
+        borders.merge(self.borders, priority, source_rule, layer, layer_aware);
         const inputs = if (self.compact_custom.len != 0) self.compact_custom else self.declarations[0..self.custom_count];
         for (inputs) |declaration| {
             try resolver.put(declaration, declarationOrder(priority, layer, layer_aware, declaration.priority == important_bit));
@@ -1271,6 +1271,13 @@ pub const Program = struct {
         if (pending[opacity_index]) |specified| {
             out.opacity = try resolveOpacity(specified, parent.style.opacity, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity else null, if (priorities[opacity_index].order & inline_bit != 0) stylesheet_opacity_value else null, &resolver);
         }
+        const direction_index = comptime fieldIndex("direction");
+        if (pending[direction_index]) |specified|
+            out.direction = try resolveDeferred("direction", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px }, self.certify_values, self.color_scheme_options, out.color_scheme, null)
+        else if (!priorities[direction_index].present)
+            out.direction = if (target == null) (localDirection(element) catch null) orelse parent.style.direction else parent.style.direction;
+        pending[direction_index] = null;
+        const rtl = out.direction == .rtl;
         if (borders.active or (borders.all_inherit and parent.style.borders != null)) {
             // A legacy symmetric RGB value is still the computed color
             // on each parent side even when no physical edge was created.
@@ -1279,7 +1286,7 @@ pub const Program = struct {
                 @as(?Borders, .{ .edges = @splat(.{ .color = .{ .rgb = color } }) })
             else
                 null;
-            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default);
+            out.borders = try borders.compute(&stylesheet_borders, inherited_edges, &resolver, .{ .em = font_px, .rem = root_font_px, .border_device_snap_1x = self.border_device_snap_1x }, out.color_scheme orelse self.color_scheme_options.browser_default, rtl);
             // New consumers get one consistent edge model, not stale symmetric fallback.
             out.border_width = null;
             out.border_color = null;
@@ -1289,13 +1296,6 @@ pub const Program = struct {
             out.text_decoration_line = try resolveDecoration(specified, parent.style.text_decoration_line, &resolver);
         }
         @setEvalBranchQuota(32768);
-        const direction_index = comptime fieldIndex("direction");
-        if (pending[direction_index]) |specified|
-            out.direction = try resolveDeferred("direction", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px }, self.certify_values, self.color_scheme_options, out.color_scheme, null)
-        else if (!priorities[direction_index].present)
-            out.direction = if (target == null) (localDirection(element) catch null) orelse parent.style.direction else parent.style.direction;
-        pending[direction_index] = null;
-        const rtl = out.direction == .rtl;
         var edge_parent = parent;
         edge_parent.style.direction = out.direction;
         const edge_bases: FontBases = .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport };
@@ -3313,7 +3313,11 @@ fn parseBorder(property: Visual.Property, raw: []const u8) ParseError!BorderValu
     var count: usize = 0;
     var term: ?[]const u8 = first;
     while (term) |part| : (term = try tokens.next()) {
-        if (count == source.len or (property.side != null and count != 0)) return error.UnsupportedValue;
+        const cap: usize = if (property.logical) |logical| switch (logical) {
+            .inline_axis, .block_axis => 2,
+            else => 1,
+        } else if (property.side != null) 1 else source.len;
+        if (count == cap) return error.UnsupportedValue;
         switch (property.group) {
             .width => source[count].width = Visual.borderWidth(part) orelse return error.UnsupportedValue,
             .style => source[count].style = Visual.borderStyle(part) orelse return error.UnsupportedValue,
@@ -3336,7 +3340,7 @@ fn parseBorder(property: Visual.Property, raw: []const u8) ParseError!BorderValu
 }
 
 fn legacyBorder(declarations: *Declarations, property: Visual.Property, value: []const u8, deferred: bool, important: bool) ParseError!bool {
-    if (property.side != null) return false;
+    if (property.side != null or property.logical != null) return false;
     const single = @import("line_height.zig").singleToken(value) catch "";
     return switch (property.group) {
         .width => blk: {
@@ -3365,46 +3369,83 @@ const BorderEntry = struct {
     raw: []const u8,
     deferred: bool,
     order: u32,
+    source_order: u32,
+    logical_draft: ?u1 = null,
+
+    fn outranks(new: BorderEntry, old: BorderEntry) bool {
+        return new.order > old.order or (new.order == old.order and new.source_order >= old.source_order);
+    }
 };
 
 const BorderCascade = struct {
-    candidates: [4][3]?BorderEntry = @splat(@splat(null)),
+    // Physical TRBL, then logical inline-start, inline-end, block-start,
+    // block-end. Do not bind the second group before computing direction.
+    candidates: [8][3]?BorderEntry = @splat(@splat(null)),
     active: bool = false,
     all_inherit: bool = false,
 
-    fn add(self: *BorderCascade, property: Visual.Property, value: []const u8, deferred: bool, important: bool, active: bool) void {
+    fn add(self: *BorderCascade, property: Visual.Property, value: []const u8, deferred: bool, important: bool, active: bool, source_declaration: u16) void {
         self.active = self.active or active;
         const order = if (important) important_bit else 0;
-        for (std.enums.values(BorderSide), 0..) |side, i| {
-            if (!property.forSide(side)) continue;
+        for (&self.candidates, 0..) |*side, i| {
+            const logical_draft: ?u1 = if (property.logical) |logical| switch (logical) {
+                .inline_axis => if (i == 4) 0 else if (i == 5) 1 else continue,
+                .block_axis => if (i == 6) 0 else if (i == 7) 1 else continue,
+                .inline_start => if (i == 4) 0 else continue,
+                .inline_end => if (i == 5) 0 else continue,
+                .block_start => if (i == 6) 0 else continue,
+                .block_end => if (i == 7) 0 else continue,
+            } else logical: {
+                if (i >= 4 or !property.forSide(@enumFromInt(i))) continue;
+                break :logical null;
+            };
             for (std.enums.values(BorderPart), 0..) |part, j| {
                 if (property.group != .full and !std.mem.eql(u8, @tagName(property.group), @tagName(part))) continue;
-                const slot = &self.candidates[i][j];
-                if (slot.* == null or slot.*.?.order <= order) slot.* = .{ .property = property, .raw = value, .deferred = deferred, .order = order };
+                const slot = &side[j];
+                const new: BorderEntry = .{ .property = property, .raw = value, .deferred = deferred, .order = order, .source_order = source_declaration, .logical_draft = logical_draft };
+                if (slot.* == null or new.outranks(slot.*.?)) slot.* = new;
             }
         }
     }
 
-    fn merge(self: *BorderCascade, from: BorderCascade, rank: u32, layer: ?u5, layer_aware: bool) void {
+    fn merge(self: *BorderCascade, from: BorderCascade, rank: u32, source_rule: u16, layer: ?u5, layer_aware: bool) void {
         self.active = self.active or from.active;
         self.all_inherit = self.all_inherit or from.all_inherit;
         for (from.candidates, 0..) |side, i| for (side, 0..) |maybe, j| {
             if (maybe) |source| {
                 var entry = source;
                 entry.order = declarationOrder(rank, layer, layer_aware, entry.order == important_bit);
+                entry.source_order |= @as(u32, source_rule) << 16;
                 const slot = &self.candidates[i][j];
-                if (slot.* == null or slot.*.?.order <= entry.order) slot.* = entry;
+                if (slot.* == null or entry.outranks(slot.*.?)) slot.* = entry;
             }
         };
     }
 
-    fn compute(self: *const BorderCascade, stylesheet: *const BorderCascade, parent: ?Borders, resolver: *vars.Resolver, bases: FontBases, scheme: ColorScheme.Scheme) ParseError!Borders {
+    fn physicalValues(self: *const BorderCascade, physical: usize, rtl: bool) [3]?BorderEntry {
+        const logical: usize = switch (physical) {
+            0 => 6, // block-start
+            1 => if (rtl) 4 else 5,
+            2 => 7, // block-end
+            3 => if (rtl) 5 else 4,
+            else => unreachable,
+        };
+        var result = self.candidates[physical];
+        for (&result, self.candidates[logical]) |*slot, entry| {
+            if (entry) |new| {
+                if (slot.* == null or new.outranks(slot.*.?)) slot.* = new;
+            }
+        }
+        return result;
+    }
+
+    fn compute(self: *const BorderCascade, stylesheet: *const BorderCascade, parent: ?Borders, resolver: *vars.Resolver, bases: FontBases, scheme: ColorScheme.Scheme, rtl: bool) ParseError!Borders {
         var result: Borders = .{};
         const parent_box = parent orelse Borders{};
         for (&result.edges, 0..) |*edge, i| {
             const inherited = parent_box.edges[i];
-            const values = self.candidates[i];
-            const earlier = stylesheet.candidates[i];
+            const values = self.physicalValues(i, rtl);
+            const earlier = stylesheet.physicalValues(i, rtl);
             const style_index = @backingInt(BorderPart.style);
             const bit = @as(u4, 1) << @as(u2, @intCast(i));
             const style = try borderWinner(values[style_index], earlier[style_index], resolver);
@@ -3450,6 +3491,8 @@ fn borderWinner(entry_option: ?BorderEntry, earlier: ?BorderEntry, resolver: *va
         if (earlier) |prior| return borderWinner(prior, null, resolver);
         return .revert;
     }
+    if (parsed == .edges) if (entry.logical_draft) |index|
+        return .{ .edges = @splat(parsed.edges[index]) };
     return parsed;
 }
 
@@ -3481,7 +3524,14 @@ fn resolveOpacity(specified: Deferred, inherited: ?f64, stylesheet: ?Deferred, s
 // CSS Text Decoration: a decorating box's effect may paint through inline
 // descendants, but the text-decoration-line property itself is not inherited.
 // https://www.w3.org/TR/css-text-decor-4/#text-decoration-line-property
-const Decoration = union(enum) { inherit, line: TextDecorationLine };
+const Decoration = union(enum) {
+    inherit,
+    line: struct {
+        kind: TextDecorationLine = .none,
+        color: ?TextDecorationColor = null,
+        thickness: ?font.Length = null,
+    },
+};
 const DecorationPending = struct { raw: []const u8, shorthand: bool, variable: bool };
 
 fn parseDecoration(raw: []const u8, shorthand: bool) ParseError!Decoration {
@@ -3489,12 +3539,13 @@ fn parseDecoration(raw: []const u8, shorthand: bool) ParseError!Decoration {
     const first = (try tokens.next()) orelse return error.InvalidSyntax;
     if (std.ascii.eqlIgnoreCase(first, "inherit") or std.ascii.eqlIgnoreCase(first, "initial") or std.ascii.eqlIgnoreCase(first, "unset")) {
         if (try tokens.next() != null) return error.InvalidSyntax;
-        return if (std.ascii.eqlIgnoreCase(first, "inherit")) .inherit else .{ .line = .none };
+        return if (std.ascii.eqlIgnoreCase(first, "inherit")) .inherit else .{ .line = .{} };
     }
     var line: ?TextDecorationLine = null;
     var style = false;
-    var color = false;
-    var thickness = false;
+    var color: ?TextDecorationColor = null;
+    var width: ?font.Length = null;
+    var thickness_seen = false;
     var next: ?[]const u8 = first;
     while (next) |term| : (next = try tokens.next()) {
         if (std.ascii.eqlIgnoreCase(term, "none") or std.ascii.eqlIgnoreCase(term, "underline")) {
@@ -3503,15 +3554,22 @@ fn parseDecoration(raw: []const u8, shorthand: bool) ParseError!Decoration {
         } else if (shorthand and std.ascii.eqlIgnoreCase(term, "solid")) {
             if (style) return error.InvalidSyntax;
             style = true;
-        } else if (shorthand and std.ascii.eqlIgnoreCase(term, "currentColor")) {
-            if (color) return error.InvalidSyntax;
-            color = true;
         } else if (shorthand and std.ascii.eqlIgnoreCase(term, "auto")) {
-            if (thickness) return error.InvalidSyntax;
-            thickness = true;
-        } else return error.UnsupportedValue; // Do not simplify other paint effects or UA rollback.
+            if (thickness_seen) return error.InvalidSyntax;
+            thickness_seen = true;
+        } else if (shorthand) {
+            if (font.parse(term)) |length| {
+                if (thickness_seen or length.magnitude < 0) return error.InvalidSyntax;
+                if (length.unit == .percent) return error.UnsupportedValue;
+                thickness_seen = true;
+                width = length;
+            } else {
+                if (color != null) return error.InvalidSyntax;
+                color = try parseLonghand("text_decoration_color", term);
+            }
+        } else return error.UnsupportedValue;
     }
-    return .{ .line = line orelse .none };
+    return .{ .line = .{ .kind = line orelse .none, .color = color, .thickness = width } };
 }
 
 fn putDecoration(declarations: *Declarations, raw: []const u8, shorthand: bool, variable: bool, important: bool) ParseError!void {
@@ -3522,8 +3580,7 @@ fn putDecoration(declarations: *Declarations, raw: []const u8, shorthand: bool, 
     };
     const pending: Deferred = .{ .text_decoration = .{ .raw = raw, .shorthand = shorthand, .variable = variable } };
     declarations.putDeferred("text_decoration_line", index, pending, important);
-    // Existing shorthand grammar accepts only currentColor or omitted ink.
-    // Emit its reset at the same author order/importance as the line.
+    // Emit all compiled and reset longhands at the same cascade priority.
     if (shorthand) {
         declarations.putDeferred("text_decoration_color", comptime fieldIndex("text_decoration_color"), pending, important);
         declarations.putDeferred("text_decoration_thickness", comptime fieldIndex("text_decoration_thickness"), pending, important);
@@ -3540,7 +3597,7 @@ fn resolveDecoration(specified: Deferred, inherited: ?TextDecorationLine, resolv
     };
     return switch (decoration) {
         .inherit => inherited orelse .none,
-        .line => |line| line,
+        .line => |line| line.kind,
     };
 }
 
@@ -3690,11 +3747,17 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             error.InvalidSyntax => return null,
             else => return error.UncertifiedComputedValue,
         };
-        if (comptime @FieldType(Style, field) == ?UnderlineLength)
-            return if (decoration == .inherit) parent.style.text_decoration_thickness else .auto;
+        if (comptime @FieldType(Style, field) == ?UnderlineLength) {
+            if (decoration == .inherit) return parent.style.text_decoration_thickness;
+            const length = decoration.line.thickness orelse return .auto;
+            const px = length.resolve(bases.em, bases.rem);
+            if (!std.math.isFinite(px) or px < 0 or px > 32) return error.UncertifiedComputedValue;
+            if (px >= 1 and px == @trunc(px)) return .{ .px = @intFromFloat(px) };
+            return .{ .fractional_px = px };
+        }
         return switch (decoration) {
             .inherit => parent.style.text_decoration_color,
-            .line => null, // currentColor, without a stale lower-priority author tint
+            .line => |recipe_values| recipe_values.color, // null resets to currentColor
         };
     }
     if (deferred == .background_reset) {
@@ -4884,7 +4947,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                 else
                     declarations.putInherit(field, index, important);
             }
-            declarations.borders.add(.{ .group = .full }, "inherit", false, important, false);
+            declarations.borders.add(.{ .group = .full }, "inherit", false, important, false, declarations.source_declaration);
             declarations.borders.all_inherit = true;
             continue;
         }
@@ -5072,7 +5135,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         if (Visual.property(name)) |property| {
             const legacy = try legacyBorder(&declarations, property, value, deferred, important);
             if (!deferred) _ = try parseBorder(property, value);
-            declarations.borders.add(property, value, deferred, important, !legacy);
+            declarations.borders.add(property, value, deferred, important, !legacy, declarations.source_declaration);
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "background")) {
@@ -6635,7 +6698,7 @@ test "decoration values cascade across shorthand longhand and variables without 
     const explicit = try sheet.computeResolved(.{ .tag = "span", .classes = &.{"special"} }, &.{main}, "text-decoration:var(--missing,none)!important", root, a);
     try std.testing.expectEqual(TextDecorationLine.none, explicit.style.text_decoration_line.?);
     try std.testing.expectError(error.UnsupportedValue, parse("p{text-decoration:underline dotted}"));
-    try std.testing.expectError(error.UnsupportedValue, parse("p{text-decoration:underline red}"));
+    try std.testing.expect(supportsDeclaration("text-decoration:underline red"));
     try std.testing.expectError(error.UnsupportedValue, parse("p{text-decoration-line:line-through}"));
     try std.testing.expect(supportsDeclaration("text-decoration:var(--line)"));
     try std.testing.expect(!supportsDeclaration("text-decoration-line:none underline"));
@@ -8043,4 +8106,46 @@ fn textBoxEdge(raw: []const u8) ParseError!TextBoxEdge {
         .over = try keyword(first, @FieldType(TextBoxEdge, "over"), &.{ .{ "text", .text }, .{ "cap", .cap } }),
         .under = try keyword(second, @FieldType(TextBoxEdge, "under"), &.{ .{ "text", .text }, .{ "alphabetic", .alphabetic } }),
     };
+}
+
+test "font-relative decoration shorthand preserves real fractional thickness and transparent ink" {
+    const p = try parse("p{font-size:24px;text-decoration:underline .075em rgba(0,0,0,0)}i{font-size:20px;text-decoration:red solid underline .1em}b{text-decoration-color:red!important;text-decoration:underline 1.5px transparent}");
+    const transparent = try p.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(TextDecorationLine.underline, transparent.text_decoration_line.?);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.8), transparent.text_decoration_thickness.?.fractional_px, 0.000001);
+    try std.testing.expectEqual(@as(u8, 0), transparent.text_decoration_color.?.rgba.a);
+    const solid_ink = try p.compute(.{ .tag = "i" });
+    try std.testing.expectEqual(@as(i8, 2), solid_ink.text_decoration_thickness.?.px);
+    try std.testing.expectEqual(@as(u8, 255), solid_ink.text_decoration_color.?.rgba.r);
+    try std.testing.expectEqual(@as(u8, 255), (try p.compute(.{ .tag = "b" })).text_decoration_color.?.rgba.a);
+}
+
+test "logical border axes cascade against physical widths styles and colors in actual direction" {
+    const program = try parse("div{border:solid red 1px;--edge:double;direction:rtl; border-inline-style:var(--edge);border-inline-width:4px 6px;border-inline-start-color:#0000ff;border-right-width:2px!important}.late{border-right:1px solid #00ff00}.block{border-block-width:2px 5px;border-bottom-width:7px}");
+    const e = try program.compute(.{ .tag = "div", .classes = &.{ "late", "block" } });
+    const edges = e.borders.?.edges;
+    try std.testing.expectEqual(@as(u32, 2), edges[0].width);
+    try std.testing.expectEqual(@as(u32, 2), edges[1].width);
+    try std.testing.expectEqual(@as(u32, 7), edges[2].width);
+    try std.testing.expectEqual(@as(u32, 6), edges[3].width);
+    try std.testing.expectEqual(Visual.Style.solid, edges[1].style);
+    try std.testing.expectEqual(Visual.Style.double, edges[3].style);
+    try std.testing.expectEqual(BorderColor{ .rgb = .{ .r = 0, .g = 255, .b = 0 } }, edges[1].color);
+}
+
+test "logical border priority follows same-rule source and separate inherited physical side" {
+    const sheet = try parse(
+        ".a{border:1px solid red;border-left-color:blue;border-inline-start-color:green}" ++
+            ".b{border:1px solid red;border-inline-start-color:green;border-left-color:blue}" ++
+            ".parent{direction:rtl;border:solid;border-left-width:7px;border-right-width:13px}" ++
+            ".child{direction:ltr;border:solid;border-inline-start-width:inherit}",
+    );
+    const a = try sheet.compute(.{ .tag = "div", .classes = &.{"a"} });
+    const b = try sheet.compute(.{ .tag = "div", .classes = &.{"b"} });
+    try std.testing.expectEqual(BorderColor{ .rgb = .{ .r = 0, .g = 128, .b = 0 } }, a.borders.?.edges[3].color);
+    try std.testing.expectEqual(BorderColor{ .rgb = .{ .r = 0, .g = 0, .b = 255 } }, b.borders.?.edges[3].color);
+    const parent = try sheet.compute(.{ .tag = "section", .classes = &.{"parent"} });
+    const child = try sheet.computeWithParent(.{ .tag = "div", .classes = &.{"child"} }, &.{}, null, parent);
+    try std.testing.expectEqual(@as(u32, 7), child.borders.?.edges[3].width);
+    try std.testing.expectEqual(@as(u32, 3), child.borders.?.edges[1].width);
 }

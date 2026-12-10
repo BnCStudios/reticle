@@ -49,9 +49,23 @@ pub fn squareAll(p: Specified) bool {
     for (p) |pair| if (!pair.square()) return false;
     return true;
 }
+// Radius axes are measured only after Chromium's absolute used CSS length
+// range is applied. The stock reference exposes this exact ceiling via
+// computedStyleMap(), even when the CSSOM string rounds it to 3.35544e+07px.
+const large_absolute_px_ceiling: f64 = 33554428;
+
 fn dim(raw: []const u8) Error!Axis {
     const d = font.parse(raw) orelse return error.UnsupportedValue;
-    if (!std.math.isFinite(d.magnitude) or d.magnitude < 0 or d.magnitude > 1048576) return error.UnsupportedValue;
+    if (!std.math.isFinite(d.magnitude) or d.magnitude < 0) return error.UnsupportedValue;
+    if (d.magnitude > 1048576) {
+        if (d.unit != .px) return error.UnsupportedValue;
+        // Clamp each authored computed length *before* the used common
+        // collision scale. Never clamp to a box dimension or lose ratios
+        // between still-distinct corners. Keep the previously admitted
+        // small-unit path unchanged.
+        const absolute: f32 = @floatCast(@min(d.magnitude, large_absolute_px_ceiling));
+        return .{ .px = @floatCast(absolute) };
+    }
     return switch (d.unit) {
         .px => .{ .px = d.magnitude },
         .percent => .{ .percent = d.magnitude },
@@ -114,4 +128,24 @@ test "four corner slash expansion preserves axis bases and one global scale" {
     for (zero) |c| try std.testing.expect(c.x == 0 and c.y == 0);
     try std.testing.expectError(error.UnsupportedValue, shorthand("5px /"));
     try std.testing.expectError(error.UnsupportedValue, corner("-1px"));
+}
+
+test "large absolute radii saturate before the common corner collision scale" {
+    const cap = large_absolute_px_ceiling;
+    const mixed = try shorthand("3.40282e38px 50000000px");
+    for (mixed) |pair| {
+        try std.testing.expectEqual(cap, pair.x.px);
+        try std.testing.expectEqual(cap, pair.y.px);
+    }
+    const actual = try resolve(mixed, 160, 50);
+    for (actual) |r| {
+        try std.testing.expectApproxEqAbs(@as(f64, 25), r.x, 0.00001);
+        try std.testing.expectApproxEqAbs(@as(f64, 25), r.y, 0.00001);
+    }
+    try std.testing.expectEqual(@as(f64, 1048576.125), (try corner("1048576.07px")).x.px);
+    try std.testing.expectEqual(@as(f64, 16777216), (try corner("16777217px")).x.px);
+    try std.testing.expectEqual(@as(f64, 33554424), (try corner("33554425px")).x.px);
+    try std.testing.expectEqual(cap, (try corner("33554430px")).x.px);
+    try std.testing.expectError(error.UnsupportedValue, corner("3.40282e38%"));
+    try std.testing.expectError(error.UnsupportedValue, corner("-1e30px"));
 }

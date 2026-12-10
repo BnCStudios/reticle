@@ -223,6 +223,7 @@ pub const SvgGraphic = struct {
 
 pub const SvgBackground = struct { graphic: SvgGraphic, rect: layout.Rect };
 const static_svg_background = @import("static_svg_background.zig");
+const html_image = @import("html_image.zig");
 
 pub const BodyPaint = struct {
     /// Viewport-local, clipped opaque fill. No node/action identity.
@@ -1074,6 +1075,7 @@ const Plan = struct {
     navigation_href: ?[]const u8 = null,
     clipped_action_name: ?[]const u8 = null,
     svg_picture: ?*const svg_shapes.Picture = null,
+    replaced_block_size: ?html_image.Size = null,
     inline_svg_child: ?usize = null,
     inline_svg_line: ?InlineSvgLine = null,
     anonymous_flex_text: bool = false,
@@ -1202,9 +1204,11 @@ fn hasPhysicalBorder(style: cascade.Style) bool {
 
 fn gridTracks(allocator: std.mem.Allocator, list: ?cascade.Grid.List) ![]const layout.grid.Track {
     const selected = list orelse return &.{};
-    if (selected.len == 0) return &.{};
-    const out = try allocator.alloc(layout.grid.Track, selected.len);
-    for (selected.tracks[0..selected.len], out) |input, *track| {
+    if (selected.expandedLen() == 0) return &.{};
+    if (selected.expandedLen() > layout.grid.max_tracks) return error.UnsupportedGridScope;
+    const out = try allocator.alloc(layout.grid.Track, selected.expandedLen());
+    for (out, 0..) |*track, index| {
+        const input = selected.trackAt(index);
         const length: layout.grid.Length = switch (input.unit) {
             .px64 => .{ .px_64 = input.minimum },
             .percent => .{ .percent = input.minimum },
@@ -5130,13 +5134,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 if (computed.style.cursor != null and (prefs.scroll_behavior != .static_fixed_offset or !prefs.initial_pointer_outside or container_stage != null))
                     return error.UncertifiedStylesheet;
-                // Inline self-alignment is inapplicable to flex items.
-                // For other formatting contexts require a measured owner;
-                // no unsupported block/absolute positioning is inferred.
-                if (computed.style.justify_self != null and computed.style.justify_self != .auto and
-                    !grid_item and !flex_item and computed.style.display != .none)
-                    return error.UnsupportedGridScope;
-                // justify-items does not affect flex item placement.
+                // justify-self does not apply to flex items. Retain
+                // the computed author property, without affecting real flex
+                // layout or the shorthand's independent align-items winner.
                 if (computed.style.justify_items != null and computed.style.display != .grid and computed.style.display != .none and
                     computed.style.display != .flex and computed.style.display != .inline_flex)
                     return error.UnsupportedGridScope;
@@ -6105,6 +6105,61 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         states[i] = state;
                         continue;
                     }
+                    if (dom.eq(tag, "img") and prefs.offline_images != null) {
+                        if (!fixed_stock_interaction or !standards_body or !isDirectBodyChild(doc, i, body_index) or
+                            state.owner != null or flex_item or grid_item or is_flex or is_float or clear or is_multicol or
+                            position != .static or generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            style.display != .block or !rowStyleBase(style) or style.z_index != null or style.clip != null or
+                            hasPhysicalBorder(style) or style.hasCornerPaint() or hasBackgroundImage(style) or
+                            (style.outline_style orelse .none) != .none or (style.vertical_align orelse .baseline) != .baseline or
+                            (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
+                            style.min_width != null or style.min_height != null or style.max_height != null or
+                            !std.meta.eql(try rowPadding(style), layout.Insets{}))
+                            return error.UnsupportedHtmlImageScope;
+                        var src: ?[]const u8 = null;
+                        var w: html_image.Axis = .{ .css_authored = computed.width_authored };
+                        var h: html_image.Axis = .{ .css_authored = computed.height_authored };
+                        for (element.attributes) |attr| {
+                            if (dom.eq(attr.name, "src")) {
+                                if (src != null) return error.UnprovedHtmlImageResource;
+                                src = attr.value;
+                            } else if (dom.eq(attr.name, "width")) {
+                                if (w.hint != null) return error.UnsupportedHtmlImageSizing;
+                                w.hint = try html_image.attrsDimension(attr.value);
+                            } else if (dom.eq(attr.name, "height")) {
+                                if (h.hint != null) return error.UnsupportedHtmlImageSizing;
+                                h.hint = try html_image.attrsDimension(attr.value);
+                            } else if (!isAny(attr.name, &.{ "alt", "class", "id", "aria-hidden", "style", "loading", "decoding" }))
+                                return error.UnsupportedHtmlImageScope;
+                        }
+                        if (style.width) |value| {
+                            if (value != .px) return error.UnsupportedHtmlImageSizing;
+                            w.css = value.px;
+                        }
+                        if (style.height) |value| h.css = switch (value) {
+                            .auto => null,
+                            .px => |pixels| pixels,
+                            else => return error.UnsupportedHtmlImageSizing,
+                        };
+                        const bytes = prefs.offline_images.?.availableSrc(src orelse return error.UnprovedHtmlImageResource) orelse
+                            return error.UnprovedHtmlImageResource;
+                        const art = try static_svg_background.readHostedSvg(bytes, null);
+                        const dims = try html_image.resolve(w, h, style.max_width, (body_flow orelse return error.UnsupportedHtmlImageScope).width, .{
+                            .w = art.width, .h = art.height, .has_dimensions = art.dimensions_present,
+                        });
+                        const picture = try proof_storage.allocator().create(svg_shapes.Picture);
+                        picture.* = art.picture;
+                        style.width = .{ .px = dims.width };
+                        style.height = null;
+                        style.max_width = null;
+                        anonymous_body = null;
+                        const owner = try addPlan(&plans, &count, i, state, false, style);
+                        plans[owner].svg_picture = picture;
+                        plans[owner].replaced_block_size = dims;
+                        state.paint_clipped = true;
+                        states[i] = state;
+                        continue;
+                    }
                     if (select and !closed_select) return error.UnsupportedClosedSelectScope;
                     if (isAny(tag, &.{ "input", "img", "video", "audio", "table" })) return error.UnsupportedElement;
                     if (style.display == .inline_block or
@@ -6424,7 +6479,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             if (plans[parent].grid_template == null) return error.UnsupportedGridScope;
                             plans[state.owner.?].grid_item = try mapGridItem(style, plans[parent].style);
                             plans[state.owner.?].grid_owner = parent;
-                            plans[state.owner.?].grid_item_at_start = if (try gridSelfAlignment(style.justify_self, true)) |own| own == .start else plans[parent].grid_template.?.justify_items_at_start;
+                            plans[state.owner.?].grid_item_at_start = plans[parent].grid_template.?.justify_items_at_start;
                         }
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].inline_svg_child = only_inline_svg;
@@ -6723,7 +6778,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (plan.style.box_sizing == .border_box) return error.UnsupportedIntrinsicInlineSize;
             } else if (plan.flex_row != null) {
                 if (intrinsic.? != .max_content) return error.UnsupportedIntrinsicInlineSize;
-            } else if (!trusted or (plan.style.display != null and plan.style.display != .block)) {
+            } else if ((plan.style.display != null and plan.style.display != .block) or
+                (!trusted and !(nested_owner[plan_index] and intrinsic.? == .fit_content)))
+            {
+                // Empty ordinary carriers derive the fit from proved child
+                // contributions; text leaves still require trusted metrics.
                 return error.UnsupportedIntrinsicInlineSize;
             }
         }
@@ -6748,12 +6807,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             const strut = ownerComputed(plan, states, body_strut);
             if (provider.position_ascii) |position| {
                 const source_index = plan.id - 1;
+                // A retained authored zero-alpha line does not affect
+                // glyph positioning. Nonzero or contextual ink stays in the
+                // old constrained decoration route.
+                const no_decoration_ink = plan.style.text_decoration_line != .underline or
+                    (if (plan.style.text_decoration_color) |ink| ink == .rgba and ink.rgba.a == 0 else false);
                 const bounded_scope = fixed_stock_interaction and fixed_capture_attributes and !unproved_direction and
                     !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                     !plan.anonymous_body and !plan.generated and source_index < doc.nodes.len and states[source_index].english_default_latin and
                     (text.len >= 2 or !(strut.style.font_feature_settings orelse cascade.FontFeatures{}).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.blockified_grid_text or plan.grid_item_at_start) and
                     plan.columns == null and plan.navigation_href == null and plan.first_letter == null and strut.style.direction != .rtl and
-                    (plan.style.text_decoration_line orelse .none) == .none and
+                    no_decoration_ink and
                     (plan.style.text_transform orelse .none) == .none and (plan.style.text_align orelse .start) != .justify and
                     (plan.style.text_align_last orelse .auto) != .justify and (plan.style.position orelse .static) == .static and !hasTranslation(plan.style);
                 const direct_leaf = bounded_scope and source_index + 1 < doc.nodes.len and
@@ -6938,7 +7002,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 break :blk witness.strutExtents() orelse return error.UnsupportedInlineGridScope;
             } else null,
             .kind = if (plan.block) .control else if (plan.navigation_href != null) .link else .text,
+            .ordinary_fit_child = plan.flow_parent != null and !plan.generated and !plan.anonymous_body and plan.replaced_block_size == null and
+                plan.svg_picture == null and plan.inline_svg_line == null and plan.first_letter == null and
+                !hasTranslation(plan.style) and (plan.style.position orelse .static) == .static and
+                (plan.style.display == null or plan.style.display == .block),
             .flow_parent = plan.flow_parent,
+            .replaced_block_height_64 = if (plan.replaced_block_size) |dims| dims.height_64 else null,
             .flex_row = plan.flex_row,
             .admitted_flex_owner = plan.admitted_flex_owner,
             .fit_auto_scroll = plan.fit_auto_scroll,
@@ -6948,6 +7017,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .grid_owner = plan.grid_owner,
             .grid_inline_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.justify_self, true) else null,
             .grid_block_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.align_self, false) else null,
+            .grid_fractional_paint_leaf = fixed_stock_interaction and plan.grid_item != null and
+                text.len == 0 and !plan.block and plan.navigation_href == null and !plan.generated and
+                plan.grid_template == null and plan.flex_row == null and plan.columns == null and
+                (plan.style.position orelse .static) == .static and
+                (plan.style.opacity orelse 1) == 1 and !hasTranslation(plan.style) and
+                !plan.style.hasCornerPaint() and !hasPhysicalBorder(plan.style) and
+                plan.style.box_shadow == null and plan.style.outline_style == null and !hasBackgroundImage(plan.style) and
+                (plan.style.background_color == null or plan.style.background_color.?.a == 255) and
+                (plan.style.overflow_x orelse .visible) == .visible and (plan.style.overflow_y orelse .visible) == .visible,
             .grid_overflow_leaf = plan.grid_item != null and !plan.block and plan.navigation_href == null and !plan.generated and
                 (plan.style.opacity orelse 1) == 1 and plan.style.box_shadow == null and
                 (plan.style.background_color == null or plan.style.background_color.?.a == 255) and
@@ -7644,6 +7722,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (plan.inline_svg_child != null and (plan.inline_svg_line == null or block.text.len != 0))
             return error.UnsupportedInlineSvg;
         if (plan.svg_picture) |picture| {
+            if (plan.replaced_block_size) |dims| {
+                const width = if (box.horizontal) |m| m.width_px64 else box.rect.width * 64;
+                const height = if (box.precise) |m| m.height_64 else box.rect.height * 64;
+                if (width != dims.width * 64 or height != dims.height_64 or box.actionable)
+                    return error.UnsupportedHtmlImageSizing;
+            }
             if (plan.inline_svg_line) |line| {
                 const width = if (box.horizontal) |h| h.width_px64 else box.rect.width * layout.subpixels_per_px;
                 const height = if (box.precise) |v| v.height_64 else box.rect.height * layout.subpixels_per_px;

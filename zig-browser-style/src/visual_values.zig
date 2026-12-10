@@ -7,12 +7,14 @@ const font = @import("font_length.zig");
 pub const Side = enum { top, right, bottom, left };
 pub const Style = enum { none, hidden, solid, double, groove, ridge, inset, outset };
 pub const Group = enum { full, width, style, color };
+pub const Logical = enum { inline_axis, block_axis, inline_start, inline_end, block_start, block_end };
 pub const Property = struct {
     side: ?Side = null,
+    logical: ?Logical = null,
     group: Group,
 
     pub fn forSide(self: Property, side: Side) bool {
-        return self.side == null or self.side == side;
+        return self.logical == null and (self.side == null or self.side == side);
     }
 };
 
@@ -25,6 +27,17 @@ pub fn property(name: []const u8) ?Property {
         if (std.ascii.eqlIgnoreCase(suffix, word)) return .{ .side = side, .group = .full };
         if (suffix.len > word.len + 1 and suffix[word.len] == '-' and std.ascii.eqlIgnoreCase(suffix[0..word.len], word)) {
             return .{ .side = side, .group = group(suffix[word.len + 1 ..]) orelse return null };
+        }
+    }
+    for ([_]struct { []const u8, Logical }{
+        .{ "inline-start", .inline_start }, .{ "inline-end", .inline_end },
+        .{ "block-start", .block_start }, .{ "block-end", .block_end },
+        .{ "inline", .inline_axis }, .{ "block", .block_axis },
+    }) |entry| {
+        const word, const side = entry;
+        if (std.ascii.eqlIgnoreCase(suffix, word)) return .{ .logical = side, .group = .full };
+        if (suffix.len > word.len + 1 and suffix[word.len] == '-' and std.ascii.eqlIgnoreCase(suffix[0..word.len], word)) {
+            if (group(suffix[word.len + 1 ..])) |part| return .{ .logical = side, .group = part };
         }
     }
     return .{ .group = group(suffix) orelse return null };

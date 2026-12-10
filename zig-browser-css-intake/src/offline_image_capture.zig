@@ -104,6 +104,13 @@ pub const Capture = struct {
         return null;
     }
 
+    /// Reuse verified passive image bytes only for an explicitly named
+    /// same-origin route; HTML src never creates new admissions.
+    pub fn availableSrc(self: *const Capture, src: []const u8) ?[]const u8 {
+        const path = if (std.mem.startsWith(u8, src, self.origin)) src[self.origin.len..] else src;
+        return if (bg.rootResourcePath(path)) readSvg(self, path) else null;
+    }
+
     pub fn receiptDigest(self: *const Capture) [32]u8 {
         std.debug.assert(self.verified);
         var digest: Transcript = .{ .digest = Sha.init(.{}) };

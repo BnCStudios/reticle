@@ -524,10 +524,12 @@ fn addUnderline(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator
     const thickness: u32 = switch (authored_thickness) {
         .auto => @intFromFloat(@floor(unrounded)),
         .px => |px| if (px > 0) @intCast(px) else return error.UnsupportedTextDecorationScope,
+        .fractional_px => return error.UnsupportedTextDecorationScope,
     };
     const gap: i64 = switch (offset) {
         .auto => @intFromFloat(@ceil(unrounded / 2)),
         .px => |px| px,
+        .fractional_px => return error.UnsupportedTextDecorationScope,
     };
     var scratch: [4096]native_text.Segment = undefined;
     var glyphs_seen: [95]bool = @splat(false);

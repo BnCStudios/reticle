@@ -61,8 +61,22 @@ pub const List = struct {
     len: u8 = 0,
     subgrid: bool = false,
     auto_repeat: ?AutoRepeat = null,
+    /// Larger sole fixed repeat keeps the reusable specified pattern by
+    /// value. The exact used track list is expanded once during intake.
+    fixed_repeats: u8 = 1,
     names: [8]struct { line: u8 = 0, name: Name = .{} } = @splat(.{}),
     named_len: u8 = 0,
+
+    const max_fixed_repeat_tracks = 32;
+
+    pub fn expandedLen(self: *const List) usize {
+        return @as(usize, self.len) * self.fixed_repeats;
+    }
+
+    pub fn trackAt(self: *const List, at: usize) Track {
+        std.debug.assert(at < self.expandedLen());
+        return self.tracks[at % self.len];
+    }
 
     // A bare custom ident first tries its area-like edge name, then the
     // first exact bare name. Implicit unknown named lines remain outside
@@ -157,8 +171,19 @@ pub const List = struct {
                     out.auto_repeat = .{ .start = out.len, .len = list.len, .collapse = auto_fit };
                     break :concrete 1;
                 } else try Line.positive(first);
-                if (@as(usize, count) * list.len > out.tracks.len - out.len)
-                    return error.UnsupportedValue;
+                const expanded = @as(usize, count) * list.len;
+                if (expanded > out.tracks.len - out.len) {
+                    // A compact sole fixed repeat is independent of
+                    // named line and auto-repeat indexing. Continue to
+                    // hold combinations rather than silently drop them.
+                    if (out.len != 0 or out.named_len != 0 or out.auto_repeat != null or
+                        std.mem.trim(u8, start[next..], space).len != 0 or
+                        expanded > max_fixed_repeat_tracks) return error.UnsupportedValue;
+                    out.tracks = list.tracks;
+                    out.len = list.len;
+                    out.fixed_repeats = count;
+                    return out;
+                }
                 for (0..count) |_| {
                     @memcpy(out.tracks[out.len..][0..list.len], list.tracks[0..list.len]);
                     out.len += list.len;
@@ -324,7 +349,7 @@ test "fixed repeats expand bounded lists without conflating automatic repeat or 
     try std.testing.expect(list.tracks[4].minimum_is_auto);
     try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(auto-fill, 1fr)"));
     try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(2, repeat(2, 10px))"));
-    try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(5, 10px 20px)"));
+    try std.testing.expectEqual(@as(usize, 10), (try List.parse("repeat(5, 10px 20px)")).expandedLen());
     try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(0, 10px)"));
     try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(2, )"));
     try std.testing.expectError(error.UnsupportedValue, List.parse("repeat(2, 10px)20px"));
@@ -348,4 +373,21 @@ test "named explicit grid boundaries retain edge precedence, case and shorthand 
     try std.testing.expectError(error.UnsupportedValue, List.parse("[x] repeat(auto-fill, 20px)"));
     try std.testing.expectError(error.UnsupportedValue, List.parse("[auto] 20px"));
     try std.testing.expectError(error.UnsupportedValue, Line.parse("2 inline"));
+}
+
+test "large fixed repeats preserve full track identity without inflating rule storage" {
+    const exact = try List.parse("repeat(12,1fr)");
+    try std.testing.expectEqual(@as(usize, 12), exact.expandedLen());
+    try std.testing.expectEqual(@as(u8, 1), exact.len);
+    for (0..exact.expandedLen()) |i| {
+        const value = exact.trackAt(i);
+        try std.testing.expect(value.minimum_is_auto);
+        try std.testing.expectEqual(@as(?u32, 1_000_000), value.flex);
+    }
+    const mixed = try List.parse("repeat(5, 10px minmax(0px,2fr))");
+    try std.testing.expectEqual(@as(usize, 10), mixed.expandedLen());
+    try std.testing.expectEqual(@as(u32, 640), mixed.trackAt(8).minimum);
+    try std.testing.expectEqual(@as(?u32, 2_000_000), mixed.trackAt(9).flex);
+    for ([_][]const u8{ "repeat(33,1fr)", "repeat(12,1fr) auto", "[x] repeat(12,1fr)", "10px repeat(12,1fr)" }) |raw|
+        try std.testing.expectError(error.UnsupportedValue, List.parse(raw));
 }
