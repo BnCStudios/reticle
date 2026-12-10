@@ -1,23 +1,14 @@
-# Checkpoint 81: expand verified standards coverage and advance Dashboard
+# browser2dot0: pure Zig browser engine
 
-Standard test coverage uses exact original test bytes, with Chromium
-and upstream agreement in the measured policy for each new test.
+This branch is the experimental AI-first Zig engine. It targets Chromium’s web behavior using pinned original standards fixtures and separate archived-site replays.
 
-- [CSS](zig-browser-compliance-v5/standards/goal-css81/CSS_STATIC_V81.md):
-  **2,490/40,514 (6.15%)**, 23 newly measured original matches.
-- [JavaScript](zig-browser-compliance-v5/standards/goal-js81/README.md):
-  **7,126/53,832 (13.24%)**, 13 new Test262 originals.
-- [HTML tree](zig-browser-compliance-v5/standards/goal-html81/README.md):
-  **1,941/1,973 (98.38%)**, eight new inert script-flag cases.
+**[Latest verified checkpoint: 90](zig-browser-test-profile-v8/CHECKPOINT_V90.md)**
 
-[Exact Dashboard replay](zig-browser-compliance-v5/standards/dashboard-hosts-v81/README.md)
-moves rule 70 to 258, now blocked by a live responsive fractional width.
-No fresh site frame. [The ten-site gate](zig-browser-compliance-v5/standards/site-gate-v81/README.md)
-retains its exact inputs and distinguishes missing linked assets from
-rendering failures.
+| Scope | Verified / pinned inventory | Coverage |
+|---|---:|---:|
+| CSS WPT variants | 2,753 / 40,514 | 6.80% |
+| JavaScript Test262 original files | 8,354 / 53,832 | 15.52% |
+| HTML tree-construction cases | 1,950 / 1,973 | 98.83% |
+| Archived desktop site profiles yielding a native frame | 0 / 10 | 0% |
 
-[Container rebind lab](zig-browser-compliance-v5/standards/move37-topology-v81/README.md):
-four unchanged-viewport authored frames and click targets match Chromium
-through three non-size topology edits. The worklist does not replace a
-committed frame on a failed transaction. Detached proof, not production
-stylesheet, navigation or async behavior.
+Counts are coverage of these frozen test inventories, not claims about browser-wide parity. Authored controls are reported separately. The ten archived sites measure loading and rendering progress, not standards compliance.

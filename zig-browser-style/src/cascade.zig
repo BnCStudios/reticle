@@ -2031,6 +2031,7 @@ fn canonicalProperty(name: []const u8) []const u8 {
     if (std.ascii.eqlIgnoreCase(name, "grid-row-gap")) return "row-gap";
     if (std.ascii.eqlIgnoreCase(name, "grid-column-gap")) return "column-gap";
     if (std.ascii.eqlIgnoreCase(name, "-webkit-appearance")) return "appearance";
+    if (std.ascii.eqlIgnoreCase(name, "-webkit-box-sizing")) return "box-sizing";
     return name;
 }
 
@@ -2232,6 +2233,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime cornerIndex(field) != null) return .{};
     if (comptime std.mem.eql(u8, field, "pointer_events")) return .auto;
     if (comptime std.mem.eql(u8, field, "appearance")) return .none;
+    if (comptime std.mem.eql(u8, field, "box_sizing")) return .content_box;
     if (comptime std.mem.eql(u8, field, "container_type")) return .normal;
     if (comptime std.mem.eql(u8, field, "background_clip")) return .border_box;
     if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
@@ -2372,7 +2374,10 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Visibility => keyword(value, Visibility, &.{ .{ "visible", .visible }, .{ "hidden", .hidden }, .{ "collapse", .collapse } }) catch error.InvalidSyntax,
         PointerEvents => try keyword(value, PointerEvents, &.{ .{ "auto", .auto }, .{ "none", .none } }),
         ListStyle => try keyword(value, ListStyle, &.{.{ "none", .none }}),
-        BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
+        BoxSizing => try keyword(value, BoxSizing, &.{
+            .{ "content-box", .content_box }, .{ "border-box", .border_box },
+            .{ "initial", .content_box },     .{ "unset", .content_box },
+        }),
         Width => blk: {
             if (std.ascii.eqlIgnoreCase(value, "stretch")) break :blk .stretch;
             if (comptime std.mem.eql(u8, field, "width")) {
@@ -2957,6 +2962,34 @@ fn positionValue(raw: []const u8, bases: FontBases) ParseError!Offset {
     return .{ .length_percentage = result };
 }
 
+// The typed calc parser keeps percentages separate from resolved lengths.
+fn computedSpacingMath(comptime field: []const u8, raw: []const u8, bases: FontBases) ParseError!?@typeInfo(@FieldType(Style, field)).optional.child {
+    const T = @typeInfo(@FieldType(Style, field)).optional.child;
+    const expression = font.parsePosition(raw) catch |err| return switch (err) {
+        error.InvalidSyntax => null, // Substituted invalid winner resets; do not recascade.
+        error.ExpressionLimit => error.ComputedLengthLimit,
+        else => error.UncertifiedComputedValue,
+    };
+    const parts = expression.forPosition(.{
+        .parent_font_px = bases.em,
+        .root_font_px = bases.rem,
+        .viewport = bases.viewport,
+    }) catch |err| return switch (err) {
+        error.NoViewportBasis => error.MissingFontViewport,
+        else => error.ComputedLengthLimit,
+    };
+    if (parts.percent != 0) {
+        if (parts.px != 0) return error.UncertifiedComputedValue;
+        if (comptime T == PaddingLength) return .{ .percent = @max(0, parts.percent) };
+        if (@abs(parts.percent - @round(parts.percent)) > 1e-9) return error.UnsupportedFractionalGeometry;
+        return .{ .percent = @intFromFloat(@round(parts.percent)) };
+    }
+    return try computedLength(field, .{
+        .unit = .px,
+        .magnitude = if (T == PaddingLength) @max(0, parts.px) else parts.px,
+    }, bases);
+}
+
 fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Computed, resolver: *vars.Resolver, bases: FontBases, certify_values: bool, scheme_options: ColorScheme.Options, used_scheme: ?ColorScheme.Scheme, color_inherits: ?*bool) ParseError!@FieldType(Style, field) {
     if (deferred == .text_decoration) {
         if (comptime @FieldType(Style, field) != ?TextDecorationColor) unreachable;
@@ -3013,6 +3046,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime std.mem.eql(u8, field, "pointer_events")) return parent.style.pointer_events;
         if (comptime std.mem.eql(u8, field, "list_style")) return parent.style.list_style;
         if (comptime std.mem.eql(u8, field, "appearance")) return .none;
+        if (comptime std.mem.eql(u8, field, "box_sizing")) return .content_box;
         if (color_inherits) |flag| flag.* = true;
         if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
@@ -3032,6 +3066,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime std.mem.eql(u8, field, "pointer_events")) return parent.style.pointer_events;
         if (comptime std.mem.eql(u8, field, "list_style")) return parent.style.list_style;
         if (comptime std.mem.eql(u8, field, "appearance")) return .none;
+        if (comptime std.mem.eql(u8, field, "box_sizing")) return .content_box;
         if (color_inherits) |flag| flag.* = true;
         if (comptime @FieldType(Style, field) == ?Height or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return initialLonghand(field);
         return invalid;
@@ -3068,7 +3103,9 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         const edges = .{ "padding_top", "padding_right", "padding_bottom", "padding_left" };
         var result: [4]PaddingLength = undefined;
         for (values, 0..) |raw, i| {
-            result[i] = if (admitLength("padding_top", raw)) |length|
+            result[i] = if (std.ascii.startsWithIgnoreCase(raw, "calc("))
+                (try computedSpacingMath("padding_top", raw, bases)) orelse return null
+            else if (admitLength("padding_top", raw)) |length|
                 try computedLength("padding_top", length, bases)
             else
                 parseLonghand("padding_top", raw) catch return error.UncertifiedComputedValue;
@@ -3132,6 +3169,10 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         return try evaluateFontSize(expression, bases);
     }
     if (comptime isLengthField(field)) {
+        const T = @typeInfo(@FieldType(Style, field)).optional.child;
+        if (comptime T == PaddingLength or T == MarginLength) {
+            if (std.ascii.startsWithIgnoreCase(value, "calc(")) return computedSpacingMath(field, value, bases);
+        }
         if (admitLength(field, value)) |length| return try computedLength(field, length, bases);
     }
     if (comptime std.mem.eql(u8, field, "color_scheme")) {
@@ -5986,4 +6027,47 @@ test "direction inherits HTML hints unless CSS direction explicitly wins, and al
         const child = try sheet.computeResolved(.{ .tag = row[0], .attributes = row[1] }, &.{main}, null, parent, alloc);
         try std.testing.expectEqual(row[2], child.style.direction.?);
     }
+}
+
+test "WebKit box-sizing alias uses the canonical cascade slot without registering other prefixes" {
+    const element: Element = .{ .tag = "div" };
+    const rows = [_]struct { css: []const u8, expected: BoxSizing }{
+        .{ .css = "box-sizing:content-box;-webkit-box-sizing:border-box", .expected = .border_box },
+        .{ .css = "-webkit-box-sizing:border-box;box-sizing:content-box", .expected = .content_box },
+        .{ .css = "box-sizing:content-box!important;-webkit-box-sizing:border-box", .expected = .content_box },
+        .{ .css = "box-sizing:content-box;-webkit-box-sizing:border-box!important", .expected = .border_box },
+        .{ .css = "-webkit-box-sizing:border-box!important;box-sizing:content-box!important", .expected = .content_box },
+        .{ .css = "--mode:border-box;-WEBKIT-BOX-SIZING:var(--mode)", .expected = .border_box },
+        .{ .css = "box-sizing:border-box;-webkit-box-sizing:var(--missing)", .expected = .content_box },
+        .{ .css = "box-sizing:border-box;-webkit-box-sizing:initial", .expected = .content_box },
+        .{ .css = "box-sizing:border-box;-webkit-box-sizing:unset", .expected = .content_box },
+    };
+    for (rows) |row| {
+        var buffer: [128]u8 = undefined;
+        const css = try std.fmt.bufPrint(&buffer, "div{{{s}}}", .{row.css});
+        const computed = try (try parse(css)).compute(element);
+        try std.testing.expectEqual(@as(?BoxSizing, row.expected), computed.box_sizing);
+    }
+    try std.testing.expect(supportsDeclaration("-webkit-box-sizing:border-box"));
+    try std.testing.expect(!supportsDeclaration("-moz-box-sizing:border-box"));
+    try std.testing.expect(!supportsDeclaration("-webkit-box-sizing:padding-box"));
+}
+
+test "substituted spacing calc keeps dimensions and resets an invalid winning declaration" {
+    const el: Element = .{ .tag = "main" };
+    const out = try (try parse("main{--g:1.5rem;--zero:0;padding:calc(var(--g)*.5) calc(var(--g) - 4px);padding-right:3px!important;margin-top:13px;margin-top:calc(-1 * var(--zero));margin-left:calc(-.5 * var(--g))}")).compute(el);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .px = 12 }), out.padding_top);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .px = 3 }), out.padding_right);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .px = 20 }), out.padding_left);
+    try std.testing.expectEqual(@as(?MarginLength, null), out.margin_top);
+    try std.testing.expectEqual(@as(?MarginLength, .{ .px = -12 }), out.margin_left);
+}
+
+test "spacing calc does not guess unresolved mixed or fractional geometry" {
+    const el: Element = .{ .tag = "main" };
+    const clamped = try (try parse("main{--g:20%;padding-left:calc(-1 * var(--g));margin-right:calc(.5 * var(--g))}")).compute(el);
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .percent = 0 }), clamped.padding_left);
+    try std.testing.expectEqual(@as(?MarginLength, .{ .percent = 10 }), clamped.margin_right);
+    try std.testing.expectError(error.UncertifiedComputedValue, (try parse("main{--g:20%;padding-left:calc(1px + var(--g))}")).compute(el));
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, (try parse("main{--g:3px;padding-left:calc(.5 * var(--g))}")).compute(el));
 }
