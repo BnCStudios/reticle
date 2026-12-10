@@ -1149,7 +1149,7 @@ fn addGeneratedPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize
     rest.width = null;
     rest.height = null;
     rest.background_color = null;
-    if (hasBoxStyle(rest) or (style.opacity orelse 1) != 1 or style.text_decoration_line == .underline)
+    if (hasBoxStyle(rest) or style.clip_path == .empty_border_box or (style.opacity orelse 1) != 1 or style.text_decoration_line == .underline)
         return error.UnsupportedGeneratedBox;
     const ordinal: u32 = @intCast(index + 1);
     plans[count.*] = .{
@@ -1666,7 +1666,7 @@ fn hasBackgroundImage(style: cascade.Style) bool {
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or stretchFor(style).blockAxis() or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
+    return style.clip_path == .empty_border_box or (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or stretchFor(style).blockAxis() or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasBackgroundImage(style) or (style.box_shadow != null and style.box_shadow.? != .none) or
@@ -3954,8 +3954,10 @@ fn initialFocusAbsent(prefs: Preferences, source: []const u8) bool {
 /// source identity. This proof is only the passive 1px pattern. The span
 /// remains in all selector/attribute/text indexes; the snapshot does not
 /// publish accessibility or keyboard geometry for that clipped box.
-fn passiveEmptyClip(style: cascade.Style, tag: []const u8, fixed_stock: bool) bool {
-    if (!fixed_stock or !isAny(tag, &.{ "span", "div", "p" }) or style.position != .absolute or
+fn passiveEmptyClip(style: cascade.Style, tag: []const u8, fixed_stock: bool, archive_headings: bool) bool {
+    const passive_tag = isAny(tag, &.{ "span", "div", "p" }) or
+        (archive_headings and style.clip_path == .empty_border_box and isAny(tag, &.{ "h1", "h2", "h3", "h4", "h5", "h6" }));
+    if (!fixed_stock or !passive_tag or style.position != .absolute or
         style.width == null or style.width.? != .px or style.width.?.px != 1 or
         fixedHeight(style.height) != 1 or style.overflow_x != .hidden or style.overflow_y != .hidden or
         style.white_space != .nowrap or style.hasCornerPaint() or hasTranslation(style) or
@@ -4406,7 +4408,9 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
         const child = try compute(sheet, doc, indexes, j, bs, alloc, scratch, shell, &gp, null);
         if (child.style.display == .none) continue;
         if (gp.active() or gp.first_letter != null) return error.UnsupportedFixedIntrinsicContent;
-        if (child.style.clip == .empty_rect and passiveEmptyClip(child.style, node.value, true)) {
+        if ((child.style.clip == .empty_rect or child.style.clip_path == .empty_border_box) and
+            passiveEmptyClip(child.style, node.value, true, false))
+        {
             for (indexes[j].element.?.attributes) |attr|
                 if (isAny(attr.name, &.{ "contenteditable", "tabindex", "role" })) return error.UnsupportedClipInteraction;
             for (doc.nodes[j + 1 ..]) |descendant| {
@@ -4735,6 +4739,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .containsExactAttribute = Presence.containsExactAttribute,
             .initial_pointer_outside = prefs.initial_pointer_outside,
             .initial_press_absent = fixed_stock_interaction,
+            .stock_archived_interaction_attachment = bound_html_state,
             .prune_wide_type_lists = fixed_stock_interaction and fixed_capture_attributes,
             .matchesBoundedChain = if (selector_index.topology != null) Presence.matchesBoundedChain else null,
             .markerAncestryPossible = if (selector_index.archive_marker_topology != null) Presence.markerAncestryPossible else null,
@@ -4904,6 +4909,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (container_stage != null and (sizeContainer(html_style.style) or sizeContainer(fragment_state.computed.style) or
             unresolvedContainerHeight(html_style.style) or unresolvedContainerHeight(fragment_state.computed.style))) return error.UnprovenContainerFrame;
         if (html_style.style.display != .none) {
+            if (html_style.style.clip_path == .empty_border_box or
+                (fragment_state.computed.style.display != .none and fragment_state.computed.style.clip_path == .empty_border_box))
+                return error.UnsupportedClipPathGeometry;
             if (html_style.style.text_overflow == .ellipsis or
                 (fragment_state.computed.style.display != .none and fragment_state.computed.style.text_overflow == .ellipsis))
                 return error.UnsupportedTextOverflowScope;
@@ -5121,8 +5129,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         continue;
                     }
                 }
-                if (style.clip == .empty_rect and (style.position orelse cascade.Position.static).outOfFlow() and !node_attrs.hidden and style.display != .none) {
-                    if (!passiveEmptyClip(style, tag, fixed_stock_interaction) or generated.active() or
+                const empty_clip_path = style.clip_path == .empty_border_box;
+                if (empty_clip_path and !node_attrs.hidden and style.display != .none and
+                    (!fixed_stock_interaction or (style.position orelse cascade.Position.static) != .absolute))
+                    return error.UnsupportedClipPathGeometry;
+                if ((style.clip == .empty_rect or empty_clip_path) and (style.position orelse cascade.Position.static).outOfFlow() and !node_attrs.hidden and style.display != .none) {
+                    if (!passiveEmptyClip(style, tag, fixed_stock_interaction, authenticated_archive) or generated.active() or
                         generated.first_letter != null or container_stage != null)
                         return error.UnsupportedClipGeometry;
                     for (element.attributes) |attribute|
@@ -10277,7 +10289,7 @@ fn tableCompute(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const No
         (result.style.text_wrap_style != null and (result.style.white_space orelse .normal) != .normal)))
         return error.UnsupportedTextWrapBalance;
     if (gen.active() or gen.first_letter != null or sizeContainer(result.style) or
-        (result.style.display != .none and (result.style.appearance != null or hasBackgroundImage(result.style))))
+        (result.style.display != .none and (result.style.appearance != null or result.style.clip_path == .empty_border_box or hasBackgroundImage(result.style))))
         return error.UnsupportedTableStyle;
     return result;
 }

@@ -189,6 +189,7 @@ pub const Filter = enum { none };
 pub const Translate = @import("translate_values.zig");
 pub const SvgFill = union(enum) { none, current_color, rgb: Color };
 pub const Clip = enum { auto, empty_rect };
+pub const ClipPath = enum { none, empty_border_box };
 pub const Position = enum {
     static,
     relative,
@@ -276,6 +277,7 @@ pub const Style = struct {
     clear: ?Clear = null,
     position: ?Position = null,
     clip: ?Clip = null,
+    clip_path: ?ClipPath = null,
     fill: ?SvgFill = null,
     border_top_left_radius: ?PaintRadius.Pair = null,
     border_top_right_radius: ?PaintRadius.Pair = null,
@@ -293,6 +295,10 @@ pub const Style = struct {
     right: ?Offset = null,
     bottom: ?Offset = null,
     left: ?Offset = null,
+    inset_inline_start: ?Offset = null,
+    inset_inline_end: ?Offset = null,
+    inset_block_start: ?Offset = null,
+    inset_block_end: ?Offset = null,
     z_index: ?Stack = null,
     content: ?GeneratedContent = null,
     // Used palette of an authored or inherited scheme; null preserves legacy defaults.
@@ -802,6 +808,8 @@ const edge_fields = .{
     "padding_inline_start", "padding_inline_end", "padding_block_start", "padding_block_end",
     "margin_top",           "margin_right",       "margin_bottom",       "margin_left",
     "margin_inline_start",  "margin_inline_end",  "margin_block_start",  "margin_block_end",
+    "top",                  "right",              "bottom",              "left",
+    "inset_inline_start",   "inset_inline_end",   "inset_block_start",   "inset_block_end",
 };
 fn edgeSlot(comptime name: []const u8) ?usize {
     inline for (edge_fields, 0..) |field, i| if (std.mem.eql(u8, field, name)) return i;
@@ -816,7 +824,7 @@ fn inheritedLogicalEdge(comptime field: []const u8, parent: Style) @typeInfo(@Fi
     // Caller binds child's direction: it determines the physical property
     // being inherited, not the parent's mapping of the spelling.
     const rtl = parent.direction == .rtl;
-    const group = if (comptime std.mem.startsWith(u8, field, "margin_")) "margin_" else "padding_";
+    const group = if (comptime std.mem.startsWith(u8, field, "margin_")) "margin_" else if (comptime isOffset(field)) "" else "padding_";
     const value = if (comptime std.mem.endsWith(u8, field, "_inline_start"))
         (if (rtl) @field(parent, group ++ "right") else @field(parent, group ++ "left"))
     else if (comptime std.mem.endsWith(u8, field, "_inline_end"))
@@ -825,7 +833,12 @@ fn inheritedLogicalEdge(comptime field: []const u8, parent: Style) @typeInfo(@Fi
         @field(parent, group ++ "top")
     else
         @field(parent, group ++ "bottom");
-    return value orelse .{ .px = 0 };
+    return value orelse initialLogicalEdge(field);
+}
+
+fn initialLogicalEdge(comptime field: []const u8) @typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime isOffset(field)) return .auto;
+    return .{ .px = 0 };
 }
 
 const Declarations = struct {
@@ -1253,13 +1266,13 @@ pub const Program = struct {
         var edge_parent = parent;
         edge_parent.style.direction = out.direction;
         const edge_bases: FontBases = .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport };
-        inline for (.{ "padding_", "margin_" }) |group| {
+        inline for (.{ "padding_", "margin_", "inset_" }) |group| {
             inline for (.{ "inline_start", "inline_end", "block_start", "block_end" }, 0..) |logical_side, i| {
                 const logical = group ++ logical_side;
                 const logical_index = comptime fieldIndex(logical);
                 if (priorities[logical_index].present) {
                     inline for (.{ "left", "right", "top", "bottom" }, 0..) |physical_side, j| {
-                        const physical = group ++ physical_side;
+                        const physical = if (comptime std.mem.eql(u8, group, "inset_")) physical_side else group ++ physical_side;
                         const maps = switch (i) {
                             0 => j == @as(usize, @intFromBool(rtl)),
                             1 => j == @as(usize, @intFromBool(!rtl)),
@@ -1278,7 +1291,7 @@ pub const Program = struct {
                                     try resolveDeferred(logical, specified, edge_parent, &resolver, edge_bases, self.certify_values, self.color_scheme_options, out.color_scheme, null)
                                 else
                                     @field(out, logical);
-                                if (@field(out, physical) == null) @field(out, physical) = .{ .px = 0 };
+                                if (@field(out, physical) == null) @field(out, physical) = initialLogicalEdge(logical);
                                 pending[physical_index] = null;
                             }
                         }
@@ -2625,6 +2638,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
     if (comptime @FieldType(Style, field) == ?Filter) return .none;
     if (comptime @FieldType(Style, field) == ?Clip) return .auto;
+    if (comptime @FieldType(Style, field) == ?ClipPath) return .none;
     if (comptime @FieldType(Style, field) == ?SvgFill) return .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
     if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
@@ -2678,6 +2692,12 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
     if (comptime std.mem.eql(u8, field, "text_indent")) return signedPixels(value);
+    if (comptime @FieldType(Style, field) == ?ClipPath) {
+        if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
+        if (value.len > 7 and std.ascii.startsWithIgnoreCase(value, "inset(") and value[value.len - 1] == ')' and
+            std.mem.eql(u8, trim(value[6 .. value.len - 1]), "50%")) return .empty_border_box;
+        return error.UnsupportedValue;
+    }
     if (comptime @FieldType(Style, field) == ?UnderlineLength) {
         if (std.ascii.eqlIgnoreCase(value, "auto")) return .auto;
         const number = try signedPixels(value);
@@ -3608,11 +3628,12 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime !logicalEdge(field)) unreachable;
         const pair = deferred.logical_edge_pair;
         var scratch: [vars.max_tokens]u8 = undefined;
-        const raw = (try resolver.resolve(pair.raw, 0, &scratch)) orelse return .{ .px = 0 };
+        const raw = (try resolver.resolve(pair.raw, 0, &scratch)) orelse return initialLogicalEdge(field);
         if (std.ascii.eqlIgnoreCase(raw, "inherit")) return inheritedLogicalEdge(field, parent.style);
-        if (std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset")) return .{ .px = 0 };
+        if (std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset")) return initialLogicalEdge(field);
         const two = parseLogicalEdgePair(raw) catch return error.UncertifiedComputedValue;
         const value = two[@intFromBool(pair.end)];
+        if (comptime isOffset(field)) return parseLonghand(field, value) catch (try positionValue(value, bases));
         if (std.ascii.startsWithIgnoreCase(value, "calc(")) return try computedSpacingMath(field, value, bases);
         if (admitLength(field, value)) |length| return try computedLength(field, length, bases);
         return parseLonghand(field, value) catch return error.UncertifiedComputedValue;
@@ -3930,6 +3951,12 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
         _ = try parseScrollMargin(value);
         return declarations.putDeferred(field, index, .{ .scroll_margin_expression = value }, important);
     }
+    if (comptime @FieldType(Style, field) == ?ClipPath) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, ClipPath.none, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime @FieldType(Style, field) == ?UnderlineLength) {
         if (std.ascii.eqlIgnoreCase(value, "inherit") or (std.mem.eql(u8, field, "text_underline_offset") and std.ascii.eqlIgnoreCase(value, "unset")))
             return declarations.putInherit(field, index, important);
@@ -4027,7 +4054,7 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     }
     if (comptime logicalEdge(field)) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
-            return declarations.put(field, index, @as(@typeInfo(@FieldType(Style, field)).optional.child, .{ .px = 0 }), important);
+            return declarations.put(field, index, initialLogicalEdge(field), important);
     }
     if (comptime @FieldType(Style, field) == ?Width) {
         if (widthReset(field, value)) return declarations.putDeferred(field, index, .width_reset, important);
@@ -4897,6 +4924,14 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                 declarations.put("list_style", type_slot, parts.kind, important);
                 declarations.put("list_style_position", position_slot, parts.position, important);
             }
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "inset-inline")) {
+            try putLogicalEdgePair(&declarations, .{ "inset_inline_start", "inset_inline_end" }, value, deferred, important);
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "inset-block")) {
+            try putLogicalEdgePair(&declarations, .{ "inset_block_start", "inset_block_end" }, value, deferred, important);
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "inset")) {
@@ -7650,4 +7685,25 @@ test "ordinary descendant overapproximation never erases an unknown selector" {
     try std.testing.expectEqualStrings("figcaption", shape.subject);
     for ([_][]const u8{ ".prose>figure figcaption", ".prose figure+figcaption", ".prose figure figcaption, h1", ".prose figure figcaption::after", ".prose figure *", ".prose figure figcaption:unknown" }) |raw|
         try std.testing.expect(archiveDescendantAncestry(raw) == null);
+}
+
+test "inset half clips the independent border-box path, with no visible partial claim" {
+    const p = try parse("span{clip-path:inset( 50% );clip:auto}i{clip-path:inset(50%);clip-path:none}");
+    const clipped = try p.compute(.{ .tag = "span" });
+    try std.testing.expectEqual(ClipPath.empty_border_box, clipped.clip_path.?);
+    try std.testing.expectEqual(Clip.auto, clipped.clip.?);
+    try std.testing.expectEqual(ClipPath.none, (try p.compute(.{ .tag = "i" })).clip_path.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("span{clip-path:inset(49%)}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("span{clip-path:inset(50%) content-box}"));
+}
+
+test "logical inset retains actual physical winner, percentages and auto" {
+    const pg = try parse("p{inset:1px;direction:rtl;--x:-5% 0;inset-inline:var(--x);inset-block:calc(2px + 1px) auto}i{inset-inline-start:8px;left:3px!important}b{inset-inline-start:initial}");
+    const out = try pg.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(Offset{ .px = 0 }, out.left.?);
+    try std.testing.expectEqual(Offset{ .percent = -5 }, out.right.?);
+    try std.testing.expectEqual(Offset{ .length_percentage = .{ .px = 3, .percent = 0 } }, out.top.?);
+    try std.testing.expect(out.bottom.? == .auto);
+    try std.testing.expectEqual(Offset{ .px = 3 }, (try pg.compute(.{ .tag = "i" })).left.?);
+    try std.testing.expect((try pg.compute(.{ .tag = "b" })).left.? == .auto);
 }

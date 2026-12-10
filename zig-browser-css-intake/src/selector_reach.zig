@@ -24,6 +24,7 @@ pub const Index = struct {
     /// only when its complete existing type witness proves absence.
     prune_wide_type_lists: bool = false,
     initial_press_absent: bool = false,
+    stock_archived_interaction_attachment: bool = false,
     matchesBoundedChain: ?*const fn (*const anyopaque, BoundedChain) bool = null,
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
     initial_focus_absent: bool = false,
@@ -581,6 +582,11 @@ const Parser = struct {
     focus_anchors: bool = false,
     subject_focus_positive: bool = false,
     subject_form_control: bool = false,
+    subject_anchor: bool = false,
+    subject_anchor_hover: bool = false,
+    subject_anchor_press: bool = false,
+    ancestor_hover: bool = false,
+    ancestor_press: bool = false,
     subject_form_hover_positive: bool = false,
     subject_attribute_absent: bool = false,
     subject_search_type_end: ?usize = null,
@@ -719,6 +725,11 @@ const Parser = struct {
     fn compound(self: *Parser) ?bool {
         self.subject_focus_positive = false;
         self.subject_form_control = false;
+        self.subject_anchor = false;
+        self.subject_anchor_hover = false;
+        self.subject_anchor_press = false;
+        self.ancestor_hover = false;
+        self.ancestor_press = false;
         self.subject_form_hover_positive = false;
         self.subject_attribute_absent = false;
         self.subject_search_type_end = null;
@@ -728,6 +739,7 @@ const Parser = struct {
             self.pos += 1;
         } else if (nameStart(self.peek()) or self.peek() == '-') {
             const name = self.ident() orelse return null;
+            self.subject_anchor = self.index.stock_archived_interaction_attachment and std.ascii.eqlIgnoreCase(name, "a");
             self.subject_form_control = std.ascii.eqlIgnoreCase(name, "input") or std.ascii.eqlIgnoreCase(name, "select") or std.ascii.eqlIgnoreCase(name, "textarea");
             absent = self.type_anchors and self.anchorAbsent(.tag, name);
         }
@@ -778,7 +790,10 @@ const Parser = struct {
                         // pseudo-elements is still required to match this
                         // compound and its left-hand anchors. No other pseudo
                         // can borrow this proof (e.g. selector-bearing slotted).
-                        self.subject_focus_positive = false;
+                        // In the anchor subset these two terminal
+                        // pseudo-elements still require their originating
+                        // anchor's static interaction predicates.
+                        if (!self.subject_anchor) self.subject_focus_positive = false;
                         self.subject_form_hover_positive = false;
                         self.subject_attribute_absent = false;
                         self.skipSpace();
@@ -909,15 +924,23 @@ const Parser = struct {
                     if (std.ascii.eqlIgnoreCase(name, "host") or std.ascii.eqlIgnoreCase(name, "host-context"))
                         return null;
                     if (self.peek() == '(') {
+                        const inside = self.pos + 1;
                         if (!self.skipOpaque()) return null;
+                        if (self.index.stock_archived_interaction_attachment and std.ascii.eqlIgnoreCase(name, "has"))
+                            absent = absent or self.impossibleRelativeState(self.source[inside .. self.pos - 1]);
                     } else if (std.ascii.eqlIgnoreCase(name, "focus") or std.ascii.eqlIgnoreCase(name, "focus-visible") or
                         (self.subject_form_control and std.ascii.eqlIgnoreCase(name, "focus-within")))
                     {
                         // Only a direct positive, non-functional test on
                         // the ultimate selector subject can use the proof.
                         self.subject_focus_positive = true;
-                    } else if (self.subject_form_control and std.ascii.eqlIgnoreCase(name, "hover")) {
-                        self.subject_form_hover_positive = true;
+                    } else if (std.ascii.eqlIgnoreCase(name, "hover")) {
+                        self.subject_form_hover_positive = self.subject_form_control;
+                        self.subject_anchor_hover = self.subject_anchor;
+                        self.ancestor_hover = true;
+                    } else if (std.ascii.eqlIgnoreCase(name, "active")) {
+                        self.subject_anchor_press = self.subject_anchor;
+                        self.ancestor_press = true;
                     } else if (self.index.stock_html_disabled_absent and std.ascii.eqlIgnoreCase(name, "disabled")) {
                         // Not functional or negated: matching this compound
                         // requires a genuinely disabled originating element.
@@ -928,6 +951,31 @@ const Parser = struct {
             }
         }
         return if (self.pos != start) absent else null;
+    }
+
+    /// A lone relative class/id/type compound with a final positive state
+    /// cannot satisfy :has() when no entity can be in that state. No
+    /// matching or absence is guessed from selector lists, nesting, or
+    /// negation; these remain in the ordinary stylesheet admission path.
+    fn impossibleRelativeState(self: *const Parser, raw: []const u8) bool {
+        var candidate: Parser = .{ .source = raw, .index = self.index };
+        candidate.skipSpace();
+        if (candidate.peek() == '>') {
+            candidate.pos += 1;
+            candidate.skipSpace();
+        }
+        if (candidate.peek() == '.' or candidate.peek() == '#') candidate.pos += 1;
+        _ = candidate.ident() orelse return false;
+        if (candidate.peek() != ':') return false;
+        candidate.pos += 1;
+        const state = candidate.ident() orelse return false;
+        candidate.skipSpace();
+        if (candidate.pos != raw.len) return false;
+        if (std.ascii.eqlIgnoreCase(state, "hover")) return self.pointer_anchors;
+        if (std.ascii.eqlIgnoreCase(state, "active"))
+            return self.pointer_anchors and self.focus_anchors and self.index.initial_press_absent;
+        return self.focus_anchors and (std.ascii.eqlIgnoreCase(state, "focus") or
+            std.ascii.eqlIgnoreCase(state, "focus-visible") or std.ascii.eqlIgnoreCase(state, "focus-within"));
     }
 
     /// The first pointer proof deliberately only accepts a single compound
@@ -965,7 +1013,9 @@ const Parser = struct {
             const before_space = self.pos;
             self.skipSpace();
             switch (self.peek()) {
-                0, ',' => return absent or self.subject_attribute_absent or (self.focus_anchors and self.subject_focus_positive) or (self.pointer_anchors and (self.subject_form_hover_positive or
+                0, ',' => return absent or self.subject_attribute_absent or (self.focus_anchors and self.subject_focus_positive) or
+                    (self.pointer_anchors and self.focus_anchors and self.index.initial_press_absent and self.subject_anchor_press) or
+                    (self.pointer_anchors and (self.subject_form_hover_positive or self.subject_anchor_hover or
                     (single_compound and self.simplePositiveHover(self.source[start..self.pos])))),
                 '>', '+', '~' => {
                     self.pos += 1;
@@ -976,6 +1026,14 @@ const Parser = struct {
                 else => if (self.pos == before_space) return null,
             }
             single_compound = false;
+            // A required earlier compound cannot participate when its
+            // positive interaction predicate is false. Do not carry these
+            // facts out of nested/negated or unsupported selector syntax.
+            if (self.index.stock_archived_interaction_attachment) {
+                absent = absent or (self.focus_anchors and self.subject_focus_positive) or
+                    (self.pointer_anchors and self.ancestor_hover) or
+                    (self.pointer_anchors and self.focus_anchors and self.index.initial_press_absent and self.ancestor_press);
+            }
             const part_absent = self.compound() orelse return null;
             absent = absent or part_absent;
         }
@@ -1450,4 +1508,69 @@ test "fresh terminal form focus and hover, including their placeholder origins" 
     try std.testing.expect(!definitelyAbsent(".outer input:focus-within::placeholder", index));
     index.initial_pointer_outside = false;
     try std.testing.expect(!definitelyAbsent(".outer input:hover::placeholder", index));
+}
+
+test "terminal anchor interaction exclusion never guesses history or negation" {
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const token: u8 = 0;
+    var state: Index = .{ .ctx = &token, .contains = Oracle.present, .initial_pointer_outside = true, .initial_focus_absent = true, .initial_press_absent = true, .stock_archived_interaction_attachment = true };
+    for ([_][]const u8{
+        ".footer a:link:hover,.footer a:visited:hover",
+        ".footer a:link:hover::after,.footer a:visited:hover:before",
+        ".footer a:link:focus-visible::after",
+        ".footer a:link:active::before",
+    }) |sel| try std.testing.expect(definitelyAbsent(sel, state));
+    for ([_][]const u8{
+        ".footer a:visited", ".footer a:not(:hover)::after",
+        ".footer a:visited:hover::after,.footer a",
+        ".footer a:focus-visible::part(thumb)",
+    }) |sel| try std.testing.expect(!definitelyAbsent(sel, state));
+    state.initial_focus_absent = false;
+    try std.testing.expect(!definitelyAbsent(".footer a:link:active::before", state));
+    state.initial_pointer_outside = false;
+    try std.testing.expect(!definitelyAbsent(".footer a:visited:hover::after", state));
+}
+
+test "fixed archived positive ancestor state is necessary for a descendant selector" {
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = Oracle.present, .initial_focus_absent = true, .initial_pointer_outside = true, .initial_press_absent = true, .stock_archived_interaction_attachment = true };
+    const footer = ".nav:focus-visible .icon path,.nav:active .icon path,.nav:hover .icon path";
+    try std.testing.expect(definitelyAbsent(footer, idx));
+    try std.testing.expect(!definitelyAbsentWithoutPointer(footer, idx));
+    try std.testing.expect(!definitelyAbsentWithoutFocus(footer, idx));
+    try std.testing.expect(!definitelyAbsentWithoutPress(footer, idx));
+    try std.testing.expect(!definitelyAbsent(".nav:not(:hover) .icon path", idx));
+    try std.testing.expect(!definitelyAbsent(".nav:has(:hover) .icon path", idx));
+    try std.testing.expect(!definitelyAbsent(".nav:hover .icon path,.nav .icon path", idx));
+    idx.stock_archived_interaction_attachment = false;
+    try std.testing.expect(!definitelyAbsent(footer, idx));
+}
+
+test "bounded relative positive state excludes only unambiguous captured has branches" {
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = Oracle.present, .initial_focus_absent = true, .initial_pointer_outside = true, .initial_press_absent = true, .stock_archived_interaction_attachment = true };
+    const group = ".menu:has(.choice:focus)::before,.menu:has(.choice:focus-within):before,.menu:has(> .choice:hover)::before";
+    try std.testing.expect(definitelyAbsent(group, idx));
+    try std.testing.expect(!definitelyAbsentWithoutFocus(group, idx));
+    try std.testing.expect(!definitelyAbsentWithoutPointer(group, idx));
+    for ([_][]const u8{
+        ".menu:has(.choice:hover,.other)::before", ".menu:not(:has(.choice:hover))::before",
+        ".menu:has(.choice:not(:hover))::before", ".menu:has(.choice:hover .child)::before",
+    }) |sel| try std.testing.expect(!definitelyAbsent(sel, idx));
+    idx.stock_archived_interaction_attachment = false;
+    try std.testing.expect(!definitelyAbsent(group, idx));
 }
