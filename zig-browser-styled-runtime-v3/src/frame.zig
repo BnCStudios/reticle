@@ -13,6 +13,7 @@ pub const document_byte_limit = intake.max_input;
 pub const stylesheet_byte_limit = intake.stylesheet_byte_limit;
 pub const certified_stylesheet_byte_limit = intake.certified_stylesheet_byte_limit;
 pub const max_captured_linked_stylesheets = intake.max_captured_linked_stylesheets;
+pub const max_expanded_captured_linked_stylesheets = intake.max_expanded_captured_linked_stylesheets;
 pub const Certification = intake.Certification;
 pub const MotionPreference = intake.MotionPreference;
 pub const ColorPreference = intake.ColorPreference;
@@ -165,6 +166,8 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             try addEvent(&events, allocator, instances.count, .{ .open_group = item.opacity });
         }
         const control = item.control;
+        if (item.inset_shadow != null and (!cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or box.continuations != null))
+            return error.UnsupportedInsetShadowScope;
         decorated = decorated or box.visible_precise != null;
         if (box.visible != null and (!cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
             if (control or box.actionable) return error.UnsupportedCornerPaintScope;
@@ -176,6 +179,34 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 try instances.pushVerticalRect(rect, box.visible_precise, colorOf(rgb), box.id);
             } else if (control) {
                 try instances.pushVerticalRect(rect, box.visible_precise, if (item.disabled) muted else primary, box.id);
+            }
+            if (item.inset_shadow) |shadow| {
+                if (shadow.color.a != 0) {
+                    const edges = item.border_edges;
+                    const left = if (edges) |e| e.left.width else item.border_width;
+                    const right = if (edges) |e| e.right.width else item.border_width;
+                    const top = if (edges) |e| e.top.width else item.border_width;
+                    const bottom = if (edges) |e| e.bottom.width else item.border_width;
+                    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+                    const unit = layout.subpixels_per_px;
+                    const h = v.height_64 -| ((top + bottom) * unit);
+                    const w = box.rect.width -| (left + right);
+                    if (w != 0 and h != 0) {
+                        // An inset hole is erased when either dimension is
+                        // fully covered by the two opposite spread edges.
+                        const width_px64 = if (box.horizontal) |horiz| horiz.width_px64 -| ((left + right) * unit) else w * unit;
+                        if (shadow.spread * 2 * unit < width_px64 and shadow.spread * 2 * unit < h)
+                            return error.UnsupportedInsetShadowPartialCoverage;
+                        const inside: layout.VerticalGeometry = .{ .y_64 = v.y_64 + top * unit, .height_64 = h };
+                        const region = inside.toRect(box.rect.x + left, w);
+                        if (layout.clipVertical(region, inside.optional(), options.height, options.scroll_y)) |shadow_clip| {
+                            const fill = if (shadow.color.a == 255) shadow.color else compositeStockOpaqueShadow(shadow.color, item.background_color) orelse
+                                return error.UnsupportedInsetShadowBackdrop;
+                            decorated = decorated or shadow_clip.precise != null;
+                            try instances.pushVerticalRect(shadow_clip.rect, shadow_clip.precise, colorOf(fill), box.id);
+                        }
+                    }
+                }
             }
             if (item.border_edges) |edges| {
                 const before = events.items.len;
@@ -316,6 +347,10 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         absent_trace_truncated: bool,
         fixed_scroll_declarations: ?usize,
         static_cursor_declarations: ?usize,
+        stock_touch_scroll_declarations: ?usize,
+        stock_gecko_appearance_declarations: ?usize,
+        initial_transition_declarations: ?usize,
+        initial_user_select_declarations: ?usize,
     };
     var rule_numbers: [32]usize = undefined;
     var rule_offsets: [32]usize = undefined;
@@ -325,7 +360,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             rule_numbers[i] = row.index;
             rule_offsets[i] = row.offset;
         }
-        break :value .{ .scope = proof.scope, .source_sha256 = &proof.source_sha256, .document_sha256 = &proof.document_sha256, .rules_examined = proof.rules_examined, .container_frame = proof.container_frame, .rules_discarded_invalid_selector = if (proof.rules_discarded_invalid_selector == 0) null else proof.rules_discarded_invalid_selector, .rules_proven_absent = proof.rules_proven_absent, .rules_requiring_type_absence = if (proof.rules_requiring_type_absence == 0) null else proof.rules_requiring_type_absence, .rules_requiring_datetime_host_absence = if (proof.rules_requiring_datetime_host_absence == 0) null else proof.rules_requiring_datetime_host_absence, .rules_requiring_attribute_name_absence = if (proof.rules_requiring_attribute_name_absence == 0) null else proof.rules_requiring_attribute_name_absence, .rules_requiring_initial_pointer_absence = if (proof.rules_requiring_initial_pointer_absence == 0) null else proof.rules_requiring_initial_pointer_absence, .selector_branches_pruned_for_initial_pointer = if (proof.selector_branches_pruned_for_initial_pointer == 0) null else proof.selector_branches_pruned_for_initial_pointer, .initial_pointer_outside = if (proof.initial_pointer_outside) true else null, .initial_focus_absent = if (proof.rules_requiring_initial_focus_absence != 0) proof.initial_focus_absent else null, .rules_requiring_initial_focus_absence = if (proof.rules_requiring_initial_focus_absence != 0) proof.rules_requiring_initial_focus_absence else null, .rules_admitted = proof.rules_admitted, .exact_compact_rules = proof.exact_compact_rules, .custom_declarations_examined = proof.custom_declarations_examined, .custom_declarations_retained = proof.custom_declarations_retained, .absent_rule_numbers = rule_numbers[0..trace.len], .absent_rule_offsets = rule_offsets[0..trace.len], .absent_trace_truncated = trace.len != proof.rules_proven_absent, .fixed_scroll_declarations = if (proof.fixed_scroll_declarations == 0) null else proof.fixed_scroll_declarations, .static_cursor_declarations = if (proof.static_cursor_declarations == 0) null else proof.static_cursor_declarations };
+        break :value .{ .scope = proof.scope, .source_sha256 = &proof.source_sha256, .document_sha256 = &proof.document_sha256, .rules_examined = proof.rules_examined, .container_frame = proof.container_frame, .rules_discarded_invalid_selector = if (proof.rules_discarded_invalid_selector == 0) null else proof.rules_discarded_invalid_selector, .rules_proven_absent = proof.rules_proven_absent, .rules_requiring_type_absence = if (proof.rules_requiring_type_absence == 0) null else proof.rules_requiring_type_absence, .rules_requiring_datetime_host_absence = if (proof.rules_requiring_datetime_host_absence == 0) null else proof.rules_requiring_datetime_host_absence, .rules_requiring_attribute_name_absence = if (proof.rules_requiring_attribute_name_absence == 0) null else proof.rules_requiring_attribute_name_absence, .rules_requiring_initial_pointer_absence = if (proof.rules_requiring_initial_pointer_absence == 0) null else proof.rules_requiring_initial_pointer_absence, .selector_branches_pruned_for_initial_pointer = if (proof.selector_branches_pruned_for_initial_pointer == 0) null else proof.selector_branches_pruned_for_initial_pointer, .initial_pointer_outside = if (proof.initial_pointer_outside) true else null, .initial_focus_absent = if (proof.rules_requiring_initial_focus_absence != 0) proof.initial_focus_absent else null, .rules_requiring_initial_focus_absence = if (proof.rules_requiring_initial_focus_absence != 0) proof.rules_requiring_initial_focus_absence else null, .rules_admitted = proof.rules_admitted, .exact_compact_rules = proof.exact_compact_rules, .custom_declarations_examined = proof.custom_declarations_examined, .custom_declarations_retained = proof.custom_declarations_retained, .absent_rule_numbers = rule_numbers[0..trace.len], .absent_rule_offsets = rule_offsets[0..trace.len], .absent_trace_truncated = trace.len != proof.rules_proven_absent, .fixed_scroll_declarations = if (proof.fixed_scroll_declarations == 0) null else proof.fixed_scroll_declarations, .static_cursor_declarations = if (proof.static_cursor_declarations == 0) null else proof.static_cursor_declarations, .stock_touch_scroll_declarations = if (proof.stock_touch_scroll_declarations == 0) null else proof.stock_touch_scroll_declarations, .stock_gecko_appearance_declarations = if (proof.stock_gecko_appearance_declarations == 0) null else proof.stock_gecko_appearance_declarations, .initial_transition_declarations = if (proof.initial_transition_declarations == 0) null else proof.initial_transition_declarations, .initial_user_select_declarations = if (proof.initial_user_select_declarations == 0) null else proof.initial_user_select_declarations };
     } else null;
     try std.json.Stringify.value(.{
         .schema = "zig-styled-browser/1",
@@ -437,6 +472,20 @@ fn addRounded(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, 
     if (!contour.nonempty()) return;
     try addEvent(events, allocator, index, .{ .rounded = .{ .outer = contour, .inner = if (hole) |p| if (p.nonempty()) p else null else null, .color = color } });
 }
+/// Match stock Chromium's pinned 8-bit premultiplied blend only when
+/// the opaque authored background is directly underneath the full inset.
+fn compositeStockOpaqueShadow(src: cascade.Color, backdrop: ?cascade.Color) ?cascade.Color {
+    const dst = backdrop orelse return null;
+    if (dst.a != 255) return null;
+    return .{ .r = shadowChannel(src.r, dst.r, src.a), .g = shadowChannel(src.g, dst.g, src.a), .b = shadowChannel(src.b, dst.b, src.a) };
+}
+
+fn shadowChannel(src: u8, dst: u8, alpha: u8) u8 {
+    const premultiplied = (@as(u32, src) * alpha + 127) / 255;
+    const under = @as(u32, dst) * (256 - @as(u32, alpha)) / 256;
+    return @intCast(premultiplied + under);
+}
+
 fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, item: intake.StyledBox, scroll: u32) !bool {
     const box = item.geometry;
     const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);

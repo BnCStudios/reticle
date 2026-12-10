@@ -121,6 +121,28 @@ pub fn parseFragmentDomIncludingTemplateContents(allocator: Allocator, source: [
 }
 
 fn fragmentProjection(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext, include_template_contents: bool) ![]DomRow {
+    var b = try buildFragment(allocator, source, limits, context, .disabled, false);
+    defer b.deinit();
+    var out: std.ArrayList(DomRow) = .empty;
+    errdefer out.deinit(allocator);
+    var child = b.nodes.items[b.html].first;
+    while (child) |id| : (child = b.nodes.items[id].next) try b.flattenDom(id, null, &out, 0, include_template_contents);
+    return out.toOwnedSlice(allocator);
+}
+
+/// Full inert fragment projection used by the serializer. Comments and
+/// template content are preserved, without modifying the legacy DOM snapshot.
+pub fn observeFragment(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext, scripting: ParserScripting) ![]DiagnosticRow {
+    var b = try buildFragment(allocator, source, limits, context, scripting, true);
+    defer b.deinit();
+    var out: std.ArrayList(DiagnosticRow) = .empty;
+    errdefer out.deinit(allocator);
+    var child = b.nodes.items[b.html].first;
+    while (child) |id| : (child = b.nodes.items[id].next) try b.flattenDiagnostic(id, null, &out, 0);
+    return out.toOwnedSlice(allocator);
+}
+
+fn buildFragment(allocator: Allocator, source: []const u8, limits: Limits, context: FragmentContext, scripting: ParserScripting, metadata: bool) !Builder {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
     if (context.local_name.len == 0 or context.local_name.len > 64) return error.InvalidFragmentContext;
@@ -135,15 +157,18 @@ fn fragmentProjection(allocator: Allocator, source: []const u8, limits: Limits, 
         .phase = if (is_html_root) .before_head else if (context.namespace == .html and eq(context.local_name, "frameset")) .frameset else .body,
         .document_mode = .standards,
         .doctype_allowed = false,
+        .parser_scripting = scripting,
+        .retain_comments = metadata,
+        .retain_instructions = metadata,
     };
-    defer b.deinit();
+    errdefer b.deinit();
     b.html = try b.insert(null, null, .element, context.local_name, context.namespace);
     try b.push(b.html);
     if (context.namespace == .html) {
         const name = context.local_name;
         // No last emitted start tag exists when a fragment tokenizer begins:
         // even a literal context end tag must be emitted as text.
-        if (one(name, &.{ "textarea", "title" })) b.scanner.enterText(.rcdata, "") else if (one(name, &.{ "style", "xmp", "iframe", "noembed", "noframes" })) b.scanner.enterText(.rawtext, "") else if (eq(name, "script")) b.scanner.enterText(.script, "") else if (eq(name, "plaintext")) b.scanner.enterText(.plaintext, "");
+        if (one(name, &.{ "textarea", "title" })) b.scanner.enterText(.rcdata, "") else if (one(name, &.{ "style", "xmp", "iframe", "noembed", "noframes" }) or (scripting == .enabled and eq(name, "noscript"))) b.scanner.enterText(.rawtext, "") else if (eq(name, "script")) b.scanner.enterText(.script, "") else if (eq(name, "plaintext")) b.scanner.enterText(.plaintext, "");
     }
     while (true) {
         b.scanner.allow_cdata = b.nodes.items[b.current()].ns != .html;
@@ -154,11 +179,7 @@ fn fragmentProjection(allocator: Allocator, source: []const u8, limits: Limits, 
         _ = try b.ensureHead();
         if (!b.framesetDocument()) _ = try b.ensureBody();
     }
-    var out: std.ArrayList(DomRow) = .empty;
-    errdefer out.deinit(allocator);
-    var child = b.nodes.items[b.html].first;
-    while (child) |id| : (child = b.nodes.items[id].next) try b.flattenDom(id, null, &out, 0, include_template_contents);
-    return out.toOwnedSlice(allocator);
+    return b;
 }
 
 /// Inspect real comment nodes with their document/tree ordering. This is a

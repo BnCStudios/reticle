@@ -19,7 +19,7 @@ class StyledSnapshot(unittest.TestCase):
         out = json.loads(run.stdout)
         self.assertEqual(out["schema"], "zig-css-intake/1")
         self.assertEqual([item["text"] for item in out["boxes"]], ["Fixture title", "Yes"])
-        self.assertEqual(out["boxes"][1]["box"]["color"], {"r": 17, "g": 34, "b": 51})
+        self.assertEqual(out["boxes"][1]["box"]["color"], {"r": 17, "g": 34, "b": 51, "a": 255})
         self.assertEqual([item["box"]["geometry"]["actionable"] for item in out["boxes"]], [False, True])
         self.assertEqual(out["boxes"][1]["box"]["geometry"]["id"], out["lines"][1]["node_id"])
         self.assertEqual(run.stdout, self.invoke(html).stdout)
@@ -47,7 +47,7 @@ class StyledSnapshot(unittest.TestCase):
         <button data-hide=yes>Hidden</button>""")
         self.assertEqual([i["text"] for i in out["boxes"]], ["Direct", "Nested", "First attribute wins"])
         self.assertEqual([i["box"]["color"] for i in out["boxes"]],
-                         [{"r": 17, "g": 34, "b": 51}, {"r": 170, "g": 187, "b": 204}, {"r": 170, "g": 187, "b": 204}])
+                         [{"r": 17, "g": 34, "b": 51, "a": 255}, {"r": 170, "g": 187, "b": 204, "a": 255}, {"r": 170, "g": 187, "b": 204, "a": 255}])
 
     def test_attribute_references_decode_once_before_css_matching(self):
         out = self.snapshot("""<style>
@@ -56,7 +56,7 @@ class StyledSnapshot(unittest.TestCase):
         </style><button id=g&#x6f; class='ready&#32;more' data-label="A&amp;B">Match</button>
         <button data-label='&amp;lt;'>One decode</button>""")
         self.assertEqual([i["box"]["color"] for i in out["boxes"]],
-                         [{"r": 17, "g": 34, "b": 51}, {"r": 51, "g": 68, "b": 85}])
+                         [{"r": 17, "g": 34, "b": 51, "a": 255}, {"r": 51, "g": 68, "b": 85, "a": 255}])
 
     def test_pseudos_correspond_to_dom_state_and_first_legend_is_exempt(self):
         out = self.snapshot("""<style>
@@ -72,14 +72,14 @@ class StyledSnapshot(unittest.TestCase):
         self.assertEqual([i["text"] for i in buttons], ["Inside legend", "Fieldset-disabled", "Second child"])
         self.assertEqual([i["box"]["geometry"]["actionable"] for i in buttons], [True, False, True])
         self.assertEqual([i["box"]["color"] for i in buttons],
-                         [{"r": 17, "g": 34, "b": 51}, {"r": 136, "g": 153, "b": 170}, {"r": 1, "g": 2, "b": 3}])
+                         [{"r": 17, "g": 34, "b": 51, "a": 255}, {"r": 136, "g": 153, "b": 170, "a": 255}, {"r": 1, "g": 2, "b": 3, "a": 255}])
 
     def test_important_priority_works_against_normal_inline_and_inline_important_wins(self):
         out = self.snapshot("""<style>button{color:#112233!important} .a{color:#8899aa}</style>
         <button class=a style='color:#334455'>Author wins</button>
         <button class=a style='color:#445566 !important'>Inline wins</button>""")
         self.assertEqual([i["box"]["color"] for i in out["boxes"]],
-                         [{"r": 17, "g": 34, "b": 51}, {"r": 68, "g": 85, "b": 102}])
+                         [{"r": 17, "g": 34, "b": 51, "a": 255}, {"r": 68, "g": 85, "b": 102, "a": 255}])
 
     def test_media_attributes_and_nested_groups_use_viewport_and_preserve_order(self):
         out = self.snapshot("""<style media=print>button{display:none}</style>
@@ -92,7 +92,7 @@ class StyledSnapshot(unittest.TestCase):
           @media (min-width:641px) { button {display:none} }
         </style><button data-id='A,{x}'>Conditional</button><button>Fallback</button>""")
         self.assertEqual([i["box"]["color"] for i in out["boxes"]],
-                         [{"r": 34, "g": 51, "b": 68}, {"r": 17, "g": 34, "b": 51}])
+                         [{"r": 34, "g": 51, "b": 68, "a": 255}, {"r": 17, "g": 34, "b": 51, "a": 255}])
 
     def test_box_geometry_includes_padding_margin_border_and_colors(self):
         out = self.snapshot("""<style>button{ box-sizing:border-box;width:100px;height:32px;
@@ -102,9 +102,19 @@ class StyledSnapshot(unittest.TestCase):
         self.assertEqual(button["geometry"]["rect"], {"x": 13, "y": 11, "width": 100, "height": 32})
         self.assertEqual(out["lines"][0]["rect"], {"x": 22, "y": 15, "width": 32, "height": 16})
         self.assertEqual(button["border_width"], 2)
-        self.assertEqual(button["border_color"], {"r": 64, "g": 80, "b": 96})
-        self.assertEqual(button["background_color"], {"r": 16, "g": 32, "b": 48})
+        self.assertEqual(button["border_color"], {"r": 64, "g": 80, "b": 96, "a": 255})
+        self.assertEqual(button["background_color"], {"r": 16, "g": 32, "b": 48, "a": 255})
         self.assertIsNone(out["boxes"][1]["box"]["background_color"])
+
+    def test_opaque_rgba_and_unsupported_translucency_at_cli_boundary(self):
+        html = """<style>button{color:rgba(17,34,51,1)}</style><button>Opaque</button>"""
+        color = self.snapshot(html)["boxes"][0]["box"]["color"]
+        self.assertEqual(color, {"r": 17, "g": 34, "b": 51, "a": 255})
+
+        translucent = self.invoke(html.replace("51,1)", "51,.5)"))
+        self.assertNotEqual(translucent.returncode, 0)
+        self.assertEqual(translucent.stdout, b"")
+        self.assertIn(b"UnsupportedAlphaColor", translucent.stderr)
 
     def test_white_space_pre_and_explicit_breaks_reach_native_lines(self):
         out = self.snapshot("""<section style='white-space:pre-wrap'><p> A  B<br>C

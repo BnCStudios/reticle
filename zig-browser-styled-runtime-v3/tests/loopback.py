@@ -259,7 +259,7 @@ button{color:#220000}.pick{color:#330000}#one{color:#440000}
             b'<button style="width:50%">Confirm</button>')["actions"][0]["rect"]["width"], 225)
 
     def test_invalid_dimensions_are_rejected_without_partial_snapshot(self):
-        for css, error in ((b"width:12.5%", b"UnsupportedValue"),
+        for css, error in ((b"width:12.5%", b"UnsupportedFractionalWidthScope"),
                            (b"width:80%", b"InvalidMetrics"),
                            (b"width:10000px", b"InvalidMetrics"),
                            (b"height:4px", b"InvalidMetrics"),
@@ -269,6 +269,79 @@ button{color:#220000}.pick{color:#330000}#one{color:#440000}
                 code, out, err = exchange(source)
                 self.assertEqual((code, out), (1, b""))
                 self.assertIn(error, err)
+
+    def test_fractional_percentage_width_projects_only_in_the_certified_fixed_scope(self):
+        doc = (b"<!doctype html><style>body{margin:0}"
+               b"div{width:33.3%;height:15px;background:#125099}</style><div></div>")
+        flags = ("--certify-static", "--standards-body-flow", "--viewport", "400", "80")
+        opt_out = self.stdin_capture(doc, *flags)
+        self.assertEqual((opt_out.returncode, opt_out.stdout), (1, b""))
+        self.assertIn(b"UnsupportedFractionalWidthScope", opt_out.stderr)
+        result = self.stdin_capture(doc, *flags, "--fixed-first-frame")
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        _, boxes, _ = svg_parts(json.loads(result.stdout))
+        box, = [r for r in boxes if r.get("fill") == "#125099"]
+        self.assertEqual(tuple(float(box.get(k)) for k in RECT), (0, 0, 133, 15))
+
+    def test_expanded_capture_bounds_distinct_routes_and_authored_occurrences(self):
+        routes = [f"/style{i:02d}.css" for i in range(1, 34)]
+        responses = {route: (200, "text/css",
+                            b"div{background:#14568a}" if i == 0 else
+                            b"div{background:#267841}")
+                     for i, route in enumerate(routes)}
+
+        def markup(hrefs):
+            links = [f'<link rel="stylesheet" href="{r}">'.encode() for r in hrefs]
+            return (b"<!doctype html><style>body{margin:0}div{width:30px;height:15px}</style>"
+                    + b"".join(links) + b"<div></div>")
+
+        def args(names, expanded):
+            values = ["--document-path", "/fixture", "--capture-origin", "https://fixture.invalid",
+                      "--certify-static", "--fixed-first-frame", "--standards-body-flow",
+                      "--viewport", "100", "80"]
+            for route in names:
+                values.extend(("--capture-sheet", route))
+            # The flag can follow the capture list; ordering is not a capability.
+            if expanded:
+                values.append("--expand-captured-css-budget")
+            return values
+
+        cases = (
+            ("legacy identity bound", routes[:9], routes[:9], False, (), b"InvalidCaptureStylesheetIdentity"),
+            ("legacy occurrence bound", [routes[0]] * 9, routes[:1], False,
+             routes[:1] * 8, b"StylesheetLimit"),
+            ("expanded distinct and ordered duplicate", [*routes[:23], routes[0]], routes[:23], True,
+             [*routes[:23], routes[0]], None),
+            ("expanded exact bound", routes[:32], routes[:32], True, routes[:32], None),
+            ("compiled rule bound unchanged", routes[:32], routes[:32], True, routes[:32], b"RuleLimit"),
+            ("expanded identity bound", routes, routes, True, (), b"InvalidCaptureStylesheetRoute"),
+            ("expanded occurrence bound", [routes[0]] * 33, routes[:1], True,
+             routes[:1] * 32, b"StylesheetLimit"),
+            ("identity remains allowlisted", [routes[0],routes[1]], routes[:1], True,
+             routes[:1], b"UnlistedCaptureStylesheet"),
+        )
+        for name, hrefs, names, expanded, requested, error in cases:
+            with self.subTest(name=name):
+                live_responses = responses
+                if name == "expanded exact bound":
+                    # Transport permits all 32 responses, while the separate
+                    # compiled-rule cap remains unchanged.
+                    live_responses = {**responses, **{
+                        route:(200, "text/css", b"/* empty sheet */") for route in routes[29:32]
+                    }}
+                response, req = exchange_assets(markup(hrefs), live_responses, args(names, expanded))
+                if error in (b"InvalidCaptureStylesheetIdentity", b"InvalidCaptureStylesheetRoute"):
+                    self.assertEqual(req, [])
+                else:
+                    self.assertEqual(req, [("/fixture", "text/html"), *((route,"text/css") for route in requested)])
+                if error is not None:
+                    self.assertEqual((response.returncode, response.stdout), (1, b""))
+                    self.assertIn(error, response.stderr)
+                else:
+                    self.assertEqual((response.returncode, response.stderr), (0, b""))
+                    _, boxes, _ = svg_parts(json.loads(response.stdout))
+                    color = "#14568a" if hrefs[-1] == routes[0] else "#267841"
+                    self.assertIn(color, [e.get("fill") for e in boxes])
 
     def test_linked_stylesheets_follow_document_cascade_without_preprocessing(self):
         doc = (b'<style>button{background:#883344;color:white}</style>'

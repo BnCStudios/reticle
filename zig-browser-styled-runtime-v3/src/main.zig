@@ -6,9 +6,12 @@ const stable = @import("stable_page");
 const journey = @import("journey_http.zig");
 
 pub fn main(init: std.process.Init) u8 {
-    run(init) catch |err| {
-        var buffer: [256]u8 = undefined;
-        var stderr = std.Io.File.stderr().writer(init.io, &buffer);
+    // One sequential stream owns all diagnostics, even if stderr is
+    // redirected to a regular file. A second positional writer starts at
+    // offset zero and can overwrite the actionable certification receipt.
+    var buffer: [256]u8 = undefined;
+    var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
+    run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
             stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--capture-origin HTTPS_ORIGIN [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
@@ -20,7 +23,7 @@ pub fn main(init: std.process.Init) u8 {
     return 0;
 }
 
-fn run(init: std.process.Init) !void {
+fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len < 2 or args[1].len == 0) return error.InvalidPort;
     var options = paint.default_options;
@@ -29,10 +32,10 @@ fn run(init: std.process.Init) !void {
     var use_scripted_view = false;
     var document_path: ?[]const u8 = null;
     var capture_origin: ?transport.CaptureOrigin = null;
-    var capture_routes: [paint.max_captured_linked_stylesheets][]const u8 = undefined;
+    var capture_routes: [paint.max_expanded_captured_linked_stylesheets][]const u8 = undefined;
     var capture_route_count: usize = 0;
     var expanded_capture_css_budget = false;
-    var foreign_sheets: [paint.max_captured_linked_stylesheets]transport.ForeignStylesheet = undefined;
+    var foreign_sheets: [paint.max_expanded_captured_linked_stylesheets]transport.ForeignStylesheet = undefined;
     var foreign_count: usize = 0;
     var motion: ?paint.MotionPreference = null;
     var color: ?paint.ColorPreference = null;
@@ -218,7 +221,11 @@ fn run(init: std.process.Init) !void {
     if (expanded_capture_css_budget and capture_route_count + foreign_count == 0)
         return error.InvalidCaptureStylesheetIdentity;
     if ((capture_route_count != 0 or foreign_count != 0) and capture_origin == null) return error.InvalidCaptureOrigin;
-    if (capture_route_count + foreign_count > paint.max_captured_linked_stylesheets) return error.InvalidCaptureStylesheetIdentity;
+    const capture_identity_limit: usize = if (expanded_capture_css_budget)
+        paint.max_expanded_captured_linked_stylesheets
+    else
+        paint.max_captured_linked_stylesheets;
+    if (capture_route_count + foreign_count > capture_identity_limit) return error.InvalidCaptureStylesheetIdentity;
     if (capture_origin) |origin| for (foreign_sheets[0..foreign_count]) |sheet| {
         if (sheet.hasOrigin(origin)) return error.InvalidCaptureStylesheetIdentity;
     };
@@ -297,20 +304,17 @@ fn run(init: std.process.Init) !void {
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {
-                var buf: [256]u8 = undefined;
-                var diagnostics = std.Io.File.stderr().writer(init.io, &buf);
                 if (receipt.blocked) |block| {
-                    diagnostics.interface.print("CSS admission refused: normalized rule {d}, byte {d}: {s}\n", .{ block.rule.index, block.rule.offset, block.reason }) catch {};
+                    diagnostics.print("CSS admission refused: normalized rule {d}, byte {d}: {s}\n", .{ block.rule.index, block.rule.offset, block.reason }) catch {};
                 } else {
-                    diagnostics.interface.print("CSS admission did not certify the frame: {s}\n", .{@errorName(err)}) catch {};
+                    diagnostics.print("CSS admission did not certify the frame: {s}\n", .{@errorName(err)}) catch {};
                 }
                 if (receipt.rules_examined != 0) {
-                    diagnostics.interface.print("CSS admission progress: {d} rules admitted ({d} exact compact), {d} proven absent; {d} of {d} projected custom declarations retained\n", .{ receipt.rules_admitted, receipt.exact_compact_rules, receipt.rules_proven_absent, receipt.custom_declarations_retained, receipt.custom_declarations_examined }) catch {};
+                    diagnostics.print("CSS admission progress: {d} rules admitted ({d} exact compact), {d} proven absent; {d} of {d} projected custom declarations retained\n", .{ receipt.rules_admitted, receipt.exact_compact_rules, receipt.rules_proven_absent, receipt.custom_declarations_retained, receipt.custom_declarations_examined }) catch {};
                 }
                 if (receipt.selector_branches_pruned_for_initial_pointer != 0) {
-                    diagnostics.interface.print("CSS initial pointer proof: {d} selector branches pruned in admitted groups\n", .{receipt.selector_branches_pruned_for_initial_pointer}) catch {};
+                    diagnostics.print("CSS initial pointer proof: {d} selector branches pruned in admitted groups\n", .{receipt.selector_branches_pruned_for_initial_pointer}) catch {};
                 }
-                diagnostics.interface.flush() catch {};
             }
             return err;
         };

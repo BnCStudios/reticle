@@ -1,0 +1,188 @@
+{
+  "scope": "Exact filename lookup in named official upstream sources, not history, deploy CDN, or declaration equivalence; no substitutes, no additional asset recovered from these searches.",
+  "recovered_exact": "https://github.com/mrdoob/three.js/blob/9bf6d406a111e04d3cd7bb0bf772e5f575842420/examples/main.css",
+  "search": [
+    {
+      "repo": "GoogleChrome/web.dev",
+      "url": "https://www.gstatic.com/devrel-devsite/prod/vb4b03099cc75a4c275280b885e0c433ed42d1b2bf24a1b5034f63b17a1c1c826/web/css/app.css",
+      "file": "app.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "GoogleChrome/web.dev",
+      "url": "https://www.gstatic.com/devrel-devsite/prod/vb4b03099cc75a4c275280b885e0c433ed42d1b2bf24a1b5034f63b17a1c1c826/web/css/dark-theme.css",
+      "file": "dark-theme.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "name": "MDN build fingerprint",
+      "repo": "mdn/fred",
+      "file": "styles-global.545b9476ebe03110.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "mdn/fred",
+      "url": "https://developer.mozilla.org/static/client/styles-homepage.0980eec27925cc11.css",
+      "file": "styles-homepage.0980eec27925cc11.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "mozilla/bedrock",
+      "url": "https://www.mozilla.org/media/css/m24-base.c3746f2411e1.css",
+      "file": "m24-base.c3746f2411e1.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "mozilla/bedrock",
+      "url": "https://www.mozilla.org/media/css/m24-home.b76e8efd70d8.css",
+      "file": "m24-home.b76e8efd70d8.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "mozilla/bedrock",
+      "url": "https://www.mozilla.org/media/css/m24-navigation-and-footer.038277dadfff.css",
+      "file": "m24-navigation-and-footer.038277dadfff.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "name": "Mozilla bundle fingerprint",
+      "repo": "mozilla/bedrock",
+      "file": "m24-root.12db9edf7537.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "mozilla/bedrock",
+      "url": "https://www.mozilla.org/media/css/protocol-mozilla.eafbcba9bb2a.css",
+      "file": "protocol-mozilla.eafbcba9bb2a.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "openstreetmap/openstreetmap-website",
+      "url": "https://www.openstreetmap.org/assets/leaflet-all-d3e8505f47e0f0615d3daf2619f2267c086cbe9e17e276f393ee686dca54e0d3.css",
+      "file": "leaflet-all-d3e8505f47e0f0615d3daf2619f2267c086cbe9e17e276f393ee686dca54e0d3.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "openstreetmap/openstreetmap-website",
+      "url": "https://www.openstreetmap.org/assets/maplibre-gl-all-20d18df1d89490f1022cce8a156e2ff3958396ddad7f015c94b31f4da45543e6.css",
+      "file": "maplibre-gl-all-20d18df1d89490f1022cce8a156e2ff3958396ddad7f015c94b31f4da45543e6.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "name": "OpenStreetMap conditional screen bundle",
+      "repo": "openstreetmap/openstreetmap-website",
+      "file": "screen-auto-ltr-f2b567aa35d0cb1b755faccc7062ce720cd8e1d418a378b8428ca72fddf76466.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "primer/css",
+      "url": "https://github.githubassets.com/assets/app-runtime.ab82c7019c867706.module.css",
+      "file": "app-runtime.ab82c7019c867706.module.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "primer/css",
+      "url": "https://github.githubassets.com/assets/home-ea53a192c3d722b2.css",
+      "file": "home-ea53a192c3d722b2.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "primer/css",
+      "url": "https://github.githubassets.com/assets/primer-primitives-7b6f781f48ff31c6.css",
+      "file": "primer-primitives-7b6f781f48ff31c6.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "name": "React deploy chunk",
+      "repo": "reactjs/react.dev",
+      "file": "60bf68a92a5cf55a.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "name": "Tailwind deploy chunk",
+      "repo": "tailwindlabs/tailwindcss.com",
+      "file": "017r-ibrf-le-.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    },
+    {
+      "repo": "tailwindlabs/tailwindcss.com",
+      "url": "https://tailwindcss.com/_next/static/chunks/0n9_1tq74i09x.css",
+      "file": "0n9_1tq74i09x.css",
+      "status": "searched",
+      "exact_name_search_hits": 0,
+      "paths": []
+    }
+  ],
+  "source_path_checks": [
+    {
+      "label": "Mozilla",
+      "repo": "mozilla/bedrock",
+      "path": "media/static-bundles.json",
+      "found": true
+    },
+    {
+      "label": "Leaflet Sprockets",
+      "repo": "openstreetmap/openstreetmap-website",
+      "path": "app/assets/stylesheets/leaflet-all.css",
+      "found": false
+    },
+    {
+      "label": "Maplibre Sprockets",
+      "repo": "openstreetmap/openstreetmap-website",
+      "path": "app/assets/stylesheets/maplibre-gl-all.css",
+      "found": false
+    },
+    {
+      "label": "Map screen",
+      "repo": "openstreetmap/openstreetmap-website",
+      "path": "app/assets/stylesheets/screen-auto-ltr.scss",
+      "found": true
+    },
+    {
+      "label": "React build",
+      "repo": "reactjs/react.dev",
+      "path": "next.config.js",
+      "found": true
+    },
+    {
+      "label": "Tailwind build",
+      "repo": "tailwindlabs/tailwindcss.com",
+      "path": "next.config.mjs",
+      "found": false
+    }
+  ]
+}

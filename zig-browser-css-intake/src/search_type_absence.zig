@@ -9,7 +9,7 @@ fn space(c: u8) bool {
     return std.mem.indexOfScalar(u8, ws, c) != null;
 }
 
-pub const ControlType = enum { search, color, file };
+pub const ControlType = enum { search, color, file, range };
 
 fn possibleTypeValue(suffix: []const u8, wanted: ControlType) bool {
     // A type attribute's raw name is ASCII-case-insensitively "type".
@@ -77,7 +77,7 @@ test "input effective type and existence of unrelated type values are not used a
 }
 
 test "color and file absence retain live or ambiguous authored types" {
-    inline for (.{ ControlType.color, ControlType.file }) |kind| {
+    inline for (.{ ControlType.color, ControlType.file, ControlType.range }) |kind| {
         try std.testing.expect(definitelyAbsentForControl("<input type=text><button type=submit>", kind));
         try std.testing.expect(!definitelyAbsentForControl("<input type=" ++ @tagName(kind) ++ ">", kind));
         try std.testing.expect(!definitelyAbsentForControl("<input type=text type=" ++ @tagName(kind) ++ ">", kind));

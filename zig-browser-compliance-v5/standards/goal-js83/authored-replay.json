@@ -1,0 +1,692 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "d7f6dc15905b7a1fe15906b9e51e4239a76325b3bc4fd00797f6f26a175eca6e",
+  "modes": 36,
+  "matches": 36,
+  "results": [
+    {
+      "id": "generic-ascii-number-receiver::sloppy",
+      "source": "String.prototype.charAt.call(12345,2);",
+      "target": true,
+      "chromium": {
+        "id": "generic-ascii-number-receiver::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "3"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "3"
+      },
+      "match": true
+    },
+    {
+      "id": "generic-ascii-number-receiver::strict",
+      "source": "\"use strict\";\nString.prototype.charAt.call(12345,2);",
+      "target": true,
+      "chromium": {
+        "id": "generic-ascii-number-receiver::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "3"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "3"
+      },
+      "match": true
+    },
+    {
+      "id": "inherits-getter-for-string-receiver::sloppy",
+      "source": "const p={};Object.defineProperty(p,'toString',{get:function(){return function(){return 'hello';};}});String.prototype.at.call(Object.create(p),-2);",
+      "target": true,
+      "chromium": {
+        "id": "inherits-getter-for-string-receiver::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "l"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "l"
+      },
+      "match": true
+    },
+    {
+      "id": "inherits-getter-for-string-receiver::strict",
+      "source": "\"use strict\";\nconst p={};Object.defineProperty(p,'toString',{get:function(){return function(){return 'hello';};}});String.prototype.at.call(Object.create(p),-2);",
+      "target": true,
+      "chromium": {
+        "id": "inherits-getter-for-string-receiver::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "l"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "l"
+      },
+      "match": true
+    },
+    {
+      "id": "borrowed-apply-real-arguments::sloppy",
+      "source": "const f='abc'.concat;f.apply('xy',[1,'z']);",
+      "target": true,
+      "chromium": {
+        "id": "borrowed-apply-real-arguments::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "xy1z"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "xy1z"
+      },
+      "match": true
+    },
+    {
+      "id": "borrowed-apply-real-arguments::strict",
+      "source": "\"use strict\";\nconst f='abc'.concat;f.apply('xy',[1,'z']);",
+      "target": true,
+      "chromium": {
+        "id": "borrowed-apply-real-arguments::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "xy1z"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "xy1z"
+      },
+      "match": true
+    },
+    {
+      "id": "unbound-is-not-null-safe::sloppy",
+      "source": "const f='abc'.concat;let ok=false;try{f(1);}catch(e){ok=e instanceof TypeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "unbound-is-not-null-safe::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "unbound-is-not-null-safe::strict",
+      "source": "\"use strict\";\nconst f='abc'.concat;let ok=false;try{f(1);}catch(e){ok=e instanceof TypeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "unbound-is-not-null-safe::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "boxed-brand-and-prototype-direct::sloppy",
+      "source": "String.prototype.toString() + String.prototype.valueOf.call(new String('t')) + String.prototype.slice(0);",
+      "target": true,
+      "chromium": {
+        "id": "boxed-brand-and-prototype-direct::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "t"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "t"
+      },
+      "match": true
+    },
+    {
+      "id": "boxed-brand-and-prototype-direct::strict",
+      "source": "\"use strict\";\nString.prototype.toString() + String.prototype.valueOf.call(new String('t')) + String.prototype.slice(0);",
+      "target": true,
+      "chromium": {
+        "id": "boxed-brand-and-prototype-direct::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "t"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "t"
+      },
+      "match": true
+    },
+    {
+      "id": "wrong-primitive-brand-rejected::sloppy",
+      "source": "let ok=false;try{String.prototype.toString.call(15);}catch(e){ok=e instanceof TypeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "wrong-primitive-brand-rejected::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "wrong-primitive-brand-rejected::strict",
+      "source": "\"use strict\";\nlet ok=false;try{String.prototype.toString.call(15);}catch(e){ok=e instanceof TypeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "wrong-primitive-brand-rejected::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "generic-receiver-search-position-evaluation-order::sloppy",
+      "source": "let o='';const r={toString(){o+='r';return 'abc';}};const q={toString(){o+='q';return 'a';}};const p={valueOf(){o+='p';return 0;}};String.prototype.includes.call(r,q,p);o;",
+      "target": true,
+      "chromium": {
+        "id": "generic-receiver-search-position-evaluation-order::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "rqp"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "rqp"
+      },
+      "match": true
+    },
+    {
+      "id": "generic-receiver-search-position-evaluation-order::strict",
+      "source": "\"use strict\";\nlet o='';const r={toString(){o+='r';return 'abc';}};const q={toString(){o+='q';return 'a';}};const p={valueOf(){o+='p';return 0;}};String.prototype.includes.call(r,q,p);o;",
+      "target": true,
+      "chromium": {
+        "id": "generic-receiver-search-position-evaluation-order::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "string",
+          "value": "rqp"
+        }
+      },
+      "zig": {
+        "kind": "string",
+        "value": "rqp"
+      },
+      "match": true
+    },
+    {
+      "id": "string-split-zero-still-coerces-separator::sloppy",
+      "source": "let n=0;const q={toString(){n++;return ':';}};const a=String.prototype.split.call('a:b',q,0);n===1&&a.length===0;",
+      "target": true,
+      "chromium": {
+        "id": "string-split-zero-still-coerces-separator::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "string-split-zero-still-coerces-separator::strict",
+      "source": "\"use strict\";\nlet n=0;const q={toString(){n++;return ':';}};const a=String.prototype.split.call('a:b',q,0);n===1&&a.length===0;",
+      "target": true,
+      "chromium": {
+        "id": "string-split-zero-still-coerces-separator::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "pad-too-short-skips-fill::sloppy",
+      "source": "let n=0;const f={toString(){n++;return '.';}};('long'.padStart(1,f)==='long')&&n===0;",
+      "target": true,
+      "chromium": {
+        "id": "pad-too-short-skips-fill::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "pad-too-short-skips-fill::strict",
+      "source": "\"use strict\";\nlet n=0;const f={toString(){n++;return '.';}};('long'.padStart(1,f)==='long')&&n===0;",
+      "target": true,
+      "chromium": {
+        "id": "pad-too-short-skips-fill::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "negative-repeat-throws-rangeerror::sloppy",
+      "source": "let ok=false;try{'a'.repeat(-1);}catch(e){ok=e instanceof RangeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "negative-repeat-throws-rangeerror::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "negative-repeat-throws-rangeerror::strict",
+      "source": "\"use strict\";\nlet ok=false;try{'a'.repeat(-1);}catch(e){ok=e instanceof RangeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "negative-repeat-throws-rangeerror::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "infinite-repeat-check-precedes-empty-string::sloppy",
+      "source": "let ok=false;try{''.repeat(Infinity);}catch(e){ok=e instanceof RangeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "infinite-repeat-check-precedes-empty-string::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "infinite-repeat-check-precedes-empty-string::strict",
+      "source": "\"use strict\";\nlet ok=false;try{''.repeat(Infinity);}catch(e){ok=e instanceof RangeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "infinite-repeat-check-precedes-empty-string::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "bigint-index-throws-real-typeerror::sloppy",
+      "source": "let ok=false;try{'ab'.slice(0,1n);}catch(e){ok=e instanceof TypeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "bigint-index-throws-real-typeerror::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "bigint-index-throws-real-typeerror::strict",
+      "source": "\"use strict\";\nlet ok=false;try{'ab'.slice(0,1n);}catch(e){ok=e instanceof TypeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "bigint-index-throws-real-typeerror::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "utf16-high-low-and-astral-length::sloppy",
+      "source": "const s='\\uD83D\\uDC1D';s.length===2&&s.charCodeAt(1)===0xDC1D&&s.codePointAt(0)===0x1F41D;",
+      "target": true,
+      "chromium": {
+        "id": "utf16-high-low-and-astral-length::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "utf16-high-low-and-astral-length::strict",
+      "source": "\"use strict\";\nconst s='\\uD83D\\uDC1D';s.length===2&&s.charCodeAt(1)===0xDC1D&&s.codePointAt(0)===0x1F41D;",
+      "target": true,
+      "chromium": {
+        "id": "utf16-high-low-and-astral-length::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "unpaired-surrogate-wellformedness::sloppy",
+      "source": "!String.prototype.isWellFormed.call('\\uD800')&&String.prototype.toWellFormed.call('\\uD800')==='\\uFFFD';",
+      "target": true,
+      "chromium": {
+        "id": "unpaired-surrogate-wellformedness::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "unpaired-surrogate-wellformedness::strict",
+      "source": "\"use strict\";\n!String.prototype.isWellFormed.call('\\uD800')&&String.prototype.toWellFormed.call('\\uD800')==='\\uFFFD';",
+      "target": true,
+      "chromium": {
+        "id": "unpaired-surrogate-wellformedness::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "trim-aliases-are-same-natives::sloppy",
+      "source": "String.prototype.trimLeft===String.prototype.trimStart&&String.prototype.trimRight===String.prototype.trimEnd;",
+      "target": true,
+      "chromium": {
+        "id": "trim-aliases-are-same-natives::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "trim-aliases-are-same-natives::strict",
+      "source": "\"use strict\";\nString.prototype.trimLeft===String.prototype.trimStart&&String.prototype.trimRight===String.prototype.trimEnd;",
+      "target": true,
+      "chromium": {
+        "id": "trim-aliases-are-same-natives::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "descriptor-metadata-mutation-through-alias::sloppy",
+      "source": "const a=String.prototype.slice;const b='abc'.slice;const d=Object.getOwnPropertyDescriptor(a,'length');Object.defineProperty(a,'length',{value:5});a===b&&d.value===2&&!d.enumerable&&!d.writable&&d.configurable&&b.length===5;",
+      "target": true,
+      "chromium": {
+        "id": "descriptor-metadata-mutation-through-alias::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "descriptor-metadata-mutation-through-alias::strict",
+      "source": "\"use strict\";\nconst a=String.prototype.slice;const b='abc'.slice;const d=Object.getOwnPropertyDescriptor(a,'length');Object.defineProperty(a,'length',{value:5});a===b&&d.value===2&&!d.enumerable&&!d.writable&&d.configurable&&b.length===5;",
+      "target": true,
+      "chromium": {
+        "id": "descriptor-metadata-mutation-through-alias::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "method-is-not-new-target::sloppy",
+      "source": "let ok=false;try{Reflect.construct(function(){},[],String.prototype.at);}catch(e){ok=e instanceof TypeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "method-is-not-new-target::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "method-is-not-new-target::strict",
+      "source": "\"use strict\";\nlet ok=false;try{Reflect.construct(function(){},[],String.prototype.at);}catch(e){ok=e instanceof TypeError;}ok;",
+      "target": true,
+      "chromium": {
+        "id": "method-is-not-new-target::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "direct-constructor-rejected-after-arguments-evaluated::sloppy",
+      "source": "let x=0;let ok=false;try{new String.prototype.at(x++);}catch(e){ok=e instanceof TypeError;}ok&&x===1;",
+      "target": true,
+      "chromium": {
+        "id": "direct-constructor-rejected-after-arguments-evaluated::sloppy",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    },
+    {
+      "id": "direct-constructor-rejected-after-arguments-evaluated::strict",
+      "source": "\"use strict\";\nlet x=0;let ok=false;try{new String.prototype.at(x++);}catch(e){ok=e instanceof TypeError;}ok&&x===1;",
+      "target": true,
+      "chromium": {
+        "id": "direct-constructor-rejected-after-arguments-evaluated::strict",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "zig": {
+        "kind": "boolean",
+        "value": true
+      },
+      "match": true
+    }
+  ]
+}

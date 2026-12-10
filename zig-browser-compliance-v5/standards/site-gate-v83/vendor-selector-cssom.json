@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "rows": {
+    "::-moz-color-swatch": {
+      "supportsSelector": false,
+      "simpleRetained": false,
+      "inUnforgivingListRetained": false
+    },
+    "::-moz-range-thumb": {
+      "supportsSelector": false,
+      "simpleRetained": false,
+      "inUnforgivingListRetained": false
+    },
+    "::-moz-range-track": {
+      "supportsSelector": false,
+      "simpleRetained": false,
+      "inUnforgivingListRetained": false
+    },
+    "::-webkit-color-swatch": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    },
+    "::-webkit-color-swatch-wrapper": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    },
+    "::-webkit-slider-thumb": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    },
+    "::-webkit-slider-runnable-track": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    },
+    "::-ms-thumb": {
+      "supportsSelector": false,
+      "simpleRetained": false,
+      "inUnforgivingListRetained": false
+    },
+    "::file-selector-button": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    },
+    "::-webkit-file-upload-button": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    },
+    "::placeholder": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    },
+    "::-moz-placeholder": {
+      "supportsSelector": false,
+      "simpleRetained": false,
+      "inUnforgivingListRetained": false
+    },
+    "::-webkit-input-placeholder": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    },
+    "::-webkit-date-and-time-value": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    },
+    "::-webkit-datetime-edit": {
+      "supportsSelector": true,
+      "simpleRetained": true,
+      "inUnforgivingListRetained": true
+    }
+  },
+  "scope": "Authored CSSOM fixtures. Stock Chromium only. Selector retention, not paint or WPT score."
+}

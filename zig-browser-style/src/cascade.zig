@@ -68,6 +68,10 @@ pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spa
 pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const BoxSizing = enum { content_box, border_box };
 pub const Color = struct { r: u8, g: u8, b: u8, a: u8 = 255 };
+pub const BoxShadow = union(enum) {
+    none,
+    inset: struct { spread: u32, color: Color },
+};
 const Visual = @import("visual_values.zig");
 pub const BorderSide = Visual.Side;
 pub const BorderStyle = Visual.Style;
@@ -93,7 +97,7 @@ pub const Width = union(enum) { px: u32, percent: u32, fractional_px: DecimalWid
 pub const PaddingLength = union(enum) { px: u32, percent: f64 };
 pub const Height = union(enum) { px: u32, fractional_px: f64, percent: u32, auto, none, stretch };
 
-pub const GeneratedTarget = enum { before, after, first_letter };
+pub const GeneratedTarget = enum { before, after, first_letter, placeholder };
 pub const directPunctuation = @import("unicode_punctuation.zig").directPunctuation;
 pub const GeneratedContent = @import("generated_content.zig").Value;
 
@@ -164,7 +168,7 @@ pub const MarginLength = union(enum) {
 
 pub const AspectRatio = @import("aspect_ratio.zig").Value;
 
-pub const VerticalAlign = union(enum) { baseline, middle, top, px: i32 };
+pub const VerticalAlign = union(enum) { baseline, middle, top, bottom, px: i32 };
 pub const BorderCollapse = enum { separate, collapse };
 pub const CaptionSide = enum { top, bottom };
 /// Canonical computed CSS value. Native theme selection is a separate step.
@@ -251,6 +255,7 @@ pub const Style = struct {
     min_height: ?Height = null,
     max_height: ?Height = null,
     background_color: ?Color = null,
+    box_shadow: ?BoxShadow = null,
     border_color: ?Color = null,
     border_width: ?u32 = null,
     borders: ?Borders = null,
@@ -590,7 +595,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -699,6 +704,7 @@ pub const Program = struct {
     certify_values: bool = false,
     has_generated: bool = false,
     has_first_letter: bool = false,
+    has_placeholder: bool = false,
     font_viewport: ?FontViewport = null,
     color_scheme_options: ColorScheme.Options = .{},
     compact_variables: bool = false,
@@ -772,6 +778,16 @@ pub const Program = struct {
         if (!self.has_first_letter) return false;
         for (self.selectors[0..self.selectors_count]) |selector| {
             if (selector.generated == .first_letter and
+                try matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors))
+                return true;
+        }
+        return false;
+    }
+
+    pub fn matchesPlaceholder(self: *const Program, element: Element, ancestors: []const Element) ParseError!bool {
+        if (!self.has_placeholder) return false;
+        for (self.selectors[0..self.selectors_count]) |selector| {
+            if (selector.generated == .placeholder and
                 try matchesChain(self.parts[selector.parts.start..selector.parts.end], element, ancestors))
                 return true;
         }
@@ -1520,8 +1536,9 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                 const double = i.* < s.len and s[i.*] == ':';
                 if (double) i.* += 1;
                 const name = try ident(s, i);
-                const pseudo_target = keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after }, .{ "first-letter", .first_letter } }) catch null;
+                const pseudo_target = keyword(name, GeneratedTarget, &.{ .{ "before", .before }, .{ "after", .after }, .{ "first-letter", .first_letter }, .{ "placeholder", .placeholder } }) catch null;
                 if (pseudo_target) |target| {
+                    if (target == .placeholder and !double) return error.UnsupportedSelector;
                     try skipSelectorComments(s, i);
                     if (i.* < s.len and !space(s[i.*]) and s[i.*] != ',') return error.UnsupportedSelector;
                     generated.* = target;
@@ -1652,6 +1669,7 @@ fn parseSelectors(program: *Program, s: []const u8) ParseError!Span {
         program.selectors_count += 1;
         program.has_generated = program.has_generated or generated != null;
         program.has_first_letter = program.has_first_letter or generated == .first_letter;
+        program.has_placeholder = program.has_placeholder or generated == .placeholder;
         if (i == s.len) break;
         i += 1; // separator; next iteration rejects a trailing comma.
     }
@@ -1690,6 +1708,31 @@ fn parseColor(value: []const u8) ParseError!Color {
         .g = std.fmt.parseInt(u8, value[3..5], 16) catch unreachable,
         .b = std.fmt.parseInt(u8, value[5..7], 16) catch unreachable,
     };
+}
+
+/// CSS Backgrounds 3, single zero-blur inset layer. Certify the
+/// used spread against the final padding box before painting it.
+pub fn transitionSeconds(raw: []const u8) bool {
+    if (raw.len < 2 or raw[raw.len - 1] != 's') return false;
+    const n = font.number(raw[0 .. raw.len - 1]) orelse return false;
+    return std.math.isFinite(n) and n >= 0 and n <= 60;
+}
+
+fn insetBoxShadow(value: []const u8) ParseError!BoxShadow {
+    if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
+    var tokens: Visual.Tokens = .{ .raw = value };
+    if (!std.ascii.eqlIgnoreCase((try tokens.next()) orelse return error.UnsupportedValue, "inset"))
+        return error.UnsupportedValue;
+    for (0..3) |_| if ((try pixels((try tokens.next()) orelse return error.UnsupportedValue, true)) != 0)
+        return error.UnsupportedValue;
+    const spread = try pixels((try tokens.next()) orelse return error.UnsupportedValue, false);
+    const token = (try tokens.next()) orelse return error.UnsupportedValue;
+    if ((try tokens.next()) != null) return error.UnsupportedValue;
+    const color = parseColor(token) catch blk: {
+        const c = ColorCSSOM.paintSolidBackground(token, .{}) orelse return error.UnsupportedValue;
+        break :blk Color{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
+    };
+    return .{ .inset = .{ .spread = spread, .color = color } };
 }
 
 fn pixels(value: []const u8, allow_zero: bool) ParseError!u32 {
@@ -1871,6 +1914,11 @@ pub fn supportsDeclaration(raw: []const u8) bool {
             else => {},
         } else |_| {}
     }
+    if (std.ascii.eqlIgnoreCase(name, "box-shadow")) return false;
+    if (std.ascii.eqlIgnoreCase(name, "padding")) {
+        const form = @import("conditional_value.zig").inspect(trim(raw[sep + 1 ..])) catch return false;
+        if (form.has_var) return false;
+    }
     if (std.ascii.eqlIgnoreCase(name, "container-type")) return false;
     if (std.ascii.eqlIgnoreCase(name, "font")) {
         _ = FontShorthand.parse(trim(raw[sep + 1 ..])) catch return false;
@@ -1996,6 +2044,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     }
     if (comptime std.mem.eql(u8, field, "vertical_align")) {
         if (std.ascii.eqlIgnoreCase(value, "top")) return .top;
+        if (std.ascii.eqlIgnoreCase(value, "bottom")) return .bottom;
         if (std.ascii.eqlIgnoreCase(value, "baseline") or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) return .baseline;
         if (std.ascii.eqlIgnoreCase(value, "middle")) return .middle;
         // Zero at any CSS length/percentage unit has no baseline displacement.
@@ -2078,6 +2127,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Grid.Line => try Grid.Line.parse(value),
         GeneratedContent => @import("generated_content.zig").parse(value) orelse error.UnsupportedValue,
         FlexDirection, FlexWrap, JustifyContent, AlignItems, AlignSelf => Flex.word(T, value) orelse error.UnsupportedValue,
+        BoxShadow => try insetBoxShadow(value),
         BoxSizing => try keyword(value, BoxSizing, &.{ .{ "content-box", .content_box }, .{ "border-box", .border_box } }),
         Width => blk: {
             if (std.ascii.eqlIgnoreCase(value, "stretch")) break :blk .stretch;
@@ -2672,7 +2722,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
-        .variable, .flex_flow, .gap_shorthand, .columns_shorthand, .column_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand => |raw| raw,
+        .variable, .flex_flow, .gap_shorthand, .columns_shorthand, .column_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand, .padding_shorthand => |raw| raw,
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
@@ -2724,6 +2774,22 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         error.InvalidSyntax => initialLonghand(field),
         else => err,
     };
+    if (deferred == .padding_shorthand) {
+        if (comptime @FieldType(Style, field) != ?PaddingLength) unreachable;
+        const values = spacing(value) catch return error.UncertifiedComputedValue;
+        const edges = .{ "padding_top", "padding_right", "padding_bottom", "padding_left" };
+        var result: [4]PaddingLength = undefined;
+        for (values, 0..) |raw, i| {
+            result[i] = if (admitLength("padding_top", raw)) |length|
+                try computedLength("padding_top", length, bases)
+            else
+                parseLonghand("padding_top", raw) catch return error.UncertifiedComputedValue;
+        }
+        inline for (edges, 0..) |edge, i| {
+            if (comptime std.mem.eql(u8, field, edge)) return result[i];
+        }
+        unreachable;
+    }
     if (deferred == .overflow_shorthand) {
         if (comptime @FieldType(Style, field) != ?Overflow) unreachable;
         const pair = overflowPair(value) catch return .visible;
@@ -3455,8 +3521,13 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         const is_padding = std.ascii.eqlIgnoreCase(name, "padding");
         const is_margin = std.ascii.eqlIgnoreCase(name, "margin");
         if (is_padding or is_margin) {
+            if (deferred) {
+                if (!is_padding) return error.UnsupportedValue;
+                inline for (.{ "padding_top", "padding_right", "padding_bottom", "padding_left" }) |field|
+                    declarations.putDeferred(field, comptime fieldIndex(field), .{ .padding_shorthand = value }, important);
+                continue;
+            }
             const sizes = if (inherits) @as([4][]const u8, @splat(value)) else try spacing(value);
-            if (deferred) return error.UnsupportedValue;
             inline for (style_fields, 0..) |field, index| {
                 const edges = .{ "top", "right", "bottom", "left" };
                 inline for (edges, 0..) |edge, side| {
@@ -3578,7 +3649,7 @@ pub fn definitelyMalformedSelectorListFor(source: []const u8, profile: SelectorP
     return depth == 0 and quote == null and malformedSelectorBranch(source[start..]);
 }
 
-// Pinned Chromium rejects the Firefox control pseudo-element in author
+// Pinned Chromium rejects these exact Gecko/legacy control pseudo-elements in author
 // syntax. Prove an exact double-colon + ident token at an outer selector
 // boundary, never text in attribute selectors or a nested forgiving list.
 fn chromiumInvalidAuthorPseudoElement(source: []const u8, first_colon: usize) bool {
@@ -3589,7 +3660,9 @@ fn chromiumInvalidAuthorPseudoElement(source: []const u8, first_colon: usize) bo
     skipSelectorComments(source, &at) catch return false;
     const name = ident(source, &at) catch return false;
     if (at < source.len and (source[at] >= 0x80 or source[at] == '(')) return false;
-    return std.ascii.eqlIgnoreCase(name, "-moz-focus-inner");
+    for ([_][]const u8{ "-moz-focus-inner", "-moz-focus-outer", "-moz-color-swatch", "-moz-range-thumb", "-moz-range-track", "-moz-placeholder", "-ms-thumb" }) |known|
+        if (std.ascii.eqlIgnoreCase(name, known)) return true;
+    return false;
 }
 
 fn malformedSelectorBranch(raw: []const u8) bool {
@@ -3711,6 +3784,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.certify_values = false;
     program.has_generated = false;
     program.has_first_letter = false;
+    program.has_placeholder = false;
     program.font_viewport = null;
     program.color_scheme_options = .{};
     program.compact_variables = compact_arena != null;
@@ -5344,4 +5418,14 @@ test "appearance spellings share a cascade slot for order importance and resolve
     }
     try std.testing.expectError(error.UnsupportedValue, parse("button{appearance:textfield}"));
     try std.testing.expectError(error.UnsupportedValue, parse("button{appearance:inherit}"));
+}
+
+test "deferred padding shorthand is cascaded before rem/px expansion and longhand overrides" {
+    const element: Element = .{ .tag = "main" };
+    const program = try parse("main{--p:6px 12px;padding:var(--p);padding-right:7px!important}");
+    const style = try program.compute(element);
+    try std.testing.expectEqual(PaddingLength{ .px = 6 }, style.padding_top.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 7 }, style.padding_right.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 6 }, style.padding_bottom.?);
+    try std.testing.expectEqual(PaddingLength{ .px = 12 }, style.padding_left.?);
 }

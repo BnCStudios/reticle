@@ -753,7 +753,7 @@ fn atom(raw: []const u8) ?Expr {
     return null;
 }
 
-const Dimension = enum { ordinary, time, angle, angle_percent };
+const Dimension = enum { ordinary, time, angle, angle_percent, sign_argument };
 const Calc = struct {
     raw: []const u8,
     pos: usize = 0,
@@ -919,7 +919,7 @@ const Calc = struct {
         if (p.raw.len - p.pos >= 5 and same(p.raw[p.pos..][0..5], "sign(")) {
             p.pos += 5;
             const outer = p.dimensional;
-            p.dimensional = .ordinary;
+            p.dimensional = .sign_argument;
             defer p.dimensional = outer;
             const input = try p.grouped();
             if (input.symbol_count != 0) return error.Unsupported;
@@ -957,6 +957,9 @@ const Calc = struct {
             if (p.dimensional == .angle_percent) n.tag = .angle_percent;
             return n;
         }
+        if (p.dimensional == .sign_argument and p.pos != unit_start) {
+            if (cssAngle(p.raw[start..p.pos])) |angle| return Expr.scalar(angleDegrees(angle), .deg);
+        }
         if (p.peek() == '(') return error.Unsupported;
         _ = p.take('%');
         const numerical = atom(p.raw[start..p.pos]) orelse return error.Invalid;
@@ -965,7 +968,7 @@ const Calc = struct {
             n.tag = .angle_percent;
             return n;
         }
-        if (p.dimensional != .ordinary and numerical.tag != .number) return error.Invalid;
+        if (p.dimensional != .ordinary and p.dimensional != .sign_argument and numerical.tag != .number) return error.Invalid;
         const ratio: f64 = switch (numerical.first_unit) {
             .in => 96,
             .cm => 96.0 / 2.54,
@@ -3026,6 +3029,13 @@ pub fn fontTags(raw: []const u8, variation: bool, context: ?LengthContext) Fault
         } else {
             if (tail.len == 0 or same(tail, "on")) value = try one("1") else if (same(tail, "off")) {
                 value = try one("0");
+            } else if (context) |c| {
+                // The specified grammar retains math; computed feature
+                // settings are nonnegative integers using the resolved basis.
+                const specified_count = try integer(tail, false);
+                if (number(specified_count.slice())) |n| if (n < 0) return error.Invalid;
+                const rounded = @floor((try integerMath(tail, c)) + 0.5);
+                try value.num(std.math.clamp(rounded, 0, 2147483647));
             } else {
                 value = try integer(tail, false);
                 if (number(value.slice())) |n| if (n < 0) return error.Invalid;
@@ -3818,9 +3828,16 @@ fn fontSizeAdjust(tokens: []const []const u8, ctx: ?LengthContext) Fault!Serial 
 
 pub fn computedBorderImageOrFontAdjust(property: []const u8, input: []const u8, ctx: LengthContext) Fault!Serial {
     var storage: [8][]const u8 = undefined;
-    const tokens = try valueTokens(input, &storage);
-    if (same(property, "font-size-adjust")) return fontSizeAdjust(tokens, ctx);
-    return borderImageTokens(property, tokens, ctx);
+    if (same(property, "font-size-adjust")) return fontSizeAdjust(try valueTokens(input, &storage), ctx);
+    // CSS Syntax ends a final unclosed function at EOF. Restrict recovery
+    // to the existing bounded unquoted math path before typed validation.
+    const parsed = valueTokens(input, &storage) catch |err| {
+        if (err != error.Unsupported or std.mem.indexOf(u8, input, "/*") != null) return err;
+        const closed = try finishTransformMath(input);
+        if (closed.len == input.len) return err;
+        return borderImageTokens(property, try valueTokens(closed.slice(), &storage), ctx);
+    };
+    return borderImageTokens(property, parsed, ctx);
 }
 
 const RadiusPart = struct {
@@ -3952,7 +3969,7 @@ fn lowerEasingTreeKeyword(raw: []const u8) Fault![]const u8 {
     return word(raw, "sibling-index() sibling-count()") orelse error.Invalid;
 }
 
-fn easingPart(raw: []const u8, out: *Serial) Fault!void {
+fn easingPart(raw: []const u8, out: *Serial, context: ?LengthContext) Fault!void {
     if (word(raw, "linear ease ease-in ease-out ease-in-out")) |v| return out.add(v);
     if (same(raw, "step-start")) return out.add("steps(1, start)");
     if (same(raw, "step-end")) return out.add("steps(1)");
@@ -3966,7 +3983,17 @@ fn easingPart(raw: []const u8, out: *Serial) Fault!void {
         const quantity = (try args.next()) orelse return error.Invalid;
         const position = if (try args.next()) |s| word(s, "start end jump-start jump-end jump-both jump-none") orelse return error.Invalid else "end";
         if (try args.next() != null) return error.Invalid;
-        try easingNumber(quantity, out, false, true, if (same(position, "jump-none")) 2 else 1);
+        const minimum: f64 = if (same(position, "jump-none")) 2 else 1;
+        if (context != null and number(quantity) == null) {
+            // Only resolve math after the specified grammar establishes the
+            // dimension. CSS integer ranges clamp computed math, not literals.
+            var proof: Serial = .{};
+            try easingNumber(quantity, &proof, false, true, minimum);
+            const count = @floor((try integerMath(quantity, context.?)) + 0.5);
+            try out.num(std.math.clamp(count, minimum, 2147483647));
+        } else {
+            try easingNumber(quantity, out, false, true, minimum);
+        }
         if (!same(position, "end") and !same(position, "jump-end")) {
             try out.add(", ");
             try out.add(position);
@@ -3975,7 +4002,15 @@ fn easingPart(raw: []const u8, out: *Serial) Fault!void {
         for (0..4) |i| {
             const arg = (try args.next()) orelse return error.Invalid;
             if (i > 0) try out.add(", ");
-            try easingNumber(arg, out, i == 0 or i == 2, false, 0);
+            const bounded = i == 0 or i == 2;
+            if (context != null and number(arg) == null) {
+                var proof: Serial = .{};
+                try easingNumber(arg, &proof, bounded, false, 0);
+                const coordinate = try numeric(arg, context.?);
+                try out.num(if (bounded) std.math.clamp(coordinate, 0, 1) else coordinate);
+            } else {
+                try easingNumber(arg, out, bounded, false, 0);
+            }
         }
         if (try args.next() != null) return error.Invalid;
     } else {
@@ -4032,14 +4067,14 @@ fn easingPart(raw: []const u8, out: *Serial) Fault!void {
     return out.add(")");
 }
 
-fn easingList(input: []const u8) Fault!Serial {
+pub fn easingList(input: []const u8, context: ?LengthContext) Fault!Serial {
     if (word(std.mem.trim(u8, input, css_space), common_keywords)) |wide| return one(wide);
     var list: CssList = .{ .rest = input };
     var out: Serial = .{};
     for (0..24) |i| {
         const item = (try list.next()) orelse return out;
         if (i > 0) try out.add(", ");
-        try easingPart(item, &out);
+        try easingPart(item, &out, context);
     }
     return error.Unsupported;
 }
@@ -5258,7 +5293,7 @@ fn shorthandItem(raw: []const u8, animation: bool) Fault!Serial {
         }
         if (easingToken(token) and item.easing == null) {
             var easing: Serial = .{};
-            try easingPart(token, &easing);
+            try easingPart(token, &easing, null);
             item.easing = easing;
             continue;
         }
@@ -5832,6 +5867,149 @@ pub fn filterValue(raw: []const u8, ctx: ?LengthContext) Fault!Serial {
     return if ((try valueFunctionToken(&remaining)) == null) out else error.Unsupported;
 }
 
+pub fn gridPlacementName(name: []const u8) bool {
+    return word(name, "grid-area grid-row grid-column grid-row-start grid-row-end grid-column-start grid-column-end") != null;
+}
+
+const GridPlacementLine = struct { serial: Serial, name_only: bool = false };
+
+fn gridIdent(raw: []const u8) Fault!Serial {
+    if (raw.len == 0) return error.Invalid;
+    if (std.mem.indexOfScalar(u8, raw, '\\') == null) {
+        if (!nameWord(raw) or word(raw, common_keywords ++ " auto span default") != null) return error.Invalid;
+        return one(raw);
+    }
+    // Bounded numeric escape for an initial digit, encoded canonically
+    // with a terminating space, as required by CSSOM identifier serialization.
+    var cursor: usize = 1;
+    while (cursor < raw.len and cursor <= 6 and std.ascii.isHex(raw[cursor])) cursor += 1;
+    if (raw[0] != '\\' or cursor == 1) return error.Unsupported;
+    const decoded = std.fmt.parseInt(u32, raw[1..cursor], 16) catch return error.Unsupported;
+    if (decoded < '0' or decoded > '9') return error.Unsupported;
+    if (cursor < raw.len and std.mem.indexOfScalar(u8, css_space, raw[cursor]) != null) cursor += 1;
+    var out = try one("\\3");
+    try out.add(&.{@as(u8, @intCast(decoded))});
+    try out.add(" ");
+    for (raw[cursor..]) |ch| {
+        if (!std.ascii.isAlphanumeric(ch) and ch != '-' and ch != '_' and ch < 0x80) return error.Unsupported;
+        try out.add(&.{ch});
+    }
+    return out;
+}
+
+fn gridInteger(raw: []const u8, context: ?LengthContext) Fault!Serial {
+    if (trackFunction(raw, "min") != null or trackFunction(raw, "max") != null or trackFunction(raw, "clamp") != null) {
+        var parser: Calc = .{ .raw = raw };
+        const expression = try parser.primary();
+        _ = try parser.white();
+        if (parser.pos != raw.len or expression.tag != .number) return error.Invalid;
+        var out: Serial = .{};
+        if (context != null) {
+            try out.num(@floor((try resolveNumber(expression, context.?, null, 0)) + 0.5));
+        } else {
+            try expression.emit(&out, true);
+        }
+        return out;
+    }
+    const parsed_integer = try integer(raw, false);
+    if (context) |c| {
+        if (try calc(raw) != null) {
+            var out: Serial = .{};
+            try out.num(@floor((try integerMath(raw, c)) + 0.5));
+            return out;
+        }
+    }
+    return parsed_integer;
+}
+
+fn gridPlacementLine(raw: []const u8, context: ?LengthContext) Fault!GridPlacementLine {
+    // An escape can consume one whitespace code point. Keep that code
+    // point in the first token; the identifier itself may be case-sensitive.
+    const source = std.mem.trim(u8, raw, css_space);
+    if (source.len == 0) return error.Invalid;
+    if (same(source, "auto")) return .{ .serial = try one("auto") };
+    if (source[0] == '\\' and std.mem.indexOfScalar(u8, source, '(') == null) {
+        if (gridIdent(source)) |id| return .{ .serial = id, .name_only = true } else |_| {}
+    }
+    var lexer: Tokens = .{ .raw = source };
+    var has_span = false;
+    var suffix_span = false;
+    var count: ?Serial = null;
+    var name: ?Serial = null;
+    while (lexer.next() catch return error.Unsupported) |token| {
+        if (suffix_span) return error.Invalid;
+        if (same(token, "span")) {
+            if (has_span) return error.Invalid;
+            has_span = true;
+            // span && [ <integer> || <custom-ident> ] orders two
+            // components; it cannot split the bracketed subgroup.
+            suffix_span = name != null or count != null;
+        } else if (gridInteger(token, context)) |amount| {
+            if (count != null) return error.Invalid;
+            count = amount;
+        } else |err| {
+            if (err == error.Unsupported and deferred(token) and std.mem.indexOfScalar(u8, token, '\\') == null) return err;
+            if (name != null) return error.Invalid;
+            name = try gridIdent(token);
+        }
+    }
+    if (name == null and count == null) return error.Invalid;
+    if (count) |n| if (number(n.slice())) |plain| {
+        const is_math = std.mem.indexOfScalar(u8, source, '(') != null;
+        if ((!has_span and plain == 0 or has_span and plain < 1) and !is_math) return error.Invalid;
+        var normalized: Serial = .{};
+        try normalized.num(std.math.clamp(if (has_span and is_math) @max(1, plain) else if (is_math and plain == 0) 1 else plain, -10000, 10000));
+        count = normalized;
+    };
+    var out: Serial = .{};
+    if (has_span) try out.add("span");
+    if (count) |value| {
+        if (!has_span or name == null or !same(value.slice(), "1")) {
+            if (out.len != 0) try out.add(" ");
+            try out.add(value.slice());
+        }
+    }
+    if (name) |id| {
+        if (out.len != 0) try out.add(" ");
+        try out.add(id.slice());
+    }
+    return .{ .serial = out, .name_only = !has_span and count == null and name != null };
+}
+
+fn impliedGridLine(line: GridPlacementLine) Fault!GridPlacementLine {
+    return if (line.name_only) line else .{ .serial = try one("auto") };
+}
+
+pub fn gridPlacement(name: []const u8, raw: []const u8, context: ?LengthContext) Fault!Serial {
+    if (word(std.mem.trim(u8, raw, css_space), common_keywords)) |wide| return one(wide);
+    if (!gridPlacementName(name)) return error.Unsupported;
+    const slots: usize = if (same(name, "grid-area")) 4 else if (word(name, "grid-row grid-column") != null) 2 else 1;
+    var source = raw;
+    var lines: [4]GridPlacementLine = undefined;
+    var count: usize = 0;
+    while (true) {
+        if (count == slots) return error.Invalid;
+        const end = shapeDelimiter(source, '/');
+        lines[count] = try gridPlacementLine(if (end) |i| source[0..i] else source, context);
+        count += 1;
+        if (end) |i| source = source[i + 1 ..] else break;
+    }
+    if (slots == 1) return lines[0].serial;
+    for (count..slots) |i| lines[i] = try impliedGridLine(lines[if (i == 3) 1 else 0]);
+    var kept = slots;
+    while (kept > 1) {
+        const i = kept - 1;
+        const implied = try impliedGridLine(lines[if (i == 3) 1 else 0]);
+        if (!sameSerial(implied.serial, lines[i].serial)) break;
+        kept -= 1;
+    }
+    var out: Serial = .{};
+    for (lines[0..kept], 0..) |part, i| {
+        if (i != 0) try out.add(" / ");
+        try out.add(part.serial.slice());
+    }
+    return out;
+}
 fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (input.len > max_input or !std.unicode.utf8ValidateSlice(input)) return error.Unsupported;
     if (prop.kind == .counter_value) return counterValue(prop.name, input, null);
@@ -5859,7 +6037,7 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
     if (prop.kind == .custom_list) return customList(prop.name, input);
     if (prop.kind == .template_areas) return templateAreas(input);
     if (prop.kind == .animation_name) return animationName(input);
-    if (prop.kind == .easing_list) return easingList(input);
+    if (prop.kind == .easing_list) return easingList(input, null);
     if (prop.kind == .corner_radius) return cornerRadius(prop.name, input);
     if (prop.kind == .color_scheme) return colorScheme(input);
     if (prop.kind == .graphics_layer) return graphicLayers(prop.name, input, null);
@@ -6018,6 +6196,14 @@ fn parse(prop: Property, input: []const u8) Fault!Serial {
 }
 
 pub fn specified(property: []const u8, value: []const u8) Answer {
+    if (gridPlacementName(property)) {
+        if (value.len > max_input or !std.unicode.utf8ValidateSlice(value)) return .unsupported;
+        return .{ .valid = gridPlacement(property, value, null) catch |err| return switch (err) {
+            error.Invalid => .invalid,
+            error.Unsupported => .unsupported,
+        } };
+    }
+
     const p = getProperty(property) orelse return .unsupported;
     const result = parse(p, value) catch |err| return switch (err) {
         error.Invalid => .invalid,
@@ -6184,12 +6370,16 @@ fn resolveSymbol(term: Symbol, ctx: LengthContext, base: ?f64, depth: u8) Fault!
 
 fn evaluateSign(raw: []const u8, ctx: LengthContext, base: ?f64, depth: u8) Fault!f64 {
     if (depth > 6) return error.Unsupported;
-    var parser: Calc = .{ .raw = raw };
+    var parser: Calc = .{ .raw = raw, .dimensional = .sign_argument };
     _ = try parser.white();
     const e = try parser.sum();
     _ = try parser.white();
     if (parser.pos != raw.len) return error.Unsupported;
-    const magnitude = if (e.tag == .number) try resolveNumber(e, ctx, base, depth + 1) else m: {
+    const magnitude = if (e.tag == .number)
+        try resolveNumber(e, ctx, base, depth + 1)
+    else if (e.tag == .angle)
+        try angleQuantity(e, ctx)
+    else m: {
         const parts = try resolveExpr(e, ctx, base, depth + 1);
         if (parts.percent) |p| {
             if (parts.px != 0) return error.Unsupported;
@@ -6239,6 +6429,66 @@ pub fn resolveLength(raw: []const u8, ctx: LengthContext, nonnegative: bool, per
         try out.add("px");
     }
     return out;
+}
+
+// Zoom's percentages normalize to a factor, but sign() operands
+// use their own typed dimension under the same witnessed context.
+pub fn computedZoomFactor(raw: []const u8, ctx: LengthContext) Fault!f64 {
+    if (try calc(raw)) |e| {
+        if (e.tag == .number) return resolveNumber(e, ctx, null, 0);
+        if (e.used_units != (@as(u64, 1) << @backingInt(Unit.percent))) return error.Invalid;
+        const resolved = try resolveExpr(e, ctx, null, 0);
+        return (resolved.percent orelse 0) / 100;
+    }
+    return alphaNumeric(raw, 0);
+}
+
+pub fn computedTabSize(raw: []const u8, ctx: LengthContext) Fault!Serial {
+    _ = try numberOrLength(raw, "tab-size");
+    if (try calc(raw)) |e| {
+        if (e.tag != .number) return resolveLength(raw, ctx, true, null);
+        var out: Serial = .{};
+        try out.num(@max(0, try resolveNumber(e, ctx, null, 0)));
+        return out;
+    }
+    if (number(raw)) |n| {
+        var out: Serial = .{};
+        try out.num(n);
+        return out;
+    }
+    return resolveLength(raw, ctx, true, null);
+}
+
+pub fn computedFlex(raw: []const u8, ctx: LengthContext) Fault!Serial {
+    var input: [8][]const u8 = undefined;
+    const canonical = try flex(try valueTokens(raw, &input));
+    var components: [3][]const u8 = undefined;
+    const list = try valueTokens(canonical.slice(), &components);
+    if (list.len != 3) return error.Unsupported;
+    var out: Serial = .{};
+    for (list[0..2]) |factor_raw| {
+        try out.num(@max(0, try numeric(factor_raw, ctx)));
+        try out.add(" ");
+    }
+    if (word(list[2], "auto content min-content max-content fit-content stretch stretch-fit contain")) |keyword| {
+        try out.add(keyword);
+    } else {
+        try out.add((try resolveLength(list[2], ctx, true, null)).slice());
+    }
+    return out;
+}
+
+pub fn computedMaxSize(name: []const u8, raw: []const u8, ctx: LengthContext) Fault!Serial {
+    const canonical = try lengthFit(.{ .name = name, .kind = .length_fit }, raw);
+    const value = canonical.slice();
+    if (word(value, "none min-content max-content fit-content stretch -webkit-fill-available -moz-available")) |keyword| return one(keyword);
+    if (trackFunction(value, "fit-content")) |body| {
+        var result = try one("fit-content(");
+        try result.add((try resolveLength(body, ctx, true, null)).slice());
+        try result.add(")");
+        return result;
+    }
+    return resolveLength(value, ctx, true, null);
 }
 
 pub fn signedContextFactor(raw: []const u8, ctx: LengthContext) Fault!f64 {
@@ -6535,4 +6785,18 @@ test "authored transform grammar distinguishes typed slots and alias compatibili
     try std.testing.expect(specified("transform", "perspective(25)") == .invalid);
     try std.testing.expect(specified("transform", "translateZ(10%)") == .invalid);
     try std.testing.expect(specified("transform", "rotate3d(0, 0, 1deg, 90deg)") == .invalid);
+}
+
+test "grid placement validates adjacent span operands and expands shorthand defaults" {
+    try expect("grid-column", "9 name / name 3 span", "9 name / span 3 name");
+    try expect("grid-row", "span 1 Étage", "span Étage");
+    try expect("grid-area", "auto / i / auto / i", "auto / i");
+    try expect("grid-area", "i / auto / i / auto", "i / auto");
+    try expect("grid-column", "\\31st / \\31 st", "\\31 st");
+    try expect("grid-row-start", "span calc(-2)", "span calc(-2)");
+    for ([_][]const u8{ "alpha span 2", "2 span alpha", "0", "span -1", "auto /", "auto 1" }) |raw|
+        try std.testing.expect(specified("grid-column", raw) == .invalid);
+    const c: LengthContext = .{ .container_width = 100, .sibling_index = 1, .sibling_count = 2 };
+    try std.testing.expectEqualStrings("span 1", (try gridPlacement("grid-row-start", "span calc(sibling-index() - 2)", c)).slice());
+    try std.testing.expectEqualStrings("5 marker", (try gridPlacement("grid-row-start", "calc(10 + (sign(2cqw - 10px) * 5)) marker", c)).slice());
 }

@@ -454,7 +454,11 @@ fn computedCore(prop: Property, raw: []const u8, ctx: Context) Fault!S {
     const active_filter = values.isFilterProperty(prop.name);
     const physical_inset = word(prop.name, "top right bottom left") != null;
     const contextual_timing = prop.mode == .time_list or same(prop.name, "animation-iteration-count");
-    const query_basis = active_filter or transform or contextual_timing or word(prop.name, "perspective -webkit-perspective") != null;
+    // These evaluators share finite typed math and can resolve cqw
+    // against a witnessed, definite content width on an eligible ancestor.
+    const query_basis = active_filter or transform or contextual_timing or values.gridPlacementName(prop.name) or word(prop.name, "perspective -webkit-perspective border-image-outset border-image-slice border-image-width " ++
+        "counter-increment counter-reset counter-set font-feature-settings font-variation-settings zoom tab-size flex " ++
+        "transition-timing-function animation-timing-function") != null;
     // Each helper leaves a target inline declaration behind. An admitted family
     // may ignore unrelated sides only when its own setter fully overwrites the
     // queried components and there is no dependency on the previous sides.
@@ -978,4 +982,29 @@ test "physical inset computed values reuse signed length and symbolic percentage
         try std.testing.expectEqual(Status.unsupported, computed("left", "10%", .{ .setup = &declaration }).status);
     }
     try std.testing.expectEqual(Status.unsupported, computed("inset-left", "10px", .{}).status);
+}
+
+test "bounded cqw context reaches dependent computed property families" {
+    const context: Context = .{ .target_parent = "container", .target_ancestry = &.{"container"}, .setup = &.{
+        .{ .selector = "#container", .property = "container-type", .value = "inline-size" },
+        .{ .selector = "#container", .property = "width", .value = "100px" },
+        .{ .selector = "#target", .property = "font-size", .value = "40px" },
+    }, .target_sibling_index = 1, .target_sibling_count = 3 };
+    try check("font-feature-settings", "\"liga\" calc(10 + (sign(2cqw - 10px) * 5))", context, "\"liga\" 5");
+    try check("counter-increment", "sample calc(10 + (sign(2cqw - 10px) * 5))", context, "sample 5");
+    try check("counter-set", "sample calc(10 + (sign(2cqw - 10px) * 5))", context, "sample 5");
+    try check("counter-reset", "sample calc(10 + (sign(2cqw - 10px) * 5))", context, "sample 5");
+    try check("zoom", "calc(100% + (sign(2cqw - 10px) * 50%))", context, "0.5");
+    try check("zoom", "calc(1 + (sign(1deg - 1rad) * .5))", context, "0.5");
+    try check("tab-size", "calc(10 + (sign(2cqw - 10px) * 5))", context, "5");
+    try check("tab-size", "calc(20px - 1em)", context, "0px");
+    try check("flex", "2 calc(1 + (sign(2cqw - 10px) * 1)) calc(50% + 0.5em)", context, "2 0 calc(50% + 20px)");
+    try check("max-inline-size", "calc(20% + 0.5em)", .{ .setup = context.setup[2..] }, "calc(20% + 20px)");
+    try check("border-image-slice", "calc(10 + (sign(2cqw - 10px) * 5)) fill", context, "5 fill");
+    try check("border-image-outset", "calc(10 + (sign(2cqw - 10px) * 5)) calc(20px + (sign(2cqw - 10px) * 5px)", context, "5 15px");
+    try check("transition-timing-function", "steps(sibling-index(), jump-none)", context, "steps(2, jump-none)");
+    try check("animation-timing-function", "steps(calc(2 * sign(1em - 1000px)), start)", context, "steps(1, start)");
+    try std.testing.expectEqual(Status.unsupported, computed("zoom", "calc(1 + sign(2cqw - 10px))", .{}).status);
+    try std.testing.expectEqual(Status.unsupported, computed("transition-timing-function", "steps(sibling-index())", .{}).status);
+    try std.testing.expectEqual(Status.invalid, computed("zoom", "calc(1 + sign(2deg - 1px))", .{}).status);
 }

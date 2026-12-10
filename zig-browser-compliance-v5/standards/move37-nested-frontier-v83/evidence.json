@@ -1,0 +1,197 @@
+{
+  "owned": {
+    "single_integer_host": {
+      "sha256": "d799eac604989776a0e7b70639d44a7799475cc1be0d242d20192c0db78d552d",
+      "zig": {
+        "result": "frame",
+        "receipt": {
+          "generation": 1,
+          "owner": 5,
+          "used_inline_px64": 10240,
+          "applied": 1,
+          "not_matched": 0,
+          "compiler_sha256": "0c93d146bb2c0d5d2721e3bf65a8cb721dabd907ac000bec86efef74bbd8f947"
+        }
+      },
+      "chromium_target_backgrounds": [
+        "rgb(0, 255, 0)"
+      ]
+    },
+    "group_stack_true": {
+      "sha256": "9eb98d7793a025feed1cc9ff8134d9583f798fa27c70042d4c39ff57492f7b37",
+      "zig": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovedNestedContainerScope",
+        "stdout_len": 0
+      },
+      "chromium_target_backgrounds": [
+        "rgb(0, 255, 0)"
+      ]
+    },
+    "group_stack_outer_false": {
+      "sha256": "df89f4bacc2edd7ec1e7aecc1cbc98d3bc97d2c9290ef301c902a0e6749c538d",
+      "zig": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovedNestedContainerScope",
+        "stdout_len": 0
+      },
+      "chromium_target_backgrounds": [
+        "rgb(255, 0, 0)"
+      ]
+    },
+    "group_stack_inner_false": {
+      "sha256": "a4eaedc1e229b7fc01d64c27550ee17dc22ff622a0e265532fb426dd67bfc894",
+      "zig": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovedNestedContainerScope",
+        "stdout_len": 0
+      },
+      "chromium_target_backgrounds": [
+        "rgb(255, 0, 0)"
+      ]
+    },
+    "media_inside_container_true": {
+      "sha256": "853dc25c28ab3572cec4f2783f7031acf284ded0066722fdc25ce4c6827e8b97",
+      "zig": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovedNestedContainerScope",
+        "stdout_len": 0
+      },
+      "chromium_target_backgrounds": [
+        "rgb(0, 255, 0)"
+      ]
+    },
+    "nested_normal_inner_selects_outer": {
+      "sha256": "54079a9de1c824d9a5df39a0ac8cde550208be7a49a7314bddc6101d465bc0d3",
+      "zig": {
+        "result": "frame",
+        "receipt": {
+          "generation": 1,
+          "owner": 5,
+          "used_inline_px64": 10240,
+          "applied": 1,
+          "not_matched": 0,
+          "compiler_sha256": "702e69119438b3f7e81e3aed1135b83052781eefc0cfb93b08d954d90ebf00cb"
+        }
+      },
+      "chromium_target_backgrounds": [
+        "rgb(0, 255, 0)"
+      ]
+    },
+    "nested_nearest_eligible_false_no_fallback": {
+      "sha256": "60c26ade359003f6605d32d499a70093c8c0dd51bd21a52498cc6ce9e02b9821",
+      "zig": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      },
+      "chromium_target_backgrounds": [
+        "rgb(255, 0, 0)"
+      ]
+    },
+    "independent_siblings": {
+      "sha256": "e0dd8c413c3b9417a5667ce0879a43197e340f85ed64f194cd470b51a290210a",
+      "zig": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      },
+      "chromium_target_backgrounds": [
+        "rgb(255, 0, 0)",
+        "rgb(0, 255, 0)"
+      ]
+    },
+    "only_named_query_missing": {
+      "sha256": "a4cc10637626b3873c599e06ccaab1696bc4f8c6ff529b3833a2efdc3c231bbe",
+      "zig": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      },
+      "chromium_target_backgrounds": [
+        "rgb(255, 0, 0)"
+      ]
+    },
+    "named_hosts_cross_selectors": {
+      "sha256": "f3d0294e2b84fb248fe5812497d6c3a9f70a713637cda7943821891d9273659c",
+      "zig": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovedNestedContainerScope",
+        "stdout_len": 0
+      },
+      "chromium_target_backgrounds": [
+        "rgb(0, 255, 0)"
+      ]
+    },
+    "size_block_axis": {
+      "sha256": "1fb3d296ae83f6edb1c59603f33fc7af045c756e6a118349e478e8b3ed456ec6",
+      "zig": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UncertifiedStylesheet",
+        "stdout_len": 0
+      },
+      "chromium_target_backgrounds": [
+        "rgb(0, 255, 0)"
+      ]
+    }
+  },
+  "wpt_exact_intake_only": {
+    "container-nested.html": {
+      "sha256": "d4eae3e3be4687ad04a6094c77efe0da569132bb65c8342909c280a0222c0682",
+      "v82": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      },
+      "v83_cq": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      }
+    },
+    "deep-nested-inline-size-containers.html": {
+      "sha256": "3caee005b538d9bf661c188dc157d9b0d413b159b84818019205d75e63ad3171",
+      "v82": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      },
+      "v83_cq": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      }
+    },
+    "multiple-conditions-001.html": {
+      "sha256": "e5a2dfa2b75214b51d5b9f23c61ff78e2f7b04ff8ec24a00c7df2e567b0a02eb",
+      "v82": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      },
+      "v83_cq": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      }
+    },
+    "display-in-container.html": {
+      "sha256": "8f56f19bb5841e6a68be072037156b12e893d8a87312cc7e93fbca5cd45cfc40",
+      "v82": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      },
+      "v83_cq": {
+        "result": "refused",
+        "message": "CSS admission did not certify the frame: UnprovenContainerFrame",
+        "stdout_len": 0
+      }
+    }
+  },
+  "pins": {
+    "v82": "51e5f52adc7f840186c0342c973559e3f8f617d13f5d65fad1751b79ee619beb",
+    "cq": "6ff2b40ae84b2e2bcdfd154a7a27cc4b8b93b15755d1ac5eed8491bbf8b8c726",
+    "chromium": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  }
+}

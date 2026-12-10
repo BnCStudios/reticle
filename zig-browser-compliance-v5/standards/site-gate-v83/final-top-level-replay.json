@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "provenance": "Exact pinned top-level bytes and original Chromium reference pictures; no live load, resource replay or substitutions.",
+  "original_observations_sha256": "70e40cd70ce9af4b8ed7c50723fe0709289f7a120a54b158f4d8396aa061ed01",
+  "zig_executable_sha256": "071567e3fe4d37144dd92569393012196a2c66319494a2fe3692bbeff3cff7f1",
+  "chromium_reference": {
+    "version": "Google Chrome for Testing 158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+  },
+  "desktop_viewport": [
+    1280,
+    800
+  ],
+  "scripted_note": "Fixed smaller Zig viewport; diagnostic only, not a paired visual comparison.",
+  "results": [
+    {
+      "name": "Mozilla",
+      "url": "https://www.mozilla.org/en-US/",
+      "final_url": "https://www.mozilla.org/en-US/",
+      "main_html_bytes": 113342,
+      "main_html_sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+      "chromium_reference_sha256": "28fa8afdcae02955fce22515b75a812e4eaf3780c820b70943692695dba64fc9",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    },
+    {
+      "name": "React",
+      "url": "https://react.dev/",
+      "final_url": "https://react.dev/",
+      "main_html_bytes": 252513,
+      "main_html_sha256": "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e",
+      "chromium_reference_sha256": "553a2a304df84aed43a96bd66c92bbe03bc15716c1a65a56f3d18bb39996291f",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    },
+    {
+      "name": "MDN",
+      "url": "https://developer.mozilla.org/en-US/",
+      "final_url": "https://developer.mozilla.org/en-US/",
+      "main_html_bytes": 118686,
+      "main_html_sha256": "01f989dc03188167dc7a811964a4bd9342dfb33c28e2e8763d56f1fada50f442",
+      "chromium_reference_sha256": "65df661d4f5d09461ed8d9cebc48e9baadcf11bf53f9dde6deae6c32f3bca2c2",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    },
+    {
+      "name": "GitHub",
+      "url": "https://github.com/",
+      "final_url": "https://github.com/",
+      "main_html_bytes": 539833,
+      "main_html_sha256": "742250f946bef387f4fe06b772ffa602ca51d1c641d9a40050d7efddf37a3a8e",
+      "chromium_reference_sha256": "a084ab7a32f75da2173818f597c2c8994d71e8572a0a520612350030c1902501",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    },
+    {
+      "name": "Tailwind CSS",
+      "url": "https://tailwindcss.com/docs",
+      "final_url": "https://tailwindcss.com/docs/installation/using-vite",
+      "main_html_bytes": 329738,
+      "main_html_sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+      "chromium_reference_sha256": "a18f77e0d7d1c4a920d347daf95c30bd5f6124972d7efc2968970ba77c401cd2",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    },
+    {
+      "name": "Bootstrap Dashboard",
+      "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+      "final_url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+      "main_html_bytes": 21872,
+      "main_html_sha256": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+      "chromium_reference_sha256": "52d940a3e372bf5676ae4a0566d2d1efbdfda5274303a19e8f7e68447f116f7f",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    },
+    {
+      "name": "Three.js WebGL Demo",
+      "url": "https://threejs.org/examples/webgl_geometry_cube.html",
+      "final_url": "https://threejs.org/examples/webgl_geometry_cube.html",
+      "main_html_bytes": 2085,
+      "main_html_sha256": "022a3727ba58f70020ab9a48ac27d510e4881426f75db6d5838f044e1ed18430",
+      "chromium_reference_sha256": "fce2026b56bec4e208455f7d7eaeecd866bc4ed8d1e30a088f5d58767a3b6580",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    },
+    {
+      "name": "OpenStreetMap",
+      "url": "https://www.openstreetmap.org/#map=11/37.76/-122.44",
+      "final_url": "https://www.openstreetmap.org/#map=11/37.7600/-122.4400",
+      "main_html_bytes": 31951,
+      "main_html_sha256": "5aac89459614f1cac1754d702971e230a34b3eb2ba3f2ac3fdcab681f38b2f0d",
+      "chromium_reference_sha256": "f69667e143d0852b7222fe8c8b1bb96d74543c0166a3026a5f2abb673087b52d",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    },
+    {
+      "name": "web.dev",
+      "url": "https://web.dev/blog",
+      "final_url": "https://web.dev/blog",
+      "main_html_bytes": 78406,
+      "main_html_sha256": "9069e91374473447984109eeb7a15acc0ada22a1914cf75311c2f54694bbc3a5",
+      "chromium_reference_sha256": "7bfb79bde7f7958a0a6385f02bc5efe262b4a0c7268610ecdfe0b5d656b0bb64",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    },
+    {
+      "name": "Vercel",
+      "url": "https://vercel.com/",
+      "final_url": "https://vercel.com/",
+      "main_html_bytes": 608523,
+      "main_html_sha256": "a0ac46ffef8e41d8355951f6e13a9f72487b7faf4a2969838579cdd2d2624851",
+      "chromium_reference_sha256": "82a599f5ed72dd6096f3f216f499192bfefc26061b10de17fc19dfb3454e7be9",
+      "desktop": {
+        "status": "rejected",
+        "reason": "UnsupportedExternalStylesheet",
+        "exit": 1
+      }
+    }
+  ],
+  "counts": {
+    "desktop": {
+      "rejected": 10
+    }
+  }
+}

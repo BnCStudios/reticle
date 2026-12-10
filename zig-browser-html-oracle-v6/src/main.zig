@@ -1,6 +1,7 @@
 const std = @import("std");
 const dom = @import("dom");
 const browser = @import("browser_tree.zig");
+const serializer = @import("serialize.zig");
 
 const limits: dom.Limits = .{ .nodes = 4096, .depth = 128 };
 const Row = struct { kind: dom.Kind, parent: ?u16, value: []const u8 };
@@ -19,6 +20,8 @@ pub fn main(init: std.process.Init) u8 {
 fn run(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len < 2) return error.ExpectedSnapshot;
+    const serialize_command: ?SerializeCommand = std.meta.stringToEnum(SerializeCommand, args[1]);
+    if (serialize_command) |command| return serializeCli(init, args, command);
     const include_template_contents = std.mem.eql(u8, args[1], "snapshot-fragment-template-contents");
     const fragment = include_template_contents or std.mem.eql(u8, args[1], "snapshot-fragment");
     if (args.len != @as(usize, if (fragment) 4 else 2)) return error.ExpectedSnapshot;
@@ -99,4 +102,88 @@ fn writeParseError(io: std.Io, detailed: bool, err: anyerror) !void {
     }, .{}, &stdout.interface);
     try stdout.interface.writeByte('\n');
     try stdout.interface.flush();
+}
+
+const SerializeCommand = enum { @"serialize-fragment", @"serialize-element", @"serialize-tree" };
+const TreeInput = struct { rows: []const serializer.Row, root: u16 };
+
+fn serializeCli(init: std.process.Init, args: []const [:0]const u8, command: SerializeCommand) !void {
+    const want_len: usize = switch (command) {
+        .@"serialize-fragment" => 5,
+        .@"serialize-element" => if (args.len == 6) 6 else 5,
+        .@"serialize-tree" => 4,
+    };
+    if (args.len != want_len) return error.InvalidSerializationArguments;
+    const scripting = std.meta.stringToEnum(browser.ParserScripting, args[args.len - 1]) orelse return error.InvalidSerializationArguments;
+    const a = init.arena.allocator();
+    var in_buffer: [4096]u8 = undefined;
+    var in = std.Io.File.stdin().reader(init.io, &in_buffer);
+    const bytes = in.interface.allocRemaining(a, .limited(limits.bytes + 1)) catch |err| switch (err) {
+        error.StreamTooLong => return error.InputTooLarge,
+        else => return err,
+    };
+    if (bytes.len > limits.bytes) return error.InputTooLarge;
+    if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+    var options: serializer.Options = .{ .scripting = scripting, .depth_limit = limits.depth, .node_limit = limits.nodes };
+    const rows = switch (command) {
+        .@"serialize-fragment" => rows: {
+            const ns = std.meta.stringToEnum(browser.Namespace, args[2]) orelse return error.InvalidFragmentContext;
+            const context: browser.FragmentContext = .{ .namespace = ns, .local_name = args[3] };
+            options.context = context;
+            break :rows try serializer.fromDiagnostic(a, try browser.observeFragment(a, bytes, limits, context, scripting));
+        },
+        .@"serialize-element" => rows: {
+            options.mode = std.meta.stringToEnum(serializer.Mode, args[2]) orelse return error.InvalidSerializationArguments;
+            const doc = try browser.observeDocumentWithParserScripting(a, bytes, limits, scripting);
+            for (doc.rows, 0..) |row, i| {
+                if (row.kind != .element) continue;
+                if (std.mem.eql(u8, args[3], "@body") and
+                    std.mem.eql(u8, row.value, "body") and row.namespace != null and
+                    std.mem.eql(u8, row.namespace.?, "http://www.w3.org/1999/xhtml"))
+                {
+                    options.root = @intCast(i);
+                    break;
+                }
+                for (row.attributes) |attr| {
+                    if (attr.namespace == null and std.mem.eql(u8, attr.name, "id") and std.mem.eql(u8, attr.value, args[3])) {
+                        options.root = @intCast(i);
+                        break;
+                    }
+                }
+                if (options.root != null) break;
+            }
+            const anchor = options.root orelse return error.SerializationElementNotFound;
+            if (args.len == 6) {
+                const child_index = std.fmt.parseInt(usize, args[4], 10) catch return error.InvalidSerializationArguments;
+                var element_index: usize = 0;
+                options.root = null;
+                for (doc.rows, 0..) |row, i| {
+                    if (row.kind != .element or row.parent != anchor) continue;
+                    if (element_index == child_index) {
+                        options.root = @intCast(i);
+                        break;
+                    }
+                    element_index += 1;
+                }
+                if (options.root == null) return error.SerializationElementNotFound;
+            }
+            break :rows try serializer.fromDiagnostic(a, doc.rows);
+        },
+        .@"serialize-tree" => rows: {
+            options.mode = std.meta.stringToEnum(serializer.Mode, args[2]) orelse return error.InvalidSerializationArguments;
+            const decoded = try std.json.parseFromSliceLeaky(TreeInput, a, bytes, .{});
+            options.root = decoded.root;
+            break :rows decoded.rows;
+        },
+    };
+    const output = try serializer.serialize(a, rows, options);
+    var elements: u32 = 0;
+    for (rows) |row| {
+        if (row.kind == .element) elements += 1;
+    }
+    var buf: [4096]u8 = undefined;
+    var out = std.Io.File.stdout().writer(init.io, &buf);
+    try std.json.Stringify.value(.{ .html = output, .elements = elements }, .{}, &out.interface);
+    try out.interface.writeByte('\n');
+    try out.interface.flush();
 }

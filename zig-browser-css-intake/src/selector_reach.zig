@@ -27,6 +27,7 @@ pub const Index = struct {
     stock_html_type_search_absent: bool = false,
     stock_html_type_color_absent: bool = false,
     stock_html_type_file_absent: bool = false,
+    stock_html_type_range_absent: bool = false,
     /// Optional immutable HTML first-frame evidence, never a partial DOM.
     /// Return true for names whose global absence cannot be established.
     containsAttributeName: ?*const fn (*const anyopaque, []const u8) bool = null,
@@ -188,6 +189,7 @@ pub fn definitelyAbsentWithoutInnerSpinHosts(selector: []const u8, index: Index)
 pub fn definitelyAbsentWithoutFileOrColorHosts(selector: []const u8, index: Index) bool {
     var disabled = index;
     disabled.stock_html_type_file_absent = false;
+    disabled.stock_html_type_range_absent = false;
     disabled.stock_html_type_color_absent = false;
     return definitelyAbsent(selector, disabled);
 }
@@ -308,6 +310,41 @@ fn nameStart(ch: u8) bool {
 
 fn nameContinue(ch: u8) bool {
     return nameStart(ch) or std.ascii.isDigit(ch) or ch == '-';
+}
+
+fn singleClassPrefix(raw: []const u8) bool {
+    if (raw.len < 2 or raw[0] != '.' or !nameStart(raw[1])) return false;
+    for (raw[2..]) |ch| if (!nameContinue(ch)) return false;
+    return true;
+}
+
+fn fileControlPrefix(raw: []const u8) bool {
+    const split = std.mem.indexOfScalar(u8, raw, ':') orelse return singleClassPrefix(raw);
+    if (!singleClassPrefix(raw[0..split])) return false;
+    var rest = raw[split..];
+    var seen: u3 = 0;
+    const qualifiers = [_][]const u8{ ":hover", ":not(:disabled)", ":not([readonly])" };
+    while (rest.len != 0) {
+        var consumed = false;
+        for (qualifiers, 0..) |qualifier, i| {
+            const bit = @as(u3, 1) << @as(u2, @intCast(i));
+            if (seen & bit == 0 and std.ascii.startsWithIgnoreCase(rest, qualifier)) {
+                seen |= bit;
+                rest = rest[qualifier.len..];
+                consumed = true;
+                break;
+            }
+        }
+        if (!consumed) return false;
+    }
+    return true;
+}
+
+fn rangeThumbPrefix(raw: []const u8) bool {
+    const split = std.mem.indexOfScalar(u8, raw, ':') orelse return singleClassPrefix(raw);
+    if (!singleClassPrefix(raw[0..split])) return false;
+    const qualifier = raw[split..];
+    return std.ascii.eqlIgnoreCase(qualifier, ":focus") or std.ascii.eqlIgnoreCase(qualifier, ":disabled");
 }
 
 const Parser = struct {
@@ -502,6 +539,52 @@ const Parser = struct {
                         if (self.subject_search_type_end == name_start - 2 and
                             std.ascii.eqlIgnoreCase(name, "-webkit-search-cancel-button"))
                         {
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => true,
+                                else => null,
+                            };
+                        }
+                        // These stock desktop controls only generate the part
+                        // from a temporal owner. Accept an attached, single
+                        // ASCII class only; all possible temporal hosts keep
+                        // blocking rather than assuming the pseudo is inert.
+                        const owner_prefix = self.source[start .. name_start - 2];
+                        if (self.index.stock_chromium_datetime_hosts_absent and
+                            (std.ascii.eqlIgnoreCase(name, "-webkit-date-and-time-value") or std.ascii.eqlIgnoreCase(name, "-webkit-datetime-edit")) and
+                            singleClassPrefix(owner_prefix))
+                        {
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => true,
+                                else => null,
+                            };
+                        }
+                        if (self.index.stock_html_type_file_absent and fileControlPrefix(owner_prefix) and
+                            (std.ascii.eqlIgnoreCase(name, "-webkit-file-upload-button") or std.ascii.eqlIgnoreCase(name, "file-selector-button")))
+                        {
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => true,
+                                else => null,
+                            };
+                        }
+                        if (singleClassPrefix(owner_prefix) and
+                            ((self.index.stock_html_type_color_absent and
+                                (std.ascii.eqlIgnoreCase(name, "-webkit-color-swatch-wrapper") or std.ascii.eqlIgnoreCase(name, "-webkit-color-swatch"))) or
+                                (self.index.stock_html_type_range_absent and std.ascii.eqlIgnoreCase(name, "-webkit-slider-runnable-track"))))
+                        {
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => true,
+                                else => null,
+                            };
+                        }
+                        if (self.index.stock_html_type_range_absent and std.ascii.eqlIgnoreCase(name, "-webkit-slider-thumb") and
+                            rangeThumbPrefix(owner_prefix))
+                        {
+                            const active = ":active";
+                            if (std.ascii.startsWithIgnoreCase(self.source[self.pos..], active)) self.pos += active.len;
                             self.skipSpace();
                             return switch (self.peek()) {
                                 0, ',' => true,
@@ -826,4 +909,44 @@ test "summary and progress DOM elements require authored opener bytes" {
     try std.testing.expect(TypeAnchors.fromStaticHtmlWithExplicitControls("<!doctype html>\x00", true).couldContain("summary"));
     try std.testing.expect(TypeAnchors.fromStaticHtml("<!doctype html>").couldContain("summary"));
     try std.testing.expect(TypeAnchors.fromStaticHtml("<!doctype html>").couldContain("progress"));
+}
+
+test "two class-attached temporal parts use only the fixed no-host proof" {
+    var index = test_data.index;
+    for ([_][]const u8{ ".control::-webkit-date-and-time-value", ".control::-webkit-datetime-edit" }) |selector| {
+        try std.testing.expect(!definitelyAbsent(selector, index));
+        index.stock_chromium_datetime_hosts_absent = true;
+        try std.testing.expect(definitelyAbsent(selector, index));
+        try std.testing.expect(!definitelyAbsentWithoutDatetimeHosts(selector, index));
+        index.stock_chromium_datetime_hosts_absent = false;
+    }
+    index.stock_chromium_datetime_hosts_absent = true;
+    for ([_][]const u8{
+        "input.control::-webkit-datetime-edit",
+        ".control:hover::-webkit-datetime-edit",
+        ".control::-webkit-datetime-edit:hover",
+        ".a.b::-webkit-date-and-time-value",
+        ".control::-webkit-datetime-edit,p",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
+}
+
+test "class-qualified file part remains eligible when any upload control is possible" {
+    var index = test_data.index;
+    for ([_][]const u8{
+        ".control::-webkit-file-upload-button",
+        ".control::file-selector-button",
+        ".control:hover:not(:disabled):not([readonly])::file-selector-button",
+    }) |selector| {
+        try std.testing.expect(!definitelyAbsent(selector, index));
+        index.stock_html_type_file_absent = true;
+        try std.testing.expect(definitelyAbsent(selector, index));
+        index.stock_html_type_file_absent = false;
+    }
+    index.stock_html_type_file_absent = true;
+    for ([_][]const u8{
+        ".control:focus::file-selector-button",
+        ".control:not(.upload)::file-selector-button",
+        ".control::file-selector-button:hover",
+        ".control::file-selector-button,p",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
 }

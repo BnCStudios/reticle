@@ -92,6 +92,9 @@ pub fn build(b: *std.Build) void {
     b.step("test-journey", "Verify actual loopback links, revisions, atomic failures and cached history").dependOn(&journey_io.step);
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
     tests.dependOn(&integration.step);
+    const diagnostic_stream = b.addSystemCommand(&.{ "python3", "-B", "tests/diagnostic_stream.py" });
+    diagnostic_stream.addArtifactArg(cli);
+    tests.dependOn(&diagnostic_stream.step);
     const xml_unit = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("src/static_xhtml.zig"),
         .target = target,

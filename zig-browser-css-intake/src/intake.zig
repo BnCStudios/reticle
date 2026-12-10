@@ -89,6 +89,9 @@ pub const certified_stylesheet_byte_limit = 1024 * 1024;
 pub const expanded_capture_css_byte_limit = 1280 * 1024;
 pub const max_linked_stylesheets = 4;
 pub const max_captured_linked_stylesheets = 8;
+/// Explicit wider replay still counts every active authored occurrence.
+/// Keep this independent from the per-response and aggregate byte limits.
+pub const max_expanded_captured_linked_stylesheets = 32;
 
 /// An explicit host capability for linked CSS. The view is valid until the
 /// next callback, and is consumed before then. Pure callers need not supply it.
@@ -123,6 +126,7 @@ pub const StyledBox = struct {
     control: bool,
     disabled: bool,
     background_color: ?cascade.Color = null,
+    inset_shadow: ?@FieldType(cascade.BoxShadow, "inset") = null,
     border_color: ?cascade.Color = null,
     border_width: u32 = 0,
     border_edges: ?BorderEdges = null,
@@ -635,6 +639,11 @@ const GeneratedBoxes = struct {
 /// Generated boxes have a separate cascade target; no synthetic DOM nodes.
 fn observeGenerated(program: *const cascade.Program, element: cascade.Element, ancestors: []const cascade.Element, origin: cascade.Computed, scratch_allocator: std.mem.Allocator) !GeneratedBoxes {
     if (!program.has_generated) return .{};
+    // A supported selector is not a supported placeholder rasterizer.
+    // This invocation is reached only for a visible origin's own cascade;
+    // the tree walk already excludes a display:none/hidden ancestor.
+    if (isAny(element.tag, &.{ "input", "textarea" }) and try program.matchesPlaceholder(element, ancestors))
+        return error.UnsupportedVisiblePlaceholder;
     var result: GeneratedBoxes = .{};
     var storage: std.heap.ArenaAllocator = .init(scratch_allocator);
     defer storage.deinit();
@@ -1227,7 +1236,7 @@ fn hasBoxStyle(style: cascade.Style) bool {
     return (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or stretchFor(style).blockAxis() or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
-        style.background_color != null or hasPhysicalBorder(style) or
+        style.background_color != null or (style.box_shadow != null and style.box_shadow.? != .none) or hasPhysicalBorder(style) or
         (style.borders == null and (style.border_color != null or style.border_width != null));
 }
 
@@ -1295,6 +1304,14 @@ fn percentHeight(height: ?cascade.Height) ?u32 {
 
 fn requiresHeightFlow(style: cascade.Style) bool {
     return stretchFor(style).blockAxis() or percentHeight(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null;
+}
+
+fn fractionalWidth(w: ?cascade.Width) ?layout.FractionalWidth {
+    return if (w) |value| switch (value) {
+        .fractional_px => |d| .{ .significand = d.significand, .scale = d.scale, .unit = .px },
+        .fractional_percent => |d| .{ .significand = d.significand, .scale = d.scale, .unit = .percent },
+        else => null,
+    } else null;
 }
 
 fn widthBound(width: ?cascade.Width) !?layout.Width {
@@ -1558,6 +1575,80 @@ fn projectStaticCursorSheet(sheet: []u8) !usize {
     }
 }
 
+const StockInitialProjection = struct {
+    touch_scroll: usize = 0,
+    gecko_appearance: usize = 0,
+    transitions: usize = 0,
+    user_selection: usize = 0,
+};
+
+fn initialTransitionSyntax(value: []const u8) bool {
+    if (std.ascii.eqlIgnoreCase(value, "none")) return true;
+    const seconds = cascade.transitionSeconds;
+    var entries = std.mem.splitScalar(u8, value, ',');
+    var count: usize = 0;
+    while (entries.next()) |entry| {
+        count += 1;
+        if (count > 8) return false;
+        var tokens = std.mem.tokenizeAny(u8, entry, css_spaces);
+        const property = tokens.next() orelse return false;
+        if (!isAny(property, &.{ "border-color", "box-shadow", "background-color", "color", "opacity", "transform", "visibility" })) return false;
+        if (!seconds(tokens.next() orelse return false)) return false;
+        const ease = tokens.next() orelse return false;
+        if (!isAny(ease, &.{ "linear", "ease", "ease-in", "ease-out", "ease-in-out" })) return false;
+        if (tokens.next() != null) return false;
+    }
+    return count != 0;
+}
+
+/// Project properties verified inert or unregistered on this fresh,
+/// scripts-off, fixed desktop profile. @starting-style and animations are
+/// not admitted by the upstream CSS scanner, so they never acquire an
+/// initial state or a timeline here. Other properties and bytes survive.
+fn projectStockInitialSheet(sheet: []u8) !StockInitialProjection {
+    if (std.ascii.findIgnoreCase(sheet, "-webkit-overflow-scrolling") == null and
+        std.ascii.findIgnoreCase(sheet, "-moz-appearance") == null and
+        std.ascii.findIgnoreCase(sheet, "transition") == null and std.ascii.findIgnoreCase(sheet, "user-select") == null) return .{};
+    var rules = sheet;
+    var count: StockInitialProjection = .{};
+    while (true) {
+        rules = rules[rules.len - std.mem.trimStart(u8, rules, css_spaces).len ..];
+        if (rules.len == 0) return count;
+        if (std.mem.startsWith(u8, rules, "/*")) {
+            const end = std.mem.indexOfPos(u8, rules, 2, "*/") orelse return error.InvalidSyntax;
+            rules = rules[end + 2 ..];
+            continue;
+        }
+        const rule = try cascade.findRule(rules);
+        var declarations = rules[rule.open + 1 .. rule.close];
+        while (declarations.len != 0) {
+            const end = try cascade.declarationEnd(declarations);
+            const raw = declarations[0..end];
+            declarations = if (end < declarations.len) declarations[end + 1 ..] else declarations[declarations.len..];
+            const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
+            const key = std.mem.trim(u8, raw[0..colon], css_spaces);
+            const value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
+            if (std.ascii.eqlIgnoreCase(key, "-webkit-overflow-scrolling")) {
+                if (!std.ascii.eqlIgnoreCase(value, "touch")) continue;
+                count.touch_scroll += 1;
+            } else if (std.ascii.eqlIgnoreCase(key, "-moz-appearance")) {
+                if (!std.ascii.eqlIgnoreCase(value, "none")) continue;
+                count.gecko_appearance += 1;
+            } else if (isAny(key, &.{ "user-select", "-webkit-user-select", "-moz-user-select" })) {
+                // No restored selection or pointer/keyboard action exists
+                // in this fresh profile; do not claim mutable selection.
+                if (!std.ascii.eqlIgnoreCase(value, "none")) continue;
+                count.user_selection += 1;
+            } else if (std.ascii.eqlIgnoreCase(key, "transition")) {
+                if (!initialTransitionSyntax(value)) continue; // leave unproven declarations to the selector gate
+                count.transitions += 1;
+            } else continue;
+            @memset(raw, ' ');
+        }
+        rules = rules[rule.close + 1 ..];
+    }
+}
+
 fn certifiedDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
     // The certified comparison profile does not register these proprietary
     // spellings. Both are absent from Blink's property/alias registry at
@@ -1596,7 +1687,10 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     std.debug.assert(ignored.len == doc.nodes.len);
     const imported_limit: usize = if (prefs.capture_sheet_budget) limit: {
         if (receipt == null or loader == null) return error.UnsupportedStylesheetPolicy;
-        break :limit max_captured_linked_stylesheets;
+        break :limit if (prefs.expanded_capture_css_budget)
+            max_expanded_captured_linked_stylesheets
+        else
+            max_captured_linked_stylesheets;
     } else max_linked_stylesheets;
     var has_base = false;
     for (doc.nodes, 0..) |node, i| {
@@ -1770,7 +1864,21 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
                     return err;
                 };
-                if (receipt) |trace| trace.static_cursor_declarations += cursor;
+                if (receipt) |trace| {
+                    trace.static_cursor_declarations += cursor;
+                    if (prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                        prefs.body_geometry == .standards_block_fixture and parsed == null and initialFocusAbsent(prefs, source))
+                    {
+                        const projection_counts = projectStockInitialSheet(part) catch |err| {
+                            trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
+                            return err;
+                        };
+                        trace.stock_touch_scroll_declarations += projection_counts.touch_scroll;
+                        trace.stock_gecko_appearance_declarations += projection_counts.gecko_appearance;
+                        trace.initial_transition_declarations += projection_counts.transitions;
+                        trace.initial_user_select_declarations += projection_counts.user_selection;
+                    }
+                }
             }
         }
         if (parsed_sheet) |sheet| try cascade.parseInto(part, profile, sheet);
@@ -2678,6 +2786,17 @@ fn resolveTrustedMetricsWithPunctuation(provider: TextMetricsProvider, computed:
 /// author paint disables the native skin and its declared block display
 /// cannot be changed by the native appearance adjustment. The existing
 /// button's action, disabled state, sizing and layout remain authoritative.
+fn ordinaryExplicitButton(attrs: []const cascade.Attribute) bool {
+    var explicit_type = false;
+    for (attrs) |attr| {
+        if (dom.eq(attr.name, "type")) {
+            if (explicit_type or !dom.eq(attr.value, "button")) return false;
+            explicit_type = true;
+        } else if (!isAny(attr.name, &.{ "id", "class", "aria-label", "disabled" })) return false;
+    }
+    return explicit_type;
+}
+
 fn authorButtonPaintProven(style: cascade.Style, tag: []const u8, fixed: bool) bool {
     if (style.appearance == null or style.display == .none) return true;
     if (!fixed or !dom.eq(tag, "button") or style.display != .block or
@@ -2883,6 +3002,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .stock_html_type_file_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 @import("search_type_absence.zig").definitelyAbsentForControl(source, .file),
+            .stock_html_type_range_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
+                @import("search_type_absence.zig").definitelyAbsentForControl(source, .range),
             // Explicit fresh, script-disabled, top-level fixed frame only.
             // Do not infer immutable HTML membership for XML/recovered or
             // mutable documents. The byte bound caps each proof lookup.
@@ -2905,6 +3027,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         try cascade.parseCompactInto(compiler_source, source_profile, sheet, proof_storage.allocator())
     else
         try cascade.parseInto(compiler_source, source_profile, sheet);
+    if (sheet.has_placeholder and (candidate != null or receipt == null or !prefs.initial_pointer_outside or
+        prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock or
+        prefs.body_geometry != .standards_block_fixture or attrs != null or !initialFocusAbsent(prefs, source)))
+        return error.UnsupportedPlaceholderScope;
     sheet.certify_values = receipt != null;
     sheet.font_viewport = .{ .width = options.width, .height = options.height };
     sheet.color_scheme_options.preferred = switch (prefs.color) {
@@ -2935,7 +3061,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         break :initialized try stages.Stage.init(&compiled, container_source.?, sheet, prefs.authored_container_generation.?);
     } else null;
     if (container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
-        try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, next))
+        try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
     {
         out.* = next.*;
         return;
@@ -3084,10 +3210,26 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 const button = dom.eq(tag, "button");
                 const horizontal_rule = standards_body and dom.eq(tag, "hr");
                 state.hidden = node_attrs.hidden or style.display == .none;
+                const empty_element = i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i));
+                // Only an empty, completely styled button under the same
+                // measured fractional query owner can join this block path.
+                // This is paint/action geometry, not nested form behavior.
+                const fractional_container_button = scoped: {
+                    if (!button or !fixed_author_control_scope or !empty_element or !ordinaryExplicitButton(indexes[i].element.?.attributes) or
+                        generated.active() or generated.first_letter != null or style.appearance != .none or style.box_sizing == null or
+                        paddingPixels(style.padding_top) == null or paddingPixels(style.padding_right) == null or
+                        paddingPixels(style.padding_bottom) == null or paddingPixels(style.padding_left) == null or
+                        !authorButtonPaintProven(style, tag, true))
+                        break :scoped false;
+                    const sizing = if (container_stage) |*active| active else break :scoped false;
+                    const host = sizing.host orelse break :scoped false;
+                    const parent = node.parent orelse break :scoped false;
+                    const owner = state.owner orelse break :scoped false;
+                    break :scoped host.source_node == parent and host.width.flow_index == owner and fractionalWidth(plans[owner].style.width) != null;
+                };
                 if (style.appearance != null and style.display != .none) {
-                    const empty = i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i));
-                    if (node_attrs.hidden or !authorButtonPaintProven(style, tag, fixed_author_control_scope and empty and
-                        isDirectBodyChild(doc, i, body_index) and !generated.active() and generated.first_letter == null))
+                    if (node_attrs.hidden or !authorButtonPaintProven(style, tag, fixed_author_control_scope and empty_element and
+                        (fractional_container_button or isDirectBodyChild(doc, i, body_index)) and !generated.active() and generated.first_letter == null))
                         return error.UnsupportedAuthorAppearanceScope;
                 }
                 if (style.color_scheme) |scheme| {
@@ -3352,7 +3494,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const parent_tag = if (node.parent) |parent| doc.nodes[parent].value else break :parent null;
                         const owner_style = plans[owner].style;
                         if ((owner_style.float orelse .none) != .none) break :parent null;
-                        if (!standards_body or unproved_direction or state.button or button or flex_item or state.within_flex_item or
+                        if (!standards_body or unproved_direction or state.button or (button and !fractional_container_button) or flex_item or state.within_flex_item or
                             position == .absolute or owner_style.position == .absolute or
                             (if (owner_style.z_index) |z| z == .level else false) or
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
@@ -3444,7 +3586,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             const flow = body_flow orelse return error.UnprovenContainerFrame;
                             if (sizing.host != null or nested_parent != null or flex_item or grid_item or is_multicol or
                                 button or generated.active() or generated.first_letter != null or
-                                (style.width == null or style.width.? != .px))
+                                (style.width == null or switch (style.width.?) {
+                                    .px, .fractional_px, .fractional_percent => false,
+                                    else => true,
+                                }))
                                 return error.UnprovenContainerFrame;
                             const owner = state.owner.?;
                             const plan = plans[owner];
@@ -3452,7 +3597,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                                 .id = plan.id,
                                 .text = "",
                                 .flow_root = true,
-                                .content_width = style.width.?.px,
+                                .content_width = if (style.width.? == .px) style.width.?.px else null,
+                                .fractional_width = fractionalWidth(style.width),
                                 .content_height = fixedHeight(style.height),
                                 .relative_height = percentHeight(style.height),
                                 .min_width = try widthBound(style.min_width),
@@ -3776,7 +3922,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             const order = try variable_storage.allocator().alloc(layout.InlineMetricRun, 1);
             const raise_64: i32 = switch (run.computed.style.vertical_align orelse .baseline) {
                 .baseline => 0,
-                .top => return error.UnsupportedVerticalAlign,
+                .top, .bottom => return error.UnsupportedVerticalAlign,
                 .px => |v| v * layout.subpixels_per_px,
                 .middle => middle: {
                     const x: i32 = @intCast(metrics.?.face.x_height_64 orelse return error.UnsupportedVerticalAlign);
@@ -3848,11 +3994,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .percent => |n| n,
                 else => null,
             } else null,
-            .fractional_width = if (plan.style.width) |w| switch (w) {
-                .fractional_px => |d| .{ .significand = d.significand, .scale = d.scale, .unit = .px },
-                .fractional_percent => |d| .{ .significand = d.significand, .scale = d.scale, .unit = .percent },
-                else => null,
-            } else null,
+            .fractional_width = fractionalWidth(plan.style.width),
             .intrinsic_width = intrinsic,
             .min_width = try widthBound(plan.style.min_width),
             .max_width = try widthBound(plan.style.max_width),
@@ -3895,6 +4037,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         placement.* = positioned.Placement.fromStyle(plan.style, plan.positioned_parent);
         any_positioned = any_positioned or placement.position != .static;
     }
+    for (plans[0..count]) |plan| if (plan.style.box_shadow) |shadow| {
+        if (shadow != .none and (!standards_body or any_positioned or receipt == null or !prefs.initial_pointer_outside or
+            prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock or
+            plan.generated or hasTranslation(plan.style) or (plan.style.opacity orelse 1) != 1))
+            return error.UnsupportedInsetShadowScope;
+    };
     const fractional_document = for (blocks[0..count]) |block| {
         if (block.fractional_width != null) break true;
     } else false;
@@ -4073,6 +4221,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .disabled = plan.disabled,
             .column_rule = if (plan.columns != null) mapColumnRule(plan.style, plan.color) else null,
             .background_color = plan.style.background_color,
+            .inset_shadow = if (plan.style.box_shadow) |shadow| switch (shadow) {
+                .none => null,
+                .inset => |v| v,
+            } else null,
             .border_color = plan.style.border_color,
             .border_width = plan.style.border_width orelse 0,
             .border_edges = plan.border_edges,
@@ -6027,6 +6179,9 @@ const TableText = struct {
     color: ?cascade.Color,
     span: Span,
     edge: BorderEdge,
+    shadow: ?@FieldType(cascade.BoxShadow, "inset") = null,
+    align_bottom: bool = false,
+    used_height: u32 = 0,
     box: layout.Box = undefined,
 };
 
@@ -6112,7 +6267,7 @@ fn tableCompute(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const No
 
 /// Narrow standalone normal-flow table. Verify actual styles and structure;
 /// all scratch boxes remain private until native text and paint succeed.
-fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, opt: layout.Options, provider: TextMetricsProvider, ahem: bool, decoded: bool, next: *Frame) !bool {
+fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, shell: ImpliedShell, arena: std.mem.Allocator, opt: layout.Options, provider: TextMetricsProvider, ahem: bool, decoded: bool, stock_shadow: bool, next: *Frame) !bool {
     var root: ?u16 = null;
     var body: ?u16 = null;
     var table: ?u16 = null;
@@ -6234,9 +6389,20 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
         } else if (r < shape.row_count and shape.rows[r].node == i) {
             row_paint[r] = try tableOpaque(unmodeled.background_color);
             unmodeled.background_color = null;
+            if (unmodeled.vertical_align) |v| if (v != .top and v != .bottom) return error.UnsupportedTableStyle;
+            unmodeled.vertical_align = null;
             r += 1;
         } else if (c < shape.cell_count and shape.cells[c].node == i) {
-            if ((unmodeled.vertical_align orelse .baseline) != .top) return error.UnsupportedTableStyle;
+            const row = doc.nodes[i].parent orelse unreachable;
+            const owner = doc.nodes[row].parent orelse unreachable;
+            const group = if (owner == ti) null else computed[owner].style.vertical_align;
+            const vertical = unmodeled.vertical_align orelse computed[row].style.vertical_align orelse group orelse .baseline;
+            if (vertical != .top and vertical != .bottom) return error.UnsupportedTableStyle;
+            const shadow = if (unmodeled.box_shadow) |value| switch (value) {
+                .none => null,
+                .inset => |v| if (stock_shadow) v else return error.UnsupportedInsetShadowScope,
+            } else null;
+            unmodeled.box_shadow = null;
             var cell_typography = cs;
             if (shape.cells[c].kind == .header) {
                 if (!cs.font_weight_authored) return error.UnsupportedTableStyle;
@@ -6287,8 +6453,11 @@ fn standaloneTable(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const
             const measure: layout.InlineIntrinsic = if (metrics == null) .{ .min_64 = 0, .max_64 = 0 } else try layout.intrinsicInlineSize(block);
             const inline_padding = (pad.left + pad.right) * table_unit;
             intrinsic[c] = .{ .min = measure.min_64 + inline_padding, .max = measure.max_64 + inline_padding };
-            cells[c] = .{ .block = block, .edge = border, .span = span, .paint = try tableOpaque(cs.style.background_color), .color = cs.style.color };
+            cells[c] = .{ .block = block, .edge = border, .span = span, .paint = try tableOpaque(cs.style.background_color), .color = cs.style.color, .align_bottom = vertical == .bottom, .shadow = shadow };
             c += 1;
+        } else if (isAny(node.value, &.{ "thead", "tbody", "tfoot" })) {
+            if (unmodeled.vertical_align) |v| if (v != .top and v != .bottom) return error.UnsupportedTableStyle;
+            unmodeled.vertical_align = null;
         }
         if (!std.meta.eql(unmodeled, cascade.Style{})) return error.UnsupportedTableStyle;
     }
@@ -6319,7 +6488,8 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
             next.result.lines_written += measured.lines_written;
             cell.box = boxes[0];
             cell.box.first_line = first;
-            tallest = @max(tallest, measured.document_height_64 orelse measured.document_height * table_unit);
+            cell.used_height = measured.document_height_64 orelse measured.document_height * table_unit;
+            tallest = @max(tallest, cell.used_height);
         }
         rows[r] = .{ .inner_height = tallest, .bottom_border = edge.width * table_unit };
     }
@@ -6347,12 +6517,16 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
         const r = i / shape.columns;
         const rect = g.cell(r, i % shape.columns).?;
         const k = next.result.boxes_written;
-        const dy = top * table_unit + rect.y + if (r != 0) rows[r - 1].bottom_border / 2 else @as(u32, 0);
+        const align_offset = if (cell.align_bottom) rows[r].inner_height - cell.used_height else 0;
+        const dy = top * table_unit + rect.y + align_offset + if (r != 0) rows[r - 1].bottom_border / 2 else @as(u32, 0);
         const dx = left * table_unit + rect.x;
         for (next.lines[cell.box.first_line..][0..cell.box.line_count]) |*line| {
             const font = &line.font.?;
             font.top_64 += dy;
             font.baseline_64 += dy;
+            if (cell.align_bottom and (font.font_px / 5 != @floor(font.font_px / 5) or
+                @mod(font.baseline_64 - cell.block.font.?.face.ascent_64, table_unit) != 0))
+                return error.UnsupportedTablePaintPrecision;
             font.x_64 += dx;
             const v: layout.VerticalGeometry = .{ .y_64 = font.top_64, .height_64 = font.line_height_64 };
             line.rect = v.toRect(font.x_64 / table_unit, layout.ceilPx(font.x_64 % table_unit + font.advance_64));
@@ -6369,6 +6543,7 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
             .geometry = try tableBox(rect, left, top, cell.block.id, cell.box.first_line, cell.box.line_count, opt),
             .source_node = cell.block.id,
             .background_color = cell.paint,
+            .inset_shadow = cell.shadow,
             .color = cell.color,
             .control = false,
             .disabled = false,
@@ -6808,4 +6983,42 @@ test "stock bare form parts require the matching typed host to be proven absent"
         try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base ++ "<p>Portable</p>", body_fixture_options, portable, loader, &receipt, &frame));
         try std.testing.expectEqualStrings("Prior", frame.label(frame.boxes[0].geometry.id).?);
     }
+}
+
+test "fractional content witness binds actual authored action geometry and failed layout is atomic" {
+    const prefix = "<!doctype html><html><head><style>body{margin:0}" ++
+        "main{display:block;container-type:inline-size;width:";
+    const suffix = ";height:55px;box-sizing:border-box;border:2px solid black;padding:0 4px}" ++
+        "button{display:block;appearance:none;box-sizing:border-box;border:none;padding:0;margin:0;" ++
+        "width:30px;height:20px;background:red}" ++
+        "@container (width >= 100.25px){button{background:lime;width:55px}}";
+    const tags = "</style></head><body><main><button type=button></button></main></body></html>";
+    var prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .authored_container_generation = 51,
+    };
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, prefix ++ "112.1875px" ++ suffix ++ tags, body_fixture_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(u32, 6412), receipt.container_frame.?.used_inline_px64);
+    try std.testing.expectEqual(@as(?u32, null), frame.hit(40, 4));
+    const target = frame.hit(10, 4).?;
+
+    prefs.authored_container_generation = 52;
+    receipt = .{};
+    try buildWithPreferences(a, prefix ++ "112.34375px" ++ suffix ++ tags, body_fixture_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(u32, 6422), receipt.container_frame.?.used_inline_px64);
+    try std.testing.expectEqual(@as(?u32, target), frame.hit(40, 4));
+
+    prefs.authored_container_generation = 53;
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedAuthorAppearanceScope, buildWithPreferences(a, prefix ++ "112.1875px" ++ suffix ++
+        "button{width:50%}" ++ tags, body_fixture_options, prefs, null, &receipt, &frame));
+    try std.testing.expect(receipt.container_frame == null);
+    try std.testing.expectEqual(@as(?u32, target), frame.hit(40, 4));
+    try std.testing.expectEqual(@as(u32, 52), frame.certification.?.container_frame.?.generation);
 }

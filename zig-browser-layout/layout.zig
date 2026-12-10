@@ -671,7 +671,7 @@ pub const IndependentInlineScope = struct {
 /// witness means deferred, while layout errors stay errors.
 pub fn measureIndependentInline(block: Block, scope: IndependentInlineScope) LayoutError!?InlineMeasurement {
     if (scope.generation == 0 or scope.flow_index >= max_blocks or block.id == 0 or !scope.ordinary_unfragmented_no_scrollbar or
-        block.kind != .text or block.content_width == null or block.relative_width != null or block.intrinsic_width != null or
+        block.kind != .text or (block.content_width == null and block.fractional_width == null) or block.relative_width != null or block.intrinsic_width != null or
         block.padding == null or block.percent_padding.any() or block.percent_margin.left != 0 or block.percent_margin.right != 0 or
         (block.min_width != null and block.min_width.? != .px) or (block.max_width != null and block.max_width.? != .px) or
         block.aspect_ratio != null or block.relative_height != null or block.stretch.any() or
@@ -693,14 +693,18 @@ pub fn measureIndependentInline(block: Block, scope: IndependentInlineScope) Lay
     // Normalize to the actual containing content box. Legacy host padding
     // may not leak into this standards-only calculation. Block-axis used
     // shape is intentionally left to final layout and never exposed here.
-    const model = try modelFor(.{
+    const options: Options = .{
         .width = containing,
         .height = 1,
         .outer = 0,
         .padding = 0,
         .gap = 0,
         .margin_collapse = .{},
-    }, block);
+    };
+    const model = if (block.fractional_width != null)
+        try modelForFractional(options, block, null)
+    else
+        try modelFor(options, block);
     return inlineMeasurement(scope.generation, block.id, scope.flow_index, model);
 }
 
@@ -720,7 +724,7 @@ pub fn layoutWithInlineMeasurements(blocks: []const Block, opt: Options, boxes: 
 
 fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement) LayoutError!Result {
     var prepared: [max_blocks]Prepared = undefined;
-    const preflight = try measureInto(blocks, opt, &prepared);
+    const preflight = try measureInto(blocks, opt, &prepared, measurements != null);
     if (boxes.len < preflight.boxes_written or lines.len < preflight.lines_written) return error.BufferCapacity;
     var next_line: usize = 0;
     for (blocks, 0..) |block, index| {
@@ -807,7 +811,7 @@ pub fn hitAction(boxes: []const Box, x: u32, y: u32) ?u32 {
 
 pub fn measure(blocks: []const Block, opt: Options) LayoutError!Result {
     var prepared: [max_blocks]Prepared = undefined;
-    return measureInto(blocks, opt, &prepared);
+    return measureInto(blocks, opt, &prepared, false);
 }
 
 const DeferredClear = struct { clearer: usize, floating_child: usize };
@@ -1205,7 +1209,7 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
     return model.boxHeight64(extent.height);
 }
 
-fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared) LayoutError!Result {
+fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, exact_inline_witnesses: bool) LayoutError!Result {
     if (opt.width == 0 or opt.width > max_viewport_axis or opt.height == 0 or opt.height > max_viewport_axis or
         opt.scroll_y > max_document_height) return error.InvalidViewport;
     if (opt.outer > max_metric or opt.padding > max_metric or opt.gap > max_metric or
@@ -1215,11 +1219,24 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
     const fractional_document = for (blocks) |block| {
         if (block.fractional_width != null) break true;
     } else false;
-    if (fractional_document) for (blocks) |block| {
+    if (fractional_document) for (blocks, 0..) |block, i| {
         // Geometry paths which infer positions from whole pixels must not
-        // see a fractional inline result until ported to the same model.
-        if (block.flow_parent != null or block.grid_template != null or block.grid_item != null or
-            block.columns != null or block.floating != null or block.clear_float != .none)
+        // see a fractional inline result. One measured exception is a
+        // fixed-size leaf inside a measured, integral-origin flow root.
+        // Existing child placement can use the parent's floored content
+        // width as a conservative fit bound, never as a percentage basis.
+        if (block.flow_parent) |p| {
+            if (!exact_inline_witnesses or p >= i or blocks[p].flow_parent != null or
+                blocks[p].fractional_width == null or !blocks[p].flow_root or blocks[p].flex_item or
+                blocks[p].flex_row != null or blocks[p].auto_margin.left or blocks[p].auto_margin.right or
+                block.content_width == null or block.fractional_width != null or block.relative_width != null or
+                block.min_width != null or block.max_width != null or block.stretch.any() or block.aspect_ratio != null or
+                block.percent_padding.any() or block.percent_margin.left != 0 or block.percent_margin.right != 0 or
+                block.auto_margin.left or block.auto_margin.right or block.text.len != 0 or
+                block.flow_root or block.flex_item or block.flex_row != null)
+                return error.UnsupportedFractionalWidthScope;
+        }
+        if (block.grid_template != null or block.grid_item != null or block.columns != null or block.floating != null or block.clear_float != .none)
             return error.UnsupportedFractionalWidthScope;
     };
     var bytes: usize = 0;

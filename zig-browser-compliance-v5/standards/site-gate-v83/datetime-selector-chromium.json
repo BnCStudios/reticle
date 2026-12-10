@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "authored_fixture_scope": "Pinned stock Chromium only, visible form controls, no pages, no official test credit",
+  "css_supports_selector": {
+    "::-webkit-date-and-time-value": true,
+    "::-webkit-datetime-edit": true
+  },
+  "results": {
+    "text": [
+      {
+        "pseudo": "::-webkit-date-and-time-value",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "37c90a873ae295291705a25a3a738c8cd095af7eb11638d6a2b4d9b88694cef7",
+        "variant_sha256": "37c90a873ae295291705a25a3a738c8cd095af7eb11638d6a2b4d9b88694cef7"
+      },
+      {
+        "pseudo": "::-webkit-datetime-edit",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "37c90a873ae295291705a25a3a738c8cd095af7eb11638d6a2b4d9b88694cef7",
+        "variant_sha256": "37c90a873ae295291705a25a3a738c8cd095af7eb11638d6a2b4d9b88694cef7"
+      }
+    ],
+    "search": [
+      {
+        "pseudo": "::-webkit-date-and-time-value",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "746e8c5a5fad4912928930224d1643800f2fde5ecbc08d1c72e1f3ed6483c6fa",
+        "variant_sha256": "746e8c5a5fad4912928930224d1643800f2fde5ecbc08d1c72e1f3ed6483c6fa"
+      },
+      {
+        "pseudo": "::-webkit-datetime-edit",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "746e8c5a5fad4912928930224d1643800f2fde5ecbc08d1c72e1f3ed6483c6fa",
+        "variant_sha256": "746e8c5a5fad4912928930224d1643800f2fde5ecbc08d1c72e1f3ed6483c6fa"
+      }
+    ],
+    "date": [
+      {
+        "pseudo": "::-webkit-date-and-time-value",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "82b415de5b8ce7667227949cf0c17a674ecfa259ef4ab4235fdfa92cc650a56b",
+        "variant_sha256": "82b415de5b8ce7667227949cf0c17a674ecfa259ef4ab4235fdfa92cc650a56b"
+      },
+      {
+        "pseudo": "::-webkit-datetime-edit",
+        "differing_pixels": 4563,
+        "indicator_pixels": 4124,
+        "baseline_sha256": "82b415de5b8ce7667227949cf0c17a674ecfa259ef4ab4235fdfa92cc650a56b",
+        "variant_sha256": "541f19371e87346ff06fce5e7c2ca38dd7ba5e3290f4f0b2b6d5f8da36df6608"
+      }
+    ],
+    "datetime-local": [
+      {
+        "pseudo": "::-webkit-date-and-time-value",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "f300230426631463f6689f53b8430348982e8ea8c708b3b5ffe678271fa6063e",
+        "variant_sha256": "f300230426631463f6689f53b8430348982e8ea8c708b3b5ffe678271fa6063e"
+      },
+      {
+        "pseudo": "::-webkit-datetime-edit",
+        "differing_pixels": 4562,
+        "indicator_pixels": 3799,
+        "baseline_sha256": "f300230426631463f6689f53b8430348982e8ea8c708b3b5ffe678271fa6063e",
+        "variant_sha256": "f60ce7cf65d55ec92af3b0694d3d3cb64d6603aebf53d6c847cde17cdbb1a3d4"
+      }
+    ],
+    "time": [
+      {
+        "pseudo": "::-webkit-date-and-time-value",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "4663345df63d8269fc3e1f5d169fb7d35201ba96b0c9f84458ab1466af1eef6a",
+        "variant_sha256": "4663345df63d8269fc3e1f5d169fb7d35201ba96b0c9f84458ab1466af1eef6a"
+      },
+      {
+        "pseudo": "::-webkit-datetime-edit",
+        "differing_pixels": 4480,
+        "indicator_pixels": 4045,
+        "baseline_sha256": "4663345df63d8269fc3e1f5d169fb7d35201ba96b0c9f84458ab1466af1eef6a",
+        "variant_sha256": "66e63c8d8951fc1a9e38eefd221e684fc2a102176461ad16f14ab13f3da41136"
+      }
+    ],
+    "month": [
+      {
+        "pseudo": "::-webkit-date-and-time-value",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "1d43955394ed6498645002568a93978c27b8b6fe0d7c926d6a4994ddf9895bac",
+        "variant_sha256": "1d43955394ed6498645002568a93978c27b8b6fe0d7c926d6a4994ddf9895bac"
+      },
+      {
+        "pseudo": "::-webkit-datetime-edit",
+        "differing_pixels": 4569,
+        "indicator_pixels": 4030,
+        "baseline_sha256": "1d43955394ed6498645002568a93978c27b8b6fe0d7c926d6a4994ddf9895bac",
+        "variant_sha256": "325cdb9ca471fe8ad3a7ed9b3f62153d38650b38d42c473745f97f7c8132fd89"
+      }
+    ],
+    "week": [
+      {
+        "pseudo": "::-webkit-date-and-time-value",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "c2115124241f27f628aaf6c688f155252123fa0efd6ba505db84be8930ca98b6",
+        "variant_sha256": "c2115124241f27f628aaf6c688f155252123fa0efd6ba505db84be8930ca98b6"
+      },
+      {
+        "pseudo": "::-webkit-datetime-edit",
+        "differing_pixels": 4575,
+        "indicator_pixels": 4067,
+        "baseline_sha256": "c2115124241f27f628aaf6c688f155252123fa0efd6ba505db84be8930ca98b6",
+        "variant_sha256": "27881782cfff140b4b8a7fdca4c15a38d2b67e4997392819c7c7458e366cecf4"
+      }
+    ],
+    "number": [
+      {
+        "pseudo": "::-webkit-date-and-time-value",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "11127aa553ddd94cdba9069dff382823548fc97a84d00cc92a73aa65d7f2a46e",
+        "variant_sha256": "11127aa553ddd94cdba9069dff382823548fc97a84d00cc92a73aa65d7f2a46e"
+      },
+      {
+        "pseudo": "::-webkit-datetime-edit",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "11127aa553ddd94cdba9069dff382823548fc97a84d00cc92a73aa65d7f2a46e",
+        "variant_sha256": "11127aa553ddd94cdba9069dff382823548fc97a84d00cc92a73aa65d7f2a46e"
+      }
+    ],
+    "color": [
+      {
+        "pseudo": "::-webkit-date-and-time-value",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "65671304c7d9edc870cc5ef5055bb0bb35cdefb4801bd3e3b59bd125b8dd523b",
+        "variant_sha256": "65671304c7d9edc870cc5ef5055bb0bb35cdefb4801bd3e3b59bd125b8dd523b"
+      },
+      {
+        "pseudo": "::-webkit-datetime-edit",
+        "differing_pixels": 0,
+        "indicator_pixels": 0,
+        "baseline_sha256": "65671304c7d9edc870cc5ef5055bb0bb35cdefb4801bd3e3b59bd125b8dd523b",
+        "variant_sha256": "65671304c7d9edc870cc5ef5055bb0bb35cdefb4801bd3e3b59bd125b8dd523b"
+      }
+    ]
+  }
+}

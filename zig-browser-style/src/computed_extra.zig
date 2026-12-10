@@ -52,7 +52,7 @@ pub const StateGroup = enum { box_margin, box_padding, box_inset, scroll_margin,
 pub fn stateGroup(name: []const u8) ?StateGroup {
     if (radiusProperty(name)) return .border_radius;
     if (word(name, "overflow overflow-x overflow-y overflow-inline overflow-block") != null) return .overflow;
-    if (word(name, "grid-area grid-row grid-column grid-row-start grid-row-end grid-column-start grid-column-end") != null) return .grid;
+    if (V.gridPlacementName(name)) return .grid;
     if (boxKind(name)) |b| return switch (b.group) {
         .margin => .box_margin,
         .padding => .box_padding,
@@ -122,6 +122,10 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (word(name, "position-try position-try-fallbacks") != null) return .{ .initial = "none" };
     if (eq(name, "initial-letter")) return .{ .initial = "normal" };
     if (word(name, "grid-auto-columns grid-auto-rows") != null) return .{ .initial = "auto" };
+    if (word(name, "transition-timing-function animation-timing-function") != null) return .{ .initial = "ease" };
+    if (eq(name, "tab-size")) return .{ .initial = "8", .inherited = true };
+    if (eq(name, "flex")) return .{ .initial = "0 1 auto" };
+    if (word(name, "max-width max-height max-inline-size max-block-size") != null) return .{ .initial = "none" };
     if (eq(name, "border-spacing")) return .{ .initial = "0px", .inherited = true };
     if (eq(name, "text-size-adjust")) return .{ .initial = "auto", .inherited = true };
     if (word(name, "text-fit counter-reset counter-set counter-increment") != null) return .{ .initial = "none" };
@@ -160,7 +164,7 @@ pub fn descriptor(name: []const u8) ?Descriptor {
     if (radiusProperty(name)) return .{ .initial = "0px" };
     for (enums) |p| if (eq(name, p.prop)) return .{ .initial = p.initial, .inherited = p.inherited };
     if (word(name, "overflow overflow-x overflow-y overflow-inline overflow-block") != null) return .{ .initial = "visible" };
-    if (word(name, "grid-area grid-row grid-column grid-row-start grid-row-end grid-column-start grid-column-end") != null) return .{ .initial = "auto" };
+    if (V.gridPlacementName(name)) return .{ .initial = "auto" };
     if (word(name, "orphans widows") != null) return .{ .initial = "2", .inherited = true };
     if (eq(name, "reading-order")) return .{ .initial = "0" };
     if (eq(name, "column-count")) return .{ .initial = "auto" };
@@ -416,74 +420,6 @@ fn identifier(raw: []const u8) bool {
     for (raw[1..]) |ch| if (!(std.ascii.isAlphanumeric(ch) or ch == '-' or ch == '_' or ch >= 128)) return false;
     return true;
 }
-const GridLine = struct { serial: S, name_only: bool = false };
-fn gridLine(raw: []const u8, c: V.LengthContext) F!GridLine {
-    const parsed = try words(raw);
-    const t = parsed.slice();
-    if (t.len > 3) return error.Invalid;
-    if (t.len == 1 and eq(t[0], "auto")) return .{ .serial = try V.one("auto") };
-    var span = false;
-    var count: ?f64 = null;
-    var name: ?[]const u8 = null;
-    for (t) |tok| {
-        if (eq(tok, "span")) {
-            if (span) return error.Invalid;
-            span = true;
-        } else if (decimalInteger(tok, c)) |integer| {
-            if (count != null or integer == 0) return error.Invalid;
-            count = integer;
-        } else |_| {
-            if (!identifier(tok)) return error.Unsupported;
-            if (name != null or word(tok, "auto default inherit initial unset revert revert-layer") != null) return error.Invalid;
-            name = tok;
-        }
-    }
-    if (span and ((count orelse 1) < 1 or count == null and name == null)) return error.Invalid;
-    var out: S = .{};
-    if (span) try append(&out, "span", " ");
-    if (count) |n| if (!span or n != 1 or name == null) {
-        const ns = try numberSerial(std.math.clamp(n, -10000, 10000));
-        try append(&out, ns.slice(), " ");
-    };
-    if (name) |n| try append(&out, n, " ");
-    if (out.len == 0) return error.Invalid;
-    return .{ .serial = out, .name_only = !span and count == null and name != null };
-}
-fn implicit(line: GridLine) F!GridLine {
-    return if (line.name_only) line else .{ .serial = try V.one("auto") };
-}
-fn sameGrid(a: GridLine, b: GridLine) bool {
-    return std.mem.eql(u8, a.serial.slice(), b.serial.slice());
-}
-fn grid(raw: []const u8, name: []const u8, c: V.LengthContext) F!S {
-    if (!eq(name, "grid-row") and !eq(name, "grid-column") and !eq(name, "grid-area")) return (try gridLine(raw, c)).serial;
-    const count: usize = if (eq(name, "grid-area")) 4 else 2;
-    var spans: Span = .{ .raw = raw, .sep = '/' };
-    var comp: [4]GridLine = undefined;
-    var n: usize = 0;
-    while (try spans.next()) |part| {
-        if (n == count) return error.Invalid;
-        comp[n] = try gridLine(part, c);
-        n += 1;
-    }
-    if (n == 0) return error.Invalid;
-    if (count == 2) {
-        if (n == 1) comp[1] = try implicit(comp[0]);
-        var out = comp[0].serial;
-        if (!sameGrid(comp[1], try implicit(comp[0]))) try append(&out, comp[1].serial.slice(), " / ");
-        return out;
-    }
-    if (n < 2) comp[1] = try implicit(comp[0]);
-    if (n < 3) comp[2] = try implicit(comp[0]);
-    if (n < 4) comp[3] = try implicit(comp[1]);
-    var end: usize = 4;
-    if (sameGrid(comp[3], try implicit(comp[1]))) end = 3;
-    if (end == 3 and sameGrid(comp[2], try implicit(comp[0]))) end = 2;
-    if (end == 2 and sameGrid(comp[1], try implicit(comp[0]))) end = 1;
-    var out: S = .{};
-    for (comp[0..end]) |part| try append(&out, part.serial.slice(), " / ");
-    return out;
-}
 fn plainList(raw: []const u8, lexicon: []const u8, allow_custom: bool, exclusive: []const u8) F!S {
     var spans: Span = .{ .raw = raw, .sep = ',' };
     var n: usize = 0;
@@ -715,7 +651,7 @@ fn classNames(raw: []const u8, single: bool) F!S {
 }
 
 pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing_inline_px: ?f64) F!S {
-    if (std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "animation-name grid-template-areas hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings") == null) return error.Unsupported;
+    if (!V.gridPlacementName(name) and std.mem.indexOfScalar(u8, raw, '\\') != null and word(name, "animation-name grid-template-areas hyphenate-character font-language-override text-emphasis-style font-family font-feature-settings font-variation-settings") == null) return error.Unsupported;
     if (eq(name, "animation-iteration-count")) return V.animationIterationCount(raw, c);
     if (eq(name, "-webkit-line-clamp")) return intValue(raw, c, "none", 1);
     if (word(name, "grid-auto-columns grid-auto-rows") != null) return V.gridTrackValue(name, raw, c);
@@ -815,7 +751,7 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (eq(name, "ruby-overhang") and eq(raw, "none")) return V.one("spaces");
     for (enums) |p| if (eq(name, p.prop)) return V.one(word(raw, p.words) orelse return error.Unsupported);
     if (word(name, "overflow overflow-x overflow-y overflow-inline overflow-block") != null) return overflowValue(name, raw, "visible");
-    if (word(name, "grid-area grid-row grid-column grid-row-start grid-row-end grid-column-start grid-column-end") != null) return grid(raw, name, c);
+    if (V.gridPlacementName(name)) return V.gridPlacement(name, raw, c);
     if (word(name, "orphans widows column-count") != null) return intValue(raw, c, if (eq(name, "column-count")) "auto" else "", 1);
     if (eq(name, "reading-order")) return intValue(raw, c, "", -2147483648);
     if (eq(name, "flex-line-count")) return if (eq(raw, "auto")) error.Invalid else intValue(raw, c, "", 1);
@@ -843,9 +779,13 @@ pub fn compute(name: []const u8, raw: []const u8, c: V.LengthContext, containing
     if (word(name, "position-try position-try-fallbacks") != null) return V.positionTryValue(name, raw);
     if (eq(name, "dynamic-range-limit")) return V.dynamicRangeLimit(raw, c);
     if (eq(name, "aspect-ratio")) return ratio(raw, c);
+    if (word(name, "transition-timing-function animation-timing-function") != null) return V.easingList(raw, c);
+    if (eq(name, "tab-size")) return V.computedTabSize(raw, c);
+    if (eq(name, "flex")) return V.computedFlex(raw, c);
+    if (word(name, "max-width max-height max-inline-size max-block-size") != null) return V.computedMaxSize(name, raw, c);
     if (eq(name, "zoom")) {
         if (eq(raw, "normal")) return V.one("1");
-        const n = try V.alphaNumeric(raw, 0);
+        const n = try V.computedZoomFactor(raw, c);
         if (n < 0) return error.Invalid;
         return numberSerial(if (n == 0) 1 else n);
     }
