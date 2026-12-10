@@ -1,16 +1,18 @@
 //! Transaction-local sampler for simple named paused t=0 translations.
 const std = @import("std");
 const cascade = @import("cascade");
+const layers = @import("layer_plan.zig");
 const keyframes = @import("keyframes.zig");
 
 pub const Sink = struct {
     ctx: *anyopaque,
-    enroll: *const fn (*anyopaque, *const keyframes.Keyframes) (std.mem.Allocator.Error || keyframes.Error)!void,
+    enroll: *const fn (*anyopaque, *const keyframes.Keyframes, ?layers.Id) (std.mem.Allocator.Error || keyframes.Error)!void,
 };
 
 const Entry = struct {
     name: []const u8,
     initial: ?cascade.Translate.Value,
+    layer: ?layers.Id,
 };
 
 fn trim(raw: []const u8) []const u8 {
@@ -43,20 +45,25 @@ fn first(def: *const keyframes.Keyframes) ?cascade.Translate.Value {
 pub const Roster = struct {
     arena: std.mem.Allocator,
     entries: std.ArrayList(Entry) = .empty,
+    ranks: [layers.max_layers]u5 = @splat(0),
 
     pub fn sink(self: *Roster) Sink {
         return .{ .ctx = self, .enroll = enroll };
+    }
+
+    pub fn resolveLayers(self: *Roster, plan: *const layers.Plan) void {
+        self.ranks = plan.ranks();
     }
 
     pub fn sampler(self: *const Roster) cascade.InitialKeyframeSampler {
         return .{ .ctx = self, .transform = sample };
     }
 
-    fn enroll(raw: *anyopaque, def: *const keyframes.Keyframes) (std.mem.Allocator.Error || keyframes.Error)!void {
+    fn enroll(raw: *anyopaque, def: *const keyframes.Keyframes, layer: ?layers.Id) (std.mem.Allocator.Error || keyframes.Error)!void {
         const self: *Roster = @ptrCast(@alignCast(raw));
         for (self.entries.items) |*old| {
-            if (std.mem.eql(u8, old.name, def.name)) {
-                // The last applicable unlayered definition wins, even if
+            if (old.layer == layer and std.mem.eql(u8, old.name, def.name)) {
+                // The last applicable definition in the same layer wins, even if
                 // we cannot certify that last definition's effect.
                 old.initial = first(def);
                 return;
@@ -64,12 +71,21 @@ pub const Roster = struct {
         }
         if (self.entries.items.len == 256) return error.KeyframesLimit;
         const name = try self.arena.dupe(u8, def.name);
-        try self.entries.append(self.arena, .{ .name = name, .initial = first(def) });
+        try self.entries.append(self.arena, .{ .name = name, .initial = first(def), .layer = layer });
     }
 
     fn sample(raw: *const anyopaque, name: []const u8) ?cascade.Translate.Value {
         const self: *const Roster = @ptrCast(@alignCast(raw));
-        for (self.entries.items) |entry| if (std.mem.eql(u8, entry.name, name)) return entry.initial;
-        return null;
+        var winner: ?Entry = null;
+        var priority: usize = 0;
+        for (self.entries.items) |entry| {
+            if (!std.mem.eql(u8, entry.name, name)) continue;
+            const rank = if (entry.layer) |id| @as(usize, self.ranks[id]) else layers.max_layers;
+            if (winner != null and priority > rank) continue;
+            winner = entry;
+            priority = rank;
+        }
+        // A non-sampleable higher winner must not allow an older definition to run.
+        return if (winner) |entry| entry.initial else null;
     }
 };

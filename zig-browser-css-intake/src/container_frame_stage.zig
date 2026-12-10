@@ -43,14 +43,14 @@ pub const Stage = struct {
     margin_width_uses: usize = 0,
     fallback_small_width: ?u32 = null,
 
-    pub fn init(candidate: *const collector.Candidate, raw: []const u8, sheet: *const cascade.Program, generation: u32) !Stage {
+    pub noinline fn initInto(stage: *Stage, candidate: *const collector.Candidate, raw: []const u8, sheet: *const cascade.Program, generation: u32) !void {
         if (generation == 0 or candidate.generation != generation or sheet.has_generated or
             sheet.count != candidate.compiled_rule_count or candidate.guards.len > cascade.max_rules)
             return error.UnprovenContainerFrame;
         const bound = try candidate.source_plan.bind(raw);
         var hash: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(candidate.compiler_input, &hash, .{});
-        var stage: Stage = .{ .generation = generation, .count = candidate.guards.len, .compiler_sha256 = std.fmt.bytesToHex(hash, .lower) };
+        stage.* = .{ .generation = generation, .count = candidate.guards.len, .compiler_sha256 = std.fmt.bytesToHex(hash, .lower) };
         var previous: ?usize = null;
         var initialized_queries: std.StaticBitSet(raw_plan.max_marks) = .empty;
         for (candidate.guards, stage.rules[0..stage.count]) |guard, *slot| {
@@ -73,16 +73,16 @@ pub const Stage = struct {
             }
             slot.* = .{ .identity = id, .scopes = exact_scopes };
         }
-        return stage;
+        
     }
 
-    pub fn initLinked(plan: *const linked.Plan, offsets: []const certified.RetainedOffset, compiler: []const u8, sheet: *const cascade.Program, generation: u32) !Stage {
+    pub noinline fn initLinkedInto(result: *Stage, plan: *const linked.Plan, offsets: []const certified.RetainedOffset, compiler: []const u8, sheet: *const cascade.Program, generation: u32) !void {
         if (generation == 0 or sheet.has_generated or offsets.len != plan.marks.items.len or plan.curr != null)
             return error.UnprovenContainerFrame;
         var h: std.crypto.hash.sha2.Sha256 = .init(.{});
         h.update("linked-container-snapshot/v1");
         h.update(compiler);
-        var result: Stage = .{ .generation = generation, .count = 0, .compiler_sha256 = undefined };
+        result.* = .{ .generation = generation, .count = 0, .compiler_sha256 = undefined };
         var previous: ?usize = null;
         var query_count: usize = 0;
         for (plan.marks.items, offsets) |guard, mapped| {
@@ -129,7 +129,7 @@ pub const Stage = struct {
         var compiler_digest: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(compiler, &compiler_digest, .{});
         result.compiler_sha256 = std.fmt.bytesToHex(compiler_digest, .lower);
-        return result;
+        
     }
 
     pub fn entries(self: *const Stage) []const Host {

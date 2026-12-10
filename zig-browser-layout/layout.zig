@@ -5,6 +5,7 @@ pub const AutoTable = @import("auto_table.zig");
 pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
+pub const GridReplacedFlex = @import("grid_replaced_flex.zig").Fit;
 const subgrid_scene = @import("grid_subgrid_scene.zig");
 pub const GridItemAlignment = enum { stretch, start, center, end };
 pub const GridTemplate = struct {
@@ -509,6 +510,7 @@ pub const Block = struct {
     owned_grid_flow_leaf: bool = false,
     /// Transaction-internal compact replay; never supplied by intake.
     grid_flow_contents: []const Block = &.{},
+    grid_replaced_flex: ?GridReplacedFlex = null,
     grid_intrinsic_row_leaf: bool = false,
     allow_visible_text_overflow: bool = false,
     /// This static block subtree has no clearance, anonymous leading
@@ -2784,10 +2786,12 @@ fn solveMeasuredMinContentRows(tracks: []grid.Track, available: ?u32, gap: u32, 
             child.inline_grid_line != null or child.replaced_line != null or child.clipped_initial_indent != null or
             child.margin.top != 0 or child.margin.bottom != 0 or
             child.percent_margin.top != 0 or child.percent_margin.bottom != 0 or
-            (child.content_height == null and !child.grid_intrinsic_row_leaf and child.grid_flow_contents.len == 0))
+            (child.content_height == null and !child.grid_intrinsic_row_leaf and child.grid_flow_contents.len == 0 and child.grid_replaced_flex == null))
             return error.UnsupportedGridScope;
         contributions[i] = if (child.grid_flow_contents.len != 0)
             try ownedGridFlowContribution(child.grid_flow_contents, gridAreaInlineWidth(columns, cell.column, item.column_span), opt)
+        else if (child.grid_replaced_flex) |stage|
+            (stage.measure(gridAreaInlineWidth(columns, cell.column, item.column_span)) catch return error.UnsupportedGridScope).natural_block_64
         else if (child.content_height == null and child.text.len != 0)
             try gridNaturalBlockContribution(child, gridAreaInlineWidth(columns, cell.column, item.column_span), opt)
         else
@@ -2862,6 +2866,8 @@ fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch:
             }
             const base = if (!inline_axis and child.grid_flow_contents.len != 0)
                 try ownedGridFlowContribution(child.grid_flow_contents, gridAreaInlineWidth(completed_inline, cell.column, item.column_span), opt)
+            else if (!inline_axis and child.grid_replaced_flex != null)
+                (child.grid_replaced_flex.?.measure(gridAreaInlineWidth(completed_inline, cell.column, item.column_span)) catch return error.UnsupportedGridScope).natural_block_64
             else if (!inline_axis and child.content_height == null and child.text.len != 0)
                 try gridNaturalBlockContribution(child, gridAreaInlineWidth(completed_inline, cell.column, item.column_span), opt)
             else
@@ -3040,7 +3046,7 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
         return error.UnsupportedGridScope;
     for (areas, 0..) |slot, i| {
         const area = slot.area;
-        const owned_flow = children[i].grid_flow_contents.len != 0;
+        const owned_flow = children[i].grid_flow_contents.len != 0 or children[i].grid_replaced_flex != null;
         if ((!owned_flow and area.height % subpixels_per_px != 0) or area.width == 0 or
             ((area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) and !owned_flow and !fractionalGridPaintLeaf(children[i]) and
                 !(columns_axis.pinned_equal_flex_rounding and definiteEndSnapshotLeaf(children[i]))))
@@ -3320,6 +3326,22 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
         const grid_item_inline_center = grid_inline == .center;
         const grid_item_inline_end = grid_inline == .end;
         const grid_item_block_center = grid_block == .center;
+        const replaced_flex: ?GridReplacedFlex.Use = if (block.grid_replaced_flex) |fit| solved: {
+            const area = grid_area orelse return error.UnsupportedGridScope;
+            if (grid_inline != .stretch or grid_block != .stretch or !block.flex_item or block.kind != .text or
+                block.text.len != 0 or block.font != null or block.grid_template != null or block.flex_row != null or
+                block.grid_flow_contents.len != 0 or block.columns != null or block.rtl_containing or
+                block.content_width != null or block.content_height != null or block.relative_height != null or
+                block.relative_width != null or block.fractional_width != null or block.intrinsic_width != null or
+                block.aspect_ratio != null or block.min_width != null or block.max_width != null or
+                block.min_height != null or block.max_height != null or block.flow_parent != null or block.replaced_line != null or
+                block.replaced_block_height_64 != null or block.inline_grid_line != null or block.stretch.any() or
+                block.percent_padding.any() or block.border_width != 0 or block.border_edges != null or
+                !std.meta.eql(block.padding orelse Insets{}, Insets{}) or !std.meta.eql(block.margin, Margins{}) or
+                !std.meta.eql(block.percent_margin, Margins{}) or !std.meta.eql(block.auto_margin, AutoMargins{}))
+                return error.UnsupportedGridScope;
+            break :solved fit.stretch(area.width, area.height) catch return error.UnsupportedGridScope;
+        } else null;
         if (grid_item_inline_end) {
             // The area provides the anchor, not the width. Do not invent
             // an auto fit-content size or a direction-dependent position.
@@ -3435,7 +3457,10 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             model.content_width = inner / subpixels_per_px;
             model.inline_px64 = inner;
         }
-        if (grid_area) |area| {
+        if (replaced_flex) |used| {
+            model.content_width = used.inline_64 / subpixels_per_px;
+            model.inline_px64 = used.inline_64;
+        } else if (grid_area) |area| {
             if (area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) {
                 const measured_end = parent_grid_template.?.pinned_equal_flex_rounding and definiteEndSnapshotLeaf(block);
                 if (prepared[container.?].inline_offset_px64 != 0) return error.UnsupportedFractionalTrack;
@@ -3629,6 +3654,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             box_height_64 = try prepareGrid(template, model, blocks[i + 1 .. end], grid_areas[i + 1 .. end], local);
         }
         if (atomic_line) |line| if (count != 1 or box_height_64 != line.block_size) return error.UnsupportedGridScope;
+        if (replaced_flex) |used| box_height_64 = used.block_64;
         if (block.blockified_grid_text and (grid_area == null or count != 1))
             return error.UnsupportedGridScope;
         if (grid_item_at_start and block.text.len != 0 and count != 1)
@@ -3675,7 +3701,7 @@ fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_b
             const inline_size = model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px;
             if (((grid_item_inline_center or grid_item_inline_end) and inline_size > area.width) or
                 (grid_item_block_center and box_height_64 > area.height)) return error.UnsupportedGridScope;
-            const inline_shift = if (grid_item_inline_end) area.width - inline_size else
+            const inline_shift = if (replaced_flex) |used| used.margin_start_64 else if (grid_item_inline_end) area.width - inline_size else
                 if (grid_item_inline_center) (area.width - inline_size) / 2 else 0;
             const block_shift = if (grid_item_block_center) (area.height - box_height_64) / 2 else 0;
             if ((grid_item_inline_center and (area.width - inline_size) % 2 != 0) or
@@ -6915,4 +6941,22 @@ test "owned Grid flow uses its parent strut and a complete distinct inline font 
     blocks[2].owned_grid_flow_leaf = false;
     try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &lines));
     try std.testing.expectEqualDeep(stable, boxes);
+}
+
+test "Grid-owned replaced flex auto margin and stretch use the solved area" {
+    const cols = [_]grid.Track{ .{ .fixed = .{ .px_64 = 12 * 64 } }, .{ .fixed = .{ .px_64 = 100 * 64 + 32 } } };
+    const rows = [_]grid.Track{.{ .fixed = .{ .px_64 = 130 * 64 + 16 } }};
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .grid_template = .{ .columns = &cols, .rows = &rows } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_item = .{ .authored = .{ .column_start = .{ .positive = 2 } } }, .grid_replaced_flex = .{ .max_inline_64 = 80 * 64, .ratio_inline = 8, .ratio_block = 9 } },
+    };
+    const opt: Options = .{ .width = 150, .height = 200, .gap = 0, .padding = 0, .outer = 0, .margin_collapse = .{} };
+    var boxes: [2]Box = undefined;
+    _ = try layout(&blocks, opt, &boxes, &.{});
+    try std.testing.expectEqual(HorizontalGeometry{ .x_px64 = 32 * 64 + 32, .width_px64 = 80 * 64, .content_px64 = 80 * 64 }, boxes[1].horizontal.?);
+    try std.testing.expectEqual(@as(u32, 130 * 64 + 16), boxes[1].precise.?.height_64);
+    const before = boxes;
+    blocks[1].grid_block_self = .center;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
+    try std.testing.expectEqualDeep(before, boxes);
 }

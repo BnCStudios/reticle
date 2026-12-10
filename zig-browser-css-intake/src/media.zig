@@ -454,6 +454,7 @@ pub const CaptureFaceSink = struct {
     enroll: *const fn (*anyopaque, []const u8) bool,
     prepare: ?*const fn (*anyopaque, []const u8, []const []const u8) bool = null,
     complete: ?*const fn (*anyopaque) bool = null,
+    broad_class_inventory: bool = false,
 };
 /// Optional only in a fixed scripts-off capture whose host has the full
 /// immutable element class inventory. False proves this exact ASCII name
@@ -1021,6 +1022,17 @@ fn group(
                 rest = trim(rest[end + 1 ..]);
                 continue;
             }
+            if (eq(kind, "-moz-document")) {
+                // Chromium 158 never exposes this Mozilla-only rule to its
+                // author CSSOM. Ignore its syntactically balanced payload,
+                // not known CSS conditionals or unrelated at-rules.
+                const opts = if (evaluate) |probe| probe.options() else FeatureProjection{};
+                if (!opts.scripts_off or opts.reference_runtime != .chromium_158_linux_headless_stock or
+                    opts.linked_guard_sink == null or kind.ptr != rest[1..].ptr)
+                    return error.UnsupportedAtRule;
+                rest = trim(rest[end + 1 ..]);
+                continue;
+            }
             if (eq(kind, "counter-style")) {
                 const probe = evaluate orelse return error.UnsupportedAtRule;
                 const sink = probe.options().linked_guard_sink orelse return error.UnsupportedAtRule;
@@ -1053,15 +1065,21 @@ fn group(
                 continue;
             }
             if (eq(kind, "keyframes")) {
-                // @keyframes definitions have distinct layer order rules; this
-                // author declaration projection does not model layered ones.
-                if (active and layer_context != null and layer_context.?.parent != null) return error.UnsupportedAtRule;
+                const opts = if (evaluate) |probe| probe.options() else FeatureProjection{};
+                const enclosing_layer = if (layer_context) |ctx| ctx.parent else null;
+                if (active and enclosing_layer != null and
+                    (opts.linked_guard_sink == null or opts.initial_keyframes == null))
+                    return error.UnsupportedAtRule;
+                // This one-shot roster has no conditional animation-name
+                // scope tied to per-element guarded layout.
+                if (active and layer_context != null and layer_context.?.guard_count != 0)
+                    return error.UnprovedLinkedContainer;
                 // Named definitions are not declarations in the ordinary
                 // cascade. Retain active definitions only for the fixed initial
                 // sampler. Other profiles still only validate the structure.
                 const parsed = try keyframes.parse(rule, rest[open + 1 .. end]);
                 if (active) if (if (evaluate) |probe| probe.options().initial_keyframes else null) |sink|
-                    try sink.enroll(sink.ctx, &parsed);
+                    try sink.enroll(sink.ctx, &parsed, enclosing_layer);
                 rest = trim(rest[end + 1 ..]);
                 continue;
             }

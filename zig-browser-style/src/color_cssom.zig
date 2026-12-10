@@ -1630,3 +1630,58 @@ test "light-dark is a computed color, not a serialized paint substitute" {
     try std.testing.expectEqual(@as(?[3]u8, null), paintFunctionWithContext("light-dark(green, nonsense)", .{ .scheme = .light }));
     try std.testing.expectEqual(@as(?[3]u8, null), paintFunctionWithContext("light-dark(green, blue)", .{}));
 }
+
+// Device paint, not CSSOM serialization: retain extended RGB and fractional
+// alpha until the exact target and prior paint sample have been bound.
+pub const OpaqueSdrSourceOver = struct {
+    extended_srgb: [3]f64,
+    alpha: f64,
+
+    pub fn sample(self: OpaqueSdrSourceOver, backdrop: [3]u8, coverage: u16) ?[3]u8 {
+        if (!std.math.isFinite(self.alpha) or self.alpha < 0 or self.alpha > 1) return null;
+        const weight = @as(f32, @floatCast(self.alpha)) * (@as(f32, @floatFromInt(coverage)) / 65535);
+        var out: [3]u8 = undefined;
+        for (self.extended_srgb, backdrop, &out) |source, dest, *pixel| {
+            if (!std.math.isFinite(source)) return null;
+            // Destination is the named opaque device; CSS extended ink
+            // remains high precision through premultiplication. Premultiplied
+            // device channels saturate before blending and rounding once.
+            const previous: f32 = @floatFromInt(dest);
+            pixel.* = @intFromFloat(@round(std.math.clamp(previous * (1 - weight) + 255 * std.math.clamp(@as(f32,@floatCast(source)) * weight, 0, 1), 0, 255)));
+        }
+        return out;
+    }
+};
+
+pub fn resolveOpaqueSdrSourceOver(raw: []const u8, context: Context) ?OpaqueSdrSourceOver {
+    const value = parseData(raw, context, 0) catch return null;
+    const alpha = value.value.a orelse return null;
+    if (!std.math.isFinite(alpha) or alpha < 0 or alpha > 1) return null;
+    if (alpha == 0) return .{ .extended_srgb = @splat(0), .alpha = 0 };
+    for (value.value.channels) |c| if (c == null) return null;
+    const converted = value.convert(.{ .rgb = .srgb }, false) catch return null;
+    var result: OpaqueSdrSourceOver = .{ .extended_srgb = undefined, .alpha = alpha };
+    for (converted.value.channels, &result.extended_srgb) |c, *channel| {
+        channel.* = c orelse return null;
+        if (!std.math.isFinite(channel.*) or @abs(channel.*) > 16) return null;
+    }
+    return result;
+}
+
+test "typed background source over keeps fractional alpha and actual opaque samples" {
+    const bg = resolveOpaqueSdrSourceOver("color-mix(in oklab, lab(70.687% -23.6078 -45.9483) 10%, transparent)", .{}).?;
+    try std.testing.expect(bg.extended_srgb[2] > 1);
+    try std.testing.expectEqual(@as([3]u8, .{ 0, 19, 26 }), bg.sample(.{ 0, 0, 0 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 230, 248, 255 }), bg.sample(.{ 255, 255, 255 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 15, 57, 106 }), bg.sample(.{ 17, 43, 89 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 32, 55, 76 }), bg.sample(.{ 36, 40, 56 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 0, 248, 255 }), bg.sample(.{ 0, 255, 255 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 230, 19, 255 }), bg.sample(.{ 255, 0, 255 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 215, 176, 90 }), bg.sample(.{ 239, 175, 71 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 114, 133, 140 }), bg.sample(.{ 127, 127, 127 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 1, 21, 28 }), bg.sample(.{ 1, 2, 3 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 221, 244, 253 }), bg.sample(.{ 245, 250, 253 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{ 18, 109, 42 }), bg.sample(.{ 20, 100, 18 }, 65535).?);
+    try std.testing.expectEqual(@as([3]u8, .{12,34,56}), bg.sample(.{12,34,56},0).?);
+    try std.testing.expectEqual(@as(?[3]u8,null), (OpaqueSdrSourceOver{.alpha=1.1,.extended_srgb=@splat(0)}).sample(@splat(0),65535));
+}

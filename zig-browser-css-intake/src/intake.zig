@@ -886,6 +886,7 @@ fn indexElements(
     xml_names: bool,
     archive_allocator: ?std.mem.Allocator,
     react_metadata: bool,
+    broad_classes: bool,
 ) !void {
     @memset(indexes, .{});
     @memset(previous_element, null);
@@ -907,7 +908,7 @@ fn indexElements(
         while (tokens.next()) |token| {
             if (n == class_slots.len) {
                 const archive = archive_allocator orelse return error.ElementLimit;
-                const max_classes: usize = if (react_metadata) cascade.max_react_archive_classes else cascade.max_archive_classes;
+                const max_classes: usize = cascade.elementClassLimit(true, react_metadata, broad_classes);
                 if (n == max_classes) return error.ElementLimit;
                 const overflow = try archive.alloc([]const u8, max_classes);
                 @memcpy(overflow[0..n], class_slots);
@@ -946,6 +947,7 @@ fn indexElements(
             .classes = class_slots[0..n],
             .archive_attribute_budget = archive_allocator != null,
             .react_archive_metadata = react_metadata,
+            .broad_class_inventory = broad_classes,
             .react_archive_svg_path = react_metadata and archivedSvgPath(doc, i),
             .attributes = attributes.storage[start..attributes.used],
             .root = implied_shell == .none and (if (node.parent) |p| doc.nodes[p].kind != .element and first_child else true),
@@ -1633,6 +1635,8 @@ const Plan = struct {
     navigation_href: ?[]const u8 = null,
     clipped_action_name: ?[]const u8 = null,
     svg_picture: ?*const svg_shapes.Picture = null,
+    owned_grid_replaced_flex: bool = false,
+    grid_replaced_svg: ?struct { source: u16, fit: layout.GridReplacedFlex } = null,
     replaced_block_size: ?html_image.Size = null,
     terminal_block_height_64: ?u32 = null,
     inline_svg_child: ?usize = null,
@@ -1641,6 +1645,7 @@ const Plan = struct {
     anonymous_flex_text: bool = false,
     solitary_inline_grid: bool = false,
     blockified_grid_text: bool = false,
+    owned_marker_free_list: bool = false,
     blockified_legacy_inline_atomic: bool = false,
     grid_item_at_start: bool = false,
     clipped_initial_indent: ?i32 = null,
@@ -2116,6 +2121,22 @@ fn resolveMargin(value: ?cascade.MarginLength, fallback: i32, containing_width: 
             break :blk @intCast(used);
         },
     };
+}
+
+fn ordinaryFixedPaintOwner(doc: dom.Document, source: ?u16, owner: *const Plan, allow_unshifted_relative: bool) bool {
+    const parent = source orelse return false;
+    const style = owner.style;
+    return owner.id == parent + 1 and normalBlockTag(doc.nodes[parent].value) and
+        !owner.block and owner.navigation_href == null and !owner.anonymous_body and !owner.generated and
+        owner.grid_template == null and owner.flex_row == null and !owner.flex_item and owner.columns == null and
+        !owner.flow_root and !owner.paint_containment and owner.svg_picture == null and owner.grid_replaced_svg == null and
+        ((style.position orelse .static) == .static or (allow_unshifted_relative and style.position == .relative and
+            isAutoPositionInset(style.top) and isAutoPositionInset(style.right) and
+            isAutoPositionInset(style.bottom) and isAutoPositionInset(style.left))) and
+        (style.display orelse .block) == .block and
+        (style.float orelse .none) == .none and style.z_index == null and style.isolation != .isolate and
+        (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible and
+        !hasPhysicalBorder(style) and !style.hasCornerPaint() and fixedSubtreeStyle(style);
 }
 
 fn normalBlockTag(tag: []const u8) bool {
@@ -5039,13 +5060,13 @@ fn initialFocusAbsent(prefs: Preferences, source: []const u8) bool {
 /// source identity. This proof is only the passive 1px pattern. The span
 /// remains in all selector/attribute/text indexes; the snapshot does not
 /// publish accessibility or keyboard geometry for that clipped box.
-fn passiveEmptyClip(style: cascade.Style, tag: []const u8, fixed_stock: bool, archive_headings: bool) bool {
-    const passive_tag = isAny(tag, &.{ "span", "div", "p" }) or
+fn passiveEmptyClip(style: cascade.Style, tag: []const u8, fixed_stock: bool, archive_headings: bool, owned_void_rule: bool) bool {
+    const passive_tag = owned_void_rule or isAny(tag, &.{ "span", "div", "p" }) or
         (archive_headings and clipTag(style.clip_path) == .empty_border_box and isAny(tag, &.{ "h1", "h2", "h3", "h4", "h5", "h6" }));
     if (!fixed_stock or !passive_tag or style.position != .absolute or
         style.width == null or style.width.? != .px or style.width.?.px != 1 or
         fixedHeight(style.height) != 1 or style.overflow_x != .hidden or style.overflow_y != .hidden or
-        style.white_space != .nowrap or style.hasCornerPaint() or hasTranslation(style) or
+        (!owned_void_rule and style.white_space != .nowrap) or style.hasCornerPaint() or hasTranslation(style) or
         !isAutoPositionInset(style.top) or !isAutoPositionInset(style.bottom) or
         !isAutoPositionInset(style.left) or !isAutoPositionInset(style.right) or
         style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
@@ -5714,7 +5735,7 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
         if (child.style.display == .none) continue;
         if (gp.active() or gp.first_letter != null) return error.UnsupportedFixedIntrinsicContent;
         if ((child.style.clip == .empty_rect or clipTag(child.style.clip_path) == .empty_border_box) and
-            passiveEmptyClip(child.style, node.value, true, false))
+            passiveEmptyClip(child.style, node.value, true, false, false))
         {
             for (indexes[j].element.?.attributes) |attr|
                 if (isAny(attr.name, &.{ "contenteditable", "tabindex", "role" })) return error.UnsupportedClipInteraction;
@@ -5787,7 +5808,6 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
 }
 
 fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, attrs: ?[]const TreeAttrs, options: layout.Options, prefs: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, out: *Frame) !void {
-    var inline_css: [cascade.max_source]u8 = undefined;
     // Linked bytes can already have passed a larger, explicit source
     // admission bound. Keep that compiler scratch out of the call stack;
     // do not grow the compiled cascade's independent shape limits.
@@ -5795,9 +5815,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (receipt == null or loader == null or !prefs.capture_sheet_budget) return error.UnsupportedStylesheetPolicy;
         break :limit expanded_capture_css_byte_limit;
     } else if (receipt != null) certified_stylesheet_byte_limit else stylesheet_byte_limit;
-    const linked_css = if (loader != null) try allocator.alloc(u8, linked_limit) else null;
-    defer if (linked_css) |owned| allocator.free(owned);
-    const css = linked_css orelse &inline_css;
+    const css = try allocator.alloc(u8, if (loader != null) linked_limit else cascade.max_source);
+    defer allocator.free(css);
     // DOM scratch scales with this document, not maximum admission.
     const ignored = try allocator.alloc(bool, doc.nodes.len);
     defer allocator.free(ignored);
@@ -5867,7 +5886,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const react_metadata = authenticated_archive and reactMetadataIdentity(source);
     var archive_classes: std.heap.ArenaAllocator = .init(allocator);
     defer archive_classes.deinit();
-    try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell, prefs.recovered_static_xhtml, if (authenticated_archive) archive_classes.allocator() else null, react_metadata);
+    const broad_classes = authenticated_archive and prefs.capture_faces.?.broad_class_inventory;
+    try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell, prefs.recovered_static_xhtml, if (authenticated_archive) archive_classes.allocator() else null, react_metadata, broad_classes);
     const fixed_stock_interaction = receipt != null and attrs == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
         prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
@@ -5925,15 +5945,44 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         };
     }
+    var page_scheme: [cascade.ColorScheme.max_items]cascade.ColorScheme.Scheme = undefined;
+    var page_scheme_count: usize = 0;
     if (receipt) |trace| {
         for (doc.nodes, indexes) |node, entry| {
             if (node.kind != .element or !dom.eq(node.value, "meta")) continue;
+            var content: ?[]const u8 = null;
+            var has_scheme_name = false;
             for (entry.element.?.attributes) |attr| {
-                if (!dom.eq(attr.name, "name")) continue;
-                if (!dom.eq(attr.value, "color-scheme")) break;
+                if (dom.eq(attr.name, "name") and dom.eq(attr.value, "color-scheme")) has_scheme_name = true;
+                if (dom.eq(attr.name, "content") and content == null) content = attr.value;
+            }
+            if (!has_scheme_name) continue;
+            const head = if (node.parent) |index| doc.nodes[index] else null;
+            const valid_scope = linked_plan != null and initialFocusAbsent(prefs, source) and implied_shell == .none and
+                head != null and dom.eq(head.?.value, "head") and head.?.parent != null and
+                dom.eq(doc.nodes[head.?.parent.?].value, "html");
+            if (!valid_scope) {
                 trace.blocked = .{ .rule = .{ .index = 0, .offset = 0 }, .reason = "MetaColorSchemeUnproven" };
                 return error.UncertifiedStylesheet;
             }
+            const raw = content orelse continue;
+            // Only unambiguous literal tokens. This scanner cannot certify
+            // independently encoded attribute content in this profile.
+            if (std.mem.indexOfAny(u8, raw, "&\\") != null) return error.UnprovedMetaColorScheme;
+            const parsed = cascade.ColorScheme.parse(raw) catch |err| switch (err) {
+                error.InvalidSyntax => continue,
+                else => return error.UnprovedMetaColorScheme,
+            };
+            for (parsed.list()) |item| switch (item) {
+                .known => |scheme| {
+                    page_scheme[page_scheme_count] = scheme;
+                    page_scheme_count += 1;
+                },
+                .custom => {},
+            };
+            // Normal and custom-only values are valid and stop processing
+            // even though they advertise no usable concrete scheme.
+            break;
         }
     }
     const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, &registrations, if (initial_keyframes) &animation_roster else null, null, null) else raw_len;
@@ -6251,6 +6300,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             receipt.?.source_sha256 = std.fmt.bytesToHex(h.finalResult(), .lower);
         }
     };
+    if (initial_keyframes and linked_plan != null) animation_roster.resolveLayers(&layer_plan);
     sheet.initial_keyframes = if (initial_keyframes) animation_roster.sampler() else null;
     if (receipt) |trace| if (sheet.registrations.len != 0) {
         var hash: std.crypto.hash.sha2.Sha256 = .init(.{});
@@ -6315,6 +6365,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .{ .width = options.width, .height = options.height, .small = .{ .width = options.width, .height = options.height } }
     else
         .{ .width = options.width, .height = options.height };
+    sheet.color_scheme_options.page_supported = page_scheme[0..page_scheme_count];
     sheet.color_scheme_options.preferred = switch (prefs.color) {
         .light => .light,
         .dark => .dark,
@@ -6347,13 +6398,22 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     defer allocator.destroy(next);
     next.* = .{};
     if (receipt) |trace| next.certification = trace.*;
-    var container_stage: ?stages.Stage = if (candidate) |compiled| initialized: {
+    // The two opt-in paths share a bounded render-transaction allocation.
+    // Do not reserve the inactive stage or branch temporaries on every stack.
+    const container_stage: ?*stages.Stage = if (candidate) |*compiled| initialized: {
         if (implied_shell != .none and compiled.original_guard_candidates != 0) return error.UnprovenContainerFrame;
-        break :initialized try stages.Stage.init(&compiled, container_source.?, sheet, prefs.authored_container_generation.?);
+        const stage = try allocator.create(stages.Stage);
+        errdefer allocator.destroy(stage);
+        try stages.Stage.initInto(stage, compiled, container_source.?, sheet, prefs.authored_container_generation.?);
+        break :initialized stage;
     } else if (linked_plan) |*plan| linked: {
         if (implied_shell != .none) return error.UnprovedLinkedContainer;
-        break :linked try stages.Stage.initLinked(plan, linked_offsets.?, compiler_source, sheet, prefs.linked_container_generation.?);
+        const stage = try allocator.create(stages.Stage);
+        errdefer allocator.destroy(stage);
+        try stages.Stage.initLinkedInto(stage, plan, linked_offsets.?, compiler_source, sheet, prefs.linked_container_generation.?);
+        break :linked stage;
     } else null;
+    defer if (container_stage) |stage| allocator.destroy(stage);
     if (container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
         try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
     {
@@ -6497,7 +6557,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 // host. Its contents remain disconnected, but the resulting
                 // visible host box is outside this bounded admission path.
                 var generated: GeneratedBoxes = .{};
-                const host = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |*sizing| sizing else null);
+                const host = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |sizing| sizing else null);
                 if ((host.style.display orelse .none) != .none or generated.active())
                     return blockDocumentScope(receipt.?);
             }
@@ -6508,7 +6568,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 // shortcut. Styles or content that establish real paint or
                 // layout keep this fixed frame uncertified.
                 var generated: GeneratedBoxes = .{};
-                const fallback = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |*sizing| sizing else null);
+                const fallback = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |sizing| sizing else null);
                 if (container_stage != null or flex_item or grid_item or !emptyCanvasFallback(doc, i, fallback.style, generated))
                     return error.UnsupportedCanvasFallbackScope;
                 state.hidden = true;
@@ -6540,7 +6600,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (dom.eq(attr.name, "xml:lang")) state.english_default_latin = false;
                 }
                 var generated: GeneratedBoxes = .{};
-                var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |*sizing| sizing else null);
+                var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |sizing| sizing else null);
                 if (computed.style.backdrop_filter) |filter| if (filter != .none and computed.style.display != .none) {
                     // Keep the authored effect and record its source owner.
                     // Descendant containing-block and cross-context paint
@@ -6671,7 +6731,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     (!fixed_stock_interaction or (style.position orelse cascade.Position.static) != .absolute))
                     return error.UnsupportedClipPathGeometry;
                 if ((style.clip == .empty_rect or empty_clip_path) and (style.position orelse cascade.Position.static).outOfFlow() and !node_attrs.hidden and style.display != .none) {
-                    if (!passiveEmptyClip(style, tag, fixed_stock_interaction, authenticated_archive) or generated.active() or
+                    // A retained HTML HR has its own DOM semantics, but
+                    // the owner's proved absolute 1px, fully clipped
+                    // separator has no line boxes or action geometry.
+                    const owned_void_rule = if (state.owner) |owner| scoped: {
+                        const parent = node.parent orelse break :scoped false;
+                        break :scoped style.clip == .empty_rect and dom.eq(tag, "hr") and plans[owner].id == parent + 1 and
+                            plans[owner].orthogonal_overlay != null and element.attributes.len == 0 and
+                            (i + 1 == doc.nodes.len or doc.nodes[i + 1].parent != @as(u16, @intCast(i)));
+                    } else false;
+                    if (!passiveEmptyClip(style, tag, fixed_stock_interaction, authenticated_archive, owned_void_rule) or generated.active() or
                         generated.first_letter != null or container_stage != null)
                         return error.UnsupportedClipGeometry;
                     for (element.attributes) |attribute|
@@ -6699,7 +6768,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     states[i] = state;
                     continue;
                 }
-                const measured_parent = if (container_stage) |*sizing| host: {
+                const measured_parent = if (container_stage) |sizing| host: {
                     const raw_parent = node.parent orelse break :host null;
                     const owner = state.owner orelse break :host null;
                     const candidate_host = sizing.sourceHost(raw_parent) orelse break :host null;
@@ -6806,7 +6875,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         paddingPixels(style.padding_bottom) == null or paddingPixels(style.padding_left) == null or
                         !authorButtonPaintProven(style, tag, true))
                         break :scoped false;
-                    const sizing = if (container_stage) |*active| active else break :scoped false;
+                    const sizing = if (container_stage) |active| active else break :scoped false;
                     const parent = node.parent orelse break :scoped false;
                     const host = sizing.sourceHost(parent) orelse break :scoped false;
                     const owner = state.owner orelse break :scoped false;
@@ -7383,8 +7452,32 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             break :auto_margin false;
                         break :auto_margin true;
                     };
+                    const grid_replaced_host = eligible: {
+                        const parent = grid_parent orelse break :eligible false;
+                        const stable_auto = style.width == null and !marginIsAuto(style.margin_left) and
+                            (style.margin_left == null or cascade.MarginLength.isZero(style.margin_left.?));
+                        const fitted_end = style.width != null and style.width.? == .fit_content and marginIsAuto(style.margin_left);
+                        if (!stable_auto and !fitted_end) break :eligible false;
+                        if (!fixed_stock_interaction or !standards_body or receipt == null or prefs.navigation_links or
+                            !is_flex or is_grid or !flex_item or position != .static or !normalBlockTag(tag) or
+                            node.parent == null or plans[parent].id != node.parent.? + 1 or !plans[parent].owned_zero_offset_grid or
+                            !fixedSubtreeStyle(style) or generated.active() or generated.first_letter != null or
+                            generated_scope_count != 0 or style.z_index != null or style.hasCornerPaint() or hasPhysicalBorder(style) or
+                            style.background_color != null or style.min_width != null or style.max_width != null or
+                            style.height != null or style.min_height != null or style.max_height != null or style.aspect_ratio != null or
+                            marginIsNegative(style.margin_right) or
+                            (style.margin_right != null and style.margin_right.? != .px) or (style.margin_right != null and style.margin_right.?.px != 0) or
+                            hasVerticalMargin(style) or marginIsAuto(style.margin_top) or marginIsAuto(style.margin_bottom) or !zeroIntrinsicPadding(style) or
+                            (style.flex_direction orelse .row) != .row or (style.flex_wrap orelse .nowrap) != .nowrap or
+                            style.justify_content != .center or style.align_content != .center or
+                            (style.align_items != null and style.align_items != .normal and style.align_items != .stretch) or
+                            (style.row_gap orelse 0) != 0 or style.flexGridColumnGap() != 0 or
+                            overflow_x != .visible or overflow_y != .visible or is_float or clear or is_flow_root)
+                            break :eligible false;
+                        break :eligible true;
+                    };
                     if (complexMargin(style) and (!standards_body or unproved_direction or
-                        button or (flex_item and !flex_auto_margin and !flex_auto_block)))
+                        button or (flex_item and !flex_auto_margin and !flex_auto_block and !grid_replaced_host)))
                         return error.UnsupportedMarginContainingBlock;
                     const flex_ratio = preferredAspectRatio(style) != null and flex_item and !grid_item;
                     const abs_ratio = preferredAspectRatio(style) != null and position == .absolute and
@@ -7430,9 +7523,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (generated.after) |after| if (clipTag(after.clip_path) == .polygon) return error.UnsupportedClipPathGeometry;
                         const before = generated.before orelse break :isolated null;
                         if (clipTag(before.clip_path) != .polygon) break :isolated null;
+                        const ordinary_parent = if (state.owner) |owner| ordinaryFixedPaintOwner(doc, node.parent, &plans[owner], false) else true;
                         const proof = fixed_stock_interaction and fixed_capture_attributes and standards_body and
                             receipt != null and !flex_item and !is_flex and !is_multicol and !is_float and
-                            !closed_select and state.owner == null and generated.first_letter == null and generated.after == null and
+                            !closed_select and ordinary_parent and generated.first_letter == null and generated.after == null and
                             options.gap == 0 and options.padding == 0 and dom.eq(tag, "div");
                         const overlay = try polygonOverlayCandidate(before, style, proof);
                         // Isolated decoration has no competing children.
@@ -7860,7 +7954,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         !hiddenVisibility(style) and !style.hasCornerPaint() and !hasTranslation(style) and style.box_shadow == null and
                         (if (style.grid_template_columns) |tracks| tracks.subgrid else false);
                     if (fit_auto_scroll and nested_flex_holder == null) return error.UnsupportedFlexOverflow;
-                    if (is_flex and !nested_column_subgrid and !nested_flex_item and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    if (is_flex and !grid_replaced_host and !nested_column_subgrid and !nested_flex_item and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -7963,6 +8057,43 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             (i + 2 < doc.nodes.len and doc.nodes[i + 2].parent == @as(u16, @intCast(i))))
                             return error.UnsupportedVerticalAlign;
                         state.mixed_size = true;
+                    };
+                    if (state.owner) |owner| if (plans[owner].owned_grid_replaced_flex) {
+                        if (node.parent == null or plans[owner].id != node.parent.? + 1 or plans[owner].grid_replaced_svg != null or
+                            !svg_leaf or !dom.eq(tag, "svg") or style.display != .block or position != .static or
+                            generated.active() or generated.first_letter != null or !fixedSubtreeStyle(style) or
+                            style.z_index != null or hasPhysicalBorder(style) or style.hasCornerPaint() or
+                            style.width == null or style.width.? != .percent or style.width.?.percent != 100 or
+                            style.max_width == null or style.max_width.? != .px or style.max_width.?.px == 0 or
+                            style.max_width.?.px > layout.max_viewport_axis or (style.height != null and style.height.? != .auto) or style.min_height != null or
+                            style.max_height != null or style.min_width != null or style.aspect_ratio != null or
+                            !zeroFixedAnchorMargins(style) or !zeroIntrinsicPadding(style) or style.background_color != null or
+                            style.align_self != null or (style.flex_grow orelse 0) != 0 or
+                            (style.flex_shrink orelse 1) != 1 or style.flex_basis != null or (style.order orelse 0) != 0)
+                            return error.UnsupportedSvgFlexViewport;
+                        const svg_width = (try svgIntegerGeometry(element.attributes, "width")) orelse return error.UnsupportedSvgViewport;
+                        const svg_height = (try svgIntegerGeometry(element.attributes, "height")) orelse return error.UnsupportedSvgViewport;
+                        if (svg_width == 0 or svg_height == 0 or svg_width > std.math.maxInt(u16) or svg_height > std.math.maxInt(u16))
+                            return error.UnsupportedSvgViewport;
+                        var raw_view_box: ?[]const u8 = null;
+                        for (element.attributes) |attr| {
+                            if (!std.ascii.eqlIgnoreCase(attr.name, "viewBox")) continue;
+                            if (raw_view_box != null) return error.UnsupportedSvgViewport;
+                            raw_view_box = attr.value;
+                        }
+                        const view = try svg_shapes.viewBox(raw_view_box orelse return error.UnsupportedSvgViewport);
+                        if (view.x != 0 or view.y != 0 or view.width != @as(f64, @floatFromInt(svg_width)) or
+                            view.height != @as(f64, @floatFromInt(svg_height))) return error.UnsupportedSvgViewport;
+                        plans[owner].grid_replaced_svg = .{ .source = @intCast(i), .fit = .{
+                            .max_inline_64 = style.max_width.?.px * layout.subpixels_per_px,
+                            .ratio_inline = @intCast(svg_width),
+                            .ratio_block = @intCast(svg_height),
+                            .inline_mode = if (plans[owner].style.width == null) .stretch_box else .fit_end,
+                        } };
+                        state.computed.style = style;
+                        state.paint_clipped = true;
+                        states[i] = state;
+                        continue;
                     };
                     if (dom.eq(tag, "svg")) {
                         if (svg_leaf) {
@@ -8283,6 +8414,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     }
                     if (standards_body and (body_flow == null or (body_index != null and !isDescendant(doc, i, body_index.?))))
                         return error.UnsupportedBodyGeometryDocument;
+                    if (grid_replaced_host) {
+                        const parent = grid_parent.?;
+                        const owner = try addPlan(plans, &count, i, state, false, style);
+                        plans[owner].flex_item = true;
+                        plans[owner].grid_owner = parent;
+                        plans[owner].grid_item = try mapGridItem(style, plans[parent].style);
+                        plans[owner].owned_grid_replaced_flex = true;
+                        state.owner = owner;
+                        anonymous_body = null;
+                        states[i] = state;
+                        continue;
+                    }
                     if (is_flex) {
                         anonymous_body = null;
                         if (unproved_direction) return error.UnsupportedTextDirection;
@@ -8392,13 +8535,29 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (dom.eq(tag, "li") and (style.list_style == .disc or style.list_style == .circle or style.list_style == .decimal or style.list_style == .square) and style.display == null)
                         return error.UnsupportedListMarkerPaint;
                     const marker_free_item = dom.eq(tag, "li") and style.list_style == .none;
+                    const owned_plain_list = plain_list and fixed_stock_interaction and fixed_capture_attributes and
+                        standards_body and !unproved_direction and !flex_item and !is_flex and !is_multicol and !is_float and !clear and
+                        (style.display orelse .block) == .block and position == .static and !generated.active() and generated.first_letter == null and
+                        style.z_index == null and fixedSubtreeStyle(style) and !hasPhysicalBorder(style) and !style.hasCornerPaint() and
+                        (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible and
+                        (if (state.owner) |owner| ordinaryFixedPaintOwner(doc, node.parent, &plans[owner], true) else false);
+                    const owned_plain_item = marker_free_item and fixed_stock_interaction and standards_body and !flex_item and !is_flex and
+                        !is_multicol and !is_float and !clear and position == .static and
+                        (style.display orelse .block) == .block and !generated.active() and generated.first_letter == null and
+                        fixedSubtreeStyle(style) and (if (state.owner) |owner|
+                            plans[owner].owned_marker_free_list and node.parent != null and plans[owner].id == node.parent.? + 1 else false);
+                    if (owned_plain_list or owned_plain_item) {
+                        // UL/OL use UA block display; a marker-free LI
+                        // has the same ordinary principal block content.
+                        style.display = .block;
+                    }
                     if (plain_list) {
                         // Explicit own box resets cover the browser's list
                         // margins/indent; bare UA list defaults remain outside.
                         if (!standards_body or style.display != .block or style.margin_top == null or style.margin_bottom == null or
                             style.margin_left == null or style.margin_right == null or style.padding_top == null or style.padding_bottom == null or
                             style.padding_left == null or style.padding_right == null or
-                            !isDirectBodyChild(doc, i, body_index) or state.owner != null or generated.active())
+                            (!owned_plain_list and (!isDirectBodyChild(doc, i, body_index) or state.owner != null)) or generated.active())
                             return error.UnsupportedMarkerFreeListScope;
                     }
                     if (marker_free_item and !nested_marker_free_item and (!standards_body or state.owner == null or node.parent == null or
@@ -8418,7 +8577,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             opacity != 1 or (owner_style.opacity orelse 1) != 1 or
                             hasTranslation(style) or hasTranslation(owner_style) or
                             generated.active() or generated_scope_count != 0 or plans[owner].id != node.parent.? + 1 or
-                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item) or (owner_style.display != null and owner_style.display != .block) or
+                            (!normalBlockTag(parent_tag) and !(receipt != null and attrs == null and dom.eq(parent_tag, "noscript")) and !plans[owner].flow_root and !marker_free_item and !plans[owner].owned_marker_free_list) or (owner_style.display != null and owner_style.display != .block) or
                             !(normalBlockTag(tag) or ordinary_heading or dom.eq(tag, "p") or style.display == .block or marker_free_item) or
                             marginIsNegative(style.margin_bottom))
                             break :parent null;
@@ -8431,7 +8590,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTrustedHeadingDefaults;
                     // Other UA text effects (list markers, italics, decorations,
                     // alternate baselines) do not yet participate in this path.
-                    if (trusted and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
+                    if (trusted and !inert_legacy_flex_leaf and !blockified_inline_grid and !closed_select and !heading and !relative_bold and !local_anchor and !passive_anchor and !owned_plain_item and !inline_underline_anchor and !body_fallback and !plain_list and !marker_free_item and !isAny(tag, &.{ "div", "section", "main", "article", "header", "footer", "aside", "nav", "p", "span", "button", "br", "hr" }))
                         return error.UnsupportedTrustedTypographyElement;
                     if (button and (style.width == null or fixedHeight(style.height) == null)) {
                         if (trusted) return error.UnsupportedTrustedControlTypography;
@@ -8475,7 +8634,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         // This compositor does not collapse adjacent vertical margins.
                         // Require explicit zero for descendants with UA block margins.
                         if (generated_scope_count != 0 and (hasVerticalMargin(style) or
-                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and
+                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedGeneratedBox;
                         if (requiresHeightFlow(style) and !grid_item and !flex_ratio and nested_parent == null and !position.outOfFlow() and !isDirectBodyChild(doc, i, body_index))
@@ -8484,7 +8643,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             return error.UnsupportedMarginContainingBlock;
                         if (standards_body and ((hasVerticalMargin(style) and !flex_item and !position.outOfFlow() and ((nested_parent == null and !isDirectBodyChild(doc, i, body_index)) or
                             (button and style.display != .block))) or
-                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and
+                            (isAny(tag, &.{ "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "li" }) and !nested_marker_free_item and !owned_plain_item and
                                 (style.margin_top == null or style.margin_bottom == null))))
                             return error.UnsupportedBodyMarginCollapse;
                         if (standards_body and !position.outOfFlow() and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
@@ -8493,6 +8652,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         state.disabled = button and indexes[i].element.?.disabled;
                         state.owner = try addPlan(plans, &count, i, state, button, style);
                         plans[state.owner.?].orthogonal_overlay = clipped_before;
+                        plans[state.owner.?].owned_marker_free_list = owned_plain_list;
                         plans[state.owner.?].terminal_block_height_64 = terminal_block_height_64;
                         plans[state.owner.?].owned_flex_stack = owned_flex_stack;
                         if (closed_select) {
@@ -8545,7 +8705,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         else
                             0;
                         if (sizeContainer(style)) {
-                            const sizing = if (container_stage) |*active| active else unreachable;
+                            const sizing = if (container_stage) |active| active else unreachable;
                             const flow = body_flow orelse return error.UnprovenContainerFrame;
                             if (flex_item or grid_item or is_multicol or
                                 button or generated.active() or generated.first_letter != null or
@@ -8967,7 +9127,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var weights_to_advances: ?[]u32 = null;
     var positioned_runs: [layout.max_blocks]?[]const PositionedAsciiGlyph = @splat(null);
     for (plans[0..count], spans[0..count], blocks[0..count], mixed_runs[0..count], 0..) |plan, span, *block, mixed, plan_index| {
-        const intrinsic: ?layout.IntrinsicWidth = if (plan.style.width) |w| switch (w) {
+        const intrinsic: ?layout.IntrinsicWidth = if (plan.owned_grid_replaced_flex) null else if (plan.style.width) |w| switch (w) {
             .min_content => .min_content,
             .max_content => .max_content,
             .fit_content => .fit_content,
@@ -8990,6 +9150,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
         const text = next.labels[span.start..][0..span.len];
+        if (plan.owned_grid_replaced_flex and (plan.grid_replaced_svg == null or text.len != 0))
+            return error.UnsupportedSvgFlexViewport;
         if (!trusted and text.len != 0 and !usedFontFeatures(ownerComputed(plan, states, body_strut)).isNormal())
             return error.UnsupportedFontFeatureScope;
         if (!trusted and text.len > 1 and ownerComputed(plan, states, body_strut).style.font_variant_ligatures == .none)
@@ -9345,6 +9507,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .grid_template = plan.grid_template,
             .grid_item = plan.grid_item,
             .grid_owner = plan.grid_owner,
+            .grid_replaced_flex = if (plan.grid_replaced_svg) |svg| svg.fit else null,
             .grid_inline_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.justify_self, true) else null,
             .grid_block_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.align_self, false) else null,
             .grid_intrinsic_row_leaf = fixed_stock_interaction and plan.grid_item != null and !nested_owner[plan_index] and
@@ -9499,7 +9662,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .bottom = marginPercent(plan.style.margin_bottom),
                 .left = marginPercent(plan.style.margin_left),
             } else .{},
-            .auto_margin = .{ .left = marginIsAuto(plan.style.margin_left), .right = marginIsAuto(plan.style.margin_right) },
+            .auto_margin = .{ .left = !plan.owned_grid_replaced_flex and marginIsAuto(plan.style.margin_left), .right = marginIsAuto(plan.style.margin_right) },
             .flex_auto_block = if (plan.flex_item and
                 (marginIsAuto(plan.style.margin_top) or marginIsAuto(plan.style.margin_bottom)))
                 .{ .top = marginIsAuto(plan.style.margin_top), .bottom = marginIsAuto(plan.style.margin_bottom) }
@@ -9877,7 +10040,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         laid.lines_written += staged.lines_written;
         laid.boxes_written += staged.boxes_written;
         break :joined laid;
-    } else if (container_stage) |*sizing| measured: {
+    } else if (container_stage) |sizing| measured: {
         if (any_positioned) return error.UnprovenContainerFrame;
         for (blocks[0..count]) |block| {
             if (block.floating != null or block.clear_float != .none or block.flex_row != null or block.flex_item or
@@ -10423,6 +10586,19 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (plan.clipped_action_name) |name| try next.appendClippedActionName(i, name);
         if (plan.inline_svg_child != null and (plan.inline_svg_line == null or block.text.len != 0))
             return error.UnsupportedInlineSvg;
+        if (plan.grid_replaced_svg) |svg| {
+            const horizontal = box.horizontal orelse return error.UnsupportedSvgFlexViewport;
+            const height = if (box.precise) |v| v.height_64 else box.rect.height * layout.subpixels_per_px;
+            if (box.actionable or height == 0 or css_len == 0) return error.UnsupportedSvgFlexViewport;
+            const measured = states[svg.source].computed;
+            const picture = try attachBlockSvgPictureWithFill(proof_storage.allocator(), allocator,
+                doc, indexes, svg.source, measured, measured.style.color, sheet, .{
+                    .x = 0, .y = 0, .width = @as(f64, @floatFromInt(horizontal.width_px64)) / layout.subpixels_per_px,
+                    .height = @as(f64, @floatFromInt(height)) / layout.subpixels_per_px,
+                });
+            try next.appendSvg(i, picture, false);
+            next.svg_graphics[i].?.exact_block_viewport = true;
+        }
         if (plan.svg_picture) |picture| {
             if (plan.replaced_block_size) |dims| {
                 const width = if (box.horizontal) |m| m.width_px64 else box.rect.width * 64;
@@ -15157,7 +15333,7 @@ test "marker ancestry witness preserves real and encoded possible list origins" 
         var attrs: [64]cascade.Attribute = undefined;
         var decoded: [512]u8 = undefined;
         var buffer: AttributeBuffer = .{ .storage = &attrs, .decoded = &decoded };
-        try indexElements(control.html, null, doc, indexes, &buffer, previous, .none, false, null, false);
+        try indexElements(control.html, null, doc, indexes, &buffer, previous, .none, false, null, false, false);
         const index: Presence = .{ .nodes = indexes, .source = control.html, .archive_marker_topology = doc, .tags = .{} };
         try std.testing.expectEqual(control.possible, Presence.markerAncestryPossible(&index, shape.class, shape.list));
     }

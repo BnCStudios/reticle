@@ -39,6 +39,14 @@ const max_compact_custom_declarations = 512;
 pub const max_element_classes = 16;
 pub const max_archive_classes = 24;
 pub const max_react_archive_classes = 32;
+pub const max_broad_archive_classes = 64;
+
+pub fn elementClassLimit(archive: bool, react: bool, broad: bool) usize {
+    if (!archive) return max_element_classes;
+    if (broad) return max_broad_archive_classes;
+    if (react) return max_react_archive_classes;
+    return max_archive_classes;
+}
 const max_react_archive_svg_d = 4096;
 pub const max_archive_class_bytes = 128;
 const max_archive_attribute_value = 3072;
@@ -569,9 +577,10 @@ pub const Element = struct {
     // Only an immutable, authenticated capture can opt into these scoped
     // exceptions. Standard DOM and ordinary archive admission are unchanged.
     react_archive_metadata: bool = false,
+    broad_class_inventory: bool = false,
     react_archive_svg_path: bool = false,
     pub fn validate(e: Element) error{ElementLimit}!void {
-        const max_classes: usize = if (e.archive_attribute_budget and e.react_archive_metadata) max_react_archive_classes else if (e.archive_attribute_budget) max_archive_classes else max_element_classes;
+        const max_classes = elementClassLimit(e.archive_attribute_budget, e.react_archive_metadata, e.broad_class_inventory);
         const class_bytes: usize = if (e.archive_attribute_budget) max_archive_class_bytes else max_ident_bytes;
         const attr_bytes: usize = if (e.archive_attribute_budget) max_archive_attribute_value else max_attribute_value;
         if (e.tag.len > max_ident_bytes or
@@ -1426,7 +1435,10 @@ pub const Program = struct {
         if (pending[scheme_index]) |specified| {
             out.color_scheme = try resolveDeferred("color_scheme", specified, parent, &resolver, .{ .em = font_px, .rem = root_font_px }, self.certify_values, self.color_scheme_options, null, null);
         } else {
-            out.color_scheme = parent.style.color_scheme;
+            out.color_scheme = parent.style.color_scheme orelse if (self.color_scheme_options.page_supported.len != 0)
+                ColorScheme.choose(&.{ .normal = true }, self.color_scheme_options).scheme
+            else
+                null;
         }
         const weight_from_inline = priorities[font_weight_index].order & inline_bit != 0;
         out.font_weight = try resolveTextStyle("font_weight", pending[font_weight_index], parent.style.font_weight, if (weight_from_inline) stylesheet_font_weight else null, &resolver, &weight_authored, weight_from_inline and stylesheet_weight_authored, .unknown);

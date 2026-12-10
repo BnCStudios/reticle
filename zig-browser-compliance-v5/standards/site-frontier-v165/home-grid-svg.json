@@ -1,0 +1,350 @@
+{
+  "fractional": {
+    "chromium": {
+      "media": [
+        2197,
+        0,
+        4267,
+        9600
+      ],
+      "svg": [
+        2197,
+        0,
+        4267,
+        9600
+      ],
+      "concealed": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "marker": [
+        0,
+        9600,
+        6464,
+        768
+      ]
+    },
+    "png_sha256": "cb8ab25c4beaec969d91e4abc33c2f2a080d53a087e947ecc2db50e64dfd4d6b",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 1565,
+    "actions": 0,
+    "media_svg": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"34.328125\" y=\"0\" width=\"66.656250\" height=\"150\" data-layout-x=\"34.328125\" data-layout-y=\"0\" viewBox=\"0.00000000 0.00000000 80.00000000 90.00000000\" overflow=\"hidden\""
+    ],
+    "marker_native": [
+      "<rect x=\"0.000\" y=\"150.000\" width=\"101.000\" height=\"12.000\" fill=\"#ff0000\"/"
+    ]
+  },
+  "capped": {
+    "chromium": {
+      "media": [
+        8768,
+        0,
+        5120,
+        9600
+      ],
+      "svg": [
+        8768,
+        0,
+        5120,
+        9600
+      ],
+      "concealed": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "marker": [
+        0,
+        9600,
+        13888,
+        768
+      ]
+    },
+    "png_sha256": "9e8c4145bdad3285eac2effef7ff6f341b39e045ca3dfe0bbb4c62799ecdac3c",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 1546,
+    "actions": 0,
+    "media_svg": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"137\" y=\"0\" width=\"80\" height=\"150\" data-layout-x=\"137\" data-layout-y=\"0\" viewBox=\"0.00000000 0.00000000 80.00000000 90.00000000\" overflow=\"hidden\""
+    ],
+    "marker_native": [
+      "<rect x=\"0.000\" y=\"150.000\" width=\"217.000\" height=\"12.000\" fill=\"#ff0000\"/"
+    ]
+  },
+  "max-60": {
+    "chromium": {
+      "media": [
+        10048,
+        0,
+        3840,
+        9600
+      ],
+      "svg": [
+        10048,
+        0,
+        3840,
+        9600
+      ],
+      "concealed": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "marker": [
+        0,
+        9600,
+        13888,
+        768
+      ]
+    },
+    "png_sha256": "acf1d3326be7edb7af4bb515d6660b2de5e5d86e9eeb69ad514bf33b2e1b1dcd",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 1546,
+    "actions": 0,
+    "media_svg": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"157\" y=\"0\" width=\"60\" height=\"150\" data-layout-x=\"157\" data-layout-y=\"0\" viewBox=\"0.00000000 0.00000000 80.00000000 90.00000000\" overflow=\"hidden\""
+    ],
+    "marker_native": [
+      "<rect x=\"0.000\" y=\"150.000\" width=\"217.000\" height=\"12.000\" fill=\"#ff0000\"/"
+    ]
+  },
+  "taller": {
+    "chromium": {
+      "media": [
+        8768,
+        0,
+        5120,
+        11776
+      ],
+      "svg": [
+        8768,
+        0,
+        5120,
+        11776
+      ],
+      "concealed": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "marker": [
+        0,
+        11776,
+        13888,
+        768
+      ]
+    },
+    "png_sha256": "ed6975ac81cae48a6121dd7fece137ea94dbec8e877b360db9cfe8574ddb95df",
+    "native_return": 0,
+    "native_err": "",
+    "native_stdout_bytes": 1546,
+    "actions": 0,
+    "media_svg": [
+      "<svg data-kind=\"svg-path-viewport\" x=\"137\" y=\"0\" width=\"80\" height=\"184\" data-layout-x=\"137\" data-layout-y=\"0\" viewBox=\"0.00000000 0.00000000 80.00000000 90.00000000\" overflow=\"hidden\""
+    ],
+    "marker_native": [
+      "<rect x=\"0.000\" y=\"184.000\" width=\"217.000\" height=\"12.000\" fill=\"#ff0000\"/"
+    ]
+  },
+  "auto-row": {
+    "chromium": {
+      "media": [
+        2198,
+        0,
+        4266,
+        4800
+      ],
+      "svg": [
+        2198,
+        0,
+        4266,
+        4800
+      ],
+      "concealed": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "marker": [
+        0,
+        4800,
+        6464,
+        768
+      ]
+    },
+    "png_sha256": "ca2212295d4f7863b06c4d6554859c3d099bffbcbf03876ea2bcce27248a3da6",
+    "native_return": 1,
+    "native_err": "CSS admission did not certify the frame: UnsupportedFractionalTrack\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFractionalTrack\n",
+    "native_stdout_bytes": 0
+  },
+  "center": {
+    "chromium": {
+      "media": [
+        2197,
+        0,
+        4267,
+        9600
+      ],
+      "svg": [
+        2197,
+        2400,
+        4267,
+        4800
+      ],
+      "concealed": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "marker": [
+        0,
+        9600,
+        6464,
+        768
+      ]
+    },
+    "png_sha256": "a99c97d5069998ebe8ad338ae5db14e872a4a2721ab24315e53197f422ad4a89",
+    "native_return": 1,
+    "native_err": "CSS admission did not certify the frame: UnsupportedMarginContainingBlock\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedMarginContainingBlock\n",
+    "native_stdout_bytes": 0
+  },
+  "extra": {
+    "chromium": {
+      "media": [
+        4672,
+        0,
+        9216,
+        9600
+      ],
+      "svg": [
+        4672,
+        0,
+        4608,
+        9600
+      ],
+      "concealed": [
+        9280,
+        0,
+        4608,
+        9600
+      ],
+      "marker": [
+        0,
+        9600,
+        13888,
+        768
+      ]
+    },
+    "png_sha256": "646d30717d6db3866e547fa71953a4137b2bf80cb0aa1d8e78c006d7a427e917",
+    "native_return": 1,
+    "native_err": "CSS admission did not certify the frame: UnsupportedSvgFlexViewport\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgFlexViewport\n",
+    "native_stdout_bytes": 0
+  },
+  "no-margin": {
+    "chromium": {
+      "media": [
+        4672,
+        0,
+        5120,
+        9600
+      ],
+      "svg": [
+        4672,
+        0,
+        5120,
+        9600
+      ],
+      "concealed": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "marker": [
+        0,
+        9600,
+        13888,
+        768
+      ]
+    },
+    "png_sha256": "40c8c1e01ebb0fe16801e4d88c5557ed849e9f65d5a52802c7b816dd00e3e0d7",
+    "native_return": 1,
+    "native_err": "CSS admission did not certify the frame: UnsupportedFlexContainer\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedFlexContainer\n",
+    "native_stdout_bytes": 0
+  },
+  "no-cap": {
+    "chromium": {
+      "media": [
+        5355,
+        0,
+        8533,
+        9600
+      ],
+      "svg": [
+        5355,
+        0,
+        8533,
+        9600
+      ],
+      "concealed": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "marker": [
+        0,
+        9600,
+        13888,
+        768
+      ]
+    },
+    "png_sha256": "55924ce4d1e5542777518836631358996177433e366862430c469a069c5e45a9",
+    "native_return": 1,
+    "native_err": "CSS admission did not certify the frame: UnsupportedSvgFlexViewport\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgFlexViewport\n",
+    "native_stdout_bytes": 0
+  },
+  "shifted": {
+    "chromium": {
+      "media": [
+        8768,
+        0,
+        5120,
+        9600
+      ],
+      "svg": [
+        8832,
+        0,
+        5120,
+        9600
+      ],
+      "concealed": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "marker": [
+        0,
+        9600,
+        13888,
+        768
+      ]
+    },
+    "png_sha256": "a397783ab62d9e11e5a747e05827d4b8ceacae5effd9d4c4b07ce823bd264d24",
+    "native_return": 1,
+    "native_err": "CSS admission did not certify the frame: UnsupportedPositionScope\nCSS admission progress: 8 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedPositionScope\n",
+    "native_stdout_bytes": 0
+  }
+}

@@ -12,7 +12,8 @@ const advance = @import("ascii_advance_run.zig");
 pub const Slot = advance.Slot;
 pub const limit = advance.limit;
 const react = @import("react_archive_faces.zig");
-pub const Profile = enum { tailwind, react };
+const vercel = @import("vercel_archive_faces.zig");
+pub const Profile = enum { tailwind, react, vercel };
 pub const Id = enum { inter_regular, inter_bold, mono_regular, mono_bold };
 pub const hashes: [4][]const u8 = .{
     "a414b48aa577ef2c62ebb135341ddeef33ee26a4f5dc9f787f93c1aab08ebb50",
@@ -25,6 +26,12 @@ const react_hashes = [4][]const u8{
     "e83493c945848ecd4a9ad0f6d19164541a0d3e23a9c952304a00a46e00272ac5",
     "5883330d94debd992952cd8f0571b225f478c2d797d3f36c7521b0a5c9bde0f2",
     hashes[2],
+};
+const vercel_hashes = [4][]const u8{
+    "9caef765d2e891c10dd73658894f01e660fe0c1c83e0bda7d6edf561d8f623d4",
+    "443a4dbd694b6e4689925947b456e0532e10b19c90fa32eb39ea6c2cd9db9ebd",
+    react_hashes[2],
+    "ddce09ee3483b2d5faf61f0baba8592e76e0ac6dd4ab36683e5334c288bf5eef",
 };
 pub const Face = struct { sfnt: []const u8, view: capture.StaticFace };
 pub const Error = error{ WrongReferenceFace, UnsupportedStockFontStyle, UnsupportedStockFontRun, UnprovedArchiveFontFallback };
@@ -54,6 +61,14 @@ pub const ArchiveBinding = struct {
             return error.UnprovedArchiveFontFallback;
         return .{ .authenticated = true };
     }
+    fn vercelArchive(html: []const u8, sheets: []const []const u8) Error!ArchiveBinding {
+        if (!bound(html, vercel.document_sha) or sheets.len != vercel.sheet_shas.len)
+            return error.UnprovedArchiveFontFallback;
+        for (sheets, vercel.sheet_shas) |sheet, digest|
+            if (!bound(sheet, digest)) return error.UnprovedArchiveFontFallback;
+        return .{ .authenticated = true, .profile = .vercel };
+    }
+
     fn reactArchive(html: []const u8, sheet: []const u8) Error!ArchiveBinding {
         if (!bound(html, "8c7b2b5af57ffa1a660a40b44e04fca442818526017c85353ff3be82f7c0287e") or
             !bound(sheet, "06357322880878857a585dd29a81d8d3d7f32875f39532d903d39557d1c96c45"))
@@ -72,7 +87,11 @@ pub const StockFaces = struct {
 
     pub fn initFor(profile: Profile, bytes: [4][]const u8) !StockFaces {
         var out: StockFaces = .{ .faces = undefined, .profile = profile };
-        for (&out.faces, bytes, if (profile == .react) react_hashes else hashes) |*entry, blob, expected| {
+        for (&out.faces, bytes, switch (profile) {
+            .react => react_hashes,
+            .tailwind => hashes,
+            .vercel => vercel_hashes,
+        }) |*entry, blob, expected| {
             if (!bound(blob, expected)) return error.WrongReferenceFace;
             const driver = try metrics.Font.parse(blob);
             if (driver.ascent <= 0 or driver.descent > 0 or driver.line_gap < 0)
@@ -121,6 +140,22 @@ pub const StockFaces = struct {
         return @fromBackingInt(slot);
     }
 
+    // Chromium's measured terminal face for this exact unresolved named stack.
+    // Do not infer monospace, bold synthesis or generic fallback from the site.
+    pub fn selectVercel(stack: anytype, weight: u16, archive: ArchiveBinding) ?Id {
+        if (!archive.authenticated or archive.profile != .vercel or stack.count != 2) return null;
+        if (weight != 400 and weight != 450 and weight != 500) return null;
+        switch (stack.at(0).?) {
+            .name => |name| if (!equal(name, "GeistSans")) return null,
+            else => return null,
+        }
+        switch (stack.at(1).?) {
+            .name => |name| if (!equal(name, "GeistSans Fallback")) return null,
+            else => return null,
+        }
+        return .inter_regular;
+    }
+
     /// Default-feature English, no tracking or font synthesis, one run.
     /// This is data for layout and outline paint, not inferred browser CSS
     /// effects. Candidate glyph runs are held if any substitution is needed.
@@ -134,7 +169,7 @@ pub const StockFaces = struct {
         const has_latin = for (text) |byte| {
             if (std.ascii.isAlphabetic(byte)) break true;
         } else false;
-        if (!has_latin and self.profile != .react) return error.UnsupportedStockFontRun;
+        if (!has_latin and self.profile == .tailwind) return error.UnsupportedStockFontRun;
         const font = self.face(id);
         var glyphs: [limit]u16 = undefined;
         for (text, 0..) |byte, i| {
@@ -227,15 +262,17 @@ pub const ArchiveFaces = struct {
         self.* = .{ .profile = self.profile };
         self.binding = switch (self.profile) {
             .tailwind => if (sheets.len == 2) ArchiveBinding.tailwind(html, sheets[0], sheets[1], true) catch return false else return false,
+            .vercel => ArchiveBinding.vercelArchive(html, sheets) catch return false,
             .react => if (sheets.len == 1) ArchiveBinding.reactArchive(html, sheets[0]) catch return false else return false,
         };
         return true;
     }
 
     pub fn admit(self: *ArchiveFaces, rule: []const u8) bool {
-        if (!self.binding.authenticated or rule.len > 512) return false;
+        if (!self.binding.authenticated or rule.len > @as(usize, if (self.profile == .vercel) 1024 else 512)) return false;
         const body = std.mem.trim(u8, rule, ws);
         if (self.profile == .react) return self.admitReact(body);
+        if (self.profile == .vercel) return self.admitVercel(body);
         const id = for (invalidated_faces, 0..) |row, i| {
             if (bound(body, row.descriptor_sha)) break i;
         } else return false;
@@ -270,8 +307,34 @@ pub const ArchiveFaces = struct {
         return true;
     }
 
+    fn admitVercel(self: *ArchiveFaces, body: []const u8) bool {
+        const id = for (vercel.descriptors, 0..) |row, i| {
+            if (bound(body, row.sha)) break i;
+        } else return false;
+        const bit: u64 = @as(u64, 1) << @intCast(id);
+        if (self.proven & bit != 0) return false;
+        var declarations = std.mem.splitScalar(u8, body, ';');
+        while (declarations.next()) |descriptor| {
+            if (!std.mem.startsWith(u8, descriptor, "src:")) continue;
+            const src = descriptor["src:".len..];
+            if (vercel.descriptors[id].basename) |expected_basename| {
+                var resolved: [256]u8 = undefined;
+                const resolved_path = resolvePinnedRelativeWoff2(vercel.paths[1], src, &resolved) orelse return false;
+                const basename = resolved_path[(std.mem.lastIndexOfScalar(u8, resolved_path, '/') orelse return false) + 1 ..];
+                if (!std.mem.eql(u8, basename, expected_basename)) return false;
+            } else if (!std.mem.eql(u8, src, "local(Arial)")) return false;
+            self.proven |= bit;
+            return true;
+        }
+        return false;
+    }
+
     pub fn expected(self: ArchiveFaces) usize {
-        return if (self.profile == .react) react.descriptor_hashes.len else invalidated_faces.len;
+        return switch (self.profile) {
+            .react => react.descriptor_hashes.len,
+            .tailwind => invalidated_faces.len,
+            .vercel => vercel.descriptors.len,
+        };
     }
 
     pub fn finished(self: ArchiveFaces) bool {

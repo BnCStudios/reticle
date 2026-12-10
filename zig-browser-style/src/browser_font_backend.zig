@@ -278,7 +278,7 @@ pub const StockCapture = struct {
     }
     fn sink(self: *StockCapture) intake.CaptureFaceSink {
         self.source = .{ .profile = self.host.profile };
-        return .{ .ctx = self, .prepare = prepare, .enroll = enroll, .complete = complete };
+        return .{ .ctx = self, .prepare = prepare, .enroll = enroll, .complete = complete, .broad_class_inventory = self.host.profile == .vercel };
     }
 
     pub fn expected(self: *const StockCapture) usize {
@@ -749,6 +749,7 @@ pub const FontSet = struct {
         const family = req.family orelse return null;
         return switch (host.source.profile) {
             .tailwind => stock_fallback.StockFaces.select(&family, @intFromFloat(req.weight), false, host.source.binding),
+            .vercel => stock_fallback.StockFaces.selectVercel(&family, @intFromFloat(req.weight), host.source.binding),
             .react => stock_fallback.StockFaces.selectReact(&family, @intFromFloat(req.weight), req.text, host.source.binding),
         };
     }

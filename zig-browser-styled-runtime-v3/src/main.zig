@@ -20,7 +20,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-vercel-stock-fonts SERIF_REG SERIF_BOLD MONO_REG MONO_BOLD] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -112,8 +112,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         } else if (std.mem.eql(u8, args[i], "--capture-unavailable-local-font") and capture_absence == null and i + 2 < args.len) {
             capture_absence = .{ .family = args[i + 1], .evidence_sha = args[i + 2] };
             i += 3;
-        } else if ((std.mem.eql(u8, args[i], "--capture-tailwind-stock-fonts") or std.mem.eql(u8, args[i], "--capture-react-stock-fonts")) and stock_font_paths == null and i + 4 < args.len) {
+        } else if ((std.mem.eql(u8, args[i], "--capture-tailwind-stock-fonts") or std.mem.eql(u8, args[i], "--capture-react-stock-fonts") or std.mem.eql(u8, args[i], "--capture-vercel-stock-fonts")) and stock_font_paths == null and i + 4 < args.len) {
             if (std.mem.eql(u8, args[i], "--capture-react-stock-fonts")) stock_profile = .react;
+            if (std.mem.eql(u8, args[i], "--capture-vercel-stock-fonts")) stock_profile = .vercel;
             stock_font_paths = .{ args[i + 1], args[i + 2], args[i + 3], args[i + 4] };
             i += 5;
         } else if ((std.mem.eql(u8, args[i], "--capture-font-face") or std.mem.eql(u8, args[i], "--capture-font-face-italic")) and i + 7 < args.len) {
@@ -313,6 +314,13 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         const exact_route = switch (stock_profile) {
             .tailwind => std.mem.eql(u8, origin, "https://tailwindcss.com") and
                 std.mem.eql(u8, document_path orelse "", "/docs/installation/using-vite") and capture_route_count == 2,
+            .vercel => std.mem.eql(u8, origin, "https://vercel.com") and
+                std.mem.eql(u8, document_path orelse "", "/") and capture_route_count == 3 and
+                std.mem.eql(u8, capture_routes[0], "/vc-ap-vercel-marketing/_next/static/immutable/chunks/087d227px4n79.css") and
+                std.mem.eql(u8, capture_routes[1], "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3eqwzhsa3sm_x.css") and
+                std.mem.eql(u8, capture_routes[2], "/vc-ap-vercel-marketing/_next/static/immutable/chunks/3u82rwmj_1n8p.css") and
+                linked_container_first_frame and options.width == 1280 and options.height == 800 and options.scroll_y == 0 and
+                (color orelse .light) == .light and (motion orelse .no_preference) == .no_preference,
             .react => std.mem.eql(u8, origin, "https://react.dev") and
                 std.mem.eql(u8, document_path orelse "", "/") and capture_route_count == 1 and
                 std.mem.eql(u8, capture_routes[0], "/_next/static/css/60bf68a92a5cf55a.css") and
@@ -497,7 +505,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .linked_container_generation = if (linked_container_first_frame) 1 else null,
             .linked_css_byte_input = if (!http_html_bytes) .legacy else if (decoded_document_utf8) .utf8_document else .other_document_encoding,
             .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
-            .archive_class_reference = if (stock_fonts != null and stock_profile == .tailwind) htmlReference else null,
+            .archive_class_reference = if (stock_fonts != null and (stock_profile == .tailwind or stock_profile == .vercel)) htmlReference else null,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {
