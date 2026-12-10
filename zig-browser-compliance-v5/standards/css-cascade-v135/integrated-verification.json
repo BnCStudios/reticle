@@ -1,0 +1,25 @@
+{
+  "renderer_sha256": "77e99009393bd82e7804483015c52f45761999a0e0a4d3c3624b7c38c1e95abf",
+  "units": 758,
+  "retained": 2067,
+  "changed": 0,
+  "retention_sha256": "bbc0f474038cc78f079f8afdd34f80dc7cc1c62eba8bacaf01a9324993f5178c",
+  "first_frames": [
+    1,
+    10
+  ],
+  "standards": {
+    "css": [
+      2930,
+      40514
+    ],
+    "js": [
+      9250,
+      53832
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ]
+  }
+}

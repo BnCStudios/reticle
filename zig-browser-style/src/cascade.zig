@@ -3705,15 +3705,17 @@ fn isScopedFlex(comptime field: []const u8) bool {
         std.mem.eql(u8, field, "flex_shrink") or std.mem.eql(u8, field, "order");
 }
 
-fn gapLength(raw: []const u8) ParseError!font.Length {
-    if (std.ascii.eqlIgnoreCase(raw, "normal")) return .{ .unit = .px, .magnitude = 0 };
-    const length = font.parse(raw) orelse return error.UnsupportedValue;
-    if (length.magnitude < 0 or length.unit == .percent) return error.UnsupportedValue;
-    return length;
+fn gapCssWide(value: []const u8) bool {
+    for ([_][]const u8{ "inherit", "initial", "unset", "revert", "revert-layer" }) |name| {
+        if (std.ascii.eqlIgnoreCase(value, name)) return true;
+    }
+    return false;
 }
 
-fn isCalcGap(raw: []const u8) bool {
-    return std.ascii.startsWithIgnoreCase(raw, "calc(");
+fn simpleGapIdent(value: []const u8) bool {
+    if (value.len == 0) return false;
+    for (value) |ch| if (!std.ascii.isAlphabetic(ch) and ch != '-') return false;
+    return true;
 }
 
 const GapComponent = union(enum) {
@@ -3723,7 +3725,18 @@ const GapComponent = union(enum) {
 
     fn parse(raw: []const u8) ParseError!GapComponent {
         if (std.ascii.eqlIgnoreCase(raw, "normal")) return .normal;
-        if (!isCalcGap(raw)) return .{ .length = gapLength(raw) catch return error.UncertifiedComputedValue };
+        if (!std.ascii.startsWithIgnoreCase(raw, "calc(")) {
+            if (font.parse(raw)) |length| {
+                if (length.magnitude < 0) return error.InvalidSyntax;
+                if (length.unit == .percent) return error.UncertifiedComputedValue;
+                return .{ .length = length };
+            }
+            // Prove only narrow forbidden token classes. Unrecognized units,
+            // functions, escapes and CSS-wide cascade operations stay held.
+            if (font.number(raw) != null or (simpleGapIdent(raw) and !gapCssWide(raw)))
+                return error.InvalidSyntax;
+            return error.UncertifiedComputedValue;
+        }
         const expression = (try parseLinearLengthPercentage(raw)) orelse return error.InvalidSyntax;
         return .{ .math = .{ .expression = expression, .percent_syntax = std.mem.indexOfScalar(u8, raw, '%') != null } };
     }
@@ -5178,17 +5191,16 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
         return declarations.put(field, index, parsed, important);
     }
     if (comptime isGap(field)) {
-        if (isCalcGap(value)) {
-            _ = GapComponent.parse(value) catch |err| switch (err) {
-                error.InvalidSyntax => return,
-                else => return err,
-            };
-            return declarations.putDeferred(field, index, .{ .gap_math = value }, important);
-        }
-        if (comptime @FieldType(Style, field) == ?Columns.Gap) {
-            if (std.ascii.eqlIgnoreCase(value, "normal")) return declarations.put(field, index, .normal, important);
-        }
-        return declarations.putDeferred(field, index, .{ .length = try gapLength(value) }, important);
+        const component = GapComponent.parse(value) catch |err| switch (err) {
+            error.InvalidSyntax => return,
+            error.UncertifiedComputedValue => return error.UnsupportedValue,
+            else => return err,
+        };
+        return switch (component) {
+            .normal => declarations.put(field, index, initialLonghand(field), important),
+            .length => |length| declarations.putDeferred(field, index, .{ .length = length }, important),
+            .math => declarations.putDeferred(field, index, .{ .gap_math = value }, important),
+        };
     }
     if (comptime std.mem.eql(u8, field, "opacity")) {
         if (!isLineHeightWide(value)) _ = Visual.opacity(value) catch |err| switch (err) {
@@ -6044,12 +6056,13 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                     declarations.putDeferred("column_gap", column, .{ .gap_shorthand = value }, important);
                 } else {
                     const tokens = try Flex.gaps(value);
-                    if (isCalcGap(tokens.row) or isCalcGap(tokens.column)) {
-                        // One invalid directly authored component invalidates
-                        // the entire shorthand before any winner is written.
-                        for ([_][]const u8{tokens.row,tokens.column}) |component| {
+                    if (!gapCssWide(value)) {
+                        // Validate both axes before either declaration enters
+                        // the cascade; the shorthand cannot half apply.
+                        for ([_][]const u8{ tokens.row, tokens.column }) |component| {
                             _ = GapComponent.parse(component) catch |err| switch (err) {
                                 error.InvalidSyntax => break,
+                                error.UncertifiedComputedValue => return error.UnsupportedValue,
                                 else => return err,
                             };
                         } else {
@@ -9781,4 +9794,25 @@ test "direct and substituted gap calc share grammar and preserve input meaning" 
         try std.testing.expectEqual(Columns.Gap{.px=14},accepted.column_gap.?);
     }
     try std.testing.expectError(error.UnsupportedFractionalGeometry,(try parse("div{gap:calc(2.5px)}")).compute(e));
+}
+
+
+test "gap distinguishes proven invalid tokens from held syntax in both cascade phases" {
+    const e: Element = .{ .tag = "div" };
+    const direct = try (try parse("div{gap:8px; gap:3px red !important; row-gap:-2px; column-gap:red}")).compute(e);
+    try std.testing.expectEqual(@as(?u32, 8), direct.row_gap);
+    try std.testing.expectEqual(Columns.Gap{ .px = 8 }, direct.column_gap.?);
+    const substituted = try (try parse("div{gap:8px; --bad:red; gap:var(--bad,5px)}")).compute(e);
+    try std.testing.expectEqual(@as(?u32, 0), substituted.row_gap);
+    try std.testing.expectEqual(Columns.Gap.normal, substituted.column_gap.?);
+    const separate = try (try parse("div{row-gap:9px; --bad:-2px; gap:var(--bad); column-gap:11px}")).compute(e);
+    try std.testing.expectEqual(@as(?u32, 0), separate.row_gap);
+    try std.testing.expectEqual(Columns.Gap{ .px = 11 }, separate.column_gap.?);
+    const missing = try (try parse("div{gap:8px; gap:var(--missing,5px)}")).compute(e);
+    try std.testing.expectEqual(@as(?u32, 5), missing.row_gap);
+    try std.testing.expectError(error.UnsupportedValue, parse("div{gap:2dvw}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("div{gap:min(2px,3px)}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("div{gap:revert-layer}"));
+    const held = try parse("div{--pending:10%;gap:var(--pending)}");
+    try std.testing.expectError(error.UncertifiedComputedValue, held.compute(e));
 }

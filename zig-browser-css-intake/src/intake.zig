@@ -2845,6 +2845,7 @@ const QuietMetadata = struct {
     transitions: usize = 0,
     invalid_legacy_position: usize = 0,
     unregistered_scroll_physics: usize = 0,
+    unregistered_gecko_appearance: usize = 0,
 };
 
 fn projectQuietPaintMetadataBody(body: []u8) !QuietMetadata {
@@ -2865,12 +2866,14 @@ fn projectQuietPaintMetadataBody(body: []u8) !QuietMetadata {
             // cascade. Preserve every authored valid fallback/inset.
             @memset(raw, ' ');
             removed.invalid_legacy_position += 1;
-        } else if (stock_css_compat.classify(key, value) == .legacy_scroll_physics) {
-            // Ignore only the comparator's unregistered legacy physics
-            // declaration. The verified scrollport and its overflow value
-            // remain real layout properties.
+        } else if (stock_css_compat.classify(key, value)) |kind| {
+            // This is only the exact unregistered stock declaration. Real
+            // overflow and the Chromium appearance alias retain their cascade.
             @memset(raw, ' ');
-            removed.unregistered_scroll_physics += 1;
+            switch (kind) {
+                .legacy_scroll_physics => removed.unregistered_scroll_physics += 1,
+                .legacy_gecko_appearance => removed.unregistered_gecko_appearance += 1,
+            }
         }
     }
     return removed;
@@ -2892,6 +2895,7 @@ fn projectQuietPaintMetadataSheet(sheet: []u8) !QuietMetadata {
         skipped.transitions += got.transitions;
         skipped.invalid_legacy_position += got.invalid_legacy_position;
         skipped.unregistered_scroll_physics += got.unregistered_scroll_physics;
+        skipped.unregistered_gecko_appearance += got.unregistered_gecko_appearance;
         rest = rest[hit.close + 1 ..];
     }
 }
@@ -3440,7 +3444,8 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
             if (prefs.allowsProgrammaticCss(.literal_inert_metadata) and (std.ascii.findIgnoreCase(part, "transition") != null or
                 std.ascii.findIgnoreCase(part, "-webkit-sticky") != null or
-                stock_css_compat.mayContain(part, .legacy_scroll_physics)))
+                stock_css_compat.mayContain(part, .legacy_scroll_physics) or
+                stock_css_compat.mayContain(part, .legacy_gecko_appearance)))
             {
                 const removed = projectQuietPaintMetadataSheet(part) catch |err| {
                     if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
@@ -3449,6 +3454,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 if (receipt) |trace| {
                     trace.initial_transition_declarations += removed.transitions;
                     trace.stock_touch_scroll_declarations += removed.invalid_legacy_position + removed.unregistered_scroll_physics;
+                    trace.stock_gecko_appearance_declarations += removed.unregistered_gecko_appearance;
                 }
             }
             if (prefs.noCursorPaint()) {
@@ -14648,4 +14654,21 @@ test "stock metadata projection retains real table-responsive overflow and unpro
         const at = std.mem.indexOf(u8, original, kept).?;
         try std.testing.expectEqualStrings(kept, candidate[at..][0..kept.len]);
     }
+}
+
+
+test "quiet form projection only ignores the audited Gecko literal" {
+    const source = "input{-webkit-appearance:none;-moz-appearance:none;appearance:none;background-clip:padding-box}" ++
+        "select{-moz-appearance:var(--a);-moz-appearance:none!important;-moz-appearance:auto}";
+    var candidate = source[0..].*;
+    const receipt = try projectQuietPaintMetadataSheet(&candidate);
+    try std.testing.expectEqual(@as(usize, 1), receipt.unregistered_gecko_appearance);
+    try std.testing.expectEqual(@as(usize, 0), receipt.unregistered_scroll_physics);
+    try std.testing.expectEqual(@as(usize, 0), receipt.invalid_legacy_position);
+    const dropped = "none;-moz-appearance:none;appearance:none";
+    const start = std.mem.indexOf(u8, source, dropped).? + "none;".len;
+    const end = start + "-moz-appearance:none".len;
+    try std.testing.expectEqualStrings(source[0..start], candidate[0..start]);
+    for (candidate[start..end]) |byte| try std.testing.expectEqual(@as(u8, ' '), byte);
+    try std.testing.expectEqualStrings(source[end..], candidate[end..]);
 }
