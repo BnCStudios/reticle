@@ -19,6 +19,7 @@ pub const Certification = intake.Certification;
 pub const MotionPreference = intake.MotionPreference;
 pub const ColorPreference = intake.ColorPreference;
 pub const Preferences = intake.Preferences;
+pub const OfflineImageCapture = intake.OfflineImageCapture;
 pub const CharacterReference = intake.CharacterReference;
 pub const StylesheetLoader = intake.StylesheetLoader;
 pub const ImportSheet = intake.ImportSheet;

@@ -3,7 +3,16 @@ const std = @import("std");
 const cssom = @import("cssom_values.zig");
 const F = @import("font_length.zig");
 const Color = @import("color_cssom.zig");
-pub const Decl = struct { raw: []const u8 };
+pub const MissingStatus = enum { not_found, gone };
+pub const OfflineImages = struct {
+    ctx: *const anyopaque,
+    read: *const fn (*const anyopaque, []const u8) ?MissingStatus,
+};
+pub const Decl = struct {
+    raw: []const u8,
+    external_root: ?[]const u8 = null,
+    unavailable: ?MissingStatus = null,
+};
 pub const ws = " \r\n\t\x0c";
 pub const Fault = error{UnsupportedBackgroundImage};
 pub const Source = struct { svg_data: []const u8, bottom: ?[4]u8 = null };
@@ -75,6 +84,36 @@ fn argument(raw: []const u8, function: []const u8) Fault![]const u8 {
     return trim(raw[function.len + 1 .. raw.len - 1]);
 }
 
+/// Closed, hierarchical same-origin root paths. No fragment, query,
+/// percent encoding, network-path reference, or navigation resolution.
+pub fn rootResourcePath(path: []const u8) bool {
+    if (path.len < 2 or path.len > 512 or path[0] != '/') return false;
+    var parts = std.mem.splitScalar(u8, path[1..], '/');
+    while (parts.next()) |segment| {
+        if (segment.len == 0 or std.mem.eql(u8, segment, ".") or std.mem.eql(u8, segment, "..")) return false;
+        for (segment) |byte| if (!std.ascii.isAlphanumeric(byte) and byte != '.' and byte != '-' and byte != '_') return false;
+    }
+    return true;
+}
+
+fn rootImage(raw: []const u8) ?[]const u8 {
+    var rest = raw;
+    const token = (split(&rest) catch return null) orelse return null;
+    if (rest.len != 0) return null;
+    var path = argument(token, "url") catch return null;
+    if (path.len > 1 and (path[0] == '\'' or path[0] == '"')) {
+        if (path[path.len - 1] != path[0]) return null;
+        path = path[1 .. path.len - 1];
+    }
+    return if (rootResourcePath(path)) path else null;
+}
+
+/// Missing image is not CSS 'none': the winning URL remains inspectable,
+/// but paints no image in this particular authenticated capture.
+pub fn paints(decl: Decl) bool {
+    return decl.unavailable == null and !none(decl);
+}
+
 fn solidStop(raw: []const u8) Fault![4]u8 {
     if (Color.paintSolidBackground(raw, .{})) |v| return v;
     const split_at = std.mem.lastIndexOfAny(u8, raw, ws) orelse return error.UnsupportedBackgroundImage;
@@ -121,6 +160,7 @@ pub const positionAxes = cssom.splitBackgroundPosition;
 
 pub fn declaration(name: []const u8, raw: []const u8) Fault!Decl {
     if (eq(name, "background-image")) {
+        if (rootImage(raw)) |path| return .{ .raw = raw, .external_root = path };
         _ = try source(raw);
     } else if (cssom.specified(name, raw) != .valid) return error.UnsupportedBackgroundImage;
     return .{ .raw = raw };

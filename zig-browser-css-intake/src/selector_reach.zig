@@ -33,6 +33,7 @@ pub const Index = struct {
     stock_html_type_search_absent: bool = false,
     archive_input_hosts_absent: bool = false,
     markerAncestryPossible: ?*const fn (*const anyopaque, []const u8, []const u8) bool = null,
+    descendantAncestryPossible: ?*const fn (*const anyopaque, []const u8, []const u8, []const u8) bool = null,
     stock_fixed_capture_attached_search_decoration: bool = false,
     stock_html_type_color_absent: bool = false,
     stock_html_type_file_absent: bool = false,

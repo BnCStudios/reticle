@@ -20,7 +20,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -50,6 +50,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var font_count: usize = 0;
     var capture_routes: [paint.max_expanded_captured_linked_stylesheets][]const u8 = undefined;
     var capture_route_count: usize = 0;
+    var image_digest: ?[32]u8 = null;
+    var image_routes: [paint.OfflineImageCapture.max_routes]paint.OfflineImageCapture.Route = undefined;
+    var image_route_count: usize = 0;
     var expanded_capture_css_budget = false;
     var capture_css_imports = false;
     var foreign_sheets: [paint.max_expanded_captured_linked_stylesheets]transport.ForeignStylesheet = undefined;
@@ -119,6 +122,21 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             font_args[font_count] = .{ .family = args[i + 1], .weight = try number(u16, args[i + 2], error.InvalidCaptureFontWeight), .style = if (std.mem.endsWith(u8, args[i], "-italic")) .italic else .normal, .route = args[i + 3], .woff_sha = woff_sha, .sfnt_sha = sfnt_sha, .woff_file = args[i + 6], .sfnt_file = args[i + 7] };
             font_count += 1;
             i += 8;
+        } else if (std.mem.eql(u8, args[i], "--capture-image-input") and image_digest == null and i + 1 < args.len) {
+            var digest: [32]u8 = undefined;
+            if (args[i + 1].len != 64) return error.UnprovedBackgroundCaptureSource;
+            _ = std.fmt.hexToBytes(&digest, args[i + 1]) catch return error.UnprovedBackgroundCaptureSource;
+            image_digest = digest;
+            i += 2;
+        } else if (std.mem.eql(u8, args[i], "--expect-image-unavailable") and i + 1 < args.len) {
+            const route = args[i + 1];
+            if (image_route_count == image_routes.len or !paint.OfflineImageCapture.rootResourcePath(route))
+                return error.UnprovedBackgroundImageRoute;
+            for (image_routes[0..image_route_count]) |row| if (std.mem.eql(u8, route, row.path))
+                return error.UnprovedBackgroundImageRoute;
+            image_routes[image_route_count] = .{ .path = route };
+            image_route_count += 1;
+            i += 2;
         } else if (std.mem.eql(u8, args[i], "--expand-captured-css-budget") and !expanded_capture_css_budget) {
             expanded_capture_css_budget = true;
             i += 1;
@@ -321,6 +339,26 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     const fonts = if (font_count != 0) paint.TrustedFonts.withCaptured(&captured_fonts) else if (stock_fonts) |*host| paint.TrustedFonts.withStock(host) else if (regular_bytes) |bytes| try paint.TrustedFonts.initWithFallback(bytes, bold_bytes, ahem_bytes, punctuation_bytes) else null;
     var owned: []u8 = undefined;
     const port: ?u16 = if (std.mem.eql(u8, args[1], "snapshot")) null else try number(u16, args[1], error.InvalidPort);
+    if ((image_digest == null) != (image_route_count == 0)) return error.UnprovedBackgroundCaptureScope;
+    if (image_digest != null) {
+        if (port == null or capture_origin == null or capture_route_count == 0 or foreign_count != 0 or
+            !certify_static or !fixed_first_frame or !standards_body_flow or options.scroll_y != 0 or
+            recover_static_html or use_static_xhtml or container_first_frame or capture_css_imports or
+            local_journey or use_stable_view or use_scripted_view or count != 0)
+            return error.UnprovedBackgroundCaptureScope;
+        for (image_routes[0..image_route_count]) |row| {
+            if (std.mem.eql(u8, row.path, document_path orelse transport.fixture_path))
+                return error.UnprovedBackgroundImageRoute;
+            for (capture_routes[0..capture_route_count]) |sheet| if (std.mem.eql(u8, row.path, sheet))
+                return error.UnprovedBackgroundImageRoute;
+        }
+    }
+    var image_wire: MissingImageWire = .{ .io = init.io, .port = port orelse 0 };
+    var image_capture: ?paint.OfflineImageCapture.Capture = if (image_digest) |digest| .{
+        .expected = digest, .origin = capture_origin_raw.?, .document_path = document_path orelse transport.fixture_path,
+        .routes = image_routes[0..image_route_count],
+        .witness = .{ .ctx = &image_wire, .observe = MissingImageWire.observe },
+    } else null;
     if (port == null and document_path != null) return error.InvalidViewportArgument;
     if (expanded_capture_css_budget and capture_route_count + foreign_count == 0)
         return error.InvalidCaptureStylesheetIdentity;
@@ -418,14 +456,18 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .recovered_static_xhtml = use_static_xhtml,
             .pinned_ahem = if (ahem) |*registration| registration else null,
             .capture_sheet_budget = capture_route_count != 0 or foreign_count != 0,
+            .offline_images = if (image_capture) |*scope| scope else null,
             .reference_runtime = if (certify_static and standards_body_flow) .chromium_158_linux_headless_stock else .unspecified,
             .expanded_capture_css_budget = expanded_capture_css_budget,
             .authored_container_generation = if (container_first_frame) 1 else null,
             .linked_css_byte_input = if (!http_html_bytes) .legacy else if (decoded_document_utf8) .utf8_document else .other_document_encoding,
             .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
+            .archive_class_reference = if (stock_fonts != null and stock_profile == .tailwind) htmlReference else null,
         };
         paint.snapshotWithTrustedFonts(init.gpa, html, options, prefs, loader, if (certify_static) &receipt else null, if (fonts) |*set| set else null, &snapshot.writer) catch |err| {
             if (certify_static) {
+                if (image_capture) |scope| if (scope.verified)
+                    diagnostics.print("Archive CSS images: {d} expected offline routes confirmed unavailable\n", .{scope.routes.len}) catch {};
                 if (font_count != 0) diagnostics.print("CSS capture fonts enrolled: {d} of {d} host-pinned faces before refusal\n", .{ captured_fonts.activeCount(), font_count }) catch {};
                 if (stock_fonts) |*host| diagnostics.print("Archive stock fallback catalog: {d} of {d} exact unavailable descriptors\n", .{ host.enrolled(), host.expected() }) catch {};
                 if (capture_absence != null) diagnostics.print("CSS known unavailable local aliases recorded: {d}\n", .{captured_fonts.unavailableCount()}) catch {};
@@ -638,3 +680,16 @@ fn lookupHandler(ctx: *const anyopaque, index: u32) ?[]const u8 {
     const key = page.idForNode(index) orelse return null;
     return if (page.hasHandler(key)) key else null;
 }
+
+const MissingImageWire = struct {
+    io: std.Io,
+    port: u16,
+
+    fn observe(ctx: *anyopaque, path: []const u8) !paint.OfflineImageCapture.Status {
+        const self: *MissingImageWire = @ptrCast(@alignCast(ctx));
+        return switch (try transport.observeMissingImage(self.io, self.port, path)) {
+            .not_found => .not_found,
+            .gone => .gone,
+        };
+    }
+};

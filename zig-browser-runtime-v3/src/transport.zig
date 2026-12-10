@@ -318,6 +318,40 @@ fn stylesheetPath(document_path: []const u8, href: []const u8, storage: *[513]u8
     return storage[0 .. dir.len + bare.len];
 }
 
+pub const MissingImageStatus = enum { not_found, gone };
+
+/// Explicit host-authorized bounded loopback probe. No redirect or
+/// automatic fetch of a CSS URL is attempted. Refuse all results except
+/// a complete, empty 404 or 410; no body can become an image.
+pub fn observeMissingImage(io: std.Io, port: u16, path: []const u8) !MissingImageStatus {
+    if (port < 1024 or !validDocumentPath(path) or path.len < 2 or path[path.len - 1] == '/')
+        return error.UnprovedBackgroundImageRoute;
+    var host_buf: [21]u8 = undefined;
+    const host = try std.fmt.bufPrint(&host_buf, "127.0.0.1:{d}", .{port});
+    var request_scratch: [1024]u8 = undefined;
+    var response_scratch: [wire.header_bytes_max + 1024]u8 = undefined;
+    const response = try client.requestHttp1(
+        io,
+        .{ .ip_v4 = .{ 127, 0, 0, 1 }, .port = port },
+        .{
+            .method = .GET, .path = path, .host = host,
+            .headers = &.{.{ .name = "Accept", .value = "image/*" }},
+            .ssrf_policy = .{ .allow_loopback = true }, .enforce_ssrf = true,
+            .read_timeout_ms = operation_ms, .write_timeout_ms = operation_ms,
+            .total_timeout_ms = total_ms, .idle_timeout_ms = idle_ms,
+            .max_body_bytes = 1024, .keep_alive = false,
+        },
+        &request_scratch,
+        &response_scratch,
+    );
+    if (response.body.len != 0) return error.UnprovedBackgroundImageOutcome;
+    return switch (response.status) {
+        404 => .not_found,
+        410 => .gone,
+        else => error.UnprovedBackgroundImageOutcome,
+    };
+}
+
 fn fetchBounded(io: std.Io, port: u16, path: []const u8, kind: Kind, capture_public_cors: bool, body: []u8) ![]const u8 {
     return fetchResponse(io, port, path, kind, capture_public_cors, body, null);
 }

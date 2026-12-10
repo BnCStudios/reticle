@@ -64,6 +64,7 @@ pub const TextMetricsProvider = struct {
 pub const CaptureFaceSink = viewport_media.CaptureFaceSink;
 pub const CharacterReference = struct { consumed: usize, utf8_len: u4 };
 pub const CharacterReferenceResolver = *const fn ([]const u8, bool, *[8]u8) ?CharacterReference;
+pub const OfflineImageCapture = @import("offline_image_capture.zig");
 pub const Preferences = struct {
     motion: MotionPreference = .no_preference,
     color: ColorPreference = .light,
@@ -78,6 +79,7 @@ pub const Preferences = struct {
     body_geometry: BodyGeometryProfile = .legacy,
     text_metrics: ?TextMetricsProvider = null,
     capture_faces: ?CaptureFaceSink = null,
+    offline_images: ?*OfflineImageCapture.Capture = null,
     /// Expose authored same-origin path candidates for the certified static
     /// journey host. No network operation is authorized by this field.
     navigation_links: bool = false,
@@ -96,6 +98,7 @@ pub const Preferences = struct {
     /// reference tokenizer with the full tree builder. Predecoded staging
     /// must leave this null: a second pass would change text meaning.
     html_character_reference: ?CharacterReferenceResolver = null,
+    archive_class_reference: ?CharacterReferenceResolver = null,
     /// Opt-in authored one-sheet first frame, revision-bound end to end.
     authored_container_generation: ?u32 = null,
 };
@@ -513,6 +516,7 @@ const AttributeBuffer = struct {
     decoded: []u8,
     decoded_used: usize = 0,
     html_character_reference: ?CharacterReferenceResolver = null,
+    authenticated_class_reference: ?CharacterReferenceResolver = null,
     stock_unquoted_anchor_href: bool = false,
 
     fn append(self: *AttributeBuffer, start: usize, key: []const u8, value: []const u8) !void {
@@ -524,8 +528,8 @@ const AttributeBuffer = struct {
         self.used += 1;
     }
 
-    fn decode(self: *AttributeBuffer, raw: []const u8) ![]const u8 {
-        if (self.html_character_reference) |resolve| {
+    fn decode(self: *AttributeBuffer, raw: []const u8, class_value: bool) ![]const u8 {
+        if (self.html_character_reference orelse (if (class_value) self.authenticated_class_reference else null)) |resolve| {
             if (std.mem.indexOfAny(u8, raw, "&\r") == null) return raw;
             const start = self.decoded_used;
             var i: usize = 0;
@@ -615,7 +619,7 @@ fn opening(source: []const u8, name: []const u8, sink: ?*AttributeBuffer) !Openi
             }
         }
         if (sink) |buffer| {
-            value = try buffer.decode(value);
+            value = try buffer.decode(value, dom.eq(key, "class"));
             try buffer.append(attr_start, key, value);
         }
         if (dom.eq(key, "hidden")) attrs.hidden = true;
@@ -1656,7 +1660,7 @@ fn hiddenVisibility(style: cascade.Style) bool {
 }
 
 fn hasBackgroundImage(style: cascade.Style) bool {
-    return if (style.background_image) |image| !cascade.StaticBackground.none(image) else false;
+    return if (style.background_image) |image| cascade.StaticBackground.paints(image) else false;
 }
 
 fn hasBoxStyle(style: cascade.Style) bool {
@@ -2395,6 +2399,18 @@ fn captureClassInventory(scratch: std.mem.Allocator, source: []const u8, doc: do
 }
 
 fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool, layer_plan: *author_layers.Plan, registrations: *@import("property_registration_sink.zig").Registry, container_source: ?*?[]const u8) !usize {
+    var image_transcript: ?OfflineImageCapture.Transcript = if (prefs.offline_images) |images|
+        OfflineImageCapture.Transcript.init(images.origin, images.document_path, source)
+    else
+        null;
+    if (image_transcript != null and (receipt == null or loader == null or parsed != null or
+        prefs.reference_runtime != .chromium_158_linux_headless_stock or !prefs.initial_pointer_outside or
+        prefs.initial_focus != .fresh_scripts_off or prefs.scroll_behavior != .static_fixed_offset or
+        prefs.recovered_static_html or prefs.recovered_static_xhtml or prefs.navigation_links or
+        prefs.authored_container_generation != null or options.scroll_y != 0 or
+        loader.?.load_recovered_import != null or loader.?.load_anonymous_capture != null))
+        return error.UnprovedBackgroundCaptureScope;
+
     std.debug.assert(ignored.len == doc.nodes.len);
     if (loader != null and loader.?.load_recovered_import != null and
         (!prefs.recovered_static_html or prefs.recovered_static_xhtml or parsed == null or
@@ -2525,6 +2541,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (body.len > remaining) return error.SourceLimit;
         raw_len += body.len;
         if (matches) {
+            if (image_transcript) |*transcript| transcript.append(body);
             var start: usize = 0;
             if (link) {
                 start = try linkedCssPreamble(body, prefs.linked_css_byte_input);
@@ -2549,6 +2566,11 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     if (prefs.capture_faces) |sink| {
         if (sink.prepare) |prepare|
             if (!prepare(sink.ctx, source, admitted.items)) return error.UnprovedArchiveFontFallback;
+    }
+    if (prefs.offline_images) |images| {
+        if (!initialFocusAbsent(prefs, source) or admitted.items.len == 0)
+            return error.UnprovedBackgroundCaptureScope;
+        try images.prepare(image_transcript.?.finish());
     }
     if (admitted.items.len == 0) return 0;
     // Only an exact scripts-off initial capture may use absence to discard
@@ -2936,9 +2958,9 @@ const Presence = struct {
     ids_unknown: bool = false,
     recovered: bool = false,
 
-    fn add(allocator: std.mem.Allocator, map: *std.StringHashMapUnmanaged(void), unknown: *bool, value: []const u8) !void {
+    fn add(allocator: std.mem.Allocator, map: *std.StringHashMapUnmanaged(void), unknown: *bool, value: []const u8, full_decoding: bool) !void {
         if (unknown.* or value.len == 0) return;
-        if (std.mem.indexOfScalar(u8, value, '&') != null or map.count() >= 8192) {
+        if ((!full_decoding and std.mem.indexOfScalar(u8, value, '&') != null) or map.count() >= 8192) {
             // Unhandled character references and the budget ceiling can
             // only prevent a proof. They cannot make an anchor absent.
             unknown.* = true;
@@ -2947,33 +2969,40 @@ const Presence = struct {
         try map.put(allocator, value, {});
     }
 
-    fn init(allocator: std.mem.Allocator, nodes: []const NodeInfo, source: []const u8, recovered: bool, control_anchors: bool, explicit_closed_anchors: bool) !Presence {
+    fn init(allocator: std.mem.Allocator, nodes: []const NodeInfo, source: []const u8, recovered: bool, control_anchors: bool, explicit_closed_anchors: bool, complete_class_decoder: bool) !Presence {
         var self: Presence = .{ .nodes = nodes, .tags = certified.TypeAnchors.fromScopedStaticHtml(source, control_anchors, explicit_closed_anchors), .source = source, .recovered = recovered };
         for (nodes) |node| {
             const element = node.element orelse continue;
-            for (element.classes) |class| try add(allocator, &self.classes, &self.classes_unknown, class);
-            if (element.id) |id| try add(allocator, &self.ids, &self.ids_unknown, id);
+            for (element.classes) |class| try add(allocator, &self.classes, &self.classes_unknown, class, complete_class_decoder);
+            if (element.id) |id| try add(allocator, &self.ids, &self.ids_unknown, id, false);
         }
         return self;
     }
 
     fn markerAncestryPossible(ptr: *const anyopaque, class: []const u8, list: []const u8) bool {
+        return descendantAncestryPossible(ptr, class, list, "li");
+    }
+
+    fn descendantAncestryPossible(ptr: *const anyopaque, class: []const u8, intermediate: []const u8, subject: []const u8) bool {
         const self: *const Presence = @ptrCast(@alignCast(ptr));
         const doc = self.archive_marker_topology orelse return true;
         if (self.nodes.len != doc.nodes.len or self.recovered) return true;
+        var budget: usize = 64 * 4096;
         for (self.nodes, 0..) |node, i| {
             const element = node.element orelse continue;
-            if (!dom.eq(element.tag, "li")) continue;
+            if (!dom.eq(element.tag, subject)) continue;
             var parent = doc.nodes[i].parent;
             var found_list = false;
             while (parent) |j| : (parent = doc.nodes[j].parent) {
+                if (budget == 0) return true;
+                budget -= 1;
                 const ancestor = self.nodes[j];
                 const element_above = ancestor.element orelse continue;
                 if (found_list) {
                     if (std.mem.indexOfScalar(u8, ancestor.attrs.classes orelse "", '&') != null) return true;
-                    for (element_above.classes) |cl| if (std.mem.eql(u8, cl, class)) return true;
+                    for (element_above.classes) |cl| if (std.ascii.eqlIgnoreCase(cl, class)) return true;
                 }
-                if (dom.eq(element_above.tag, list)) found_list = true;
+                if (dom.eq(element_above.tag, intermediate)) found_list = true;
             }
         }
         return false;
@@ -4490,23 +4519,28 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const attr_cap: usize = if (fixed_capture_attributes) max_fixed_capture_attributes else max_attributes;
     const attr_storage = try allocator.alloc(cascade.Attribute, if (attrs != null) max_attributes else @min(attr_cap, source.len));
     defer allocator.free(attr_storage);
-    const decoded_attributes = try allocator.alloc(u8, if (prefs.html_character_reference != null) 2 * source.len else source.len);
-    defer allocator.free(decoded_attributes);
-    var attribute_buffer: AttributeBuffer = .{
-        .storage = attr_storage,
-        .decoded = decoded_attributes,
-        .html_character_reference = prefs.html_character_reference,
-        .stock_unquoted_anchor_href = fixed_capture_attributes,
-    };
-    const implied_shell = if (attrs == null) impliedShell(doc) else .none;
-    const previous_element = try allocator.alloc(?usize, doc.nodes.len);
-    defer allocator.free(previous_element);
     // collectStyles has already authenticated the exact source and completed the
     // catalog. A same-origin linked page alone does not opt into this budget.
     const authenticated_archive = fixed_capture_attributes and if (prefs.capture_faces) |sink|
         sink.prepare != null and sink.complete != null
     else
         false;
+    const archive_class_reference = if (authenticated_archive) prefs.archive_class_reference else null;
+    if (prefs.archive_class_reference != null and archive_class_reference == null)
+        return error.UnsupportedCharacterReferenceScope;
+    const decoded_attributes = try allocator.alloc(u8, if (prefs.html_character_reference != null or archive_class_reference != null) 2 * source.len else source.len);
+    defer allocator.free(decoded_attributes);
+    var attribute_buffer: AttributeBuffer = .{
+        .storage = attr_storage,
+        .decoded = decoded_attributes,
+        .html_character_reference = prefs.html_character_reference,
+        .authenticated_class_reference = archive_class_reference,
+        .stock_unquoted_anchor_href = fixed_capture_attributes,
+    };
+    const implied_shell = if (attrs == null) impliedShell(doc) else .none;
+    const previous_element = try allocator.alloc(?usize, doc.nodes.len);
+    defer allocator.free(previous_element);
+
     const react_metadata = authenticated_archive and reactMetadataIdentity(source);
     var archive_classes: std.heap.ArenaAllocator = .init(allocator);
     defer archive_classes.deinit();
@@ -4593,7 +4627,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 return error.UnprovenContainerFrame;
         }
         const proof_alloc = proof_storage.allocator();
-        const selector_index = try Presence.init(proof_alloc, indexes, source, false, false, false);
+        const selector_index = try Presence.init(proof_alloc, indexes, source, false, false, false, false);
         const compiled = try collector.collect(proof_alloc, raw, .{
             .generation = prefs.authored_container_generation.?,
             .width = options.width,
@@ -4679,7 +4713,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         var selector_index = try Presence.init(proof_allocator, indexes, source, prefs.recovered_static_html or prefs.recovered_static_xhtml, prefs.reference_runtime == .chromium_158_linux_headless_stock and
             prefs.scroll_behavior == .static_fixed_offset and
             prefs.body_geometry == .standards_block_fixture and attrs == null and
-            initialFocusAbsent(prefs, source), fixed_stock_interaction and fixed_capture_attributes);
+            initialFocusAbsent(prefs, source), fixed_stock_interaction and fixed_capture_attributes, archive_class_reference != null);
         if (fixed_stock_interaction and implied_shell == .none and !selector_index.classes_unknown and
             !prefs.recovered_static_html and !prefs.recovered_static_xhtml)
             selector_index.topology = doc;
@@ -4704,6 +4738,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .prune_wide_type_lists = fixed_stock_interaction and fixed_capture_attributes,
             .matchesBoundedChain = if (selector_index.topology != null) Presence.matchesBoundedChain else null,
             .markerAncestryPossible = if (selector_index.archive_marker_topology != null) Presence.markerAncestryPossible else null,
+            .descendantAncestryPossible = if (selector_index.archive_marker_topology != null) Presence.descendantAncestryPossible else null,
             .initial_focus_absent = initialFocusAbsent(prefs, source),
             .stock_chromium_datetime_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
@@ -4765,6 +4800,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         try cascade.parseCompactInto(compiler_source, source_profile, sheet, proof_storage.allocator())
     else
         try cascade.parseInto(compiler_source, source_profile, sheet);
+    if (prefs.offline_images) |images| {
+        if (!images.verified) return error.UnprovedBackgroundCaptureScope;
+        sheet.offline_images = images.query();
+    }
     sheet.registrations = try registrations.finish(&layer_plan);
     if (receipt) |trace| if (sheet.registrations.len != 0) {
         var hash: std.crypto.hash.sha2.Sha256 = .init(.{});
@@ -4778,6 +4817,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         trace.source_sha256 = std.fmt.bytesToHex(hash.finalResult(), .lower);
     };
+    if (prefs.offline_images) |images| {
+        const trace = receipt orelse return error.UnprovedBackgroundCaptureScope;
+        var bound: std.crypto.hash.sha2.Sha256 = .init(.{});
+        bound.update("paint-css-image-outcomes/v1");
+        bound.update(&trace.source_sha256);
+        bound.update(&images.receiptDigest());
+        trace.source_sha256 = std.fmt.bytesToHex(bound.finalResult(), .lower);
+    }
     if (sheet.has_placeholder and (candidate != null or receipt == null or !prefs.initial_pointer_outside or
         prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock or
         prefs.body_geometry != .standards_block_fixture or attrs != null or !initialFocusAbsent(prefs, source)))
@@ -11501,4 +11548,36 @@ test "marker ancestry witness preserves real and encoded possible list origins" 
         const index: Presence = .{ .nodes = indexes, .source = control.html, .archive_marker_topology = doc, .tags = .{} };
         try std.testing.expectEqual(control.possible, Presence.markerAncestryPossible(&index, shape.class, shape.list));
     }
+}
+
+test "authenticated class decoding preserves ampersand tokens and real class absence" {
+    const Decode = struct {
+        fn attr(raw: []const u8, in_attribute: bool, buf: *[8]u8) ?CharacterReference {
+            if (!in_attribute) return null;
+            if (std.mem.startsWith(u8, raw, "&amp;")) {
+                buf[0] = '&';
+                return .{ .consumed = 5, .utf8_len = 1 };
+            }
+            if (std.mem.startsWith(u8, raw, "&#32;")) {
+                buf[0] = ' ';
+                return .{ .consumed = 5, .utf8_len = 1 };
+            }
+            return null;
+        }
+    };
+    var bytes: [128]u8 = undefined;
+    var storage: [8]cascade.Attribute = undefined;
+    var buffer: AttributeBuffer = .{ .storage = &storage, .decoded = &bytes, .authenticated_class_reference = Decode.attr };
+    const decoded = try buffer.decode("not-[x_&amp;]:block&#32;real", true);
+    try std.testing.expectEqualStrings("not-[x_&]:block real", decoded);
+    const alloc = std.testing.allocator;
+    var index: Presence = .{ .nodes = &.{}, .source = "", .tags = .{} };
+    defer index.classes.deinit(alloc);
+    var tokens = std.mem.tokenizeScalar(u8, decoded, ' ');
+    while (tokens.next()) |token| try Presence.add(alloc, &index.classes, &index.classes_unknown, token, true);
+    try std.testing.expect(Presence.contains(&index, .class, "not-[x_&]:block"));
+    try std.testing.expect(Presence.contains(&index, .class, "real"));
+    try std.testing.expect(!Presence.contains(&index, .class, "@container/main"));
+    try Presence.add(alloc, &index.classes, &index.classes_unknown, "ambiguous&not-decoded", false);
+    try std.testing.expect(Presence.contains(&index, .class, "@container/main"));
 }

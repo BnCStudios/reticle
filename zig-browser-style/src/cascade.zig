@@ -50,6 +50,7 @@ pub const ParseError = error{
     UnsupportedProperty,
     UnprovenConditionalRule,
     UnsupportedValue,
+    UnprovedBackgroundImageRoute,
     UnsupportedPropertyRegistration,
     UnsupportedAlphaColor,
     VariableLimit,
@@ -400,6 +401,10 @@ pub const Style = struct {
     margin_right: ?MarginLength = null,
     margin_bottom: ?MarginLength = null,
     margin_left: ?MarginLength = null,
+    margin_inline_start: ?MarginLength = null,
+    margin_inline_end: ?MarginLength = null,
+    margin_block_start: ?MarginLength = null,
+    margin_block_end: ?MarginLength = null,
     box_sizing: ?BoxSizing = null,
 
     pub fn hasColumns(style: Style) bool {
@@ -772,7 +777,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_padding_inherit, logical_padding_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -792,33 +797,39 @@ pub const Computed = struct {
     custom_storage: []const u8 = &.{},
 };
 
-const padding_fields = .{ "padding_top", "padding_right", "padding_bottom", "padding_left", "padding_inline_start", "padding_inline_end", "padding_block_start", "padding_block_end" };
-fn paddingSlot(comptime name: []const u8) ?usize {
-    inline for (padding_fields, 0..) |field, i| if (std.mem.eql(u8, field, name)) return i;
+const edge_fields = .{
+    "padding_top",          "padding_right",      "padding_bottom",      "padding_left",
+    "padding_inline_start", "padding_inline_end", "padding_block_start", "padding_block_end",
+    "margin_top",           "margin_right",       "margin_bottom",       "margin_left",
+    "margin_inline_start",  "margin_inline_end",  "margin_block_start",  "margin_block_end",
+};
+fn edgeSlot(comptime name: []const u8) ?usize {
+    inline for (edge_fields, 0..) |field, i| if (std.mem.eql(u8, field, name)) return i;
     return null;
 }
 
-fn logicalPadding(comptime name: []const u8) bool {
-    return (paddingSlot(name) orelse 0) >= 4;
+fn logicalEdge(comptime name: []const u8) bool {
+    return ((edgeSlot(name) orelse 0) % 8) >= 4;
 }
 
-fn inheritedLogicalPadding(comptime field: []const u8, parent: Style) PaddingLength {
+fn inheritedLogicalEdge(comptime field: []const u8, parent: Style) @typeInfo(@FieldType(Style, field)).optional.child {
     // Caller binds child's direction: it determines the physical property
     // being inherited, not the parent's mapping of the spelling.
     const rtl = parent.direction == .rtl;
-    const value = if (comptime std.mem.eql(u8, field, "padding_inline_start"))
-        (if (rtl) parent.padding_right else parent.padding_left)
-    else if (comptime std.mem.eql(u8, field, "padding_inline_end"))
-        (if (rtl) parent.padding_left else parent.padding_right)
-    else if (comptime std.mem.eql(u8, field, "padding_block_start"))
-        parent.padding_top
+    const group = if (comptime std.mem.startsWith(u8, field, "margin_")) "margin_" else "padding_";
+    const value = if (comptime std.mem.endsWith(u8, field, "_inline_start"))
+        (if (rtl) @field(parent, group ++ "right") else @field(parent, group ++ "left"))
+    else if (comptime std.mem.endsWith(u8, field, "_inline_end"))
+        (if (rtl) @field(parent, group ++ "left") else @field(parent, group ++ "right"))
+    else if (comptime std.mem.endsWith(u8, field, "_block_start"))
+        @field(parent, group ++ "top")
     else
-        parent.padding_bottom;
+        @field(parent, group ++ "bottom");
     return value orelse .{ .px = 0 };
 }
 
 const Declarations = struct {
-    padding_sequence: [padding_fields.len]u16 = @splat(0),
+    edge_sequence: [edge_fields.len]u16 = @splat(0),
     source_declaration: u16 = 0,
     borders: BorderCascade = .{},
     style: Style = .{},
@@ -833,7 +844,7 @@ const Declarations = struct {
         if (important or !self.important[index]) {
             @field(self.style, field) = value;
             self.important[index] = important;
-            if (comptime paddingSlot(field)) |slot| self.padding_sequence[slot] = self.source_declaration;
+            if (comptime edgeSlot(field)) |slot| self.edge_sequence[slot] = self.source_declaration;
             self.inherit[index] = false;
             self.deferred[index] = null;
         }
@@ -843,7 +854,7 @@ const Declarations = struct {
         if (important or !self.important[index]) {
             @field(self.style, field) = null;
             self.important[index] = important;
-            if (comptime paddingSlot(field)) |slot| self.padding_sequence[slot] = self.source_declaration;
+            if (comptime edgeSlot(field)) |slot| self.edge_sequence[slot] = self.source_declaration;
             self.inherit[index] = true;
             self.deferred[index] = null;
         }
@@ -853,7 +864,7 @@ const Declarations = struct {
         if (important or !self.important[index]) {
             @field(self.style, field) = null;
             self.important[index] = important;
-            if (comptime paddingSlot(field)) |slot| self.padding_sequence[slot] = self.source_declaration;
+            if (comptime edgeSlot(field)) |slot| self.edge_sequence[slot] = self.source_declaration;
             self.inherit[index] = false;
             self.deferred[index] = pending_value;
         }
@@ -863,7 +874,7 @@ const Declarations = struct {
         @setEvalBranchQuota(16384);
         inline for (style_fields, 0..) |field, i| {
             if (@field(self.style, field) != null or self.inherit[i] or self.deferred[i] != null) {
-                const local_order = if (comptime paddingSlot(field)) |slot| self.padding_sequence[slot] else 0;
+                const local_order = if (comptime edgeSlot(field)) |slot| self.edge_sequence[slot] else 0;
                 const candidate: Importance = .{
                     .order = declarationOrder(priority, layer, layer_aware, self.important[i]),
                     .edge_sequence = (@as(u32, source_rule) << 16) | local_order,
@@ -872,7 +883,7 @@ const Declarations = struct {
                 if (candidate.outranks(winners[i])) {
                     @field(out, field) = if (self.inherit[i]) @field(parent.style, field) else @field(self.style, field);
                     winners[i] = candidate;
-                    pending[i] = if (logicalPadding(field) and self.inherit[i]) .logical_padding_inherit else self.deferred[i];
+                    pending[i] = if (logicalEdge(field) and self.inherit[i]) .logical_edge_inherit else self.deferred[i];
                     if (comptime std.mem.eql(u8, field, "background_color")) {
                         if (self.inherit[i]) if (parent.background_color_paint) |paint| {
                             pending[i] = .{ .inherited_paint_color = paint };
@@ -947,6 +958,7 @@ pub const Program = struct {
     color_scheme_options: ColorScheme.Options = .{},
     compact_variables: bool = false,
     registrations: []const RegisteredProperties.Registration = &.{},
+    offline_images: ?StaticBackground.OfflineImages = null,
     layer_aware: bool = false,
     rules: [max_rules]Rule = undefined,
     count: usize = 0,
@@ -1241,35 +1253,39 @@ pub const Program = struct {
         var edge_parent = parent;
         edge_parent.style.direction = out.direction;
         const edge_bases: FontBases = .{ .em = font_px, .rem = root_font_px, .viewport = self.font_viewport };
-        inline for (.{ "padding_inline_start", "padding_inline_end", "padding_block_start", "padding_block_end" }, 0..) |logical, i| {
-            const logical_index = comptime fieldIndex(logical);
-            if (priorities[logical_index].present) {
-                inline for (.{ "padding_left", "padding_right", "padding_top", "padding_bottom" }, 0..) |physical, j| {
-                    const maps = switch (i) {
-                        0 => j == @as(usize, @intFromBool(rtl)),
-                        1 => j == @as(usize, @intFromBool(!rtl)),
-                        2 => j == 2,
-                        3 => j == 3,
-                        else => unreachable,
-                    };
-                    if (maps) {
-                        const physical_index = comptime fieldIndex(physical);
-                        const logical_winner = priorities[logical_index];
-                        const physical_winner = priorities[physical_index];
-                        if (!physical_winner.present or logical_winner.order > physical_winner.order or
-                            (logical_winner.order == physical_winner.order and logical_winner.edge_sequence > physical_winner.edge_sequence))
-                        {
-                            @field(out, physical) = if (pending[logical_index]) |specified|
-                                try resolveDeferred(logical, specified, edge_parent, &resolver, edge_bases, self.certify_values, self.color_scheme_options, out.color_scheme, null)
-                            else
-                                @field(out, logical);
-                            if (@field(out, physical) == null) @field(out, physical) = .{ .px = 0 };
-                            pending[physical_index] = null;
+        inline for (.{ "padding_", "margin_" }) |group| {
+            inline for (.{ "inline_start", "inline_end", "block_start", "block_end" }, 0..) |logical_side, i| {
+                const logical = group ++ logical_side;
+                const logical_index = comptime fieldIndex(logical);
+                if (priorities[logical_index].present) {
+                    inline for (.{ "left", "right", "top", "bottom" }, 0..) |physical_side, j| {
+                        const physical = group ++ physical_side;
+                        const maps = switch (i) {
+                            0 => j == @as(usize, @intFromBool(rtl)),
+                            1 => j == @as(usize, @intFromBool(!rtl)),
+                            2 => j == 2,
+                            3 => j == 3,
+                            else => unreachable,
+                        };
+                        if (maps) {
+                            const physical_index = comptime fieldIndex(physical);
+                            const logical_winner = priorities[logical_index];
+                            const physical_winner = priorities[physical_index];
+                            if (!physical_winner.present or logical_winner.order > physical_winner.order or
+                                (logical_winner.order == physical_winner.order and logical_winner.edge_sequence > physical_winner.edge_sequence))
+                            {
+                                @field(out, physical) = if (pending[logical_index]) |specified|
+                                    try resolveDeferred(logical, specified, edge_parent, &resolver, edge_bases, self.certify_values, self.color_scheme_options, out.color_scheme, null)
+                                else
+                                    @field(out, logical);
+                                if (@field(out, physical) == null) @field(out, physical) = .{ .px = 0 };
+                                pending[physical_index] = null;
+                            }
                         }
                     }
+                    @field(out, logical) = null;
+                    pending[logical_index] = null;
                 }
-                @field(out, logical) = null;
-                pending[logical_index] = null;
             }
         }
         // Inherit transfers computed absolute values, never unresolved em/rem.
@@ -1355,6 +1371,10 @@ pub const Program = struct {
             out.overflow_y = y.computeAgainst(x);
         }
         if (out.animation_effect == .possible and out.display != .none) return error.UncertifiedComputedValue;
+        if (out.background_image) |*image| if (image.external_root) |path| {
+            const offline = self.offline_images orelse return error.UnprovedBackgroundImageRoute;
+            image.unavailable = offline.read(offline.ctx, path) orelse return error.UnprovedBackgroundImageRoute;
+        };
         if (local) {
             const properties = try allocator.alloc(vars.Property, resolver.len);
             errdefer allocator.free(properties);
@@ -1737,6 +1757,26 @@ pub fn archiveMarkerAncestry(raw: []const u8) ?MarkerAncestry {
         return null;
     for (ancestor[1..]) |c| if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-') return null;
     return .{ .class = ancestor[1..], .list = list };
+}
+
+pub const DescendantAncestry = struct { class: []const u8, intermediate: []const u8, subject: []const u8 };
+
+/// A whole ordinary selector is structurally stronger than its three
+/// positive ancestor anchors. Prove absence of those anchors without
+/// evaluating the constraints of recognized functional qualifiers.
+pub fn archiveDescendantAncestry(source: []const u8) ?DescendantAncestry {
+    if (source.len == 0 or source.len > max_selector_bytes or source[0] != '.') return null;
+    var i: usize = 0;
+    var generated: ?GeneratedTarget = null;
+    const ancestor = parseCompound(source, &i, .start, &generated) catch return null;
+    if (generated != null or ancestor.tag != null or ancestor.id != null or ancestor.tests_count != 0 or ancestor.class_count != 1 or i == source.len or !space(source[i])) return null;
+    skipSpace(source, &i);
+    const intermediate = parseCompound(source, &i, .descendant, &generated) catch return null;
+    if (generated != null or i == source.len or !space(source[i])) return null;
+    skipSpace(source, &i);
+    const subject = parseCompound(source, &i, .descendant, &generated) catch return null;
+    if (generated != null or i != source.len) return null;
+    return .{ .class = ancestor.classes[0], .intermediate = intermediate.tag orelse return null, .subject = subject.tag orelse return null };
 }
 
 pub fn archiveAbsentTypedInputShape(raw: []const u8) bool {
@@ -3560,18 +3600,18 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime !std.mem.eql(u8, field, "scroll_margin_top")) unreachable;
         return try resolvedScrollMargin(deferred.scroll_margin_expression, bases);
     }
-    if (deferred == .logical_padding_inherit) {
-        if (comptime !logicalPadding(field)) unreachable;
-        return inheritedLogicalPadding(field, parent.style);
+    if (deferred == .logical_edge_inherit) {
+        if (comptime !logicalEdge(field)) unreachable;
+        return inheritedLogicalEdge(field, parent.style);
     }
-    if (deferred == .logical_padding_pair) {
-        if (comptime !logicalPadding(field)) unreachable;
-        const pair = deferred.logical_padding_pair;
+    if (deferred == .logical_edge_pair) {
+        if (comptime !logicalEdge(field)) unreachable;
+        const pair = deferred.logical_edge_pair;
         var scratch: [vars.max_tokens]u8 = undefined;
         const raw = (try resolver.resolve(pair.raw, 0, &scratch)) orelse return .{ .px = 0 };
-        if (std.ascii.eqlIgnoreCase(raw, "inherit")) return inheritedLogicalPadding(field, parent.style);
+        if (std.ascii.eqlIgnoreCase(raw, "inherit")) return inheritedLogicalEdge(field, parent.style);
         if (std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset")) return .{ .px = 0 };
-        const two = parseLogicalPaddingPair(raw) catch return error.UncertifiedComputedValue;
+        const two = parseLogicalEdgePair(raw) catch return error.UncertifiedComputedValue;
         const value = two[@intFromBool(pair.end)];
         if (std.ascii.startsWithIgnoreCase(value, "calc(")) return try computedSpacingMath(field, value, bases);
         if (admitLength(field, value)) |length| return try computedLength(field, length, bases);
@@ -3623,7 +3663,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (std.ascii.eqlIgnoreCase(value, "inherit")) {
         if (comptime std.mem.eql(u8, field, "appearance")) return error.UncertifiedComputedValue;
         if (color_inherits) |flag| flag.* = true;
-        if (comptime logicalPadding(field)) return inheritedLogicalPadding(field, parent.style);
+        if (comptime logicalEdge(field)) return inheritedLogicalEdge(field, parent.style);
         return @field(parent.style, field);
     }
     if (std.ascii.eqlIgnoreCase(value, "initial")) {
@@ -3985,9 +4025,9 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
             return error.UnsupportedValue;
         return declarations.put(field, index, parseLonghand(field, value) catch return, important);
     }
-    if (comptime logicalPadding(field)) {
+    if (comptime logicalEdge(field)) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
-            return declarations.put(field, index, PaddingLength{ .px = 0 }, important);
+            return declarations.put(field, index, @as(@typeInfo(@FieldType(Style, field)).optional.child, .{ .px = 0 }), important);
     }
     if (comptime @FieldType(Style, field) == ?Width) {
         if (widthReset(field, value)) return declarations.putDeferred(field, index, .width_reset, important);
@@ -4469,7 +4509,7 @@ fn chromiumUnrecognizedTextDecoration(name: []const u8) bool {
         std.ascii.eqlIgnoreCase(name, "-webkit-text-decoration-color");
 }
 
-fn parseLogicalPaddingPair(raw: []const u8) ParseError![2][]const u8 {
+fn parseLogicalEdgePair(raw: []const u8) ParseError![2][]const u8 {
     var tokens: Visual.Tokens = .{ .raw = raw };
     const first = (try tokens.next()) orelse return error.UnsupportedValue;
     const second = (try tokens.next()) orelse first;
@@ -4477,13 +4517,13 @@ fn parseLogicalPaddingPair(raw: []const u8) ParseError![2][]const u8 {
     return .{ first, second };
 }
 
-fn putLogicalPaddingPair(declarations: *Declarations, comptime fields: [2][]const u8, raw: []const u8, deferred: bool, important: bool) ParseError!void {
+fn putLogicalEdgePair(declarations: *Declarations, comptime fields: [2][]const u8, raw: []const u8, deferred: bool, important: bool) ParseError!void {
     if (deferred) {
         inline for (fields, 0..) |field, i|
-            declarations.putDeferred(field, comptime fieldIndex(field), .{ .logical_padding_pair = .{ .raw = raw, .end = i == 1 } }, important);
+            declarations.putDeferred(field, comptime fieldIndex(field), .{ .logical_edge_pair = .{ .raw = raw, .end = i == 1 } }, important);
         return;
     }
-    const pair: [2][]const u8 = if (std.ascii.eqlIgnoreCase(raw, "inherit") or std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset")) .{ raw, raw } else try parseLogicalPaddingPair(raw);
+    const pair: [2][]const u8 = if (std.ascii.eqlIgnoreCase(raw, "inherit") or std.ascii.eqlIgnoreCase(raw, "initial") or std.ascii.eqlIgnoreCase(raw, "unset")) .{ raw, raw } else try parseLogicalEdgePair(raw);
     inline for (fields, 0..) |field, i| try putLonghand(declarations, field, comptime fieldIndex(field), pair[i], false, important);
 }
 
@@ -4884,11 +4924,19 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         }
         if (std.ascii.eqlIgnoreCase(name, "justify-items") and deferred) return error.UnsupportedValue;
         if (std.ascii.eqlIgnoreCase(name, "padding-inline")) {
-            try putLogicalPaddingPair(&declarations, .{ "padding_inline_start", "padding_inline_end" }, value, deferred, important);
+            try putLogicalEdgePair(&declarations, .{ "padding_inline_start", "padding_inline_end" }, value, deferred, important);
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "padding-block")) {
-            try putLogicalPaddingPair(&declarations, .{ "padding_block_start", "padding_block_end" }, value, deferred, important);
+            try putLogicalEdgePair(&declarations, .{ "padding_block_start", "padding_block_end" }, value, deferred, important);
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "margin-inline")) {
+            try putLogicalEdgePair(&declarations, .{ "margin_inline_start", "margin_inline_end" }, value, deferred, important);
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "margin-block")) {
+            try putLogicalEdgePair(&declarations, .{ "margin_block_start", "margin_block_end" }, value, deferred, important);
             continue;
         }
         const is_padding = std.ascii.eqlIgnoreCase(name, "padding");
@@ -5209,6 +5257,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.layer_aware = marks != null;
     program.captured = captured;
     program.registrations = &.{};
+    program.offline_images = null;
     var mark_index: usize = 0;
     program.count = 0;
     program.selectors_count = 0;
@@ -7483,7 +7532,9 @@ test "archived auto content visibility accepts intrinsic fallback and holds unre
     try checkArchiveInline("contain-intrinsic-height:auto none");
     try checkArchiveInline("height:113px");
     try checkArchiveInline("color:transparent");
-    try std.testing.expectError(error.UnsupportedValue, checkArchiveInline("background-image:url(/images/home/videos/documentary.webp)"));
+    try checkArchiveInline("background-image:url(/images/home/videos/documentary.webp)");
+    const unproved = try parse("div{background-image:url(/images/home/videos/documentary.webp)}");
+    try std.testing.expectError(error.UnprovedBackgroundImageRoute, unproved.compute(.{ .tag = "div" }));
     const program = try parse("div{content-visibility:auto;contain-intrinsic-height:auto 23px}");
     const style = try program.compute(.{ .tag = "div" });
     try std.testing.expectEqual(ContentVisibility.auto, style.content_visibility.?);
@@ -7556,4 +7607,47 @@ test "archive hover positive proof holds only for a complete outer branch" {
     for ([_][]const u8{ "a:not(:hover)", "a:is(:hover,p)", "a:has(:hover)", "a:hover,p", "a:hover:hover()", "[x=':hover']", "a:hover:unknown", "a:hover::before" }) |raw|
         try std.testing.expect(!archivePositiveHover(raw));
     try std.testing.expectError(error.UnsupportedSelector, parse("a:hover{display:block}"));
+}
+
+test "authenticated missing background preserves winning URL and distinct HTTP outcome" {
+    var sheet = try parse("div{background-color:#112233;background-image:url('/stamp.svg')}");
+    const target: Element = .{ .tag = "div" };
+    try std.testing.expectError(error.UnprovedBackgroundImageRoute, sheet.compute(target));
+    const Query = struct {
+        var evidence: u8 = 0;
+        fn read(_: *const anyopaque, path: []const u8) ?StaticBackground.MissingStatus {
+            return if (std.mem.eql(u8, path, "/stamp.svg")) .gone else null;
+        }
+    };
+    sheet.offline_images = .{ .ctx = &Query.evidence, .read = Query.read };
+    const style = try sheet.compute(target);
+    const image = style.background_image.?;
+    try std.testing.expectEqualStrings("url('/stamp.svg')", image.raw);
+    try std.testing.expectEqualStrings("/stamp.svg", image.external_root.?);
+    try std.testing.expectEqual(StaticBackground.MissingStatus.gone, image.unavailable.?);
+    try std.testing.expect(!StaticBackground.none(image));
+    try std.testing.expect(!StaticBackground.paints(image));
+    try std.testing.expectEqual(Color{ .r = 17, .g = 34, .b = 51 }, style.background_color.?);
+    try checkArchiveInline("background-image:url(/images/home/videos/documentary.webp)");
+    try std.testing.expectError(error.UnsupportedValue, checkArchiveInline("background-size:4px 4px,4px 4px;background-repeat:no-repeat;background-position:calc(100% - 20px) calc(1px + 50%),calc(100% - 16px) calc(1px + 50%);background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)"));
+}
+
+test "logical margin keeps signed and auto values, mapping block and inline winners" {
+    const p = try parse("p{--space:4px;margin-block:calc(var(--space) * 16) -2px;margin-inline:auto 3px;direction:rtl}b{margin-inline-start:8px;margin-left:3px!important}i{margin:1px;margin-block-start:-4px}");
+    const m = try p.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(MarginLength{ .px = 64 }, m.margin_top.?);
+    try std.testing.expectEqual(MarginLength{ .px = -2 }, m.margin_bottom.?);
+    try std.testing.expect(m.margin_right.? == .auto);
+    try std.testing.expectEqual(MarginLength{ .px = 3 }, m.margin_left.?);
+    try std.testing.expectEqual(MarginLength{ .px = 3 }, (try p.compute(.{ .tag = "b" })).margin_left.?);
+    try std.testing.expectEqual(MarginLength{ .px = -4 }, (try p.compute(.{ .tag = "i" })).margin_top.?);
+}
+
+test "ordinary descendant overapproximation never erases an unknown selector" {
+    const shape = archiveDescendantAncestry(".prose figure:where(:not(.not-prose,.not-prose *)) figcaption:where(:not(.not-prose,.not-prose *))").?;
+    try std.testing.expectEqualStrings("prose", shape.class);
+    try std.testing.expectEqualStrings("figure", shape.intermediate);
+    try std.testing.expectEqualStrings("figcaption", shape.subject);
+    for ([_][]const u8{ ".prose>figure figcaption", ".prose figure+figcaption", ".prose figure figcaption, h1", ".prose figure figcaption::after", ".prose figure *", ".prose figure figcaption:unknown" }) |raw|
+        try std.testing.expect(archiveDescendantAncestry(raw) == null);
 }

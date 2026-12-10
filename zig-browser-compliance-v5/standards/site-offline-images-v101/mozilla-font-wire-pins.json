@@ -1,0 +1,42 @@
+{
+  "https://www.mozilla.org/media/protocol/fonts/mozilla-headline/MozillaHeadline-SemiBold.bccc6c46c123.woff2": {
+    "sha256": "435b82048776b334bfb6768a3909aee9147d13bb43d7526fd4923ae110da80a1",
+    "path": "/tmp/browser94-regates/fonts/font-MozillaHeadline-SemiBold.bccc6c46c123.woff2",
+    "mime": "font/woff2"
+  },
+  "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Bold.4af7ce689fd6.woff2": {
+    "sha256": "d3f1e13f9d0567c4aeaef24d0945bc7d6884b7a0b37228dfccb58f2c846f9afb",
+    "path": "/tmp/browser94-regates/fonts/font-MozillaText-Bold.4af7ce689fd6.woff2",
+    "mime": "font/woff2"
+  },
+  "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Regular.71c103450d6d.woff2": {
+    "sha256": "1153e6a3191bb14dd40cf167d93ab5da23799309cb096c705f3fe6e06fb8d2af",
+    "path": "/tmp/browser94-regates/fonts/font-MozillaText-Regular.71c103450d6d.woff2",
+    "mime": "font/woff2"
+  },
+  "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-SemiBold.b126cc23eddf.woff2": {
+    "sha256": "9d3f980121659e323f3a19a62eb3821864664b33064d5e75ac457ad9b5e29955",
+    "path": "/tmp/browser94-regates/fonts/font-MozillaText-SemiBold.b126cc23eddf.woff2",
+    "mime": "font/woff2"
+  },
+  "https://www.mozilla.org/media/protocol/fonts/mozilla-headline/MozillaHeadline-Regular.f0e5390a8c6a.woff2": {
+    "sha256": "1d17482560157718a66cc43639dfb16fff995fa5a363389fa1a3e5253762d7ba",
+    "path": "/tmp/browser94-regates/fonts/font-MozillaHeadline-Regular.f0e5390a8c6a.woff2",
+    "mime": "font/woff2"
+  },
+  "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-SemiBoldItalic.191385119d88.woff2": {
+    "sha256": "82381f0e5b2623da7390012ab53c75c691b7e885e0bdea03c04bb0b3f54344f1",
+    "path": "/tmp/browser94-regates/fonts/font-MozillaText-SemiBoldItalic.191385119d88.woff2",
+    "mime": "font/woff2"
+  },
+  "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Italic.d9950775be39.woff2": {
+    "sha256": "b61b0c1107cbcadd45fd5f3097d6fa829025b4cb4f352ff06ecd6a3090f48e2d",
+    "path": "/tmp/browser94-regates/fonts/font-MozillaText-Italic.d9950775be39.woff2",
+    "mime": "font/woff2"
+  },
+  "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-BoldItalic.b4bbc5d27cd4.woff2": {
+    "sha256": "88c688ef93e306f62e590bcc5aba317bec57dd34aeefc67b69548a52a4612289",
+    "path": "/tmp/browser94-regates/fonts/font-MozillaText-BoldItalic.b4bbc5d27cd4.woff2",
+    "mime": "font/woff2"
+  }
+}

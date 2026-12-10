@@ -1,0 +1,803 @@
+{
+  "document": "https://www.mozilla.org/en-US/",
+  "sha256": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+  "sheets": {
+    "https://www.mozilla.org/media/css/protocol-mozilla.eafbcba9bb2a.css": "10bf039cf7a2dd3d7fd2fe732ab038955b9435a0731ce3775684818b0d6e5605",
+    "https://www.mozilla.org/media/css/m24-navigation-and-footer.038277dadfff.css": "52ecfde7bf1f7b286423a30b951e63f78adf9f839e77796883b2bf4fb5cf0e5f",
+    "https://www.mozilla.org/media/css/m24-root.12db9edf7537.css": "c2db272c5c967ceef49d6cee07c3e738fe0e729e15e5153a9c4c4085b4080668",
+    "https://www.mozilla.org/media/css/m24-base.c3746f2411e1.css": "e95420911c217a8037cc47d588f0d3acf966021597ece9cbbae656ba362374f4",
+    "https://www.mozilla.org/media/css/m24-home.b76e8efd70d8.css": "8ddd9eb29ba218cfd2630901567ad2f1a8569439537d83dc481cb99f3aebf22b"
+  },
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "viewport": [
+    1280,
+    800
+  ],
+  "wire": [
+    [
+      "https://www.mozilla.org/en-US/",
+      "document",
+      200
+    ],
+    [
+      "https://www.mozilla.org/media/css/protocol-mozilla.eafbcba9bb2a.css",
+      "stylesheet",
+      200
+    ],
+    [
+      "https://www.mozilla.org/media/css/m24-navigation-and-footer.038277dadfff.css",
+      "stylesheet",
+      200
+    ],
+    [
+      "https://www.mozilla.org/media/css/m24-root.12db9edf7537.css",
+      "stylesheet",
+      200
+    ],
+    [
+      "https://www.mozilla.org/media/css/m24-base.c3746f2411e1.css",
+      "stylesheet",
+      200
+    ],
+    [
+      "https://www.mozilla.org/media/css/m24-home.b76e8efd70d8.css",
+      "stylesheet",
+      200
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/showcase-som-2025.width-1376.png",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/logos/m24/lockup-black.f2ddba3f0724.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/logos/firefox/browser/logo.eb1324e44442.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/logos/firefox/firefox-enterprise-64.3861f1ea8672.png",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/logos/mozilla/vpn/logo.c648f487bfb8.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/logos/firefox/monitor/logo.d97e5516f9e6.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/logos/firefox/relay/logo.d42a8b52e44c.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/logos/mdn/mdn-plus-logo.c615b46ca4ce.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/logos/thunderbird/logo-thunderbird.121e9c0fed45.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/logos/0din/logo-0din.50589c5926d2.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/logos/tabstack/logo-tabstack.4551b75d8e6b.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/logos/otari/otari-logo.24578ec1007a.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/MOZstill051_4jLqFYp.2e16d0ba.fill-800x400.jpg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/download_1.39e371cc.fill-800x400.png",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/image1.2e16d0ba.fill-800x400.jpg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/EN-Blog-Come-back-to-Firefox-1920x.2e16d0ba.fill-800x400.jpg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/collective-mobile-1450.2e16d0ba.fill-800x400.jpg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/dusk_5x4.2e16d0ba.fill-800x400.png",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/Hands_1920x1080.2e16d0ba.fill-800x400.jpg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/download.2e16d0ba.fill-800x400.png",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/cms/images/ventures-mobile-1450_9Uxbeik.2e16d0ba.fill-800x400.jpg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/logos/m24/symbol-white.05fe537b39ce.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/logos/m24/wordmark-white.2d673bb5b33a.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/icons/close.9acb8a225e09.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/icons/arrow-right.a1e6e0252c06.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/icons/m24-small/glasses.8c98d766725a.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/icons/m24-small/arrow-right.81a74c691dc2.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/icons/caret-down-white.19fd9f88ce53.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/img/icons/social/bluesky/white.8fd522097881.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/icons/social/instagram/white.a7014a6150b3.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/icons/social/linkedin/white.cdc0e910cc1e.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/icons/social/tiktok/white.599403de7ac0.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/icons/social/spotify/white.aa5334e85bae.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/icons/social/youtube/white.4f314c43c69d.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-SemiBold.b126cc23eddf.woff2",
+      "font",
+      200
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/img/icons/globe-white.4887e287b713.svg",
+      "image",
+      404
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Regular.71c103450d6d.woff2",
+      "font",
+      200
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Bold.4af7ce689fd6.woff2",
+      "font",
+      200
+    ],
+    [
+      "https://www.mozilla.org/media/protocol/fonts/mozilla-headline/MozillaHeadline-SemiBold.bccc6c46c123.woff2",
+      "font",
+      200
+    ]
+  ],
+  "css_eligible_404": [
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/icons/close.9acb8a225e09.svg",
+      "status": 404,
+      "in_view": true,
+      "matched": [
+        [
+          "button",
+          "m24-pencil-banner-close",
+          null,
+          [
+            1240,
+            14,
+            24,
+            24
+          ]
+        ],
+        [
+          "button",
+          "m24-c-menu-button-close",
+          null,
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "button",
+          "m24-c-menu-button-close",
+          null,
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/logos/firefox/browser/logo.eb1324e44442.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-firefox",
+          "::before",
+          [
+            0,
+            867.046875,
+            1280,
+            76
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/icons/arrow-right.a1e6e0252c06.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-firefox",
+          "::after",
+          [
+            0,
+            867.046875,
+            1280,
+            76
+          ]
+        ],
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-thunderbird",
+          "::after",
+          [
+            0,
+            941.046875,
+            1280,
+            76
+          ]
+        ],
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-firefox-enterprise",
+          "::after",
+          [
+            0,
+            1015.046875,
+            1280,
+            76
+          ]
+        ],
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-vpn",
+          "::after",
+          [
+            0,
+            1089.046875,
+            1280,
+            76
+          ]
+        ],
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-monitor",
+          "::after",
+          [
+            0,
+            1163.046875,
+            1280,
+            76
+          ]
+        ],
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-relay",
+          "::after",
+          [
+            0,
+            1237.046875,
+            1280,
+            76
+          ]
+        ],
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-0din",
+          "::after",
+          [
+            0,
+            1311.046875,
+            1280,
+            76
+          ]
+        ],
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-tabstack",
+          "::after",
+          [
+            0,
+            1385.046875,
+            1280,
+            76
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/img/logos/thunderbird/logo-thunderbird.121e9c0fed45.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-thunderbird",
+          "::before",
+          [
+            0,
+            941.046875,
+            1280,
+            76
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/img/logos/firefox/firefox-enterprise-64.3861f1ea8672.png",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-firefox-enterprise",
+          "::before",
+          [
+            0,
+            1015.046875,
+            1280,
+            76
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/logos/mozilla/vpn/logo.c648f487bfb8.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-vpn",
+          "::before",
+          [
+            0,
+            1089.046875,
+            1280,
+            76
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/logos/firefox/monitor/logo.d97e5516f9e6.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-monitor",
+          "::before",
+          [
+            0,
+            1163.046875,
+            1280,
+            76
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/logos/firefox/relay/logo.d42a8b52e44c.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-relay",
+          "::before",
+          [
+            0,
+            1237.046875,
+            1280,
+            76
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/img/logos/0din/logo-0din.50589c5926d2.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-0din",
+          "::before",
+          [
+            0,
+            1311.046875,
+            1280,
+            76
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/img/logos/tabstack/logo-tabstack.4551b75d8e6b.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "m24-c-launchpad-link m24-t-product-tabstack",
+          "::before",
+          [
+            0,
+            1385.046875,
+            1280,
+            76
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/img/icons/m24-small/glasses.8c98d766725a.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "span",
+          "m24-c-springboard-icon m24-c-springboard-icon-article",
+          null,
+          [
+            27,
+            5316,
+            32,
+            32
+          ]
+        ],
+        [
+          "span",
+          "m24-c-springboard-icon m24-c-springboard-icon-article",
+          null,
+          [
+            27,
+            5382,
+            32,
+            32
+          ]
+        ],
+        [
+          "span",
+          "m24-c-springboard-icon m24-c-springboard-icon-article",
+          null,
+          [
+            27,
+            5448,
+            32,
+            32
+          ]
+        ],
+        [
+          "span",
+          "m24-c-springboard-icon m24-c-springboard-icon-article",
+          null,
+          [
+            27,
+            5514,
+            32,
+            32
+          ]
+        ],
+        [
+          "span",
+          "m24-c-springboard-icon m24-c-springboard-icon-article",
+          null,
+          [
+            27,
+            5580,
+            32,
+            32
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/img/icons/m24-small/arrow-right.81a74c691dc2.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "span",
+          "m24-c-springboard-icon m24-c-springboard-icon-video",
+          null,
+          [
+            27,
+            5646,
+            32,
+            32
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/icons/caret-down-white.19fd9f88ce53.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "select",
+          null,
+          null,
+          [
+            646,
+            5950.375,
+            289,
+            40
+          ]
+        ],
+        [
+          "select",
+          null,
+          null,
+          [
+            967,
+            5950.375,
+            289,
+            40
+          ]
+        ],
+        [
+          "select",
+          "mzp-js-language-switcher-select",
+          null,
+          [
+            999,
+            6389.96875,
+            257,
+            40
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/img/icons/social/bluesky/white.8fd522097881.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "bluesky",
+          null,
+          [
+            1120,
+            6205.96875,
+            24,
+            25
+          ]
+        ],
+        [
+          "a",
+          "bluesky",
+          null,
+          [
+            1148,
+            6296.5625,
+            24,
+            25
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/icons/social/instagram/white.a7014a6150b3.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "instagram",
+          null,
+          [
+            1148,
+            6205.96875,
+            24,
+            25
+          ]
+        ],
+        [
+          "a",
+          "instagram",
+          null,
+          [
+            1176,
+            6296.5625,
+            24,
+            25
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/icons/social/linkedin/white.cdc0e910cc1e.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "linkedin",
+          null,
+          [
+            1176,
+            6205.96875,
+            24,
+            25
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/icons/social/tiktok/white.599403de7ac0.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "tiktok",
+          null,
+          [
+            1204,
+            6205.96875,
+            24,
+            25
+          ]
+        ],
+        [
+          "a",
+          "tiktok",
+          null,
+          [
+            1232,
+            6296.5625,
+            24,
+            25
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/icons/social/spotify/white.aa5334e85bae.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "spotify",
+          null,
+          [
+            1232,
+            6205.96875,
+            24,
+            25
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/icons/social/youtube/white.4f314c43c69d.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "a",
+          "youtube",
+          null,
+          [
+            1204,
+            6296.5625,
+            24,
+            25
+          ]
+        ]
+      ]
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/img/icons/globe-white.4887e287b713.svg",
+      "status": 404,
+      "in_view": false,
+      "matched": [
+        [
+          "form",
+          "moz24-c-language-switcher",
+          "::before",
+          [
+            999,
+            6389.96875,
+            257,
+            40
+          ]
+        ]
+      ]
+    }
+  ]
+}

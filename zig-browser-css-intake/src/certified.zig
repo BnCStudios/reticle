@@ -241,6 +241,14 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             continue;
         }
         if (!escaped and css_profile.archiveEscapes()) {
+            if (index.descendantAncestryPossible) |possible| {
+                if (cascade.archiveDescendantAncestry(selector)) |shape| {
+                    if (!possible(index.ctx, shape.class, shape.intermediate, shape.subject)) {
+                        recordAbsent(receipt, trace, selector, index, false, false);
+                        continue;
+                    }
+                }
+            }
             if (index.markerAncestryPossible) |possible| {
                 if (cascade.archiveMarkerAncestry(selector)) |shape| {
                     if (!possible(index.ctx, shape.class, shape.list)) {
