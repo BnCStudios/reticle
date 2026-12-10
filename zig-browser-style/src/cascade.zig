@@ -191,6 +191,7 @@ pub const SystemColor = @import("system_color.zig").SystemColor;
 
 pub const PaintRadius = @import("paint_radius.zig");
 pub const BackgroundClip = enum { border_box, padding_box, content_box };
+pub const BackgroundAttachment = enum { scroll, fixed, local };
 /// Non-none filter functions (even visually identity functions) need
 /// separate stacking/isolation and containing-block semantics.
 pub const Filter = enum { none };
@@ -198,7 +199,8 @@ pub const Filter = enum { none };
 pub const Translate = @import("translate_values.zig");
 pub const SvgFill = union(enum) { none, current_color, rgb: Color };
 pub const Clip = enum { auto, empty_rect };
-pub const ClipPath = enum { none, empty_border_box };
+pub const OrthogonalClip = @import("orthogonal_clip.zig");
+pub const ClipPath = union(enum) { none, empty_border_box, polygon: OrthogonalClip.Shape };
 pub const Position = enum {
     static,
     relative,
@@ -294,6 +296,7 @@ pub const Style = struct {
     border_bottom_right_radius: ?PaintRadius.Pair = null,
     border_bottom_left_radius: ?PaintRadius.Pair = null,
     background_clip: ?BackgroundClip = null,
+    background_attachment: ?BackgroundAttachment = null,
     background_image: ?StaticBackground.Decl = null,
     background_position: ?StaticBackground.Decl = null,
     background_repeat: ?StaticBackground.Decl = null,
@@ -802,7 +805,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -2718,7 +2721,7 @@ fn cornerIndex(comptime field: []const u8) ?usize {
     return null;
 }
 fn isScopedPaint(comptime field: []const u8) bool {
-    return cornerIndex(field) != null or std.mem.eql(u8, field, "background_clip");
+    return cornerIndex(field) != null or std.mem.eql(u8, field, "background_clip") or std.mem.eql(u8, field, "background_attachment");
 }
 fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?UnderlineLength) return .auto;
@@ -2781,6 +2784,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "content_visibility")) return .visible;
     if (comptime std.mem.eql(u8, field, "contain_intrinsic_height")) return .{};
     if (comptime std.mem.eql(u8, field, "background_clip")) return .border_box;
+    if (comptime std.mem.eql(u8, field, "background_attachment")) return .scroll;
     if (comptime std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) return .{};
     return null;
 }
@@ -2791,6 +2795,8 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
     if (comptime std.mem.eql(u8, field, "text_indent")) return signedPixels(value);
     if (comptime @FieldType(Style, field) == ?ClipPath) {
         if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
+        if (std.ascii.startsWithIgnoreCase(value, "polygon("))
+            return .{ .polygon = OrthogonalClip.Shape.parse(value) catch return error.UnsupportedValue };
         if (value.len > 7 and std.ascii.startsWithIgnoreCase(value, "inset(") and value[value.len - 1] == ')' and
             std.mem.eql(u8, trim(value[6 .. value.len - 1]), "50%")) return .empty_border_box;
         return error.UnsupportedValue;
@@ -2889,6 +2895,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             break :ink .{ .rgba = .{ .r = basic[0], .g = basic[1], .b = basic[2], .a = basic[3] } };
         },
         BackgroundClip => try keyword(value, BackgroundClip, &.{ .{ "border-box", .border_box }, .{ "padding-box", .padding_box }, .{ "content-box", .content_box } }),
+        BackgroundAttachment => try keyword(value, BackgroundAttachment, &.{ .{ "scroll", .scroll }, .{ "fixed", .fixed }, .{ "local", .local } }),
         Overflow => try overflowValue(value),
         SvgFill => blk: {
             if (std.ascii.eqlIgnoreCase(value, "none")) break :blk .none;
@@ -3270,6 +3277,10 @@ fn parseBorderColor(raw: []const u8) ParseError!BorderDraftColor {
 
 fn parseBorderEndpoint(raw: []const u8) ParseError!BorderDraftColor {
     return parseBorderColor(raw) catch |err| {
+        if (ColorCSSOM.paintSdrSample(raw, .{})) |rgba| {
+            if (rgba[3] > 0 and rgba[3] < 255)
+                return .{ .color = .{ .rgb = .{ .r = rgba[0], .g = rgba[1], .b = rgba[2], .a = rgba[3] } } };
+        }
         _ = invisibleText(raw, .{}) orelse return err;
         return .{ .color = .transparent };
     };
@@ -3760,6 +3771,20 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
             .line => |recipe_values| recipe_values.color, // null resets to currentColor
         };
     }
+    if (deferred == .repeating_background) {
+        if (comptime !std.mem.eql(u8, field, "background_image")) unreachable;
+        const authored = deferred.repeating_background;
+        var background_tokens: [vars.max_tokens]u8 = undefined;
+        const resolved = (try resolver.resolve(authored, 0, &background_tokens)) orelse return null;
+        // Publish only copied typed ink and the stable authored slice,
+        // never text borrowed from variable resolution scratch.
+        const ink = StaticBackground.repeatingDiagonal315(resolved) catch return error.UncertifiedComputedValue;
+        return .{ .raw = authored, .repeating_diagonal_315 = ink };
+    }
+    if (deferred == .background_attachment_default) {
+        if (comptime !std.mem.eql(u8, field, "background_attachment")) unreachable;
+        return null;
+    }
     if (deferred == .background_reset) {
         if (comptime @FieldType(Style, field) != ?StaticBackground.Decl) unreachable;
         return null;
@@ -4106,7 +4131,8 @@ fn placeSelfPair(raw: []const u8) ParseError![2]AlignSelf {
     };
 }
 
-fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
+// Keep property-specialized parser scratch in its own bounded call frame.
+noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
     if (comptime std.mem.eql(u8, field, "cursor")) {
         if (deferred) return error.UnsupportedValue;
         return switch (CursorValue.parse(value) catch return error.UnsupportedValue) {
@@ -4133,7 +4159,13 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime @FieldType(Style, field) == ?StaticBackground.Decl) {
         // The published style may borrow authored stylesheet bytes, but
         // never the transient var() resolver buffer.
-        if (deferred) return error.UnsupportedValue;
+        if (deferred) {
+            if (comptime std.mem.eql(u8, field, "background_image")) {
+                if (std.ascii.startsWithIgnoreCase(value, "repeating-linear-gradient("))
+                    return declarations.putDeferred(field, index, .{ .repeating_background = value }, important);
+            }
+            return error.UnsupportedValue;
+        }
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.putDeferred(field, index, .background_reset, important);
@@ -4160,7 +4192,7 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
     if (comptime @FieldType(Style, field) == ?ClipPath) {
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
-            return declarations.put(field, index, ClipPath.none, important);
+            return declarations.put(field, index, @as(ClipPath, .none), important);
         return declarations.put(field, index, try parseLonghand(field, value), important);
     }
     if (comptime @FieldType(Style, field) == ?UnderlineLength) {
@@ -5143,6 +5175,9 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                 StaticBackground.hostedShorthand(value) catch return error.UnsupportedValue
             else
                 null;
+            const attachment_index = comptime fieldIndex("background_attachment");
+            if (inherits) declarations.putInherit("background_attachment", attachment_index, important) else
+                declarations.putDeferred("background_attachment", attachment_index, .background_attachment_default, important);
             const clip_index = comptime fieldIndex("background_clip");
             if (inherits) declarations.putInherit("background_clip", clip_index, important) else declarations.put("background_clip", clip_index, BackgroundClip.border_box, important);
 
@@ -6487,11 +6522,10 @@ test "borders keep contextual color and style certainty separate from legacy sym
 }
 
 test "border unsupported styles and subpixel geometry are never silently painted" {
-    for ([_][]const u8{ "dashed", "dotted" }) |keyword_value| {
-        var buffer: [64]u8 = undefined;
-        const declaration = try std.fmt.bufPrint(&buffer, "border:1px {s}", .{keyword_value});
-        try std.testing.expectError(error.UnsupportedValue, checkInline(declaration));
-    }
+    try std.testing.expectError(error.UnsupportedValue, checkInline("border:1px dotted"));
+    const dashed = try parse("hr{border:1px dashed}");
+    const dash_style = try dashed.compute(.{ .tag = "hr" });
+    try std.testing.expectEqual(BorderEdge{ .width = 1, .style = .dashed }, dash_style.borders.?.get(.top));
     const sheet = try parse("hr{border:.5px solid}");
     try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.compute(.{ .tag = "hr" }));
     try std.testing.expect(supportsDeclaration("border-top:var(--w, 1px) solid"));
@@ -8007,9 +8041,9 @@ test "ordinary descendant overapproximation never erases an unknown selector" {
 test "inset half clips the independent border-box path, with no visible partial claim" {
     const p = try parse("span{clip-path:inset( 50% );clip:auto}i{clip-path:inset(50%);clip-path:none}");
     const clipped = try p.compute(.{ .tag = "span" });
-    try std.testing.expectEqual(ClipPath.empty_border_box, clipped.clip_path.?);
+    try std.testing.expectEqual(@as(ClipPath, .empty_border_box), clipped.clip_path.?);
     try std.testing.expectEqual(Clip.auto, clipped.clip.?);
-    try std.testing.expectEqual(ClipPath.none, (try p.compute(.{ .tag = "i" })).clip_path.?);
+    try std.testing.expectEqual(@as(ClipPath, .none), (try p.compute(.{ .tag = "i" })).clip_path.?);
     try std.testing.expectError(error.UnsupportedValue, parse("span{clip-path:inset(49%)}"));
     try std.testing.expectError(error.UnsupportedValue, parse("span{clip-path:inset(50%) content-box}"));
 }

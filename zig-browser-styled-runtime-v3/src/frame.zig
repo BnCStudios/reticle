@@ -1,3 +1,4 @@
+const dashed_border = @import("dashed_border.zig");
 const std = @import("std");
 const cascade = @import("cascade");
 const recovered = @import("recovered_page.zig");
@@ -182,6 +183,11 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             decorated = true;
             try addEvent(&events, allocator, instances.count, .{ .open_group = item.opacity });
         }
+        if (item.border_edges) |edges| if (box.visible != null and (box.horizontal != null or box.actionable or
+            box.continuations != null or !cascade.PaintRadius.squareAll(item.radii))) {
+            for ([_]intake.BorderEdge{ edges.top, edges.right, edges.bottom, edges.left }) |edge|
+                if (edge.width != 0 and edge.style == .dashed) return error.UnsupportedDashedBorderScope;
+        };
         const control = item.control;
         if (item.inset_shadow != null and (!cascade.PaintRadius.squareAll(item.radii) or item.background_clip != .border_box or box.continuations != null))
             return error.UnsupportedInsetShadowScope;
@@ -321,6 +327,11 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                     decorated = true;
                 }
             }
+        }
+        if (item.orthogonal_overlay) |paint| {
+            if (item.hidden_box_paint) return error.UnsupportedClipPathGeometry;
+            try addEvent(&events, allocator, instances.count, .{ .orthogonal_overlay = .{ .geometry = paint, .id = box.id, .scroll = options.scroll_y } });
+            decorated = true;
         }
         for (page.lines[box.first_line..][0..box.line_count]) |line| {
             const top = @as(i64, line.rect.y) - @as(i64, options.scroll_y);
@@ -476,6 +487,7 @@ const OutlinePlacement = struct {
 const PaintPoint = struct { x: i64, y: i64 };
 const PaintEdge = struct { width: u32, color: [4]f32, style: cascade.BorderStyle = .solid, current_color: bool = false };
 const BorderPolygon = struct { points: [4]PaintPoint, color: [4]f32 };
+const PatternRect = struct { x: i64, y: i64, w: i64, h: i64, color: [4]f32 };
 const Underline = struct { x_64: u32, y: i64, width_64: u32, thickness: u32, color: [4]f32 };
 const SvgPaint = struct {
     graphic: intake.SvgGraphic,
@@ -487,9 +499,12 @@ const SvgPaint = struct {
     scroll_y: u32,
 };
 const PaintMaterial = union(enum) {
+    orthogonal_overlay: struct { geometry: intake.OrthogonalOverlay, id: u32, scroll: u32 },
     svg: SvgPaint,
     glyph: OutlinePlacement,
     border: BorderPolygon,
+    pattern_rect: PatternRect,
+    repeat_diagonal: struct { clip: layout.Rect, x: i64, y: i64, scroll: u32, tint: [4]f32 },
     rounded: RoundedPaint,
     underline: Underline,
     open_group: f64,
@@ -504,13 +519,25 @@ fn addEvent(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, be
 
 fn addBackgroundSvg(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, before: usize, page: *const intake.Frame, box: usize, scroll: u32) !bool {
     const bg = page.background_svgs[box] orelse return false;
-    try addEvent(events, allocator, before, .{ .svg = .{
-        .graphic = bg.graphic,
-        .page = page,
-        .rect = bg.rect,
-        .vertical = layout.VerticalGeometry.fromRect(bg.rect),
-        .scroll_y = scroll,
-    } });
+    switch (bg) {
+        .svg => |image| try addEvent(events, allocator, before, .{ .svg = .{
+            .graphic = image.graphic,
+            .page = page,
+            .rect = image.rect,
+            .vertical = layout.VerticalGeometry.fromRect(image.rect),
+            .scroll_y = scroll,
+        } }),
+        .diagonal => |pattern| {
+            if (pattern.tint.a == 0) return false;
+            try addEvent(events, allocator, before, .{ .repeat_diagonal = .{
+                .clip = pattern.clip,
+                .x = pattern.origin_x,
+                .y = pattern.origin_y,
+                .scroll = scroll,
+                .tint = colorOf(pattern.tint),
+            } });
+        },
+    }
     return true;
 }
 
@@ -889,6 +916,35 @@ fn rectangleSide(rect: OutlineRect, side: usize) [2]PaintPoint {
     return .{ corners[side], corners[(side + 1) % 4] };
 }
 
+fn paintDashedFrame(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: OutlineRect, edges: [4]PaintEdge) !void {
+    const unit: i64 = 64;
+    const wide = box.x1 - box.x0;
+    const high = box.y1 - box.y0;
+    if (@mod(box.x0, unit) != 0 or @mod(box.y0, unit) != 0 or @mod(wide, unit) != 0 or @mod(high, unit) != 0 or
+        wide < 2 * unit or high < 2 * unit) return error.UnsupportedDashedBorderScope;
+    for (edges) |e| {
+        if (e.style != .dashed or e.width != 1 or !std.meta.eql(e.color, edges[0].color))
+            return error.UnsupportedDashedBorderScope;
+    }
+    const color = edges[0].color;
+    if (color[3] == 0) return;
+    var horizontal = dashed_border.Side.init(@intCast(@divExact(wide, unit))) orelse return error.UnsupportedDashedBorderScope;
+    var vertical = dashed_border.Side.init(@intCast(@divExact(high, unit))) orelse return error.UnsupportedDashedBorderScope;
+    while (horizontal.next()) |dash| {
+        try addEvent(events, allocator, index, .{ .pattern_rect = .{ .x = box.x0 + dash.first_64, .y = box.y0, .w = dash.end_64 - dash.first_64, .h = unit, .color = color } });
+        try addEvent(events, allocator, index, .{ .pattern_rect = .{ .x = box.x0 + dash.first_64, .y = box.y1 - unit, .w = dash.end_64 - dash.first_64, .h = unit, .color = color } });
+    }
+    while (vertical.next()) |dash| {
+        // Horizontal sides own corner coverage. Do not blend a
+        // partly-transparent corner twice.
+        const lo = @max(unit, dash.first_64);
+        const hi = @min(high - unit, dash.end_64);
+        if (hi <= lo) continue;
+        try addEvent(events, allocator, index, .{ .pattern_rect = .{ .x = box.x0, .y = box.y0 + lo, .w = unit, .h = hi - lo, .color = color } });
+        try addEvent(events, allocator, index, .{ .pattern_rect = .{ .x = box.x1 - unit, .y = box.y0 + lo, .w = unit, .h = hi - lo, .color = color } });
+    }
+}
+
 fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: layout.Rect, precise: ?layout.VerticalGeometry, scroll: u32, edges: [4]PaintEdge) !void {
     const y_64: i64 = if (precise) |v| v.y_64 else @as(i64, box.y) * 64;
     const height_64: i64 = if (precise) |v| v.height_64 else @as(i64, box.height) * 64;
@@ -903,6 +959,14 @@ fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.
     const r = x1 - @as(i64, edges[1].width) * 64;
     const t = y0 + @as(i64, edges[0].width) * 64;
     const b = y1 - @as(i64, edges[2].width) * 64;
+    for (edges) |edge| {
+        if (edge.width > 0 and edge.style == .dashed)
+            return paintDashedFrame(events, allocator, index, .{ .x0 = x0, .x1 = x1, .y0 = y0, .y1 = y1 }, edges);
+    }
+    for (edges) |edge| {
+        if (edge.width > 0 and edge.color[3] > 0 and edge.color[3] < 1)
+            return error.UnsupportedAlphaBorderScope;
+    }
     var active: usize = 0;
     var doubled: usize = 0;
     var uniform = true;
@@ -1191,6 +1255,20 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("/>\n");
                 },
                 .svg => |svg| try writeSvgGraphic(w, svg),
+                .orthogonal_overlay => |paint| {
+                    const r = paint.geometry.rect;
+                    const x = @divFloor(@as(i64, r.x) + 32, 64);
+                    const y = @divFloor(@as(i64, r.y) + 32, 64) - paint.scroll;
+                    const x2 = @divFloor(@as(i64, r.x) + r.width + 32, 64);
+                    const y2 = @divFloor(@as(i64, r.y) + r.height + 32, 64) - paint.scroll;
+                    try w.print("<defs><clipPath id=\"orthogonal-{d}\"><polygon points=\"", .{paint.id});
+                    for (paint.geometry.clip.points[0..paint.geometry.clip.count]) |point| {
+                        const fx = @as(f64, @floatFromInt(point.x_640000)) / 640000.0;
+                        const fy = @as(f64, @floatFromInt(point.y_640000)) / 640000.0 - @as(f64, @floatFromInt(paint.scroll));
+                        try w.print("{d:.8},{d:.8} ", .{fx, fy});
+                    }
+                    try w.print("\"/></clipPath></defs><rect data-kind=\"clipped-orthogonal-overlay\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"#{s}\" clip-path=\"url(#orthogonal-{d})\"/>\n", .{x, y, x2-x, y2-y, colorHex(colorOf(paint.geometry.color)), paint.id});
+                },
                 .underline => |u| {
                     try w.writeAll("<rect data-kind=\"trusted-underline\" x=\"");
                     try writePoint64(w, u.x_64);
@@ -1207,6 +1285,35 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try writeRoundedContour(w, paint.outer);
                     if (paint.inner) |inner| try writeRoundedContour(w, inner);
                     try w.writeAll("\"/>\n");
+                },
+                .repeat_diagonal => |r| {
+                    // At 1x the certified tile's coincident repeat tie is
+                    // the later transparent stop. One pixel is colored per row.
+                    try w.print("<defs><pattern id=\"p{d}\" patternUnits=\"userSpaceOnUse\" x=\"{d}\" y=\"{d}\" width=\"10\" height=\"10\" viewBox=\"0 0 10 10\"><path fill=\"#{s}\"", .{
+                        p, r.x, r.y - r.scroll, colorHex(r.tint),
+                    });
+                    try writeFillAlpha(w, r.tint[3]);
+                    try w.writeAll(" d=\"");
+                    for (0..10) |row| {
+                        const x = (18 - row) % 10;
+                        try w.print("M{d} {d}h1v1h-1z", .{ x, row });
+                    }
+                    try w.print("\"/></pattern></defs><rect data-kind=\"repeating-diagonal\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"url(#p{d})\"/>\n", .{
+                        r.clip.x, @as(i64, r.clip.y) - r.scroll, r.clip.width, r.clip.height, p,
+                    });
+                },
+                .pattern_rect => |r| {
+                    try w.writeAll("<rect data-kind=\"dashed-border\" x=\"");
+                    try writePoint64(w, r.x);
+                    try w.writeAll("\" y=\"");
+                    try writePoint64(w, r.y);
+                    try w.writeAll("\" width=\"");
+                    try writePoint64(w, r.w);
+                    try w.writeAll("\" height=\"");
+                    try writePoint64(w, r.h);
+                    try w.print("\" fill=\"#{s}\"", .{colorHex(r.color)});
+                    try writeFillAlpha(w, r.color[3]);
+                    try w.writeAll("/>\n");
                 },
                 .border => |b| {
                     try w.print("<polygon data-kind=\"border-side\" fill=\"#{s}\" points=\"", .{colorHex(b.color)});

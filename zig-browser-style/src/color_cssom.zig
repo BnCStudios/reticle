@@ -1581,10 +1581,13 @@ fn usedSdr(raw: []const u8, context: Context) ?[4]f64 {
 
 /// Bounded solid background sample. Text, borders, gamut mapping, root
 /// backgrounds and blend modes are not admitted by this entry point.
-pub fn paintSolidBackground(raw: []const u8, context: Context) ?[4]u8 {
+pub fn paintSdrSample(raw: []const u8, context: Context) ?[4]u8 {
     const rgba = usedSdr(trim(raw), context) orelse return null;
     return .{ quantize(rgba[0]), quantize(rgba[1]), quantize(rgba[2]), quantize(rgba[3]) };
 }
+
+/// Bounded solid background sample.
+pub const paintSolidBackground = paintSdrSample;
 
 test "wide-gamut and polar mixing use typed components rather than clipped RGB" {
     var result = computed("color-mix(in hsl longer hue, hsl(40deg 50% 50%), hsl(60deg 50% 50%))", .{});

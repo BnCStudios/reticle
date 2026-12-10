@@ -1,0 +1,158 @@
+{
+  "schema": 1,
+  "url": "https://www.mozilla.org/en-US/",
+  "renderer_sha256": "08ccbbe3e5de71d8e74263c0965499be2680eb4a01748c5005bc7add77005254",
+  "resources": {
+    "https://www.mozilla.org/en-US/": "b890ae4c09e3bd5d5b842d2b1008a34f3ada01c6be89663d78b46510f52d7716",
+    "https://www.mozilla.org/media/css/protocol-mozilla.eafbcba9bb2a.css": "10bf039cf7a2dd3d7fd2fe732ab038955b9435a0731ce3775684818b0d6e5605",
+    "https://www.mozilla.org/media/css/m24-navigation-and-footer.038277dadfff.css": "52ecfde7bf1f7b286423a30b951e63f78adf9f839e77796883b2bf4fb5cf0e5f",
+    "https://www.mozilla.org/media/css/m24-root.12db9edf7537.css": "c2db272c5c967ceef49d6cee07c3e738fe0e729e15e5153a9c4c4085b4080668",
+    "https://www.mozilla.org/media/css/m24-base.c3746f2411e1.css": "e95420911c217a8037cc47d588f0d3acf966021597ece9cbbae656ba362374f4",
+    "https://www.mozilla.org/media/css/m24-home.b76e8efd70d8.css": "8ddd9eb29ba218cfd2630901567ad2f1a8569439537d83dc481cb99f3aebf22b"
+  },
+  "pinned_font_assets": [
+    {
+      "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-headline/MozillaHeadline-Regular.f0e5390a8c6a.woff2",
+      "family": "Mozilla Headline",
+      "weight": 400,
+      "style": "normal",
+      "original_sha256": "1d17482560157718a66cc43639dfb16fff995fa5a363389fa1a3e5253762d7ba",
+      "decoded_sha256": "4955e7eda1d21428a5bdd0015dbd40e59ce8674b04e6aa9e47343568305fc5bf"
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-headline/MozillaHeadline-SemiBold.bccc6c46c123.woff2",
+      "family": "Mozilla Headline",
+      "weight": 600,
+      "style": "normal",
+      "original_sha256": "435b82048776b334bfb6768a3909aee9147d13bb43d7526fd4923ae110da80a1",
+      "decoded_sha256": "2ae85fab1ac83cdc5387845335e10f88f89c02180b8a0196f253ff2fc8364e48"
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Regular.71c103450d6d.woff2",
+      "family": "Mozilla Text",
+      "weight": 400,
+      "style": "normal",
+      "original_sha256": "1153e6a3191bb14dd40cf167d93ab5da23799309cb096c705f3fe6e06fb8d2af",
+      "decoded_sha256": "79b804f3c77385c19e293890a58edb5f5f67d21bf1d470f942ce488d2f806e0f"
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-SemiBold.b126cc23eddf.woff2",
+      "family": "Mozilla Text",
+      "weight": 600,
+      "style": "normal",
+      "original_sha256": "9d3f980121659e323f3a19a62eb3821864664b33064d5e75ac457ad9b5e29955",
+      "decoded_sha256": "b00bebab1bbda6c19a982b6bbda267b213bdefdadf363a514a810449d6b7a68c"
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Bold.4af7ce689fd6.woff2",
+      "family": "Mozilla Text",
+      "weight": 700,
+      "style": "normal",
+      "original_sha256": "d3f1e13f9d0567c4aeaef24d0945bc7d6884b7a0b37228dfccb58f2c846f9afb",
+      "decoded_sha256": "20b32c8e6a6698fa29de0e8d924bf514b6a4a06576085d04264b876e3745e7fa"
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-Italic.d9950775be39.woff2",
+      "family": "Mozilla Text",
+      "weight": 400,
+      "style": "italic",
+      "original_sha256": "b61b0c1107cbcadd45fd5f3097d6fa829025b4cb4f352ff06ecd6a3090f48e2d",
+      "decoded_sha256": "d589e2377893633561afcc1629888c5754db00c43d0f69cc4d33a288e4d1ae8f"
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-SemiBoldItalic.191385119d88.woff2",
+      "family": "Mozilla Text",
+      "weight": 600,
+      "style": "italic",
+      "original_sha256": "82381f0e5b2623da7390012ab53c75c691b7e885e0bdea03c04bb0b3f54344f1",
+      "decoded_sha256": "006fb3824da1ca14907893a10ae6a0448b62b3f39842da507106a007ca9da11e"
+    },
+    {
+      "url": "https://www.mozilla.org/media/protocol/fonts/mozilla-text/MozillaText-BoldItalic.b4bbc5d27cd4.woff2",
+      "family": "Mozilla Text",
+      "weight": 700,
+      "style": "italic",
+      "original_sha256": "88c688ef93e306f62e590bcc5aba317bec57dd34aeefc67b69548a52a4612289",
+      "decoded_sha256": "2ac631f67daf6904331b6b62d3389f05d4cd834c74212428cbeb68ec75d5c1b6"
+    }
+  ],
+  "local_reference_evidence_sha256": "622a3a201e5fb9d3e2863e9968bcda82c4665315b68650358e3925c9ef0bc117",
+  "native": {
+    "exit": 1,
+    "stdout_bytes": 0,
+    "stderr": "CSS capture fonts enrolled: 8 of 8 host-pinned faces before refusal\nCSS known unavailable local aliases recorded: 2\nCSS admission refused: normalized rule 849, byte 105180: UnsupportedValue\nCSS admission progress: 314 rules admitted (16 exact compact), 532 proven absent; 191 of 239 projected custom declarations retained\nCSS absent type-selector branches: 10\nCSS initial pointer proof: 2 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n",
+    "requests": [
+      "/en-US/",
+      "/media/css/protocol-mozilla.eafbcba9bb2a.css",
+      "/media/css/m24-navigation-and-footer.038277dadfff.css",
+      "/media/css/m24-root.12db9edf7537.css",
+      "/media/css/m24-base.c3746f2411e1.css",
+      "/media/css/m24-home.b76e8efd70d8.css"
+    ],
+    "status": "rejected"
+  },
+  "chromium": {
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "png_sha256": "f75293949dc4f9e56caad28348bcd685646e5ae4c51a9fcba8a6e0f99851f932",
+    "requests": [
+      "/en-US/",
+      "/media/css/protocol-mozilla.eafbcba9bb2a.css",
+      "/media/css/m24-navigation-and-footer.038277dadfff.css",
+      "/media/css/m24-root.12db9edf7537.css",
+      "/media/css/m24-base.c3746f2411e1.css",
+      "/media/css/m24-home.b76e8efd70d8.css",
+      "/media/protocol/fonts/mozilla-text/MozillaText-SemiBold.b126cc23eddf.woff2",
+      "/media/protocol/fonts/mozilla-text/MozillaText-Regular.71c103450d6d.woff2",
+      "/media/protocol/fonts/mozilla-text/MozillaText-Bold.4af7ce689fd6.woff2",
+      "/media/protocol/fonts/mozilla-headline/MozillaHeadline-SemiBold.bccc6c46c123.woff2"
+    ],
+    "blocked": [],
+    "landmarks": {
+      "header": {
+        "txt": null,
+        "rect": [
+          24,
+          696.890625,
+          1232,
+          106.15625
+        ],
+        "display": "block",
+        "font": "\"Mozilla Text\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif"
+      },
+      "main": {
+        "txt": null,
+        "rect": [
+          0,
+          108.5,
+          1280,
+          5651.5
+        ],
+        "display": "block",
+        "font": "\"Mozilla Text\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif"
+      },
+      "h1": {
+        "txt": "Welcome to Mozilla",
+        "rect": [
+          127.65625,
+          216.5,
+          713.671875,
+          80
+        ],
+        "display": "block",
+        "font": "\"Mozilla Headline\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif"
+      },
+      "h2.m24-c-intro-title": {
+        "txt": "Love the internet again",
+        "rect": [
+          24,
+          696.890625,
+          1232,
+          60.15625
+        ],
+        "display": "block",
+        "font": "\"Mozilla Headline\", \"Helvetica Neue\", Arial, X-LocaleSpecific, sans-serif"
+      }
+    }
+  },
+  "scope": "Exact archived HTML, CSS, and pinned downloadable fonts; no site script execution; other network requests unserved."
+}

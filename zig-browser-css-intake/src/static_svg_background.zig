@@ -324,6 +324,53 @@ fn placeDiagonal(style: cascade.Style, stops: [2]B.HardStop, box: layout.Box, bo
     }, .bottom = null };
 }
 
+pub const RepeatDiagonal = struct {
+    clip: layout.Rect,
+    origin_x: i64,
+    origin_y: i64,
+    tint: cascade.Color,
+};
+
+pub fn realizeRepeatDiagonal(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, color: ?cascade.Color, ink: B.DiagonalInk, viewport: layout.Options) !RepeatDiagonal {
+    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+    if (v.y_64 % 64 != 0 or v.height_64 % 64 != 0 or box.horizontal != null or box.continuations != null or
+        !cascade.PaintRadius.squareAll(style.paintRadii()) or
+        (style.background_clip orelse .border_box) != .border_box or (style.box_shadow != null and style.box_shadow.? != .none))
+        return error.UnsupportedBackgroundSvg;
+    const repeat = if (style.background_repeat) |entry| B.trim(entry.raw) else "repeat";
+    if (!std.ascii.eqlIgnoreCase(repeat, "repeat") and !std.ascii.eqlIgnoreCase(repeat, "repeat repeat"))
+        return error.UnsupportedBackgroundSvg;
+    const size = style.background_size orelse return error.UnsupportedBackgroundSvg;
+    var lengths = std.mem.tokenizeAny(u8, size.raw, B.ws);
+    const x = lengths.next() orelse return error.UnsupportedBackgroundSvg;
+    const y = lengths.next() orelse return error.UnsupportedBackgroundSvg;
+    if (lengths.next() != null or !std.ascii.eqlIgnoreCase(x, "10px") or !std.ascii.eqlIgnoreCase(y, "10px"))
+        return error.UnsupportedBackgroundSvg;
+    const fixed = switch (style.background_attachment orelse .scroll) {
+        .scroll => false,
+        .fixed => true,
+        .local => return error.UnsupportedBackgroundSvg,
+    };
+    const width = if (fixed) viewport.width else box.rect.width -| (border.left + border.right);
+    const height = if (fixed) viewport.height else v.height_64 / 64 -| (border.top + border.bottom);
+    if (width == 0 or height == 0) return error.UnsupportedBackgroundSvg;
+    const position = if (style.background_position) |entry| entry.raw else "0% 0%";
+    const sides = try B.positionAxes(position);
+    const dx = try axis(sides[0].slice(), @as(f64, @floatFromInt(width)) - 10, true, em, rem);
+    const dy = try axis(sides[1].slice(), @as(f64, @floatFromInt(height)) - 10, false, em, rem);
+    if (!std.math.isFinite(dx) or !std.math.isFinite(dy) or dx != @trunc(dx) or dy != @trunc(dy) or
+        @abs(dx) > layout.max_viewport_axis or @abs(dy) > layout.max_document_height) return error.UnsupportedBackgroundSvg;
+    return .{
+        .clip = .{ .x = box.rect.x, .y = v.y_64 / 64, .width = box.rect.width, .height = v.height_64 / 64 },
+        .origin_x = @as(i64, @intFromFloat(dx)) + (if (fixed) @as(i64, 0) else @as(i64, box.rect.x) + border.left),
+        .origin_y = @as(i64, @intFromFloat(dy)) + (if (fixed) @as(i64, viewport.scroll_y) else @as(i64, v.y_64 / 64) + border.top),
+        .tint = switch (ink) {
+            .current => color orelse return error.UnsupportedBackgroundSvg,
+            .rgba => |rgba| .{ .r = rgba[0], .g = rgba[1], .b = rgba[2], .a = rgba[3] },
+        },
+    };
+}
+
 pub fn realize(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, color: ?cascade.Color, scratch: []u8) !?Result {
     const image = style.background_image orelse return null;
     if (image.hard_stops) |stops| return placeDiagonal(style, stops, box, border, em, rem, color, scratch);

@@ -10,12 +10,14 @@ pub const OfflineImages = struct {
     svg: ?*const fn (*const anyopaque, []const u8) ?[]const u8 = null,
 };
 pub const HardStop = enum { color_toward_top_left, color_toward_top_right };
+pub const DiagonalInk = union(enum) { current, rgba: [4]u8 };
 pub const Decl = struct {
     raw: []const u8,
     external_root: ?[]const u8 = null,
     unavailable: ?MissingStatus = null,
     hosted_svg: ?[]const u8 = null,
     hard_stops: ?[2]HardStop = null,
+    repeating_diagonal_315: ?DiagonalInk = null,
 };
 pub const ws = " \r\n\t\x0c";
 pub const Fault = error{UnsupportedBackgroundImage};
@@ -315,11 +317,67 @@ pub fn source(input: []const u8) Fault!?Source {
 }
 pub const positionAxes = cssom.splitBackgroundPosition;
 
+const Stop = struct { ink: DiagonalInk, raw_ink: []const u8, first: []const u8, last: ?[]const u8 };
+
+fn diagonalStop(raw: []const u8) Fault!Stop {
+    var tokens: @import("visual_values.zig").Tokens = .{ .raw = raw };
+    const tint = (tokens.next() catch return error.UnsupportedBackgroundImage) orelse return error.UnsupportedBackgroundImage;
+    const first_distance = (tokens.next() catch return error.UnsupportedBackgroundImage) orelse return error.UnsupportedBackgroundImage;
+    const last_distance = tokens.next() catch return error.UnsupportedBackgroundImage;
+    if ((tokens.next() catch return error.UnsupportedBackgroundImage) != null) return error.UnsupportedBackgroundImage;
+    return .{
+        .ink = if (eq(tint, "currentcolor")) .current else .{ .rgba = Color.paintSdrSample(tint, .{}) orelse return error.UnsupportedBackgroundImage },
+        .raw_ink = tint,
+        .first = first_distance,
+        .last = last_distance,
+    };
+}
+
+fn distance(raw: []const u8, kind: enum { zero, one_px, half_percent }) bool {
+    const suffix = if (kind == .half_percent) "%" else "px";
+    const n = if (raw.len > suffix.len and std.ascii.endsWithIgnoreCase(raw, suffix))
+        F.number(raw[0 .. raw.len - suffix.len])
+    else if (kind == .zero)
+        F.number(raw)
+    else
+        null;
+    const exact: f64 = switch (kind) { .zero => 0, .one_px => 1, .half_percent => 50 };
+    return (n orelse return false) == exact;
+}
+
+/// The backward zero is fixed up to the previous one-pixel stop. Both
+/// authored stop-list forms preserve the exact same hard step and period.
+pub fn repeatingDiagonal315(raw: []const u8) Fault!DiagonalInk {
+    var args = try argument(raw, "repeating-linear-gradient");
+    const angle = (try split(&args)) orelse return error.UnsupportedBackgroundImage;
+    if (angle.len <= 3 or !std.ascii.endsWithIgnoreCase(angle, "deg") or
+        (F.number(angle[0 .. angle.len - 3]) orelse return error.UnsupportedBackgroundImage) != 315)
+        return error.UnsupportedBackgroundImage;
+    const begin = try diagonalStop((try split(&args)) orelse return error.UnsupportedBackgroundImage);
+    if (!distance(begin.first, .zero)) return error.UnsupportedBackgroundImage;
+    if (begin.last) |until| {
+        const clear = try diagonalStop((try split(&args)) orelse return error.UnsupportedBackgroundImage);
+        if (!distance(until, .one_px) or clear.ink != .rgba or clear.ink.rgba[3] != 0 or !distance(clear.first, .zero) or
+            !distance(clear.last orelse return error.UnsupportedBackgroundImage, .half_percent) or args.len != 0)
+            return error.UnsupportedBackgroundImage;
+    } else {
+        const edge = try diagonalStop((try split(&args)) orelse return error.UnsupportedBackgroundImage);
+        const clear = try diagonalStop((try split(&args)) orelse return error.UnsupportedBackgroundImage);
+        const period = try diagonalStop((try split(&args)) orelse return error.UnsupportedBackgroundImage);
+        if (!eq(begin.raw_ink, edge.raw_ink) or !std.meta.eql(begin.ink, edge.ink) or !distance(edge.first, .one_px) or edge.last != null or
+            clear.ink != .rgba or clear.ink.rgba[3] != 0 or !distance(clear.first, .zero) or clear.last != null or
+            period.ink != .rgba or period.ink.rgba[3] != 0 or !distance(period.first, .half_percent) or period.last != null or args.len != 0)
+            return error.UnsupportedBackgroundImage;
+    }
+    return begin.ink;
+}
+
 pub fn declaration(name: []const u8, raw: []const u8) Fault!Decl {
     if (eq(name, "background-image")) {
         if (raw.len > 4096) return error.UnsupportedBackgroundImage;
         if (rootImage(raw)) |path| return .{ .raw = raw, .external_root = path };
         if (hardStopPair(raw)) |stops| return .{ .raw = raw, .hard_stops = stops } else |_| {}
+        if (repeatingDiagonal315(raw)) |ink| return .{ .raw = raw, .repeating_diagonal_315 = ink } else |_| {}
         _ = try source(raw);
     } else if (cssom.specified(name, raw) != .valid) return error.UnsupportedBackgroundImage;
     return .{ .raw = raw };
@@ -353,4 +411,14 @@ test "single external background shorthand keeps image position slash sizing and
     try std.testing.expectEqualStrings("auto", auto.size.?);
     for ([_][]const u8{"url(/images/icon.svg)/20px", "url(/images/icon.svg) center/20px/20px", "url(/images/icon.svg) center/-20px", "url(/images/icon.svg) center / no-repeat", "url(/images/icon.svg) center/20px,none"}) |raw|
         try std.testing.expectError(error.UnsupportedBackgroundImage, hostedShorthand(raw));
+}
+
+test "repeating diagonal retains exact hard stops and computed tile ink" {
+    const single = try declaration("background-image", "repeating-linear-gradient(315deg,currentColor 0,currentColor 1px,transparent 0,transparent 50%)");
+    try std.testing.expect(single.repeating_diagonal_315.? == .current);
+    const two = try declaration("background-image", "repeating-linear-gradient(315deg,#f008 0 1px,#0000 0 50%)");
+    try std.testing.expectEqual(@as(u8, 136), two.repeating_diagonal_315.?.rgba[3]);
+    try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "repeating-linear-gradient(45deg,red 0 1px,#0000 0 50%)"));
+    try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "repeating-linear-gradient(315deg,red 0 2px,#0000 0 50%)"));
+    try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "repeating-linear-gradient(315deg,red 2.5px,blue 2.5px,blue 3.5px,#0000 3.5px,#0000 6.5px)"));
 }

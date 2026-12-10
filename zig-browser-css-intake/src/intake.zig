@@ -165,7 +165,20 @@ const InlineSvgLine = struct {
     offset_y_64: u32,
 };
 
+pub const OrthogonalOverlay = struct {
+    clip: cascade.OrthogonalClip.Geometry,
+    rect: cascade.OrthogonalClip.Box64,
+    color: cascade.Color,
+};
+const OrthogonalOverlayPlan = struct {
+    shape: cascade.OrthogonalClip.Shape,
+    color: cascade.Color,
+    top: i32,
+    height: u32,
+};
+
 pub const StyledBox = struct {
+    orthogonal_overlay: ?OrthogonalOverlay = null,
     geometry: layout.Box,
     color: ?cascade.Color,
     source_node: u32,
@@ -221,7 +234,10 @@ pub const SvgGraphic = struct {
     count: u8,
 };
 
-pub const SvgBackground = struct { graphic: SvgGraphic, rect: layout.Rect };
+pub const SvgBackground = union(enum) {
+    svg: struct { graphic: SvgGraphic, rect: layout.Rect },
+    diagonal: static_svg_background.RepeatDiagonal,
+};
 const static_svg_background = @import("static_svg_background.zig");
 const html_image = @import("html_image.zig");
 
@@ -924,6 +940,7 @@ fn compute(program: *const cascade.Program, doc: dom.Document, indexes: []const 
     if (!indexes[index].attrs.hidden and resolved.style.display != .none) {
         if (resolved.style.text_overflow == .ellipsis and !dom.eq(element.tag, "select"))
             return error.UnsupportedTextOverflowScope;
+        if (clipTag(resolved.style.clip_path) == .polygon) return error.UnsupportedClipPathGeometry;
         boxes.* = try observeGenerated(program, element, parents, resolved, scratch_allocator);
     }
     return resolved;
@@ -1043,6 +1060,7 @@ const State = struct {
 };
 
 const Plan = struct {
+    orthogonal_overlay: ?OrthogonalOverlayPlan = null,
     flow_parent: ?usize = null,
     id: u32,
     generated: bool = false,
@@ -1152,7 +1170,7 @@ fn addGeneratedPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize
     rest.width = null;
     rest.height = null;
     rest.background_color = null;
-    if (hasBoxStyle(rest) or style.isolation == .isolate or style.clip_path == .empty_border_box or (style.opacity orelse 1) != 1 or style.text_decoration_line == .underline)
+    if (hasBoxStyle(rest) or style.isolation == .isolate or clipTag(style.clip_path) == .empty_border_box or (style.opacity orelse 1) != 1 or style.text_decoration_line == .underline)
         return error.UnsupportedGeneratedBox;
     const ordinal: u32 = @intCast(index + 1);
     plans[count.*] = .{
@@ -1165,6 +1183,40 @@ fn addGeneratedPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize
         .style = style,
     };
     count.* += 1;
+}
+
+fn clipTag(value: ?cascade.ClipPath) ?std.meta.Tag(cascade.ClipPath) {
+    const clip = value orelse return null;
+    return std.meta.activeTag(clip);
+}
+
+fn polygonOverlayCandidate(before: cascade.Style, host: cascade.Style, allow: bool) !OrthogonalOverlayPlan {
+    if (!allow or before.position != .absolute or before.display != .block or before.content != .empty or
+        before.width != null or before.z_index != null or before.isolation == .isolate or before.left == null or before.right == null or
+        before.bottom == null or before.top == null or before.left.? != .px or before.right.? != .px or before.bottom.? != .px or before.top.? != .px or
+        before.left.?.px != 0 or before.right.?.px != 0 or before.bottom.?.px != 0 or (before.opacity orelse 1) != 1 or hiddenVisibility(before) or
+        host.position != .relative or (host.display orelse .block) != .block or host.z_index != null or host.isolation == .isolate or
+        (host.opacity orelse 1) != 1 or hiddenVisibility(host) or
+        (host.overflow_x orelse .visible) != .visible or (host.overflow_y orelse .visible) != .visible or
+        host.hasCornerPaint() or hasPhysicalBorder(host) or hasTranslation(host) or
+        host.box_shadow != null or host.outline_style != null or hasBackgroundImage(host) or percentagePaddingFor(host).any() or
+        !std.meta.eql(paddingFor(host, 0) orelse layout.Insets{}, layout.Insets{})) return error.UnsupportedClipPathGeometry;
+    const color = before.background_color orelse return error.UnsupportedClipPathGeometry;
+    const top = before.top.?.px;
+    const height = fixedHeight(before.height) orelse return error.UnsupportedClipPathGeometry;
+    const host_height = fixedHeight(host.height) orelse return error.UnsupportedClipPathGeometry;
+    if (top > 0 or top < -1 or @as(i64, height) + top != host_height or color.a != 255) return error.UnsupportedClipPathGeometry;
+
+    var rest = before;
+    rest.position = null;
+    rest.height = null;
+    rest.background_color = null;
+    rest.clip_path = null;
+    if (hasBoxStyle(rest) or rest.clip != null or rest.filter != null or
+        rest.text_decoration_line == .underline or (rest.overflow_x orelse .visible) != .visible or
+        (rest.overflow_y orelse .visible) != .visible) return error.UnsupportedClipPathGeometry;
+
+    return .{ .shape = before.clip_path.?.polygon, .color = color, .top = top, .height = height };
 }
 
 fn isDescendant(doc: dom.Document, index: usize, ancestor: usize) bool {
@@ -1687,7 +1739,7 @@ fn hasBackgroundImage(style: cascade.Style) bool {
 fn hasBoxStyle(style: cascade.Style) bool {
     // box-sizing alone cannot create an independently painted or sized
     // leaf. Its selection is retained and used when dimensions are present.
-    return style.clip_path == .empty_border_box or (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or stretchFor(style).blockAxis() or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
+    return clipTag(style.clip_path) == .empty_border_box or (style.float orelse .none) != .none or (style.clear orelse .none) != .none or style.hasColumns() or (style.column_span orelse .none) == .all or preferredAspectRatio(style) != null or style.hasCornerPaint() or hasTranslation(style) or (style.position != null and style.position != .static) or style.width != null or style.min_width != null or style.max_width != null or stretchFor(style).blockAxis() or heightBound(style.height) != null or heightBound(style.min_height) != null or heightBound(style.max_height) != null or
         style.padding_top != null or style.padding_right != null or style.padding_bottom != null or style.padding_left != null or
         style.margin_top != null or style.margin_right != null or style.margin_bottom != null or style.margin_left != null or
         style.background_color != null or hasBackgroundImage(style) or (style.box_shadow != null and style.box_shadow.? != .none) or
@@ -4014,7 +4066,7 @@ fn initialFocusAbsent(prefs: Preferences, source: []const u8) bool {
 /// publish accessibility or keyboard geometry for that clipped box.
 fn passiveEmptyClip(style: cascade.Style, tag: []const u8, fixed_stock: bool, archive_headings: bool) bool {
     const passive_tag = isAny(tag, &.{ "span", "div", "p" }) or
-        (archive_headings and style.clip_path == .empty_border_box and isAny(tag, &.{ "h1", "h2", "h3", "h4", "h5", "h6" }));
+        (archive_headings and clipTag(style.clip_path) == .empty_border_box and isAny(tag, &.{ "h1", "h2", "h3", "h4", "h5", "h6" }));
     if (!fixed_stock or !passive_tag or style.position != .absolute or
         style.width == null or style.width.? != .px or style.width.?.px != 1 or
         fixedHeight(style.height) != 1 or style.overflow_x != .hidden or style.overflow_y != .hidden or
@@ -4466,7 +4518,7 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
         const child = try compute(sheet, doc, indexes, j, bs, alloc, scratch, shell, &gp, null);
         if (child.style.display == .none) continue;
         if (gp.active() or gp.first_letter != null) return error.UnsupportedFixedIntrinsicContent;
-        if ((child.style.clip == .empty_rect or child.style.clip_path == .empty_border_box) and
+        if ((child.style.clip == .empty_rect or clipTag(child.style.clip_path) == .empty_border_box) and
             passiveEmptyClip(child.style, node.value, true, false))
         {
             for (indexes[j].element.?.attributes) |attr|
@@ -4959,7 +5011,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         out.* = next.*;
         return;
     }
-    var plans: [layout.max_blocks]Plan = undefined;
+    // Document-owned bounded storage avoids scaling the process stack with the style record.
+    const plans = try allocator.create([layout.max_blocks]Plan);
+    defer allocator.destroy(plans);
     var isolation_hosts: [16]usize = undefined;
     var isolation_host_count: usize = 0;
     const states = try allocator.alloc(State, doc.nodes.len);
@@ -4989,8 +5043,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (html_style.style.isolation == .isolate or
                 (fragment_state.computed.style.display != .none and fragment_state.computed.style.isolation == .isolate))
                 return error.UnsupportedIsolationScope;
-            if (html_style.style.clip_path == .empty_border_box or
-                (fragment_state.computed.style.display != .none and fragment_state.computed.style.clip_path == .empty_border_box))
+            if (clipTag(html_style.style.clip_path) == .empty_border_box or
+                (fragment_state.computed.style.display != .none and clipTag(fragment_state.computed.style.clip_path) == .empty_border_box))
                 return error.UnsupportedClipPathGeometry;
             if (html_style.style.text_overflow == .ellipsis or
                 (fragment_state.computed.style.display != .none and fragment_state.computed.style.text_overflow == .ellipsis))
@@ -5050,7 +5104,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         while (generated_scope_count != 0) {
             const scope = generated_scopes[generated_scope_count - 1];
             if (isDescendant(doc, i, scope.index)) break;
-            if (scope.after) |style| try addGeneratedPlan(&plans, &count, scope.index, true, style);
+            if (scope.after) |style| try addGeneratedPlan(plans, &count, scope.index, true, style);
             generated_scope_count -= 1;
         }
         var state: State = if (node.parent) |p| states[p] else fragment_state;
@@ -5215,7 +5269,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         continue;
                     }
                 }
-                const empty_clip_path = style.clip_path == .empty_border_box;
+                const empty_clip_path = clipTag(style.clip_path) == .empty_border_box;
                 if (empty_clip_path and !node_attrs.hidden and style.display != .none and
                     (!fixed_stock_interaction or (style.position orelse cascade.Position.static) != .absolute))
                     return error.UnsupportedClipPathGeometry;
@@ -5303,7 +5357,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         return error.UnsupportedTableStyle;
                     if (picture.result.document_height == 0 or picture.result.document_height_64 != null)
                         return error.UnsupportedTablePaintPrecision;
-                    const table_owner = try addPlan(&plans, &count, i, state, false, .{
+                    const table_owner = try addPlan(plans, &count, i, state, false, .{
                         .height = .{ .px = picture.result.document_height },
                     });
                     plans[table_owner].flow_parent = parent_index;
@@ -5381,7 +5435,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         style.border_top_right_radius = null;
                         style.border_bottom_right_radius = null;
                         style.border_bottom_left_radius = null;
-                        const owner = try addPlan(&plans, &count, i, state, false, style);
+                        const owner = try addPlan(plans, &count, i, state, false, style);
                         plans[owner].flex_item = true;
                         plans[owner].admitted_flex_owner = admitted_flex_owner;
                         icon_control = staged;
@@ -5459,7 +5513,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             style.border_top_right_radius = null;
                             style.border_bottom_left_radius = null;
                             style.border_bottom_right_radius = null;
-                            const owner = try addPlan(&plans, &count, i, state, false, style);
+                            const owner = try addPlan(plans, &count, i, state, false, style);
                             plans[owner].flex_item = true;
                             plans[owner].admitted_flex_owner = admitted_flex_owner;
                             control_group = measured;
@@ -5562,7 +5616,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             state.computed = computed;
                             state.color = style.color orelse state.color;
                             state.ws = style.white_space orelse .normal;
-                            const owner = try addPlan(&plans, &count, i, state, false, style);
+                            const owner = try addPlan(plans, &count, i, state, false, style);
                             plans[owner].solitary_inline_grid = true;
                             state.owner = owner;
                             states[i] = state;
@@ -5649,7 +5703,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             // its non-overflowing table and final height are verified.
                             var marker = style;
                             marker.height = .{ .px = 1 };
-                            const slot = try addPlan(&plans, &count, i, state, false, marker);
+                            const slot = try addPlan(plans, &count, i, state, false, marker);
                             plans[slot].flow_parent = owner;
                             responsive_table = .{ .plan = slot, .source = table_node };
                             state.owner = slot;
@@ -5683,7 +5737,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const clear = (style.clear orelse .none) != .none;
                     if (clear and !is_float and !is_flow_root and state.owner == null and trusted and standards_body and
                         !generated.active() and generated.first_letter == null and generated_scope_count == 0)
-                        state.owner = try materializeClearAncestors(&plans, &count, doc, i, body_index, states);
+                        state.owner = try materializeClearAncestors(plans, &count, doc, i, body_index, states);
                     if (is_float or clear or is_flow_root) {
                         if (!standards_body or !trusted or unproved_direction or button or horizontal_rule or flex_item or is_flex or is_multicol or
                             position != .static or opacity != 1 or style.hasCornerPaint() or hasTranslation(style) or
@@ -5788,6 +5842,30 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         state.owner == null and !flex_item and isDirectBodyChild(doc, i, body_index) and
                         overflow_x == .visible and overflow_y == .visible and !hasTranslation(style) and
                         (style.flex_direction orelse .row) == .row and (style.flex_wrap orelse .nowrap) == .nowrap;
+                    const clipped_before: ?OrthogonalOverlayPlan = isolated: {
+                        if (generated.after) |after| if (clipTag(after.clip_path) == .polygon) return error.UnsupportedClipPathGeometry;
+                        const before = generated.before orelse break :isolated null;
+                        if (clipTag(before.clip_path) != .polygon) break :isolated null;
+                        const proof = fixed_stock_interaction and fixed_capture_attributes and standards_body and
+                            receipt != null and !flex_item and !is_flex and !is_multicol and !is_float and
+                            !closed_select and state.owner == null and generated.first_letter == null and generated.after == null and
+                            options.gap == 0 and options.padding == 0 and dom.eq(tag, "div");
+                        const overlay = try polygonOverlayCandidate(before, style, proof);
+                        // Isolated decoration has no competing children.
+                        // An existing separately computed empty clip on a sole HR is safe.
+                        const child = i + 1;
+                        if (child < doc.nodes.len and doc.nodes[child].parent == @as(u16, @intCast(i))) {
+                            if (doc.nodes[child].kind != .element or !dom.eq(doc.nodes[child].value, "hr") or
+                                (child + 1 < doc.nodes.len and doc.nodes[child + 1].parent == @as(u16, @intCast(i))))
+                                return error.UnsupportedClipPathGeometry;
+                            var child_generated: GeneratedBoxes = .{};
+                            const clipping = try compute(sheet, doc, indexes, child, computed, variable_storage.allocator(), allocator, implied_shell, &child_generated, null);
+                            if (child_generated.active() or clipping.style.clip != .empty_rect or clipping.style.position != .absolute)
+                                return error.UnsupportedClipPathGeometry;
+                        }
+                        generated.before = null;
+                        break :isolated overlay;
+                    };
                     if (position != .static) {
                         if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or (is_flex and !sticky_flex_host) or
                             generated.active() or generated_scope_count != 0 or opacity != 1 or
@@ -6015,7 +6093,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             (style.display != null and style.display != .block) or generated_scope_count == generated_scopes.len)
                             return error.UnsupportedGeneratedBox;
                         if (isDirectBodyChild(doc, i, body_index)) anonymous_body = null;
-                        if (generated.before) |before| try addGeneratedPlan(&plans, &count, i, false, before);
+                        if (generated.before) |before| try addGeneratedPlan(plans, &count, i, false, before);
                         generated_scopes[generated_scope_count] = .{ .index = i, .after = generated.after };
                         generated_scope_count += 1;
                     }
@@ -6095,7 +6173,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         const picture = try attachSvgPicture(proof_storage.allocator(), doc, indexes, i, style, state.color orelse state.ua_text_color, if (css_len != 0) sheet else null);
                         if (!flex_item) anonymous_body = null;
                         style.display = .block;
-                        const owner = try addPlan(&plans, &count, i, state, false, style);
+                        const owner = try addPlan(plans, &count, i, state, false, style);
                         plans[owner].flex_item = flex_item;
                         plans[owner].svg_picture = picture;
                         plans[owner].admitted_flex_owner = admitted_flex_owner;
@@ -6153,7 +6231,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         style.height = null;
                         style.max_width = null;
                         anonymous_body = null;
-                        const owner = try addPlan(&plans, &count, i, state, false, style);
+                        const owner = try addPlan(plans, &count, i, state, false, style);
                         plans[owner].svg_picture = picture;
                         plans[owner].replaced_block_size = dims;
                         state.paint_clipped = true;
@@ -6200,7 +6278,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (unproved_direction) return error.UnsupportedTextDirection;
                         if (nested_flex_holder == null and (marginIsNegative(style.margin_left) or marginIsNegative(style.margin_right)))
                             return error.UnsupportedFlexContainer;
-                        const owner = try addPlan(&plans, &count, i, state, false, style);
+                        const owner = try addPlan(plans, &count, i, state, false, style);
                         if (is_grid) {
                             plans[owner].grid_template = try mapGridTemplate(variable_storage.allocator(), style, standards_body and receipt != null and position == .static);
                             plans[owner].flow_parent = grid_holder;
@@ -6327,7 +6405,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (direct_body_inline and !generated.active() and
                         (style.display == null or style.display == .inline_box) and !hasBoxStyle(style))
                     {
-                        const owner = try bodyInlinePlan(&plans, &count, &anonymous_body, i, if (node.parent) |p| states[p] else fragment_state);
+                        const owner = try bodyInlinePlan(plans, &count, &anonymous_body, i, if (node.parent) |p| states[p] else fragment_state);
                         const strut = if (node.parent) |p| states[p].computed else fragment_state.computed;
                         try compatibleTextRun(strut, computed);
                         if (state.ws != parent_ws or
@@ -6376,7 +6454,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             return error.UnsupportedBodyGeometryOverflow;
                         state.button = button;
                         state.disabled = button and indexes[i].element.?.disabled;
-                        state.owner = try addPlan(&plans, &count, i, state, button, style);
+                        state.owner = try addPlan(plans, &count, i, state, button, style);
+                        plans[state.owner.?].orthogonal_overlay = clipped_before;
                         if (closed_select) {
                             const label = try closedSelectLabel(doc, indexes, i);
                             var option_generated: GeneratedBoxes = .{};
@@ -6544,7 +6623,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if ((other.kind == .text and dom.trim(other.value).len != 0) or (j > i and other.kind == .element))
                             return error.UnsupportedFlexAnonymousItem;
                     }
-                    const owner = try addPlan(&plans, &count, i, state, false, .{
+                    const owner = try addPlan(plans, &count, i, state, false, .{
                         .direction = state.computed.style.direction,
                         .text_align = state.computed.style.text_align,
                         .text_align_last = state.computed.style.text_align_last,
@@ -6555,8 +6634,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     state.owner = owner;
                 } else if (standards_body) {
                     if (!trusted or !isDirectBodyChild(doc, i, body_index)) return error.UnsupportedBodyAnonymousLine;
-                    state.owner = try bodyInlinePlan(&plans, &count, &anonymous_body, i, state);
-                } else state.owner = try addPlan(&plans, &count, i, state, false, .{});
+                    state.owner = try bodyInlinePlan(plans, &count, &anonymous_body, i, state);
+                } else state.owner = try addPlan(plans, &count, i, state, false, .{});
             }
         }
         states[i] = state;
@@ -6566,14 +6645,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     while (generated_scope_count != 0) {
         generated_scope_count -= 1;
         const scope = generated_scopes[generated_scope_count];
-        if (scope.after) |style| try addGeneratedPlan(&plans, &count, scope.index, true, style);
+        if (scope.after) |style| try addGeneratedPlan(plans, &count, scope.index, true, style);
     }
 
     const body_strut = if (body_index) |body| states[body] else fragment_state;
     if (detached_root) |root| {
         if (count != 0 or body_background != null or planBodyCouldPaint(body_strut.computed.style))
             return error.UnsupportedPositionContainingBlock;
-        _ = try addPlan(&plans, &count, root.index, states[root.index], false, root.style);
+        _ = try addPlan(plans, &count, root.index, states[root.index], false, root.style);
     }
     var containing_rtl: [layout.max_blocks]bool = @splat(false);
     var observed_rtl = explicit_rtl_attribute or body_strut.computed.style.direction == .rtl;
@@ -6623,8 +6702,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     }
     // Group source text by layout block in order. Supported HTML nesting
     // guarantees ordered, contiguous owners; reject before crossing owners.
-    var blocks: [layout.max_blocks]layout.Block = undefined;
-    var geometry: [layout.max_blocks]layout.Box = undefined;
+    const blocks = try allocator.create([layout.max_blocks]layout.Block);
+    defer allocator.destroy(blocks);
+    const geometry = try allocator.create([layout.max_blocks]layout.Box);
+    defer allocator.destroy(geometry);
     var spans: [layout.max_blocks]Span = @splat(.{});
     var nested_owner: [layout.max_blocks]bool = @splat(false);
     var detached_owner: [layout.max_blocks]bool = @splat(false);
@@ -7188,7 +7269,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     if (icon_control) |staged| {
         blocks[staged.owner].measured_compound_row = .{ .width_64 = staged.width_64, .height_64 = staged.height_64 };
     }
-    var placements: [layout.max_blocks]positioned.Placement = undefined;
+    const placements = try allocator.create([layout.max_blocks]positioned.Placement);
+    defer allocator.destroy(placements);
     var any_positioned = false;
     for (plans[0..count], placements[0..count]) |plan, *placement| {
         placement.* = positioned.Placement.fromStyle(plan.style, plan.positioned_parent);
@@ -7663,12 +7745,58 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             };
             if (plan.style.background_image.?.hosted_svg) |bytes|
                 break :bg try static_svg_background.realizeHosted(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, bytes, null);
+            const attachment = plan.style.background_attachment orelse .scroll;
+            if (plan.style.background_image.?.repeating_diagonal_315) |ink| {
+                if (attachment == .fixed) {
+                    if (!root_viewport_overflow_visible or plan.id == 0 or plan.id > doc.nodes.len)
+                        return error.UnsupportedBackgroundSvgScope;
+                    var ancestor: ?u16 = @intCast(plan.id - 1);
+                    while (ancestor) |n| : (ancestor = doc.nodes[n].parent) {
+                        const parent_style = states[n].computed.style;
+                        const containment = parent_style.contain orelse cascade.Containment{};
+                        if (hasTranslation(parent_style) or (parent_style.filter != null and parent_style.filter.? != .none) or
+                            containment.layout or containment.paint or sizeContainer(parent_style))
+                            return error.UnsupportedBackgroundSvgScope;
+                    }
+                }
+                next.background_svgs[i] = .{ .diagonal = try static_svg_background.realizeRepeatDiagonal(
+                    plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, plan.color, ink, options,
+                ) };
+                break :bg null;
+            }
+            if (attachment != .scroll) return error.UnsupportedBackgroundSvgScope;
             break :bg try static_svg_background.realize(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, plan.color, &bg_svg_bytes);
         };
         if (resolved_background) |effect| {
-            next.background_svgs[i] = .{ .graphic = try next.internSvg(&effect.picture), .rect = effect.rect };
+            next.background_svgs[i] = .{ .svg = .{ .graphic = try next.internSvg(&effect.picture), .rect = effect.rect } };
         }
+        const orthogonal_overlay: ?OrthogonalOverlay = if (plan.orthogonal_overlay) |paint| overlay: {
+            if (box.continuations != null or box.actionable or box.line_count != 0 or box.horizontal != null)
+                return error.UnsupportedClipPathGeometry;
+            const vertical = box.precise orelse layout.VerticalGeometry{ .y_64 = box.rect.y * 64, .height_64 = box.rect.height * 64 };
+            if (vertical.height_64 != paint.height * 64 + @as(i64, paint.top) * 64)
+                return error.UnsupportedClipPathGeometry;
+            const r: cascade.OrthogonalClip.Box64 = .{
+                .x = @intCast(box.rect.x * 64),
+                .y = @as(i32, @intCast(vertical.y_64)) + paint.top * 64,
+                .width = box.rect.width * 64,
+                .height = paint.height * 64,
+            };
+            for (geometry[0..count], plans[0..count], 0..) |other, other_plan, other_i| {
+                if (other_i == i or other.rect.width == 0 or other.rect.height == 0 or hiddenVisibility(other_plan.style)) continue;
+                const position = other_plan.style.position orelse .static;
+                if (other_i < i and position != .fixed and position != .sticky and !position.outOfFlow()) continue;
+                const oy = if (other.precise) |v| @as(i64, v.y_64) else @as(i64, other.rect.y) * 64;
+                const oh = if (other.precise) |v| @as(i64, v.height_64) else @as(i64, other.rect.height) * 64;
+                const ox = if (other.horizontal) |v| @as(i64, v.x_px64) else @as(i64, other.rect.x) * 64;
+                const ow = if (other.horizontal) |v| @as(i64, v.width_px64) else @as(i64, other.rect.width) * 64;
+                if (r.x < ox + ow and ox < @as(i64, r.x) + r.width and r.y < oy + oh and oy < @as(i64, r.y) + r.height)
+                    return error.UnsupportedClipPathGeometry;
+            }
+            break :overlay .{ .clip = try paint.shape.resolve(r), .rect = r, .color = paint.color };
+        } else null;
         next.boxes[i] = .{
+            .orthogonal_overlay = orthogonal_overlay,
             .geometry = if (plan.style.pointer_events == .none or hiddenVisibility(plan.style)) noPointerAction(box) else box,
             .color = plan.color,
             .source_node = if (plan.generated) 0 else plan.id,
@@ -10585,7 +10713,7 @@ fn tableCompute(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const No
         (result.style.text_wrap_style != null and (result.style.white_space orelse .normal) != .normal)))
         return error.UnsupportedTextWrapBalance;
     if (gen.active() or gen.first_letter != null or sizeContainer(result.style) or
-        (result.style.display != .none and (result.style.appearance != null or result.style.isolation == .isolate or result.style.clip_path == .empty_border_box or hasBackgroundImage(result.style))))
+        (result.style.display != .none and (result.style.appearance != null or result.style.isolation == .isolate or clipTag(result.style.clip_path) == .empty_border_box or hasBackgroundImage(result.style))))
         return error.UnsupportedTableStyle;
     return result;
 }
