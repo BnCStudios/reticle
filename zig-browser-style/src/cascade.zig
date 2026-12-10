@@ -82,6 +82,25 @@ pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spaces };
 pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const TextWrapStyle = enum { auto, balance };
+pub const TextWrapMode = enum {
+    wrap,
+    nowrap,
+
+    fn ofWhiteSpace(value: WhiteSpace) TextWrapMode {
+        return switch (value) { .nowrap, .pre => .nowrap, else => .wrap };
+    }
+
+    fn combining(mode: TextWrapMode, basis: WhiteSpace) ParseError!WhiteSpace {
+        if (mode == ofWhiteSpace(basis)) return basis;
+        return switch (basis) {
+            .normal, .nowrap => if (mode == .wrap) .normal else .nowrap,
+            .pre, .pre_wrap => if (mode == .wrap) .pre_wrap else .pre,
+            // Old bounded line strategies cannot express the nowrap versions
+            // of break-spaces and preserve-breaks without losing behavior.
+            .pre_line, .break_spaces => error.UncertifiedComputedValue,
+        };
+    }
+};
 const AnimationEffect = enum { none, possible };
 const AnimationPlay = enum { running, paused };
 /// Borrowed transaction-local active author keyframes. Only deterministic
@@ -199,6 +218,10 @@ pub const BackgroundAttachment = enum { scroll, fixed, local };
 /// Non-none filter functions (even visually identity functions) need
 /// separate stacking/isolation and containing-block semantics.
 pub const Filter = enum { none };
+pub const BackdropFilter = union(enum) {
+    none,
+    blur_saturate: struct { sigma_px: f32, saturation: f32 },
+};
 
 pub const Translate = @import("translate_values.zig");
 pub const TransformOrigin = @import("transform_origin.zig");
@@ -322,6 +345,7 @@ pub const Style = struct {
     background_repeat: ?StaticBackground.Decl = null,
     background_size: ?StaticBackground.Decl = null,
     filter: ?Filter = null,
+    backdrop_filter: ?BackdropFilter = null,
     transform: ?Translate.Value = null,
     transform_origin: ?TransformOrigin.Value = null,
     translate: ?Translate.Value = null,
@@ -387,6 +411,7 @@ pub const Style = struct {
     white_space: ?WhiteSpace = null,
     overflow_wrap: ?OverflowWrap = null,
     text_wrap_style: ?TextWrapStyle = null,
+    text_wrap_mode: ?TextWrapMode = null,
     text_box_trim: ?TextBoxTrim = null,
     box_decoration_break: ?BoxDecorationBreak = null,
     text_box_edge: ?TextBoxEdge = null,
@@ -848,7 +873,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
 pub const BorderImageBands = @import("border_image_bands.zig");
 pub const BorderImageSource = union(enum) { none, bands: BorderImageBands.Recipe };
 pub const BorderImageSlice = union(enum) { percent100, number: u32 };
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, wrap_from_white_space: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -1016,6 +1041,7 @@ const CapturedStore = struct {
     parts: []Compound,
 };
 pub const max_captured_rules = 256;
+pub const max_archive_captured_rules = 512;
 pub const max_captured_selectors = 768;
 pub const max_captured_parts = 1536;
 
@@ -1457,6 +1483,15 @@ pub const Program = struct {
             out.font_variation_settings = parent.style.font_variation_settings;
         if (!priorities[comptime fieldIndex("text_box_edge")].present) out.text_box_edge = parent.style.text_box_edge;
         if (!priorities[comptime fieldIndex("text_wrap_style")].present) out.text_wrap_style = parent.style.text_wrap_style;
+        const wrap_declared = priorities[comptime fieldIndex("text_wrap_mode")].present;
+        const ua_pre = target == null and std.ascii.eqlIgnoreCase(element.tag, "pre") and
+            !priorities[comptime fieldIndex("white_space")].present;
+        if (!wrap_declared) out.text_wrap_mode = if (ua_pre) null else parent.style.text_wrap_mode;
+        if (out.text_wrap_mode) |mode| {
+            const basis = out.white_space orelse (if (ua_pre) .pre else parent.style.white_space orelse .normal);
+            const used = try mode.combining(basis);
+            if (out.white_space != null or used != basis) out.white_space = used;
+        }
         if (!priorities[comptime fieldIndex("text_indent")].present) out.text_indent = parent.style.text_indent;
         if (!priorities[comptime fieldIndex("letter_spacing")].present) out.letter_spacing = parent.style.letter_spacing;
         if (!priorities[comptime fieldIndex("tab_size")].present) out.tab_size = parent.style.tab_size;
@@ -1820,6 +1855,53 @@ pub fn archiveRequiredSingleLogicalClass(source: []const u8, decoded: []u8) ?[]c
     return null;
 }
 
+/// An outer subject class remains necessary in a syntactically checked
+/// single compound with a negated pointer test. This does not predict
+/// the outcome of hover, and a live subject still needs normal admission.
+pub fn archiveRequiredCompoundClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    return requiredCompoundClass(source, decoded, true);
+}
+
+/// Called only after ordinary compilation fails: keep all supported rules
+/// unchanged, and prove a missing mandatory class from the full validated
+/// single-compound selector before giving up on an unsupported rule.
+pub fn archiveRequiredFailedCompoundClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    return requiredCompoundClass(source, decoded, false);
+}
+
+fn requiredCompoundClass(source: []const u8, decoded: []u8, only_negated_hover: bool) ?[]const u8 {
+    if (source.len < 2 or source.len > max_selector_bytes or source[0] != '.') return null;
+    var at: usize = 0;
+    var generated: ?GeneratedTarget = null;
+    const subject = parseCompoundDepth(source, &at, .start, &generated, .{
+        .escaped_classes = true,
+        .proof_allow_hover = true,
+    }) catch return null;
+    if (at != source.len or generated != null or subject.class_count == 0 or subject.tests_count == 0) return null;
+    if (only_negated_hover and (subject.tests_count != 1 or
+        subject.tests[0] != .logical or subject.tests[0].logical.kind != .not or
+        !std.ascii.eqlIgnoreCase(trim(subject.tests[0].logical.args.source), ":hover")))
+        return null;
+    return decodeClassProofToken(subject.classes[0], decoded);
+}
+
+/// Bounded proof for the outer required class of .class:is(...).
+/// The full functional branch can be too deep for paint's selector matcher,
+/// but CSS token boundaries still make this outer class mandatory. Prove
+/// one balanced argument and the end of the selector; never inspect or
+/// admit the branch's unsupported inner selector semantics.
+pub fn archiveRequiredDeepPositiveClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    if (source.len < 7 or source.len > max_selector_bytes or source[0] != '.') return null;
+    var at: usize = 1;
+    const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    if (!std.ascii.startsWithIgnoreCase(source[at..], ":is(")) return null;
+    const start = at + 4;
+    const branch = forgivingBranch(source, start, true) catch return null;
+    if (branch.end != source.len - 1 or source[branch.end] != ')' or branch.has_pseudo_element or trim(source[start..branch.end]).len == 0)
+        return null;
+    return decodeClassProofToken(token, decoded);
+}
+
 fn skipSelectorComments(s: []const u8, i: *usize) ParseError!void {
     while (std.mem.startsWith(u8, s[i.*..], "/*")) {
         const end = std.mem.indexOfPos(u8, s, i.* + 2, "*/") orelse return error.InvalidSyntax;
@@ -2038,7 +2120,11 @@ fn logicalArgumentSafe(arg: Compound) bool {
     for (arg.tests[0..arg.tests_count]) |test_| switch (test_) {
         .attr => |attr| {
             if (attr.case_explicit and !attr.nocase) return false;
-            if (attr.operator == .present or attr.case_explicit or std.ascii.startsWithIgnoreCase(attr.name, "data-")) continue;
+            // ARIA states use literal attribute selector comparison; they
+            // are not in HTML's default case-insensitive value list. An
+            // explicit ASCII i modifier still changes the comparison.
+            if (attr.operator == .present or attr.case_explicit or std.ascii.startsWithIgnoreCase(attr.name, "data-") or
+                (attr.name.len > 5 and std.ascii.startsWithIgnoreCase(attr.name, "aria-"))) continue;
             if (!std.ascii.eqlIgnoreCase(attr.name, "id") and !std.ascii.eqlIgnoreCase(attr.name, "class") and
                 !std.ascii.eqlIgnoreCase(attr.name, "href") and !std.ascii.eqlIgnoreCase(attr.name, "title") and
                 !std.ascii.eqlIgnoreCase(attr.name, "hidden")) return false;
@@ -2798,7 +2884,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?FontNumeric) return .normal;
     if (comptime @FieldType(Style, field) == ?TabSize) return .{ .space_multiple = 8 };
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
-    if (comptime @FieldType(Style, field) == ?Filter) return .none;
+    if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?BackdropFilter) return .none;
     if (comptime @FieldType(Style, field) == ?TransformOrigin.Value) return TransformOrigin.Value.center;
     if (comptime @FieldType(Style, field) == ?Clip) return .auto;
     if (comptime @FieldType(Style, field) == ?ClipPath) return .none;
@@ -2808,6 +2894,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
     if (comptime std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style")) return .auto;
+    if (comptime @FieldType(Style, field) == ?TextWrapMode) return .wrap;
     if (comptime std.mem.eql(u8, field, "text_box_trim")) return .none;
     if (comptime std.mem.eql(u8, field, "box_decoration_break")) return .slice;
     if (comptime std.mem.eql(u8, field, "text_box_edge")) return .{};
@@ -2861,6 +2948,20 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     return null;
 }
 
+fn parseBackdropFilter(value: []const u8) ParseError!BackdropFilter {
+    if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
+    var tokens: Visual.Tokens = .{ .raw = value };
+    const blur = (try tokens.next()) orelse return error.UnsupportedValue;
+    const saturation = (try tokens.next()) orelse return error.UnsupportedValue;
+    if ((try tokens.next()) != null or blur.len <= 8 or saturation.len <= 10 or
+        !std.ascii.startsWithIgnoreCase(blur, "blur(") or !std.ascii.endsWithIgnoreCase(blur, "px)") or
+        !std.ascii.startsWithIgnoreCase(saturation, "saturate(") or !std.mem.endsWith(u8, saturation, ")"))
+        return error.UnsupportedValue;
+    const sigma = font.number(trim(blur[5 .. blur.len - 3])) orelse return error.UnsupportedValue;
+    const amount = font.number(trim(saturation[9 .. saturation.len - 1])) orelse return error.UnsupportedValue;
+    if (sigma < 0 or sigma > 32 or amount < 0 or amount > 4) return error.UnsupportedValue;
+    return .{ .blur_saturate = .{ .sigma_px = @floatCast(sigma), .saturation = @floatCast(amount) } };
+}
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
     if (comptime @FieldType(Style, field) == ?BorderImageSource) {
         if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
@@ -2972,6 +3073,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "size", .size }, .{ "initial", .normal }, .{ "unset", .normal } }),
         Appearance => try keyword(value, Appearance, &.{ .{ "none", .none }, .{ "auto", .auto }, .{ "button", .button }, .{ "initial", .none }, .{ "unset", .none } }),
         Filter => try keyword(value, Filter, &.{.{ "none", .none }}),
+        BackdropFilter => try parseBackdropFilter(value),
         TextDecorationColor => if (std.ascii.eqlIgnoreCase(value, "currentcolor")) .current_color else ink: {
             const basic = ColorCSSOM.paintSolidBackground(value, .{}) orelse return error.UnsupportedValue;
             // Contextual color functions/system colors require independent
@@ -3081,6 +3183,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         FontNumeric => try keyword(LineHeight.singleToken(value) catch return error.UnsupportedValue, FontNumeric, &.{ .{ "normal", .normal }, .{ "tabular-nums", .tabular } }),
         FontVariations => try keyword(value, FontVariations, &.{.{ "normal", .normal }}),
         FontLigatures => try keyword(value, FontLigatures, &.{ .{ "normal", .normal }, .{ "none", .none } }),
+        TextWrapMode => try keyword(value, TextWrapMode, &.{ .{ "wrap", .wrap }, .{ "nowrap", .nowrap } }),
         TextWrapStyle => try keyword(value, TextWrapStyle, &.{ .{ "auto", .auto }, .{ "balance", .balance } }),
         ListStyle => try keyword(value, ListStyle, &.{ .{ "none", .none }, .{ "disc", .disc }, .{ "circle", .circle }, .{ "decimal", .decimal }, .{ "square", .square } }),
         ListStylePosition => try keyword(value, ListStylePosition, &.{ .{ "outside", .outside }, .{ "inside", .inside } }),
@@ -3910,6 +4013,14 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         };
         return AnimationDelay.parse(raw) catch return error.UncertifiedComputedValue;
     }
+    if (deferred == .wrap_from_white_space) {
+        if (comptime @FieldType(Style, field) != ?TextWrapMode) unreachable;
+        var wrap_scratch: [vars.max_tokens]u8 = undefined;
+        const raw = (try resolver.resolve(deferred.wrap_from_white_space, 0, &wrap_scratch)) orelse return parent.style.text_wrap_mode;
+        if (std.ascii.eqlIgnoreCase(raw, "inherit") or std.ascii.eqlIgnoreCase(raw, "unset")) return parent.style.text_wrap_mode;
+        if (std.ascii.eqlIgnoreCase(raw, "initial")) return .wrap;
+        return TextWrapMode.ofWhiteSpace(parseLonghand("white_space", raw) catch return error.UncertifiedComputedValue);
+    }
     if (deferred == .border_image_reset) {
         if (comptime @FieldType(Style, field) != ?BorderImageSource and @FieldType(Style, field) != ?BorderImageSlice) unreachable;
         if (deferred.border_image_reset.len != 0) {
@@ -3995,7 +4106,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "stroke") or std.mem.eql(u8, field, "stroke_width") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_variant_numeric") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "stroke") or std.mem.eql(u8, field, "stroke_width") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_wrap_mode") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_variant_numeric") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
@@ -4154,7 +4265,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     if (comptime isOffset(field)) {
         return parseLonghand(field, value) catch (try positionValue(value, bases));
     }
-    if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?TextDecorationColor or isScopedFlex(field) or isScopedPaint(field)) {
+    if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?BackdropFilter or @FieldType(Style, field) == ?TextDecorationColor or isScopedFlex(field) or isScopedPaint(field)) {
         return parseLonghand(field, value) catch return error.UncertifiedComputedValue;
     }
     if (comptime std.mem.eql(u8, field, "font_size")) {
@@ -4451,6 +4562,12 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
             return declarations.putInherit(field, index, important);
         return declarations.put(field, index, try parseLonghand(field, value), important);
     }
+    if (comptime @FieldType(Style, field) == ?TextWrapMode) {
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, TextWrapMode.wrap, important);
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime @FieldType(Style, field) == ?TextWrapStyle) {
         if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, TextWrapStyle.auto, important);
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
@@ -4517,7 +4634,7 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
             }
         }
     }
-    if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?TextDecorationColor or @FieldType(Style, field) == ?Height or @FieldType(Style, field) == ?MarginLength or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
+    if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?BackdropFilter or @FieldType(Style, field) == ?TextDecorationColor or @FieldType(Style, field) == ?Height or @FieldType(Style, field) == ?MarginLength or isScopedFlex(field) or (isMulticol(field) and !isFragmentLineCount(field)) or isScopedPaint(field) or std.mem.eql(u8, field, "transform") or std.mem.eql(u8, field, "translate")) {
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
             return declarations.put(field, index, initialLonghand(field), important);
     }
@@ -5115,6 +5232,12 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                 continue;
             }
         }
+        // The pinned reference rejects the obsolete WebKit spelling.
+        // Never turn it into a cascade override of the standard property.
+        if (standard_adjust and std.ascii.eqlIgnoreCase(name, "-webkit-backdrop-filter")) {
+            if (!deferred) _ = try parseBackdropFilter(value);
+            continue;
+        }
         if (!deferred and try definitelyInvalidBoxSize(name, value)) continue;
         const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
         if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "color")) {
@@ -5471,23 +5594,49 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             }
             continue;
         }
+        if (std.ascii.eqlIgnoreCase(name, "white-space")) {
+            const index = comptime fieldIndex("text_wrap_mode");
+            const whitespace_index = comptime fieldIndex("white_space");
+            if (!deferred and std.ascii.eqlIgnoreCase(value, "unset")) {
+                declarations.putInherit("white_space", whitespace_index, important);
+            } else if (!deferred and std.ascii.eqlIgnoreCase(value, "initial")) {
+                declarations.put("white_space", whitespace_index, .normal, important);
+            } else try putLonghand(&declarations, "white_space", whitespace_index, value, deferred, important);
+            if (deferred) {
+                declarations.putDeferred("text_wrap_mode", index, .{ .wrap_from_white_space = value }, important);
+            } else if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                declarations.putInherit("text_wrap_mode", index, important);
+            } else if (std.ascii.eqlIgnoreCase(value, "initial")) {
+                declarations.put("text_wrap_mode", index, .wrap, important);
+            } else {
+                declarations.put("text_wrap_mode", index, TextWrapMode.ofWhiteSpace(try parseLonghand("white_space", value)), important);
+            }
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "text-wrap")) {
-            // The only admitted shorthand commands retain normal wrap mode.
-            // Intake constrains this lane to normal whitespace; we do not
-            // silently reset other white-space modes or accept pretty/stable.
             if (deferred) return error.UnsupportedValue;
-            const style_token = style_token: {
-                var tokens: @import("visual_values.zig").Tokens = .{ .raw = value };
-                const first = (try tokens.next()) orelse return error.UnsupportedValue;
-                if (try tokens.next()) |second| {
-                    if ((try tokens.next()) != null) return error.UnsupportedValue;
-                    const selected = if (std.ascii.eqlIgnoreCase(first, "wrap")) second else if (std.ascii.eqlIgnoreCase(second, "wrap")) first else return error.UnsupportedValue;
-                    _ = try parseLonghand("text_wrap_style", selected);
-                    break :style_token selected;
+            const wrap_index = comptime fieldIndex("text_wrap_mode");
+            const style_index = comptime fieldIndex("text_wrap_style");
+            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                try putLonghand(&declarations, "text_wrap_mode", wrap_index, value, false, important);
+                try putLonghand(&declarations, "text_wrap_style", style_index, value, false, important);
+                continue;
+            }
+            var tokens: @import("visual_values.zig").Tokens = .{ .raw = value };
+            var mode: ?TextWrapMode = null;
+            var style: ?TextWrapStyle = null;
+            while (try tokens.next()) |current| {
+                if (parseLonghand("text_wrap_mode", current)) |parsed| {
+                    if (mode != null) return error.UnsupportedValue;
+                    mode = parsed;
+                } else |_| {
+                    if (style != null) return error.UnsupportedValue;
+                    style = try parseLonghand("text_wrap_style", current);
                 }
-                break :style_token if (std.ascii.eqlIgnoreCase(first, "wrap")) "auto" else first;
-            };
-            try putLonghand(&declarations, "text_wrap_style", comptime fieldIndex("text_wrap_style"), style_token, false, important);
+            }
+            if (mode == null and style == null) return error.UnsupportedValue;
+            declarations.put("text_wrap_mode", wrap_index, mode orelse .wrap, important);
+            declarations.put("text_wrap_style", style_index, style orelse .auto, important);
             continue;
         }
         if (std.ascii.eqlIgnoreCase(name, "list-style-type")) {
@@ -5857,12 +6006,47 @@ pub fn parseCertifiedCaptureInto(source: []const u8, program: *Program, arena: s
     return parseCertifiedCaptureFor(source, program, arena, marks, .certified_linked);
 }
 
+/// Count the already certified compiler source using precisely the same rule
+/// boundaries as the real parser. Allocate only this many rule slots for
+/// archives; selector/compound storage and their independent caps stay fixed.
+fn archiveCaptureRuleCount(source: []const u8) ParseError!usize {
+    var rest = try betweenRules(source);
+    var n: usize = 0;
+    while (rest.len != 0) {
+        if (n == max_archive_captured_rules) return error.RuleLimit;
+        const boundary = try @import("rule_boundary.zig").find(rest);
+        n += 1;
+        rest = try betweenRules(rest[boundary.close + 1 ..]);
+    }
+    return n;
+}
+
 pub fn parseCertifiedCaptureFor(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile) (ParseError || error{OutOfMemory})!void {
+    return parseCaptureWithBudget(source, program, arena, marks, profile, false);
+}
+
+/// The caller has a sealed document and CSS transcript, and has certified
+/// the exact compiler source. This opt-in grows only measured rule storage;
+/// it neither changes the chosen CSS source profile nor selector limits.
+pub fn parseMeasuredCertifiedCaptureFor(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile) (ParseError || error{OutOfMemory})!void {
+    return parseCaptureWithBudget(source, program, arena, marks, profile, true);
+}
+
+fn parseCaptureWithBudget(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: bool) (ParseError || error{OutOfMemory})!void {
     if (!profile.certifiedLinked() or source.len > max_linked_source) return error.SourceLimit;
-    return parseIntoPolicy(source, profile, program, arena, marks, .{
-        .rules = try arena.alloc(Rule, max_captured_rules),
-        .selectors = try arena.alloc(Selector, max_captured_selectors),
-        .parts = try arena.alloc(Compound, max_captured_parts),
+    const slots = if (measured) try archiveCaptureRuleCount(source) else max_captured_rules;
+    const rules = try arena.alloc(Rule, slots);
+    errdefer arena.free(rules);
+    const selectors = try arena.alloc(Selector, max_captured_selectors);
+    errdefer arena.free(selectors);
+    const parts = try arena.alloc(Compound, max_captured_parts);
+    errdefer arena.free(parts);
+    // Reserve all three stores before changing caller scratch. The owner
+    // discards scratch on semantic parse failure; no frame is published.
+    try parseIntoPolicy(source, profile, program, arena, marks, .{
+        .rules = rules,
+        .selectors = selectors,
+        .parts = parts,
     });
 }
 
@@ -5988,7 +6172,7 @@ test "invalid replacement never publishes a partial stylesheet" {
     try std.testing.expectError(error.UnsupportedValue, sheet.replace("main{display:none} main{color:unknown}"));
     try std.testing.expectEqual(before, try sheet.compute(input));
     try sheet.replace("main{white-space:nowrap}");
-    try std.testing.expectEqual(Style{ .white_space = .nowrap }, try sheet.compute(input));
+    try std.testing.expectEqual(Style{ .white_space = .nowrap, .text_wrap_mode = .nowrap }, try sheet.compute(input));
 }
 
 fn repeat(comptime text: []const u8, comptime count: usize) [text.len * count]u8 {
@@ -6020,7 +6204,7 @@ test "deterministic repetition across full rule and class tables" {
     for (0..499) |_| {
         random.random().shuffle([]const u8, &shuffled);
         const styled = try sheet.compute(.{ .tag = "p", .classes = &shuffled });
-        try std.testing.expectEqual(Style{ .display = .none, .color = .{ .r = 0x12, .g = 0x34, .b = 0x56 }, .white_space = .pre }, styled);
+        try std.testing.expectEqual(Style{ .display = .none, .color = .{ .r = 0x12, .g = 0x34, .b = 0x56 }, .white_space = .pre, .text_wrap_mode = .nowrap }, styled);
     }
 }
 
@@ -7844,7 +8028,10 @@ test "text wrap balance uses valid modes, priority, and inherited longhand" {
     try std.testing.expectEqual(TextWrapStyle.balance, child.style.text_wrap_style.?);
     try std.testing.expectEqual(TextWrapStyle.balance, (try p.compute(.{ .tag = "h1" })).text_wrap_style.?);
     try std.testing.expectEqual(TextWrapStyle.auto, (try p.compute(.{ .tag = "div" })).text_wrap_style.?);
-    try std.testing.expectError(error.UnsupportedValue, parse("p{text-wrap:nowrap balance}"));
+    const no_wrap = try (try parse("p{text-wrap:nowrap balance}")).compute(.{ .tag = "p" });
+    try std.testing.expectEqual(TextWrapMode.nowrap, no_wrap.text_wrap_mode.?);
+    try std.testing.expectEqual(TextWrapStyle.balance, no_wrap.text_wrap_style.?);
+    try std.testing.expectError(error.UnsupportedValue, parse("p{text-wrap:wrap nowrap}"));
     try std.testing.expectError(error.UnsupportedValue, parse("p{text-wrap:pretty}"));
 }
 
@@ -8510,4 +8697,92 @@ test "positive single is-child wildcard admits exact class absence only" {
     const child = Element{ .tag = "span" };
     try std.testing.expect((try program.computeWithContext(child, &.{live}, null)).margin_bottom != null);
     try std.testing.expect((try program.computeWithContext(child, &.{}, null)).margin_bottom == null);
+}
+
+test "text-wrap mode and style cascade separately from white-space collapse" {
+    const source = "p{white-space:pre-wrap;text-wrap-style:balance;text-wrap:nowrap}" ++
+        "q{text-wrap-mode:nowrap!important;white-space:pre-wrap}" ++
+        "i{text-wrap:nowrap;white-space:normal}" ++
+        "div{white-space:pre;text-wrap:wrap}" ++
+        "u{white-space:break-spaces;text-wrap-mode:nowrap}" ++
+        "s{--ws:pre-wrap;white-space:var(--ws);text-wrap:nowrap}" ++
+        "b{white-space:initial;text-wrap-mode:nowrap}";
+    const p = try parse(source);
+    const first = try p.compute(.{ .tag = "p" });
+    try std.testing.expectEqual(WhiteSpace.pre, first.white_space.?);
+    try std.testing.expectEqual(TextWrapMode.nowrap, first.text_wrap_mode.?);
+    try std.testing.expectEqual(TextWrapStyle.auto, first.text_wrap_style.?);
+    try std.testing.expectEqual(WhiteSpace.pre, (try p.compute(.{ .tag = "q" })).white_space.?);
+    try std.testing.expectEqual(WhiteSpace.normal, (try p.compute(.{ .tag = "i" })).white_space.?);
+    try std.testing.expectEqual(WhiteSpace.pre_wrap, (try p.compute(.{ .tag = "div" })).white_space.?);
+    try std.testing.expectError(error.UncertifiedComputedValue, p.compute(.{ .tag = "u" }));
+    try std.testing.expectEqual(WhiteSpace.pre, (try p.compute(.{ .tag = "s" })).white_space.?);
+    try std.testing.expectEqual(WhiteSpace.nowrap, (try p.compute(.{ .tag = "b" })).white_space.?);
+}
+
+test "measured archive capacity uses actual rule boundaries and preserves independent caps" {
+    const gpa = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const p = try a.create(Program);
+    const measured = comptime repeat("p{display:block}", 414);
+    try parseMeasuredCertifiedCaptureFor(&measured, p, a, null, .archive_initial_history_free_certified_linked);
+    try std.testing.expectEqual(414, p.count);
+    try std.testing.expectEqual(414, p.ruleView().len);
+    try std.testing.expectEqual(max_captured_selectors, p.selectorView().len);
+    try std.testing.expectEqual(max_captured_parts, p.partView().len);
+    try std.testing.expectEqual(1, try archiveCaptureRuleCount("/*{ }*/p::after{content:\"{}\"}"));
+    try std.testing.expectError(error.RuleLimit, parseMeasuredCertifiedCaptureFor(&(comptime repeat("p{display:block}", max_archive_captured_rules + 1)), p, a, null, .archive_initial_certified_linked));
+    try std.testing.expectEqual(414, p.count); // preflight rejection preserves previous program
+    try std.testing.expectError(error.RuleLimit, parseCertifiedCaptureInto(&measured, p, a, null));
+    try std.testing.expectError(error.RuleLimit, parseCertifiedCaptureFor(&measured, p, a, null, .archive_initial_history_free_certified_linked));
+}
+
+test "archive reserve out-of-memory retains program and releases partial reservations" {
+    const gpa = std.testing.allocator;
+    const p = try gpa.create(Program);
+    defer gpa.destroy(p);
+    try parseInto("p{display:block}", .inline_only, p);
+    for (0..3) |failure| {
+        var forced = std.testing.FailingAllocator.init(gpa, .{ .fail_index = failure });
+        try std.testing.expectError(error.OutOfMemory, parseMeasuredCertifiedCaptureFor("p{display:none}", p, forced.allocator(), null, .archive_initial_certified_linked));
+        try std.testing.expectEqual(1, p.count);
+        try std.testing.expect(p.captured == null);
+        try std.testing.expectEqual(Display.block, (try p.compute(.{ .tag = "p" })).display.?);
+        try std.testing.expectEqual(forced.allocated_bytes, forced.freed_bytes);
+    }
+}
+
+test "only positive outer class proves absence for a compound with negated hover" {
+    var buffer: [128]u8 = undefined;
+    try std.testing.expectEqualStrings("not-hover:opacity-75", archiveRequiredCompoundClass(".not-hover\\:opacity-75:not(:hover)", &buffer).?);
+    for ([_][]const u8{".guard:not(:hover),p", ":not(.guard)", ".guard:missing-selector", ".guard:not(:hover)>p", ".guard:hover::before"})
+        |selector| try std.testing.expect(archiveRequiredCompoundClass(selector, &buffer) == null);
+}
+
+test "deep selector outer-class absence uses CSS tokens not matcher depth" {
+    const deep = ".group-not-has-peer-not-data-active\\:underline:is(:where(.group):not(:has(:is(:where(.peer):not([data-active])~*))) *)";
+    var buffer: [128]u8 = undefined;
+    try std.testing.expectEqualStrings("group-not-has-peer-not-data-active:underline", archiveRequiredDeepPositiveClass(deep, &buffer).?);
+    try std.testing.expectEqualStrings("test,1", archiveRequiredDeepPositiveClass(".test\\,1:is(a[data-name=')'] b:is(i))", &buffer).?);
+    for ([_][]const u8{ deep ++ ",p", deep ++ " p", ".test:is(a,b)", ".test:is(a))", ".test:is()", ".test:not(a:is(b))", ".test:is(::before)", ":not(.test):is(a)" })
+        |raw| try std.testing.expect(archiveRequiredDeepPositiveClass(raw, &buffer) == null);
+}
+
+test "ARIA value comparison stays literal through nested selector functions" {
+    const raw = ".group-not-aria-selected\\/option\\:hidden:is(:where(.group\\/option):not([aria-selected=true]) *){display:none}";
+    const target: Element = .{ .tag = "div", .classes = &.{"group-not-aria-selected/option:hidden"} };
+    var group: Element = .{ .tag = "section", .classes = &.{"group/option"} };
+    var compiled: Program = undefined;
+    try parseInto(raw, .archive_certified_linked, &compiled);
+    try std.testing.expectEqual(@as(?Display, .none), (try compiled.computeWithContext(target, &.{group}, null)).display);
+    group.attributes = &.{.{ .name = "aria-selected", .value = "true" }};
+    try std.testing.expectEqual(@as(?Display, null), (try compiled.computeWithContext(target, &.{group}, null)).display);
+    group.attributes = &.{.{ .name = "aria-selected", .value = "TRUE" }};
+    try std.testing.expectEqual(@as(?Display, .none), (try compiled.computeWithContext(target, &.{group}, null)).display);
+    group.attributes = &.{.{ .name = "aria-selected", .value = "signal-TRUE" }};
+    const explicit = try parse("section:is([aria-selected$=true i]){display:none}");
+    try std.testing.expectEqual(@as(?Display, .none), (try explicit.compute(group)).display);
+    try std.testing.expectError(error.UnsupportedSelector, parse("input:is([type=hidden]){display:none}"));
 }

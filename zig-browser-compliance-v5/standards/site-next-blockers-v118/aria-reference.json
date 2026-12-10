@@ -1,0 +1,42 @@
+[
+  {
+    "case": "default exact missing",
+    "display": "none",
+    "differing_pixels": 0
+  },
+  {
+    "case": "default exact lowercase",
+    "display": "block",
+    "differing_pixels": 0
+  },
+  {
+    "case": "default exact uppercase",
+    "display": "none",
+    "differing_pixels": 0
+  },
+  {
+    "case": "explicit i folds case",
+    "display": "block",
+    "differing_pixels": 0
+  },
+  {
+    "case": "whole token quoted",
+    "display": "none",
+    "differing_pixels": 0
+  },
+  {
+    "case": "substring literal",
+    "display": "block",
+    "differing_pixels": 0
+  },
+  {
+    "case": "no presence from absent",
+    "display": "none",
+    "differing_pixels": 0
+  },
+  {
+    "case": "not a normal ancestor",
+    "display": "block",
+    "differing_pixels": 0
+  }
+]

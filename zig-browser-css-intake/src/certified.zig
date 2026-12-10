@@ -230,7 +230,9 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         }
         if (css_profile.archiveEscapes()) {
             var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
-            if (cascade.archiveRequiredSingleLogicalClass(selector, &decoded)) |class| {
+            const required = cascade.archiveRequiredSingleLogicalClass(selector, &decoded) orelse
+                cascade.archiveRequiredCompoundClass(selector, &decoded);
+            if (required) |class| {
                 if (!index.contains(index.ctx, .class, class)) {
                     recordAbsent(receipt, trace, selector, index, false, false);
                     continue;
@@ -327,12 +329,30 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 press_pruned = projection.press;
             }
         }
+        const checked = cascade.parseInto(rule, css_profile, parsed);
+        if (checked) |_| {} else |err| {
+            if (css_profile.archiveEscapes() and
+                (err == error.UnsupportedValue or err == error.UnsupportedProperty or err == error.UnsupportedSelector or err == error.SelectorLimit))
+            {
+                var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
+                const required = if (err == error.SelectorLimit)
+                    cascade.archiveRequiredDeepPositiveClass(selector, &decoded)
+                else
+                    cascade.archiveRequiredFailedCompoundClass(selector, &decoded);
+                if (required) |class| {
+                    if (!index.contains(index.ctx, .class, class)) {
+                        recordAbsent(receipt, trace, selector, index, false, false);
+                        continue;
+                    }
+                }
+            }
+        }
         if (layers) |l| try l.publish(written, rank);
         if (ordinal_mark) |mark| {
             mark.compiled_offset = written;
             mark.compiled_ordinal = receipt.rules_admitted;
         }
-        if (cascade.parseInto(rule, css_profile, parsed)) |_| {
+        if (checked) |_| {
             if (rule.len > out.len - written) return error.CertificationLimit;
             @memcpy(out[written..][0..rule.len], rule);
             written += rule.len;
@@ -494,5 +514,86 @@ test "archive single positive is-branch must prove absence and cannot drop a liv
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(
         a, a, ":is(.p\\.a>*,p){margin-bottom:5cqw}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked,
     ));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "negated hover rule refuses if the positive escaped subject is live" {
+    const raw = ".not-hover\\:opacity-75:not(:hover){opacity:.75}";
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "not-hover:opacity-75"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var receipt: Receipt = .{};
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const projected = try projectLayeredWithOffsets(a, a, raw ++ "p{color:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("p{color:red}", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    present = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, raw, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "failed compound proof never drops a compiled rule or a live animation selector" {
+    const compound = ".not-in-data-dragging\\:animate-ping:not(:where([data-dragging]) *)";
+    const unknown = compound ++ "{animation:var(--animate-ping)}";
+    const known = compound ++ "{opacity:.75}";
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "not-in-data-dragging:animate-ping"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var receipt: Receipt = .{};
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const projected = try projectLayeredWithOffsets(a, a, unknown ++ known, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings(known, projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_admitted);
+    present = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, unknown, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    present = false;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, compound ++ ",p{animation:var(--animate-ping)}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "deep mandatory class proof does not raise the live matcher limit" {
+    const deep = ".group-not-has-peer-not-data-active\\:underline:is(:where(.group):not(:has(:is(:where(.peer):not([data-active])~*))) *)";
+    const raw = deep ++ "{text-decoration-line:underline}";
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "group-not-has-peer-not-data-active:underline"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var receipt: Receipt = .{};
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const projected = try projectLayeredWithOffsets(a, a, raw ++ "p{color:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("p{color:red}", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    present = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, raw, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+    try std.testing.expectEqualStrings("SelectorLimit", receipt.blocked.?.reason);
+    present = false;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, deep ++ ",p{text-decoration-line:underline}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
 }

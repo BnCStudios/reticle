@@ -160,9 +160,15 @@ pub const OutlinePaint = struct { width: u32, offset: i32, color: cascade.Color,
 
 const InlineSvgLine = struct {
     width: u32,
+    image_width_64: ?u32 = null,
+
     svg_height_64: u32,
     line_height_64: u32,
     offset_y_64: u32,
+
+    fn width64(line: InlineSvgLine) u32 {
+        return line.image_width_64 orelse line.width * layout.subpixels_per_px;
+    }
 };
 
 pub const OrthogonalOverlay = struct {
@@ -261,6 +267,7 @@ pub const BodyPaint = struct {
 
 /// Owns normalized text and geometry. No allocation or source slice survives build.
 pub const Frame = struct {
+    backdrop: ?struct { owner: u32, filter: cascade.BackdropFilter } = null,
     result: layout.Result = .{ .boxes_written = 0, .lines_written = 0, .document_height = 0 },
     boxes: [layout.max_blocks]StyledBox = undefined,
     lines: [max_lines]layout.Line = undefined,
@@ -1001,6 +1008,8 @@ fn observeGenerated(program: *const cascade.Program, element: cascade.Element, a
         reject_unmodeled.text_align = null;
         reject_unmodeled.text_align_last = null;
         reject_unmodeled.text_transform = null;
+        if (first.style.text_wrap_mode == origin.style.text_wrap_mode) reject_unmodeled.text_wrap_mode = null;
+        if (first.style.white_space == origin.style.white_space) reject_unmodeled.white_space = null;
         if (!std.meta.eql(reject_unmodeled, cascade.Style{})) return error.UnsupportedFirstLetter;
         result.first_letter = .{ .font_px = first.font_px, .style = .{
             .font_family = origin.style.font_family,
@@ -4274,14 +4283,14 @@ fn svgIntegerGeometry(attrs: []const cascade.Attribute, name: []const u8) !?u32 
     return null;
 }
 
-fn onlyInlineSvgChild(doc: dom.Document, parent: usize) ?usize {
+fn soleInlineGraphicChild(doc: dom.Document, parent: usize, child_tag: []const u8) ?usize {
     var child: ?usize = null;
     var i = parent + 1;
     while (i < doc.nodes.len and isDescendant(doc, i, parent)) : (i += 1) {
         const part = doc.nodes[i];
         if (part.parent != @as(u16, @intCast(parent))) continue;
         if (part.kind == .text and dom.trim(part.value).len == 0) continue;
-        if (part.kind != .element or !dom.eq(part.value, "svg") or child != null) return null;
+        if (part.kind != .element or !dom.eq(part.value, child_tag) or child != null) return null;
         child = i;
     }
     return child;
@@ -5046,8 +5055,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }, null, if (wide_capture_lists) certified_capture_profile else .linked);
     } else css[0..css_len];
     const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
+    // Authentication of the document/origin/path/stylesheet transcript by
+    // the existing asset broker grants rule storage only. In particular it
+    // must not turn on CSS features restricted to other archive profiles.
+    const measured_capture_rules = wide_capture_lists and fixed_capture_attributes and
+        candidate == null and options.scroll_y == 0 and initialFocusAbsent(prefs, source) and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml and prefs.capture_faces != null and
+        (if (prefs.offline_images) |images| images.verified else false);
     if (candidate) |compiled|
         try cascade.parseCompactLayeredInto(compiler_source, .container_inline, sheet, proof_storage.allocator(), compiled.layer_marks)
+    else if (measured_capture_rules)
+        try cascade.parseMeasuredCertifiedCaptureFor(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile)
     else if (wide_capture_lists)
         try cascade.parseCertifiedCaptureFor(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile)
     else if (receipt != null and layer_plan.count != 0)
@@ -5319,6 +5337,26 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 var generated: GeneratedBoxes = .{};
                 var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |*sizing| sizing else null);
+                if (computed.style.backdrop_filter) |filter| if (filter != .none and computed.style.display != .none) {
+                    // This first carrier is a sole, direct-body, text-only
+                    // formatting root. It cannot stratify descendants or
+                    // compete with siblings, so its mandatory stacking
+                    // context and containing block have no layout side effects.
+                    const fs = computed.style;
+                    if (!fixed_stock_interaction or next.backdrop != null or
+                        state.owner != null or !isDirectBodyChild(doc, i, body_index) or !dom.eq(tag, "div") or
+                        fs.display != .block or (fs.position orelse .static) != .static or
+                        fs.z_index != null or fs.isolation != null or (fs.opacity orelse 1) != 1 or
+                        hasTranslation(fs) or fs.hasCornerPaint() or fs.clip != null or fs.clip_path != null or
+                        fs.box_shadow != null or (fs.outline_style orelse .none) != .none or generated.active() or
+                        generated.first_letter != null or generated_scope_count != 0 or container_stage != null)
+                        return error.UnsupportedBackdropFilterStructure;
+                    for (doc.nodes[i + 1 ..]) |child| {
+                        if (child.parent != null and child.parent.? == i and child.kind == .element)
+                            return error.UnsupportedBackdropFilterStructure;
+                    }
+                    next.backdrop = .{ .owner = @intCast(i + 1), .filter = filter };
+                };
                 if (computed.style.box_shadow) |shadow| {
                     if (shadow == .exterior and !shadow.exterior.exactRasterSubset() and computed.style.display != .none)
                         return error.UnsupportedExteriorShadowScope;
@@ -5711,9 +5749,28 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (!holder.flex_item or holder.flex_row == null or holder.flex_row.?.direction != .row or
                             holder.flex_row.?.justify != .space_between)
                             break :icon null;
-                        break :icon onlyInlineSvgChild(doc, i);
+                        break :icon soleInlineGraphicChild(doc, i, "svg");
                     };
-                    if (style.text_decoration_line == .underline and only_inline_svg == null and (!trusted or !standards_body or
+                    const sole_replaced_image: ?usize = img: {
+                        if (prefs.offline_images == null or !fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
+                            !flex_item or grid_item or !dom.eq(tag, "a") or node_attrs.href == null or node_attrs.duplicate_href or
+                            generated.active() or generated_scope_count != 0 or style.color == null or
+                            (style.white_space orelse .normal) != .normal or (style.direction orelse .ltr) != .ltr or
+                            (style.display != null and style.display != .block and style.display != .inline_box and style.display != .inline_block) or
+                            (style.position orelse .static) != .static or hasBoxStyle(style) or !zeroRowMargins(style) or
+                            (style.text_align orelse .start) != .start or style.width != null or style.height != null)
+                            break :img null;
+                        const holder = plans[admitted_flex_owner orelse break :img null];
+                        const row = holder.flex_row orelse break :img null;
+                        // Center/balanced packing of odd LayoutUnits has
+                        // a distinct half-unit rounding rule in Blink.
+                        if (row.direction != .row or row.wrap or (row.justify != .start and row.justify != .space_between))
+                            break :img null;
+                        break :img soleInlineGraphicChild(doc, i, "img");
+                    };
+                    const sole_inline_picture = only_inline_svg orelse sole_replaced_image;
+                    if (sole_replaced_image != null) style.display = .block;
+                    if (style.text_decoration_line == .underline and sole_inline_picture == null and (!trusted or !standards_body or
                         !isAny(tag, &.{ "p", "div", "h1", "h2", "h3", "h4", "h5", "h6" })))
                         return error.UnsupportedTextDecorationScope;
                     if (state.owner) |owner| {
@@ -6321,6 +6378,55 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         continue;
                     }
                     if (dom.eq(tag, "img") and prefs.offline_images != null) {
+                        if (icon_only_host) |owner| {
+                            if (node.parent == null or plans[owner].id != node.parent.? + 1 or !plans[owner].flex_item or
+                                !state.within_flex_item or flex_item or grid_item or is_float or clear or is_multicol or
+                                generated.active() or generated.first_letter != null or style.z_index != null or style.clip != null or
+                                (style.display != null and style.display != .inline_box) or position != .static or opacity != 1 or
+                                !rowStyleBase(style) or hasPhysicalBorder(style) or style.hasCornerPaint() or hasBackgroundImage(style) or
+                                style.background_color != null or (style.outline_style orelse .none) != .none or
+                                !zeroRowMargins(style) or hiddenVisibility(style) or style.pointer_events == .none or
+                                (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
+                                style.min_width != null or style.max_width != null or style.min_height != null or style.max_height != null or
+                                style.width != null or !computed.width_authored)
+                                return error.UnsupportedHtmlImageScope;
+                            const declared_height = fixedHeight(style.height) orelse return error.UnsupportedHtmlImageSizing;
+                            const pad = try rowPadding(style);
+                            if (pad.left != 0 or pad.right != 0 or pad.top > 8 or pad.bottom > 8)
+                                return error.UnsupportedHtmlImageSizing;
+                            const height = if (style.box_sizing == .border_box) declared_height -| (pad.top + pad.bottom) else declared_height;
+                            if (height == 0) return error.UnsupportedHtmlImageSizing;
+                            var src: ?[]const u8 = null;
+                            for (element.attributes) |attr| {
+                                if (dom.eq(attr.name, "src")) {
+                                    if (src != null) return error.UnprovedHtmlImageResource;
+                                    src = attr.value;
+                                } else if (isAny(attr.name, &.{ "width", "height" })) {
+                                    _ = try html_image.attrsDimension(attr.value);
+                                } else if (!isAny(attr.name, &.{ "alt", "class", "id", "aria-hidden", "style", "decoding" }))
+                                    return error.UnsupportedHtmlImageScope;
+                            }
+                            const bytes = prefs.offline_images.?.availableSrc(src orelse return error.UnprovedHtmlImageResource) orelse
+                                return error.UnprovedHtmlImageResource;
+                            const art = try static_svg_background.readHostedSvg(bytes, null);
+                            const strut = try resolveTrustedMetrics(prefs.text_metrics.?, states[node.parent.?].computed, "A", false, loaded_ahem);
+                            const exact = @floor(@as(f64, @floatFromInt(height)) * art.width / art.height * layout.subpixels_per_px);
+                            if (!std.math.isFinite(exact) or exact < layout.subpixels_per_px or exact > 128 * layout.subpixels_per_px)
+                                return error.UnsupportedHtmlImageSizing;
+                            const width_64: u32 = @intFromFloat(exact);
+                            const unit = layout.subpixels_per_px;
+                            var line = try measureInlineSvgLine(strut, (width_64 + unit / 2) / unit, height + pad.top + pad.bottom, style.vertical_align orelse .baseline);
+                            line.image_width_64 = width_64;
+                            line.offset_y_64 += pad.top * layout.subpixels_per_px;
+                            line.svg_height_64 = height * layout.subpixels_per_px;
+                            const picture = try proof_storage.allocator().create(svg_shapes.Picture);
+                            picture.* = art.picture;
+                            plans[owner].inline_svg_line = line;
+                            plans[owner].svg_picture = picture;
+                            state.paint_clipped = true;
+                            states[i] = state;
+                            continue;
+                        }
                         if (!fixed_stock_interaction or !standards_body or !isDirectBodyChild(doc, i, body_index) or
                             state.owner != null or flex_item or grid_item or is_flex or is_float or clear or is_multicol or
                             position != .static or generated.active() or generated.first_letter != null or generated_scope_count != 0 or
@@ -6514,7 +6620,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     // link without those rules still has UA color/underline.
                     const passive_anchor = fixed_stock_interaction and !prefs.navigation_links and dom.eq(tag, "a") and
                         node_attrs.href != null and !node_attrs.duplicate_href and !generated.active() and
-                        (style.text_decoration_line == .none or only_inline_svg != null) and style.color != null and
+                        (style.text_decoration_line == .none or sole_inline_picture != null) and style.color != null and
                         (flex_item or style.display == .block or inline_bands_anchor);
                     if (local_anchor and node_attrs.href != null) {
                         if (node_attrs.duplicate_href) return error.DuplicateAnchorHref;
@@ -6732,7 +6838,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             plans[state.owner.?].grid_item_at_start = plans[parent].grid_template.?.justify_items_at_start;
                         }
                         plans[state.owner.?].navigation_href = href;
-                        plans[state.owner.?].inline_svg_child = only_inline_svg;
+                        plans[state.owner.?].inline_svg_child = sole_inline_picture;
                         plans[state.owner.?].blockified_grid_text = blockified_inline_grid;
                         plans[state.owner.?].passive_flex_rule = passive_flex_rule;
                         plans[state.owner.?].positioned_parent = position_parent;
@@ -7361,7 +7467,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 } else false),
             .fractional_track_leaf = fractional_track_leaf,
             .nested_max_row = plan.max_content_toolbar,
-            .replaced_line = if (plan.inline_svg_line) |line| .{ .width_64 = line.width * layout.subpixels_per_px, .height_64 = line.line_height_64 } else null,
+            .replaced_line = if (plan.inline_svg_line) |line| .{ .width_64 = line.width64(), .height_64 = line.line_height_64 } else null,
+            .precise_inline_replaced = if (plan.inline_svg_line) |line| line.image_width_64 != null else false,
             .flex_precise_text = plan.anonymous_flex_text or (plan.flex_item and text.len > 0 and
                 metrics != null and (metrics.?.face.tight_cell_ink or metrics.?.face.ordinary_cell_ink) and
                 !plan.generated and plan.navigation_href == null and plan.admitted_flex_owner != null and
@@ -7848,13 +7955,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 next.body_paint = .{ .rect = clip.rect, .color = color, .precise = clip.precise };
         }
     };
+    if (next.backdrop) |filter| {
+        if (count != 1 or plans[0].id != filter.owner or plans[0].block or plans[0].generated or
+            plans[0].flow_parent != null or geometry[0].continuations != null or geometry[0].actionable)
+            return error.UnsupportedBackdropFilterStructure;
+    }
     const has_measured_nested_row = for (blocks[0..count]) |block| {
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
     } else false;
     for (plans[0..count], geometry[0..count], blocks[0..count], 0..) |plan, box, block, i| {
-        if (plan.style.text_wrap_style != null and plan.white_space != .normal and !plan.generated)
-            return error.UnsupportedTextWrapMode;
-        if (plan.style.text_wrap_style == .balance and block.text.len != 0) {
+        if (plan.style.text_wrap_style == .balance and plan.white_space != .nowrap and plan.white_space != .pre and block.text.len != 0) {
             // Balance cannot repartition a complete one-line text run.
             // Require actual measured shaping and no continuation or
             // overflow before using this equality, never a selector guess.
@@ -8137,7 +8247,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (plan.inline_svg_line) |line| {
                 const width = if (box.horizontal) |h| h.width_px64 else box.rect.width * layout.subpixels_per_px;
                 const height = if (box.precise) |v| v.height_64 else box.rect.height * layout.subpixels_per_px;
-                if (width != line.width * layout.subpixels_per_px or height != line.line_height_64)
+                if (width != line.width64() or height != line.line_height_64)
                     return error.UnsupportedSvgFlexViewport;
             } else if (plan.flex_item) {
                 // Extract uses a proved CSS-sized replaced viewport. Do not
@@ -10891,6 +11001,7 @@ fn checkTableTypography(in: *cascade.Style) !void {
         (in.text_transform orelse .none) != .none or (in.text_decoration_line orelse .none) != .none)
         return error.UnsupportedTableStyle;
     in.white_space = null;
+    in.text_wrap_mode = null;
     in.overflow_wrap = null;
     in.text_transform = null;
     in.text_decoration_line = null;
@@ -11604,7 +11715,6 @@ test "pinned stock query knows deferred backdrop grammar but still certifies rea
         "backdrop-filter:var(--tw) rubbish",
         "backdrop-filter:var(--tw,)",
     }) |decl| {
-        try std.testing.expectEqual(Feature.unproven, certifiedDeclarationSupport(decl));
         try std.testing.expectEqual(Feature.supported, certifiedStockChromiumDeclarationSupport(decl));
     }
     for ([_][]const u8{
@@ -11615,6 +11725,9 @@ test "pinned stock query knows deferred backdrop grammar but still certifies rea
     }) |decl| try std.testing.expectEqual(Feature.unproven, certifiedStockChromiumDeclarationSupport(decl));
     try std.testing.expectEqual(Feature.supported, certifiedStockChromiumDeclarationSupport("backdrop-filter:blur(0)"));
     try std.testing.expectEqual(Feature.rejected, certifiedStockChromiumDeclarationSupport("backdrop-filter:blur(-5px)"));
+
+    // Typed syntax can be admitted independently of the paint witness.
+    try std.testing.expectEqual(Feature.supported, certifiedDeclarationSupport("backdrop-filter:blur(8px) saturate(2)"));
 
     const query = "@supports ((-webkit-backdrop-filter:var(--tw)) or (backdrop-filter:var(--tw)))";
     const html = "<!doctype html><style>p{color:red}" ++ query ++ "{p{color:green}}</style><p>Candidate</p>";

@@ -1,0 +1,86 @@
+{
+  "captured_414": {
+    "admitted_rule_input": 414,
+    "expected_allow": true,
+    "stdout_bytes": 1139,
+    "exit": 0,
+    "stderr": "",
+    "route_trace": [
+      "/page",
+      "/styles.css",
+      "/missing.svg"
+    ],
+    "fixture_rect": true
+  },
+  "legacy_256": {
+    "admitted_rule_input": 256,
+    "expected_allow": true,
+    "stdout_bytes": 1139,
+    "exit": 0,
+    "stderr": "",
+    "route_trace": [
+      "/page",
+      "/styles.css"
+    ],
+    "fixture_rect": true
+  },
+  "legacy_257": {
+    "admitted_rule_input": 257,
+    "expected_allow": false,
+    "stdout_bytes": 0,
+    "exit": 1,
+    "stderr": "CSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: RuleLimit\nCSS admission progress: 257 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: RuleLimit\n",
+    "route_trace": [
+      "/page",
+      "/styles.css"
+    ]
+  },
+  "sealed_512": {
+    "admitted_rule_input": 512,
+    "expected_allow": true,
+    "stdout_bytes": 1139,
+    "exit": 0,
+    "stderr": "",
+    "route_trace": [
+      "/page",
+      "/styles.css",
+      "/missing.svg"
+    ],
+    "fixture_rect": true
+  },
+  "sealed_513": {
+    "admitted_rule_input": 513,
+    "expected_allow": false,
+    "stdout_bytes": 0,
+    "exit": 1,
+    "stderr": "Archive CSS images: 1 expected offline routes confirmed unavailable\nCSS capture fonts enrolled: 1 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: RuleLimit\nCSS admission progress: 513 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: RuleLimit\n",
+    "route_trace": [
+      "/page",
+      "/styles.css",
+      "/missing.svg"
+    ]
+  },
+  "wrong_digest": {
+    "admitted_rule_input": 414,
+    "expected_allow": false,
+    "stdout_bytes": 0,
+    "exit": 1,
+    "stderr": "CSS capture fonts enrolled: 0 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedBackgroundCaptureSource\nzig-styled-browser: UnprovedBackgroundCaptureSource\n",
+    "route_trace": [
+      "/page",
+      "/styles.css"
+    ]
+  },
+  "incorrect_200": {
+    "admitted_rule_input": 414,
+    "expected_allow": false,
+    "stdout_bytes": 0,
+    "exit": 1,
+    "stderr": "CSS capture fonts enrolled: 0 of 1 host-pinned faces before refusal\nCSS admission did not certify the frame: UnprovedBackgroundImageOutcome\nzig-styled-browser: UnprovedBackgroundImageOutcome\n",
+    "route_trace": [
+      "/page",
+      "/styles.css",
+      "/missing.svg"
+    ]
+  }
+}

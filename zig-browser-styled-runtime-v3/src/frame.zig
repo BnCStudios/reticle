@@ -1,3 +1,4 @@
+const backdrop_witness = @import("backdrop_witness.zig");
 const conic_png = @import("conic_png.zig");
 const dashed_border = @import("dashed_border.zig");
 const std = @import("std");
@@ -121,6 +122,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         try instances.pushVerticalRect(body.rect, body.precise, colorOf(body.color), 0);
         decorated = body.precise != null;
     }
+    const canvas_color = if (page.canvas_color) |rgb| colorOf(rgb) else paper;
     var paint_indices: [layout.max_blocks]usize = undefined;
     const painted = paint_indices[0..page.result.boxes_written];
     for (painted, 0..) |*entry, i| entry.* = i;
@@ -134,6 +136,14 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
     for (painted) |box_index| {
         const item = page.boxes[box_index];
         const box = item.geometry;
+        if (page.backdrop) |barrier| {
+            // This cursor is after viewport/body paint, before target
+            // background, border, glyphs or any following paint.
+            if (item.source_node != barrier.owner or events.items.len != 0 or
+                instances.count != @as(usize, if (page.body_paint != null) 1 else 0) or
+                !verifyBackdropBarrier(page, item, options, canvas_color, barrier.filter))
+                return error.UnsupportedBackdropFilterPaint;
+        }
         if (box.continuations) |sequence| {
             if (item.hidden_box_paint) return error.UnsupportedVisibilityScope;
             // This admitted paint carrier is decoration-free solid color.
@@ -313,7 +323,13 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
             try addEvent(&events, allocator, instances.count, .{ .svg = .{
                 .graphic = graphic,
                 .page = page,
-                .rect = if (item.inline_svg_line) |line| svg_vertical.toRect(box.rect.x, line.width) else box.rect,
+                .rect = if (item.inline_svg_line) |line|
+                    if (line.image_width_64 != null and box.horizontal != null)
+                        box.horizontal.?.project(svg_vertical)
+                    else
+                        svg_vertical.toRect(box.rect.x, line.width)
+                else
+                    box.rect,
                 .horizontal = box.horizontal,
                 .vertical = svg_vertical,
                 .inline_strut = item.inline_svg_line != null,
@@ -444,7 +460,6 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
     }
     var svg: std.Io.Writer.Allocating = .init(allocator);
     defer svg.deinit();
-    const canvas_color = if (page.canvas_color) |rgb| colorOf(rgb) else paper;
     if (fonts != null or decorated) {
         try writeNativePaintSvg(&svg.writer, allocator, options, canvas_color, instances.storage[0..instances.count], events.items, fonts);
     } else {
@@ -515,6 +530,44 @@ const OutlinePlacement = struct {
     glyph_id: ?u16 = null,
     color: [4]f32,
 };
+fn verifyBackdropBarrier(page: *const intake.Frame, item: intake.StyledBox, options: layout.Options, canvas_color: [4]f32, filter: cascade.BackdropFilter) bool {
+    const effect = switch (filter) {
+        .none => return false,
+        .blur_saturate => |v| v,
+    };
+    const box = item.geometry;
+    if (options.scroll_y != 0 or item.hidden_box_paint or canvas_color[3] != 1 or
+        box.horizontal != null or box.precise != null or box.visible == null or
+        !std.meta.eql(box.rect, box.visible.?)) return false;
+    const region: backdrop_witness.Rect = .{
+        .left = @intCast(box.rect.x),
+        .top = @intCast(box.rect.y),
+        .right = @intCast(box.rect.x + box.rect.width),
+        .bottom = @intCast(box.rect.y + box.rect.height),
+    };
+    var draw: [1]backdrop_witness.Draw = undefined;
+    const prior: []const backdrop_witness.Draw = if (page.body_paint) |body| blk: {
+        if (body.precise != null or body.color.a != 255) return false;
+        const r = body.rect;
+        draw[0] = .{ .opaque_integer_rect = .{
+            .bounds = .{ .left = @intCast(r.x), .top = @intCast(r.y), .right = @intCast(r.x + r.width), .bottom = @intCast(r.y + r.height) },
+            .ink = .{ body.color.r, body.color.g, body.color.b },
+        } };
+        break :blk &draw;
+    } else &.{};
+    return backdrop_witness.provesIdentity(.{
+        .sample_domain = region,
+        .initial_canvas = .{ @intFromFloat(@round(canvas_color[0] * 255)), @intFromFloat(@round(canvas_color[1] * 255)), @intFromFloat(@round(canvas_color[2] * 255)) },
+        .prior = prior,
+        .exact_order_and_root = true,
+        // The filter's spec mirrors the clipped, transformed border box.
+        // Scope above admits only an unclipped, untransformed integer box.
+        .edge = .uniform_preserving_extend,
+        .layout_and_stacking_retained = true,
+        .saturation_identity = effect.saturation == 1,
+    });
+}
+
 const PaintPoint = struct { x: i64, y: i64 };
 const PaintEdge = struct { width: u32, color: [4]f32, style: cascade.BorderStyle = .solid, current_color: bool = false };
 const BorderPolygon = struct { points: [4]PaintPoint, color: [4]f32 };

@@ -519,6 +519,7 @@ pub const Block = struct {
     proven_nav_row: bool = false,
     /// One proved replaced inline and the host line box it determines.
     replaced_line: ?struct { width_64: u32, height_64: u32 } = null,
+    precise_inline_replaced: bool = false,
     measured_compound_row: ?CompoundRowSize = null,
     flex_sizing: ?FlexSizing = null,
     /// Real automatic edges on the vertical main axis; never cross-axis.
@@ -1969,7 +1970,16 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     const measured_children = blocks[container].precise_ordinary_row and for (blocks[start..end]) |item| {
         if (item.nested_max_row and item.measured_nested_row_inline_64 != null) break true;
     } else false;
+    // Validate every precise replacement, even when another child
+    // independently provides a fractional row witness.
+    for (blocks[start..end]) |block| {
+        if (block.precise_inline_replaced and
+            (vertical or block.replaced_line == null or block.text.len != 0 or block.kind != .text or
+                (row.justify == .space_between and end - start > 2)))
+            return error.UnsupportedFractionalFlexGap;
+    }
     const precise_items = measured_children or for (blocks[start..end], prepared[start..end]) |block, item| {
+        if (block.precise_inline_replaced) break true;
         if (block.flex_precise_text) {
             if (vertical or item.flex_inline == null or block.kind != .text) return error.UnsupportedFractionalFlexGap;
             break true;
@@ -2007,6 +2017,9 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         const height = if (vertical) slot.main_size else slot.cross_size;
         if (block.text.len != 0 and (item.model.content_width != used_content_width or item.height_64 > height))
             return error.InvalidFlex;
+        if (block.precise_inline_replaced and
+            (used_content_64 != block.replaced_line.?.width_64 or height != block.replaced_line.?.height_64))
+            return error.UnsupportedFlexDescendantFlow;
         if (block.measured_compound_row) |compound| {
             if (used_content_64 != compound.width_64 or height != compound.height_64)
                 return error.UnsupportedFlexDescendantFlow;
@@ -6065,4 +6078,26 @@ test "measured min-content rows aggregate same-span planned increases and do not
     var only_min: [3]grid.Track = @splat(.min_content);
     try solveMeasuredMinContentRows(&only_min, 120*64, 4*64, true, cells[0..3], items[0..3], source[0..3], &.{}, opt);
     try std.testing.expectEqual(@as(u32,18*64), only_min[2].fixed.px_64);
+}
+
+test "a proved inline replacement participates in flex line size and keeps its fractional owner region" {
+    const opt: Options = .{ .width = 250, .height = 120, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var source: [4]Block = .{
+        .{ .id = 1, .text = "", .flex_row = .{ .alignment = .start } },
+        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0, .replaced_line = .{ .width_64 = 6423, .height_64 = 29 * 64 }, .precise_inline_replaced = true },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 0, .content_width = 3, .content_height = 5 },
+        .{ .id = 4, .text = "", .content_height = 5 },
+    };
+    var boxes: [4]Box = undefined;
+    var lines: [1]Line = undefined;
+    _ = try layout(&source, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 6423), boxes[1].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 6423), boxes[2].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 29), boxes[3].rect.y);
+    try std.testing.expect(boxes[1].containsVisible(99, 28));
+    try std.testing.expect(!boxes[1].containsVisible(101, 28));
+    const preserved = boxes;
+    source[1].precise_inline_replaced = false;
+    try std.testing.expectError(error.UnsupportedFractionalFlexGap, layout(&source, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(preserved, boxes);
 }
