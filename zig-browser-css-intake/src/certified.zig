@@ -39,6 +39,7 @@ pub const Receipt = struct {
     static_cursor_declarations: usize = 0,
     stock_touch_scroll_declarations: usize = 0,
     stock_gecko_appearance_declarations: usize = 0,
+    stock_unregistered_tab_size_declarations: usize = 0,
     initial_transition_declarations: usize = 0,
     initial_user_select_declarations: usize = 0,
     custom_declarations_examined: usize = 0,
@@ -123,7 +124,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
         index.stock_chromium_details_marker_hosts_absent = false;
         index.stock_html_type_search_absent = false;
         index.archive_input_hosts_absent = false;
-        index.stock_fixed_capture_attached_search_decoration = false;
+        index.stock_fixed_capture_terminal_ua_parts = false;
         index.stock_html_type_color_absent = false;
         index.stock_html_type_file_absent = false;
         index.stock_html_type_range_absent = false;

@@ -81,6 +81,14 @@ pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spa
 pub const OverflowWrap = enum { normal, anywhere, break_word };
 pub const TextWrapStyle = enum { auto, balance };
 const AnimationEffect = enum { none, possible };
+const AnimationPlay = enum { running, paused };
+/// Borrowed transaction-local active author keyframes. Only deterministic
+/// t=0 sampling is admitted; this is not a running animation clock.
+pub const InitialKeyframeSampler = struct {
+    ctx: *const anyopaque,
+    transform: *const fn (*const anyopaque, []const u8) ?Translate.Value,
+};
+
 const AnimationDelay = struct {
     seconds: [8]f64 = @splat(0),
     len: u8 = 1,
@@ -357,6 +365,11 @@ pub const Style = struct {
     // Non-participating display:none boxes need no timeline or keyframe evaluation.
     animation_effect: ?AnimationEffect = null,
     animation_delay: ?AnimationDelay = null,
+    animation_play: ?AnimationPlay = null,
+    // Borrow the immutable declaration source rather than multiplying a
+    // copied name buffer across every computed style/rule. Valid only while
+    // its Program source is alive, exactly like selector/deferred slices.
+    initial_animation: ?[]const u8 = null,
     text_overflow: ?TextOverflow = null,
     text_indent: ?i32 = null,
     letter_spacing: ?f64 = null,
@@ -975,6 +988,7 @@ pub const Program = struct {
     compact_variables: bool = false,
     registrations: []const RegisteredProperties.Registration = &.{},
     offline_images: ?StaticBackground.OfflineImages = null,
+    initial_keyframes: ?InitialKeyframeSampler = null,
     layer_aware: bool = false,
     rules: [max_rules]Rule = undefined,
     count: usize = 0,
@@ -1033,7 +1047,7 @@ pub const Program = struct {
     /// Use separately reclaimable work memory for compact certified variables,
     /// rather than accumulating resolver scratch in the revision arena.
     pub fn computeResolvedWithScratch(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
-        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator, null, false);
+        return self.computeWithInlinePrepared(element, ancestors, inline_style, parent, allocator, scratch_allocator, null, false);
     }
 
     /// Runs the ordinary cascade with transaction-local per-subject
@@ -1043,7 +1057,7 @@ pub const Program = struct {
     pub fn computeAtFrontier(self: *const Program, generation: u64, frontier: RuleFrontier, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (generation == 0 or frontier.generation != generation or frontier.program != self or self.has_generated)
             return error.UnprovenConditionalRule;
-        return self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, allocator, scratch_allocator, frontier, false);
+        return self.computeWithInlinePrepared(element, ancestors, inline_style, parent, allocator, scratch_allocator, frontier, false);
     }
 
     /// Prove that matching author rules cannot change SVG primitive ink.
@@ -1113,10 +1127,29 @@ pub const Program = struct {
     /// custom-variable and layer priority as a full computed style. No
     /// caller may use this to infer a visible element or change topology.
     pub fn computeDisplayOnly(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, scratch: std.mem.Allocator) !?Display {
-        return (try self.computeTargetWithScratch(null, element, ancestors, inline_style, parent, scratch, scratch, null, true)).style.display;
+        return (try self.computeWithInlinePrepared(element, ancestors, inline_style, parent, scratch, scratch, null, true)).style.display;
     }
 
-    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+    // Prepare inline declarations before entering the heavy computation
+    // frame. Parser scratch and cascade scratch do not need to be live on
+    // the stack together, but the borrowed declarations span both steps.
+    noinline fn computeWithInlinePrepared(self: *const Program, element: Element, ancestors: []const Element, inline_style: ?[]const u8, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
+        if (inline_style) |raw| {
+            if (ancestors.len > max_ancestors) return error.ElementLimit;
+            try element.validate();
+            for (ancestors) |ancestor| try ancestor.validate();
+            if (raw.len > max_source) return error.SourceLimit;
+            var fixed_custom: [max_declarations]vars.Input = undefined;
+            const declarations = if (element.archive_attribute_budget)
+                try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false)
+            else
+                try parseDeclarations(raw);
+            return self.computeTargetWithScratch(null, element, ancestors, &declarations, parent, allocator, scratch_allocator, frontier, only_display);
+        }
+        return self.computeTargetWithScratch(null, element, ancestors, null, parent, allocator, scratch_allocator, frontier, only_display);
+    }
+
+    fn computeTargetWithScratch(self: *const Program, target: ?GeneratedTarget, element: Element, ancestors: []const Element, inline_declarations: ?*const Declarations, parent: Computed, allocator: std.mem.Allocator, scratch_allocator: std.mem.Allocator, frontier: ?RuleFrontier, only_display: bool) (ParseError || error{ ElementLimit, OutOfMemory })!Computed {
         if (ancestors.len > max_ancestors) return error.ElementLimit;
         try element.validate();
         for (ancestors) |ancestor| try ancestor.validate();
@@ -1175,15 +1208,9 @@ pub const Program = struct {
             .specified = pending[line_height_index],
             .value = out.line_height orelse inherited_line_height,
         };
-        if (inline_style) |raw| {
-            if (raw.len > max_source) return error.SourceLimit;
-            var fixed_custom: [max_declarations]vars.Input = undefined;
-            const inline_declarations = if (element.archive_attribute_budget)
-                try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false)
-            else
-                try parseDeclarations(raw);
-            try inline_declarations.apply(inline_bit, std.math.maxInt(u16), null, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
-            local = local or inline_declarations.custom_count != 0;
+        if (inline_declarations) |declarations| {
+            try declarations.apply(inline_bit, std.math.maxInt(u16), null, self.layer_aware, parent, &out, &priorities, &pending, &resolver, &text_color_inherits, &borders, &weight_authored);
+            local = local or declarations.custom_count != 0;
         }
         if (only_display) {
             const index = comptime fieldIndex("display");
@@ -1376,6 +1403,17 @@ pub const Program = struct {
         if (out.box_shadow) |shadow| if (shadow == .exterior) {
             out.box_shadow = .{ .exterior = try shadow.exterior.resolve(font_px, root_font_px) };
         };
+        if (out.animation_effect == .possible and out.display != .none) animation_sample: {
+            const sampler = self.initial_keyframes orelse return error.UncertifiedComputedValue;
+            const item = out.initial_animation orelse return error.UncertifiedComputedValue;
+            const delay = out.animation_delay orelse AnimationDelay{};
+            if (out.animation_play != .paused or item.len == 0 or delay.len != 1 or delay.seconds[0] != 0)
+                return error.UncertifiedComputedValue;
+            const sampled = sampleInitialAnimation(item, sampler) orelse return error.UncertifiedComputedValue;
+            // Animation origin sorts below important declarations.
+            if (priorities[comptime fieldIndex("transform")].order & important_bit != 0) break :animation_sample;
+            out.transform = sampled;
+        }
         if (out.transform) |t| out.transform = try t.withFont(font_px, root_font_px);
         if (out.translate) |t| out.translate = try t.withFont(font_px, root_font_px);
         // CSS Overflow Level 3 editor's draft: visible becomes auto
@@ -1386,7 +1424,6 @@ pub const Program = struct {
             out.overflow_x = x.computeAgainst(y);
             out.overflow_y = y.computeAgainst(x);
         }
-        if (out.animation_effect == .possible and out.display != .none) return error.UncertifiedComputedValue;
         if (out.background_image) |*image| if (image.external_root) |path| {
             const offline = self.offline_images orelse return error.UnprovedBackgroundImageRoute;
             image.unavailable = offline.read(offline.ctx, path) orelse return error.UnprovedBackgroundImageRoute;
@@ -2660,6 +2697,8 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "text_indent")) return 0;
     if (comptime std.mem.eql(u8, field, "animation_effect")) return .none;
     if (comptime std.mem.eql(u8, field, "animation_delay")) return .{};
+    if (comptime std.mem.eql(u8, field, "animation_play")) return .running;
+    if (comptime std.mem.eql(u8, field, "initial_animation")) return "";
     if (comptime std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "scroll_margin_top")) return 0;
     if (comptime std.mem.eql(u8, field, "direction")) return .ltr;
     if (comptime @FieldType(Style, field) == ?Overflow) return .visible;
@@ -4579,6 +4618,60 @@ fn putLogicalEdgePair(declarations: *Declarations, comptime fields: [2][]const u
     inline for (fields, 0..) |field, i| try putLonghand(declarations, field, comptime fieldIndex(field), pair[i], false, important);
 }
 
+/// The CSSOM list transpose has larger temporary buffers than ordinary
+/// declarations. Enter that stack frame only for an actual animation.
+noinline fn putAnimationName(declarations: *Declarations, value: []const u8, important: bool, shorthand: bool, inherits: bool) ParseError!void {
+    const effect_index = comptime fieldIndex("animation_effect");
+    const source_index = comptime fieldIndex("initial_animation");
+    const delay_index = comptime fieldIndex("animation_delay");
+    const play_index = comptime fieldIndex("animation_play");
+    if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+        try putLonghand(declarations, "animation_effect", effect_index, value, false, important);
+        try putLonghand(declarations, "initial_animation", source_index, value, false, important);
+        if (shorthand) {
+            try putLonghand(declarations, "animation_delay", delay_index, value, false, important);
+            try putLonghand(declarations, "animation_play", play_index, value, false, important);
+        }
+        return;
+    }
+    const names = if (shorthand) names: {
+        const bits = cssom_values.timelineComponents("animation", value) catch return error.UnsupportedValue;
+        declarations.put("animation_delay", delay_index, try AnimationDelay.parse(bits[2].slice()), important);
+        declarations.put("animation_play", play_index, @as(AnimationPlay, if (std.mem.eql(u8, bits[6].slice(), "paused")) .paused else .running), important);
+        declarations.put("initial_animation", source_index, value, important);
+        break :names bits[7];
+    } else names: {
+        declarations.put("initial_animation", source_index, @as([]const u8, ""), important);
+        break :names switch (cssom_values.specified("animation-name", value)) {
+            .valid => |item| item,
+            else => return error.UnsupportedValue,
+        };
+    };
+    if (names.len == 0) return error.UnsupportedValue;
+    var parts = std.mem.splitScalar(u8, names.slice(), ',');
+    while (parts.next()) |part| {
+        if (!std.ascii.eqlIgnoreCase(trim(part), "none")) {
+            declarations.put("animation_effect", effect_index, AnimationEffect.possible, important);
+            return;
+        }
+    }
+    declarations.put("animation_effect", effect_index, AnimationEffect.none, important);
+}
+
+noinline fn sampleInitialAnimation(raw: []const u8, sampler: InitialKeyframeSampler) ?Translate.Value {
+    const bits = cssom_values.timelineComponents("animation", raw) catch return null;
+    const name = bits[7].slice();
+    if (name.len == 0 or name.len > 48 or std.mem.indexOfScalar(u8, name, ',') != null or
+        !std.mem.eql(u8, bits[3].slice(), "infinite") or
+        !std.mem.eql(u8, bits[4].slice(), "normal") or
+        !std.mem.eql(u8, bits[5].slice(), "none") or
+        !std.mem.eql(u8, bits[1].slice(), "linear") or
+        !std.mem.endsWith(u8, bits[0].slice(), "s")) return null;
+    const duration = AnimationDelay.parse(bits[0].slice()) catch return null;
+    if (duration.len != 1 or duration.seconds[0] <= 0) return null;
+    return sampler.transform(sampler.ctx, name);
+}
+
 fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool) ParseError!Declarations {
     @setEvalBranchQuota(16000);
     var declarations: Declarations = .{};
@@ -4658,8 +4751,20 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             continue;
         }
         // This is an internal relevance bit, not an author CSS property.
-        if (std.ascii.eqlIgnoreCase(name, "animation-effect")) return error.UnsupportedProperty;
+        if (std.ascii.eqlIgnoreCase(name, "animation-effect") or
+            std.ascii.eqlIgnoreCase(name, "animation-play") or std.ascii.eqlIgnoreCase(name, "initial-animation")) return error.UnsupportedProperty;
         const animation_shorthand = std.ascii.eqlIgnoreCase(name, "animation");
+        if (std.ascii.eqlIgnoreCase(name, "animation-play-state")) {
+            if (deferred) return error.UnsupportedValue;
+            const pi = comptime fieldIndex("animation_play");
+            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                try putLonghand(&declarations, "animation_play", pi, value, false, important);
+            } else {
+                const play: AnimationPlay = if (std.ascii.eqlIgnoreCase(value, "paused")) .paused else if (std.ascii.eqlIgnoreCase(value, "running")) .running else return error.UnsupportedValue;
+                declarations.put("animation_play", pi, play, important);
+            }
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "animation-delay")) {
             if (!standard_adjust) return error.UnsupportedProperty;
             if (deferred) return error.UnsupportedValue;
@@ -4674,32 +4779,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         if (animation_shorthand or std.ascii.eqlIgnoreCase(name, "animation-name")) {
             if (!standard_adjust) return error.UnsupportedProperty;
             if (deferred) return error.UnsupportedValue;
-            const i = comptime fieldIndex("animation_effect");
-            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
-            if (wide) {
-                try putLonghand(&declarations, "animation_effect", i, value, false, important);
-                if (animation_shorthand)
-                    try putLonghand(&declarations, "animation_delay", comptime fieldIndex("animation_delay"), value, false, important);
-            } else {
-                const names = if (animation_shorthand) names: {
-                    const bits = cssom_values.timelineComponents("animation", value) catch return error.UnsupportedValue;
-                    declarations.put("animation_delay", comptime fieldIndex("animation_delay"), try AnimationDelay.parse(bits[2].slice()), important);
-                    break :names bits[7];
-                } else switch (cssom_values.specified("animation-name", value)) {
-                    .valid => |v| v,
-                    else => return error.UnsupportedValue,
-                };
-                if (names.len == 0) return error.UnsupportedValue;
-                var potential: AnimationEffect = .none;
-                var parts = std.mem.splitScalar(u8, names.slice(), ',');
-                while (parts.next()) |part| {
-                    if (!std.ascii.eqlIgnoreCase(trim(part), "none")) {
-                        potential = .possible;
-                        break;
-                    }
-                }
-                declarations.put("animation_effect", i, potential, important);
-            }
+            try putAnimationName(&declarations, value, important, animation_shorthand, inherits);
             continue;
         }
         if (!containers and std.ascii.eqlIgnoreCase(name, "container-type")) return error.UnsupportedProperty;
@@ -5317,6 +5397,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.layer_aware = marks != null;
     program.captured = captured;
     program.registrations = &.{};
+    program.initial_keyframes = null;
     program.offline_images = null;
     var mark_index: usize = 0;
     program.count = 0;

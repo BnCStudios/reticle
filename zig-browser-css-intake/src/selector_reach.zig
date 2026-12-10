@@ -25,6 +25,7 @@ pub const Index = struct {
     prune_wide_type_lists: bool = false,
     initial_press_absent: bool = false,
     stock_archived_interaction_attachment: bool = false,
+    stock_html_rtl_attr_absent: bool = false,
     matchesBoundedChain: ?*const fn (*const anyopaque, BoundedChain) bool = null,
     /// Fresh, scripts-off top-level document; no host/input or autofocus target.
     initial_focus_absent: bool = false,
@@ -35,7 +36,7 @@ pub const Index = struct {
     archive_input_hosts_absent: bool = false,
     markerAncestryPossible: ?*const fn (*const anyopaque, []const u8, []const u8) bool = null,
     descendantAncestryPossible: ?*const fn (*const anyopaque, []const u8, []const u8, []const u8) bool = null,
-    stock_fixed_capture_attached_search_decoration: bool = false,
+    stock_fixed_capture_terminal_ua_parts: bool = false,
     stock_html_type_color_absent: bool = false,
     stock_html_type_file_absent: bool = false,
     stock_html_type_range_absent: bool = false,
@@ -180,6 +181,36 @@ pub fn staticHtmlMayContainAttribute(source: []const u8, name: []const u8) bool 
         rest = rest[i + 1 ..];
     }
     return false;
+}
+
+/// For exact HTML [dir=rtl] (ASCII-insensitive by default), only
+/// unambiguously spelled ltr/auto values are false. Scan raw candidate
+/// suffixes without assuming a preceding name boundary; references,
+/// ambiguous adjacency and unfamiliar spelling never buy absence.
+pub fn staticHtmlRtlAttributeAbsent(source: []const u8) bool {
+    if (source.len == 0 or source.len > 128 * 1024 or !std.unicode.utf8ValidateSlice(source) or
+        std.mem.indexOfScalar(u8, source, 0) != null) return false;
+    var rest = source;
+    while (std.ascii.findIgnoreCase(rest, "dir")) |hit| {
+        var tail = rest[hit + 3 ..];
+        rest = rest[hit + 1 ..];
+        if (tail.len == 0) return false;
+        if (!space(tail[0]) and tail[0] != '=' and tail[0] != '/' and tail[0] != '>') continue;
+        tail = std.mem.trimStart(u8, tail, " \t\r\n\x0c");
+        if (tail.len == 0 or tail[0] != '=') return false;
+        tail = std.mem.trimStart(u8, tail[1..], " \t\r\n\x0c");
+        if (tail.len == 0) return false;
+        const quote = tail[0];
+        const quoted = quote == '\'' or quote == '"';
+        if (quoted) tail = tail[1..];
+        const end = if (quoted)
+            std.mem.indexOfScalar(u8, tail, quote) orelse return false
+        else
+            std.mem.indexOfAny(u8, tail, " \t\r\n\x0c>") orelse return false;
+        const value = tail[0..end];
+        if (!std.ascii.eqlIgnoreCase(value, "ltr") and !std.ascii.eqlIgnoreCase(value, "auto")) return false;
+    }
+    return true;
 }
 
 /// Frozen HTML control attributes checked once per document. A positive
@@ -376,7 +407,8 @@ pub fn projectInitialInteractionListFor(
                 if (branch.len == 0) return null;
                 if (hover and terminalHover(branch, supports_prefix, allow_descendant)) {
                     state.hover += 1;
-                } else if (press and terminalPressed(branch, supports_prefix, focus, allow_descendant)) {
+                } else if (press and (terminalPressed(branch, supports_prefix, focus, allow_descendant) or
+                    (focus and allow_descendant and ancestorPressed(branch, supports_prefix)))) {
                     state.press += 1;
                 } else {
                     if (retained != 0) {
@@ -426,6 +458,25 @@ fn terminalPressed(raw: []const u8, supports_prefix: *const fn ([]const u8) bool
     const simple_negative_class = left.len > ":not()".len and
         std.ascii.startsWithIgnoreCase(left, ":not(") and left[left.len - 1] == ')' and singleClassPrefix(left[5 .. left.len - 1]);
     return left.len != 0 and right.len != 0 and (supports_prefix(left) or simple_negative_class) and supports_prefix(right);
+}
+
+/// Exactly two or three ordinary descendant compounds; one explicit host
+/// carries the required positive :active, before the ultimate subject.
+fn ancestorPressed(branch: []const u8, supports_prefix: *const fn ([]const u8) bool) bool {
+    if (std.mem.indexOfAny(u8, branch, "[]()<>+~") != null) return false;
+    const active = ":active";
+    var words = std.mem.tokenizeAny(u8, branch, " \t\r\n\x0c");
+    var count: usize = 0;
+    var pressed: ?usize = null;
+    while (words.next()) |word| {
+        count += 1;
+        if (count > 3) return false;
+        if (std.ascii.endsWithIgnoreCase(word, active)) {
+            if (pressed != null or word.len == active.len or !supports_prefix(word[0 .. word.len - active.len])) return false;
+            pressed = count;
+        } else if (!supports_prefix(word)) return false;
+    }
+    return if (pressed) |part| part < count else false;
 }
 
 /// The bounded chain has two or three independently supported element
@@ -480,6 +531,30 @@ fn exactInputPart(raw: []const u8) bool {
     };
     for (names) |name| if (std.ascii.eqlIgnoreCase(raw, name)) return true;
     return false;
+}
+
+/// A terminal search UA part is attached to the positive originating
+/// HTML input, never to an unrelated ancestor/descendant or a host's slot.
+fn searchPart(raw: []const u8) bool {
+    const names = [_][]const u8{
+        "-webkit-search-cancel-button",
+        "-webkit-search-decoration",
+        "-webkit-search-results-button",
+        "-webkit-search-results-decoration",
+    };
+    for (names) |name| if (std.ascii.eqlIgnoreCase(raw, name)) return true;
+    return false;
+}
+
+fn scrollbarPart(raw: []const u8) bool {
+    const names = [_][]const u8{ "-webkit-scrollbar", "-webkit-scrollbar-track", "-webkit-scrollbar-thumb" };
+    for (names) |name| if (std.ascii.eqlIgnoreCase(raw, name)) return true;
+    return false;
+}
+
+fn searchClass(raw: []const u8) ?[]const u8 {
+    const bare = if (std.ascii.startsWithIgnoreCase(raw, "input.")) raw["input".len..] else raw;
+    return if (singleClassPrefix(bare)) bare[1..] else null;
 }
 
 fn fileControlPrefix(raw: []const u8) bool {
@@ -656,7 +731,8 @@ const Parser = struct {
         const is_data = name.len > "data-".len and std.ascii.eqlIgnoreCase(name[0.."data-".len], "data-");
         const absent_aria_disabled = self.index.stock_html_aria_disabled_absent and std.ascii.eqlIgnoreCase(name, "aria-disabled");
         const absent_control_attr = self.index.stock_html_control_attrs.excludes(name);
-        if (!is_data and !absent_aria_disabled and !absent_control_attr) return false;
+        const rtl_witness = self.index.stock_html_rtl_attr_absent and std.ascii.eqlIgnoreCase(name, "dir");
+        if (!is_data and !absent_aria_disabled and !absent_control_attr and !rtl_witness) return false;
         entry.skipSpace();
         if (entry.peek() != '=') return false;
         entry.pos += 1;
@@ -678,6 +754,7 @@ const Parser = struct {
         // Case flags and further operators/tokens are outside this lane.
         if (entry.pos != body.len) return false;
         if (absent_aria_disabled or absent_control_attr) return true;
+        if (rtl_witness) return std.ascii.eqlIgnoreCase(value, "rtl");
         const contains = self.index.containsExactAttribute orelse return false;
         return !contains(self.index.ctx, name, value);
     }
@@ -821,7 +898,7 @@ const Parser = struct {
                         // Position rules out another attached simple selector.
                         if (self.subject_search_type_end == name_start - 2 and
                             (std.ascii.eqlIgnoreCase(name, "-webkit-search-cancel-button") or
-                                (self.index.stock_fixed_capture_attached_search_decoration and
+                                (self.index.stock_fixed_capture_terminal_ua_parts and
                                     std.ascii.eqlIgnoreCase(name, "-webkit-search-decoration"))))
                         {
                             self.skipSpace();
@@ -835,6 +912,26 @@ const Parser = struct {
                         // ASCII class only; all possible temporal hosts keep
                         // blocking rather than assuming the pseudo is inert.
                         const owner_prefix = self.source[start .. name_start - 2];
+                        if (self.index.stock_fixed_capture_terminal_ua_parts and searchPart(name)) {
+                            if (searchClass(owner_prefix)) |owner_class| {
+                                self.skipSpace();
+                                return switch (self.peek()) {
+                                    0, ',' => self.anchorAbsent(.class, owner_class) or self.index.stock_html_type_search_absent,
+                                    else => null,
+                                };
+                            }
+                        }
+                        // Each of these scrollbar pseudos requires this
+                        // originating element's own scrollbar. A simple
+                        // positive attached class stays required. Do not
+                        // infer a present element lacks a scrollbar.
+                        if (self.index.stock_fixed_capture_terminal_ua_parts and scrollbarPart(name) and singleClassPrefix(owner_prefix)) {
+                            self.skipSpace();
+                            return switch (self.peek()) {
+                                0, ',' => self.anchorAbsent(.class, owner_prefix[1..]),
+                                else => null,
+                            };
+                        }
                         if (self.type_anchors and self.index.stock_chromium_details_marker_hosts_absent and
                             std.ascii.eqlIgnoreCase(owner_prefix, "summary") and
                             std.ascii.eqlIgnoreCase(name, "-webkit-details-marker"))
@@ -983,7 +1080,23 @@ const Parser = struct {
     /// Appearances in :not(), :is(), :has(), an attribute string or a
     /// complex selector are never pointer witnesses.
     fn simplePositiveHover(self: *const Parser, raw: []const u8) bool {
-        const selector = std.mem.trimEnd(u8, raw, " \t\r\n\x0c");
+        var selector = std.mem.trimEnd(u8, raw, " \t\r\n\x0c");
+        if (self.index.stock_archived_interaction_attachment) {
+            inline for (.{ "::before", "::after", ":before", ":after" }) |part| {
+                if (std.ascii.endsWithIgnoreCase(selector, part))
+                    selector = selector[0 .. selector.len - part.len];
+            }
+        }
+        if (self.index.stock_archived_interaction_attachment and std.mem.endsWith(u8, selector, ")")) {
+            // :is() restricted to one plain type selector is an additional
+            // conjunct; the preceding positive hover remains necessary.
+            // Never turn a nested selector into proof of its own states.
+            const suffix = std.mem.lastIndexOf(u8, selector, ":is(") orelse return false;
+            var atom: Parser = .{ .source = std.mem.trim(u8, selector[suffix + 4 .. selector.len - 1], " \t\r\n\x0c"), .index = self.index };
+            _ = atom.ident() orelse return false;
+            if (atom.pos != atom.source.len) return false;
+            selector = selector[0..suffix];
+        }
         const hover = ":hover";
         if (!std.ascii.endsWithIgnoreCase(selector, hover)) return false;
         var prefix: Parser = .{ .source = selector[0 .. selector.len - hover.len], .index = self.index };
@@ -1604,4 +1717,97 @@ test "archived terminal hover proof excludes only an independently positive comp
     try std.testing.expect(!definitelyAbsent("[dir=rtl] body p:hover::first-letter", idx));
     idx.stock_archived_interaction_attachment = false;
     try std.testing.expect(!definitelyAbsent("[dir=rtl] body p:hover", idx));
+}
+
+test "single-type is suffix keeps the archived positive hover conjunct" {
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = test_data.contains, .initial_pointer_outside = true, .stock_archived_interaction_attachment = true };
+    try std.testing.expect(definitelyAbsent("body p:hover:is(a)", idx));
+    try std.testing.expect(!definitelyAbsentWithoutPointer("body p:hover:is(a)", idx));
+    try std.testing.expect(!definitelyAbsent("body p:is(:hover)", idx));
+    try std.testing.expect(!definitelyAbsent("body p:hover:is(a,body)", idx));
+    try std.testing.expect(!definitelyAbsent("body p:hover:not(a)", idx));
+    try std.testing.expect(!definitelyAbsent("body p:hover:is(a), body p", idx));
+    idx.stock_archived_interaction_attachment = false;
+    try std.testing.expect(!definitelyAbsent("body p:hover:is(a)", idx));
+}
+
+test "captured before and after remain attached to their hover origin" {
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = test_data.contains, .initial_pointer_outside = true, .stock_archived_interaction_attachment = true };
+    try std.testing.expect(definitelyAbsent("body p:hover:after, body p:hover::before", idx));
+    try std.testing.expect(!definitelyAbsentWithoutPointer("body p:hover:after", idx));
+    try std.testing.expect(!definitelyAbsent("body p:not(:hover):after", idx));
+    try std.testing.expect(!definitelyAbsent("body p:hover::marker", idx));
+    try std.testing.expect(!definitelyAbsent("body p:hover:after + p", idx));
+    idx.stock_archived_interaction_attachment = false;
+    try std.testing.expect(!definitelyAbsent("body p:hover:after", idx));
+}
+
+test "exact RTL direction attribute uses immutable spelling and HTML case folding" {
+    const token: u8 = 0;
+    var idx: Index = .{ .ctx = &token, .contains = test_data.contains };
+    try std.testing.expect(staticHtmlRtlAttributeAbsent("<html DIR='LtR'><body><p dir=auto></p>"));
+    for ([_][]const u8{ "<p Dir=RtL>", "<p dir='&#114;tl'>", "<i dir=ltr dir=rtl>", "<p dir>", "<p dir='unclosed>", "<svg><g dir='rtl'/>" }) |html|
+        try std.testing.expect(!staticHtmlRtlAttributeAbsent(html));
+    try std.testing.expect(!definitelyAbsent("[dir=rtl] body p", idx));
+    idx.stock_html_rtl_attr_absent = true;
+    try std.testing.expect(definitelyAbsent("[dir='RtL'] body p", idx));
+    try std.testing.expect(!definitelyAbsent("[dir=ltr] body p", idx));
+    try std.testing.expect(!definitelyAbsent("[dir=rtl i] body p", idx));
+    try std.testing.expect(!definitelyAbsent("body p:dir(rtl)", idx));
+    try std.testing.expect(!definitelyAbsent("body p:not([dir=rtl])", idx));
+    try std.testing.expect(!definitelyAbsent("[dir=rtl] body p,body p", idx));
+}
+
+test "bounded terminal WebKit parts require authentic positive hosts" {
+    const Witness = struct {
+        fn contains(ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const live: *const bool = @ptrCast(@alignCast(ctx));
+            return kind != .class or !std.mem.eql(u8, name, "candidate") or live.*;
+        }
+    };
+    var live = false;
+    var index: Index = .{ .ctx = &live, .contains = Witness.contains, .stock_fixed_capture_terminal_ua_parts = true };
+    const group = ".candidate::-webkit-search-cancel-button, input.candidate::-webkit-search-decoration, .candidate::-webkit-search-results-button,.candidate::-webkit-search-results-decoration";
+    const scroll = ".candidate::-webkit-scrollbar,.candidate::-webkit-scrollbar-track,.candidate::-webkit-scrollbar-thumb";
+    try std.testing.expect(definitelyAbsent(group, index));
+    try std.testing.expect(definitelyAbsent(scroll, index));
+    for ([_][]const u8{
+        ".candidate::-webkit-hypothetical-part",
+        ".candidate::-webkit-search-cancel-button:hover",
+        ".candidate::-webkit-scrollbar-thumb:hover",
+        ".candidate::-webkit-scrollbar, .live",
+        "input.candidate::-webkit-search-cancel-button,.live::-webkit-search-cancel-button",
+        ":not(.candidate)::-webkit-search-cancel-button",
+        "input:where(.candidate)::-webkit-search-cancel-button",
+        ".candidate::-webkit-scrollbar::after",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
+    live = true;
+    try std.testing.expect(!definitelyAbsent(group, index));
+    try std.testing.expect(!definitelyAbsent(scroll, index));
+    index.stock_html_type_search_absent = true;
+    try std.testing.expect(definitelyAbsent(group, index));
+    try std.testing.expect(!definitelyAbsent(scroll, index));
+    index.stock_fixed_capture_terminal_ua_parts = false;
+    try std.testing.expect(!definitelyAbsent(group, index));
+}
+
+test "initial press branch projection keeps genuine history selectors and specificity bytes" {
+    const Fixture = struct {
+        fn supported(input: []const u8) bool {
+            if (input.len < 2 or input[0] != '.') return false;
+            for (input[1..]) |c| if (!std.ascii.isAlphabetic(c) and c != '.') return false;
+            return true;
+        }
+    };
+    var out: [256]u8 = undefined;
+    const group = ".menu.list .item .label,.menu.list .item:active .label,.menu.list .item:link .label,.menu.list .item:visited .label";
+    const projection = projectInitialInteractionListFor(group, &out, 8, Fixture.supported, true, true, true, true) orelse return error.ExpectedProjection;
+    try std.testing.expectEqual(@as(usize, 1), projection.press);
+    try std.testing.expectEqualStrings(".menu.list .item .label,.menu.list .item:link .label,.menu.list .item:visited .label", out[0..projection.written]);
+    try std.testing.expect(projectInitialInteractionListFor(group, &out, 8, Fixture.supported, true, true, true, false) == null);
+    try std.testing.expect(projectInitialInteractionListFor(group, &out, 8, Fixture.supported, true, true, false, true) == null);
+    for ([_][]const u8{ ".menu .item:not(:active) .label", ".menu .item:active + .label", ".menu .item:active::before .label", ".a .b .c:active .d" }) |invalid|
+        try std.testing.expect(projectInitialInteractionListFor(invalid, &out, 8, Fixture.supported, true, true, true, true) == null);
 }

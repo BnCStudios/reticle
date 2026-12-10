@@ -575,6 +575,7 @@ pub const FeatureProjection = struct {
     fixed_scroll: bool = false,
     outside_cursor: bool = false,
     scripts_off: bool = false,
+    initial_keyframes: ?@import("initial_keyframes.zig").Sink = null,
 
     fn check(self: FeatureProjection, property: []const u8) GroupError!void {
         if (self.outside_cursor and eq(property, "cursor"))
@@ -1007,9 +1008,11 @@ fn group(
                 // author declaration projection does not model layered ones.
                 if (active and layer_context != null and layer_context.?.parent != null) return error.UnsupportedAtRule;
                 // Named definitions are not declarations in the ordinary
-                // cascade. Validate their structure separately; animation
-                // declarations still fail closed until playback is supported.
-                _ = try keyframes.parse(rule, rest[open + 1 .. end]);
+                // cascade. Retain active definitions only for the fixed initial
+                // sampler. Other profiles still only validate the structure.
+                const parsed = try keyframes.parse(rule, rest[open + 1 .. end]);
+                if (active) if (if (evaluate) |probe| probe.options().initial_keyframes else null) |sink|
+                    try sink.enroll(sink.ctx, &parsed);
                 rest = trim(rest[end + 1 ..]);
                 continue;
             }

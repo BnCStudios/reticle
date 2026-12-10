@@ -2066,6 +2066,7 @@ const StockInitialProjection = struct {
     ms_interpolation: usize = 0,
     osx_smoothing: usize = 0,
     moz_box_sizing: usize = 0,
+    unregistered_tab_size: usize = 0,
     linux_webkit_smoothing: usize = 0,
     transitions: usize = 0,
     user_selection: usize = 0,
@@ -2155,6 +2156,8 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
         (!fixed_capture or (std.ascii.findIgnoreCase(sheet, "-ms-interpolation-mode") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-osx-font-smoothing") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-box-sizing") == null and
+            std.ascii.findIgnoreCase(sheet, "-moz-tab-size") == null and
+            std.ascii.findIgnoreCase(sheet, "-o-tab-size") == null and
             std.ascii.findIgnoreCase(sheet, "-webkit-font-smoothing") == null))) return .{};
     var rules = sheet;
     var count: StockInitialProjection = .{};
@@ -2197,6 +2200,12 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
                 // the standard property, or any distinct declaration.
                 if (!std.ascii.eqlIgnoreCase(value, "border-box")) continue;
                 count.moz_box_sizing += 1;
+            } else if (fixed_capture and isAny(key, &.{ "-moz-tab-size", "-o-tab-size" })) {
+                // Neither is a property or an alias in stock Linux Blink.
+                // Hold every shape except the captured exact legacy spelling
+                // and leave the actual tab-size cascade slot untouched.
+                if (!std.mem.eql(u8, value, "4")) continue;
+                count.unregistered_tab_size += 1;
             } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-webkit-font-smoothing")) {
                 // The exact pinned Linux Chromium in this profile computes
                 // antialiased but its raster is unchanged by the setting.
@@ -2240,6 +2249,10 @@ fn certifiedDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
 }
 
 fn certifiedStockChromiumDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
+    if (std.mem.indexOfScalar(u8, raw, ':')) |colon| {
+        const property = std.mem.trim(u8, raw[0..colon], css_spaces);
+        if (isAny(property, &.{ "-moz-tab-size", "-o-tab-size" })) return .rejected;
+    }
     if (cascade.deferredComparisonQuery(raw)) return .supported;
     return certifiedDeclarationSupport(raw);
 }
@@ -2398,7 +2411,9 @@ fn captureClassInventory(scratch: std.mem.Allocator, source: []const u8, doc: do
     return result;
 }
 
-fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool, layer_plan: *author_layers.Plan, registrations: *@import("property_registration_sink.zig").Registry, container_source: ?*?[]const u8) !usize {
+const InitialKeyframes = @import("initial_keyframes.zig");
+
+fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool, layer_plan: *author_layers.Plan, registrations: *@import("property_registration_sink.zig").Registry, initial_keyframes: ?*InitialKeyframes.Roster, container_source: ?*?[]const u8) !usize {
     var image_transcript: ?OfflineImageCapture.Transcript = if (prefs.offline_images) |images|
         OfflineImageCapture.Transcript.init(images.origin, images.document_path, source)
     else
@@ -2595,6 +2610,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .scripts_off = prefs.initial_focus == .fresh_scripts_off,
             .fixed_scroll = prefs.scroll_behavior == .static_fixed_offset,
             .outside_cursor = prefs.scroll_behavior == .static_fixed_offset and prefs.initial_pointer_outside,
+            .initial_keyframes = if (initial_keyframes) |roster| roster.sink() else null,
         };
         const written = if (receipt) |trace| viewport_media.flattenCertifiedWithRegistrations(
             body,
@@ -2660,6 +2676,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         };
                         trace.stock_touch_scroll_declarations += projection_counts.touch_scroll;
                         trace.stock_gecko_appearance_declarations += projection_counts.gecko_appearance;
+                        trace.stock_unregistered_tab_size_declarations += projection_counts.unregistered_tab_size;
                         trace.initial_transition_declarations += projection_counts.transitions;
                         trace.initial_user_select_declarations += projection_counts.user_selection;
                     }
@@ -4511,8 +4528,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             !initialFocusAbsent(prefs, source))
             return error.UnprovenContainerFrame;
     }
+    var animation_roster: InitialKeyframes.Roster = .{ .arena = property_storage.allocator() };
+    const initial_keyframes = receipt != null and prefs.reference_runtime == .chromium_158_linux_headless_stock and
+        prefs.initial_focus == .fresh_scripts_off and prefs.scroll_behavior == .static_fixed_offset and
+        !prefs.navigation_links and prefs.authored_container_generation == null;
     var container_source: ?[]const u8 = null;
-    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, &registrations, if (prefs.authored_container_generation != null) &container_source else null) else 0;
+    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, &registrations, if (initial_keyframes) &animation_roster else null, if (prefs.authored_container_generation != null) &container_source else null) else 0;
     const indexes = try allocator.alloc(NodeInfo, doc.nodes.len);
     defer allocator.free(indexes);
     // Node and document byte caps remain independent. Captured document
@@ -4587,7 +4608,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
     }
-    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, &registrations, null) else raw_len;
+    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, &registrations, if (initial_keyframes) &animation_roster else null, null) else raw_len;
     const sheet = try allocator.create(cascade.Program);
     defer allocator.destroy(sheet);
     var proof_storage: std.heap.ArenaAllocator = .init(allocator);
@@ -4740,6 +4761,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .initial_pointer_outside = prefs.initial_pointer_outside,
             .initial_press_absent = fixed_stock_interaction,
             .stock_archived_interaction_attachment = bound_html_state,
+            .stock_html_rtl_attr_absent = bound_html_state and @import("selector_reach.zig").staticHtmlRtlAttributeAbsent(source),
             .prune_wide_type_lists = fixed_stock_interaction and fixed_capture_attributes,
             .matchesBoundedChain = if (selector_index.topology != null) Presence.matchesBoundedChain else null,
             .markerAncestryPossible = if (selector_index.archive_marker_topology != null) Presence.markerAncestryPossible else null,
@@ -4753,7 +4775,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .stock_chromium_inner_spin_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 datetime_hosts.definitelyNoInnerSpinHosts(source),
-            .stock_fixed_capture_attached_search_decoration = fixed_capture_attributes and fixed_stock_interaction,
+            .stock_fixed_capture_terminal_ua_parts = fixed_capture_attributes and fixed_stock_interaction,
             .stock_html_type_search_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .search, fixed_capture_attributes and fixed_stock_interaction),
@@ -4810,6 +4832,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         sheet.offline_images = images.query();
     }
     sheet.registrations = try registrations.finish(&layer_plan);
+    sheet.initial_keyframes = if (initial_keyframes) animation_roster.sampler() else null;
     if (receipt) |trace| if (sheet.registrations.len != 0) {
         var hash: std.crypto.hash.sha2.Sha256 = .init(.{});
         hash.update("registered-author-properties/v1");
