@@ -43,6 +43,7 @@ pub const FontRequest = struct {
     ligatures: cascade.FontLigatures = .normal,
     features: cascade.FontFeatures = .{},
     measure_clip_ink: bool = false,
+    measure_positioned_inline_ink: bool = false,
 };
 pub const PositionedAsciiGlyph = struct {
     layout_advance_64: u32,
@@ -205,6 +206,9 @@ pub const InlineUnderline = struct {
 };
 
 pub const StyledBox = struct {
+    /// Proved viewport containing block of the bounded linked host lane.
+    /// This geometry paints but is excluded from its root scroll extent.
+    programmatic_viewport_fixed: bool = false,
     inline_underline: ?InlineUnderline = null,
     border_image: ?BorderImagePaint = null,
     inline_bands: ?cascade.StaticBackground.HorizontalBands.PaintList = null,
@@ -1192,31 +1196,29 @@ const AtomicInlineStage = struct {
                 // whole shaped line, with unambiguous fit. Fractional line
                 // draws use the positions from that same native witness.
                 const position = provider.position_local_ascii orelse provider.position_ascii orelse return error.UnsupportedAtomicInlineScope;
-                const shaped = position(provider.ctx, .{ .family = style.font_family, .font_px = computed.font_px, .weight = weightFor(computed), .text = label, .ligatures = style.font_variant_ligatures orelse .normal, .features = usedFontFeatures(computed) }, out.draw[0..out.len]) orelse return error.UnsupportedAtomicInlineScope;
+                const shaped = position(provider.ctx, .{
+                    .family = style.font_family,
+                    .font_px = computed.font_px,
+                    .weight = weightFor(computed),
+                    .text = label,
+                    .ligatures = style.font_variant_ligatures orelse .normal,
+                    .features = usedFontFeatures(computed),
+                    .measure_positioned_inline_ink = true,
+                }, out.draw[0..out.len]) orelse return error.UnsupportedAtomicInlineScope;
                 if (shaped.face_id != metrics.face.face_id or (shaped.face_id != 1 and shaped.face_id != 2))
                     return error.UnsupportedAtomicInlineScope;
-                const ink: struct { u32, u32 } = if (metrics.face.ordinary_cell_extents_64) |cell|
-                    .{ cell.above, cell.below }
-                else if (metrics.face.ordinary_single_line_ink) |whole|
-                    .{ whole.above, whole.below }
-                else
-                    return error.UnsupportedAtomicInlineScope;
+                const ink = shaped.positioned_inline_ink orelse return error.UnsupportedAtomicInlineScope;
                 metrics = try metricsWithLineHeight(computed, shaped);
                 const strut = try measuredAtomicStrut(metrics);
-                if (strut.above < ink[0] or strut.below < ink[1] or metrics.advanceY() > height * unit)
+                if (strut.above < ink.above or strut.below < ink.below or metrics.advanceY() > height * unit or ink.right > width * unit)
                     return error.UnsupportedAtomicInlineScope;
                 var advance: u32 = 0;
-                for (out.draw[0..out.len], label) |glyph, c| {
-                    // For visible paint confinement, the measured positions
-                    // must retain the same nominal pen and same outlines.
-                    // Only the complete-run hull may attest an overhang.
-                    if (glyph.layout_advance_64 != metrics.face.advance(c) or
-                        glyph.draw_pen_65536 / 1024 != advance or glyph.substitute_glyph != 0 or
-                        (glyph.draw_pen_65536 % 1024 != 0 and metrics.face.ordinary_cell_extents_64 == null))
+                for (out.draw[0..out.len]) |glyph| {
+                    if (glyph.layout_advance_64 == 0 or @as(u64,glyph.draw_pen_65536) > @as(u64,width) * 65536 or glyph.substitute_glyph != 0)
                         return error.UnsupportedAtomicInlineScope;
-                    advance += glyph.layout_advance_64;
+                    advance = std.math.add(u32,advance,glyph.layout_advance_64) catch return error.UnsupportedAtomicInlineScope;
                 }
-                if (advance >= width * unit) return error.UnsupportedAtomicInlineScope;
+                if (advance > width * unit) return error.UnsupportedAtomicInlineScope;
                 out.num_lines = 1;
                 out.lines[0] = .{ .node_id = id, .byte_start = 0, .byte_end = out.len, .rect = .{ .x = 0, .y = 0, .width = layout.ceilPx(advance), .height = layout.ceilPx(metrics.advanceY()) }, .font = .{ .face_id = metrics.face.face_id, .font_px = metrics.font_px, .baseline_64 = strut.above, .x_64 = 0, .advance_64 = advance, .top_64 = 0, .line_height_64 = metrics.advanceY() } };
             }
@@ -1329,6 +1331,11 @@ const AtomicInlineStage = struct {
         if (unsupported.background_clip == .border_box) unsupported.background_clip = null;
         unsupported.margin_top = null;
         unsupported.margin_bottom = null;
+        // The ordinary parent remains in normal block flow. A shorthand's
+        // explicit horizontal zeros don't move its used inline origin.
+        if (!cascade.MarginLength.isZero(p.margin_left) or !cascade.MarginLength.isZero(p.margin_right)) return false;
+        unsupported.margin_left = null;
+        unsupported.margin_right = null;
         if (p.background_color != null and p.background_color.?.a != 255) return false;
         _ = margin(p.margin_top) orelse return false;
         _ = margin(p.margin_bottom) orelse return false;
@@ -1511,6 +1518,7 @@ const Plan = struct {
     anonymous_flex_text: bool = false,
     solitary_inline_grid: bool = false,
     blockified_grid_text: bool = false,
+    blockified_legacy_inline_atomic: bool = false,
     grid_item_at_start: bool = false,
     clipped_initial_indent: ?i32 = null,
     clipped_control_label: bool = false,
@@ -4133,9 +4141,16 @@ const BodyFlow = struct {
             },
             .absolute, .fixed => {
                 const fixed = placement.position == .fixed;
-                if (fixed and (!self.viewport_overflow_visible or placement.parent != null or block.flow_parent != null or
-                    opt.scroll_y * layout.subpixels_per_px > (result.document_height_64 orelse result.document_height * layout.subpixels_per_px) -| (opt.height * layout.subpixels_per_px)))
-                    return error.UnsupportedFixedScope;
+                if (fixed) {
+                    const unit64 = layout.subpixels_per_px;
+                    const flow_end = result.document_height_64 orelse result.document_height * unit64;
+                    const inside = if (plain_root_programmatic)
+                        opt.scroll_y <= (try layout.root_scroll_axis.pinnedDpr1(flow_end, opt.height)).max_scroll_y
+                    else
+                        opt.scroll_y * unit64 <= flow_end -| (opt.height * unit64);
+                    if (!self.viewport_overflow_visible or placement.parent != null or block.flow_parent != null or !inside)
+                        return error.UnsupportedFixedScope;
+                }
                 var containing: layout.Rect = .{ .x = 0, .y = 0, .width = opt.width, .height = opt.height };
                 if (fixed) containing.y = opt.scroll_y;
                 if (placement.parent) |parent| {
@@ -7472,6 +7487,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].inline_svg_child = sole_inline_picture;
                         plans[state.owner.?].blockified_grid_text = blockified_inline_grid;
+                        plans[state.owner.?].blockified_legacy_inline_atomic = blockified_inline_block;
                         plans[state.owner.?].passive_flex_rule = passive_flex_rule;
                         plans[state.owner.?].positioned_parent = position_parent;
                         plans[state.owner.?].static_position_parent = static_position_parent;
@@ -7847,6 +7863,62 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (plan.block and !plan.clipped_control_label) return error.UnsupportedTrustedControlTypography;
             const stored = try variable_storage.allocator().create(layout.TextMetrics);
             const strut = ownerComputed(plan, states, body_strut);
+            // Now-block-level legacy inline-blocks still have regular child
+            // line boxes. In this proved plain stock leaf scope, feed the
+            // exact shaped positions/strut to layout, rather than drawing
+            // nominal glyph advances for a different formatting context.
+            if (provider.position_local_ascii) |position| stock_leaf: {
+                const parent_plan = plan.admitted_flex_owner orelse break :stock_leaf;
+                const host = plans[parent_plan];
+                const source_index = plan.id - 1;
+                const row = host.flex_row orelse break :stock_leaf;
+                if (!standards_body or receipt == null or !plan.blockified_legacy_inline_atomic or !plan.flex_item or
+                    plan.grid_item != null or plan.block or plan.generated or plan.first_letter != null or
+                    plan.navigation_href != null or plan.closed_select or plan.columns != null or plan.clipped_initial_indent != null or
+                    plan.white_space != .normal or mixed != null or allow_breaks or unproved_direction or source_index >= doc.nodes.len or
+                    !dom.eq(doc.nodes[source_index].value,"span") or
+                    source_index + 1 >= doc.nodes.len or doc.nodes[source_index + 1].parent != @as(u16,@intCast(source_index)) or
+                    doc.nodes[source_index + 1].kind != .text or
+                    (source_index + 2 < doc.nodes.len and doc.nodes[source_index+2].parent == @as(u16,@intCast(source_index))) or
+                    host.flow_parent != null or !isDirectBodyChild(doc,host.id-1,body_index) or
+                    fixedHeight(host.style.height) == null or row.direction != .row or row.wrap or row.wrap_reverse or row.justify != .start or
+                    row.alignment != .stretch or plan.style.align_self != null or
+                    plan.style.letter_spacing != null or !usedFontFeatures(strut).isNormal() or
+                    (plan.style.position orelse .static) != .static or hasTranslation(plan.style) or
+                    plan.style.text_decoration_line == .underline or (plan.style.text_align != null and plan.style.text_align != .start and plan.style.text_align != .left) or
+                    plan.style.text_align_last != null or plan.style.text_box_trim != null or
+                    (plan.style.overflow_x orelse .visible) != .visible or (plan.style.overflow_y orelse .visible) != .visible or text.len > 96)
+                    break :stock_leaf;
+                // No ancestor language means the pinned Latin default.
+                // Explicit alternate language or XML language remains out
+                // of this local provider's shaping proof.
+                var ancestor: ?u16 = @intCast(source_index);
+                while (ancestor) |n| : (ancestor = doc.nodes[n].parent) {
+                    const e = indexes[n].element orelse break :stock_leaf;
+                    for (e.attributes) |attr| {
+                        if (dom.eq(attr.name,"xml:lang") or
+                            (dom.eq(attr.name,"lang") and !englishDefaultLatin(dom.trim(attr.value))))
+                            break :stock_leaf;
+                    }
+                }
+                for (text) |c| if (!std.ascii.isAlphabetic(c)) break :stock_leaf;
+                const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph,text.len);
+                const shaped = position(provider.ctx,.{
+                    .family = strut.style.font_family, .font_px = strut.font_px, .weight = weightFor(strut),
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal, .features = usedFontFeatures(strut),
+                    .text = text, .measure_positioned_inline_ink = true,
+                },positions) orelse break :stock_leaf;
+                if (shaped.face_id != 1 and shaped.face_id != 2) break :stock_leaf;
+                const ink = shaped.positioned_inline_ink orelse break :stock_leaf;
+                stored.* = try metricsWithLineHeight(strut,shaped);
+                const calibrated = measuredAtomicStrut(stored.*) catch break :stock_leaf;
+                if (calibrated.above < ink.above or calibrated.below < ink.below)
+                    break :stock_leaf;
+                for (positions) |slot| if (slot.substitute_glyph != 0) break :stock_leaf;
+                stored.calibrated_baseline_64 = calibrated.above;
+                positioned_runs[plan_index] = positions;
+                break :metrics stored;
+            }
             if (provider.position_ascii) |position| {
                 const source_index = plan.id - 1;
                 // A retained authored zero-alpha line does not affect
@@ -8261,8 +8333,34 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 prefs.navigation_links or prefs.authored_container_generation != null))
             return error.UnsupportedScrollFixture;
         for (plans[0..count], placements[0..count], blocks[0..count]) |plan, placement, block| {
+            const scoped_viewport_fixed = if (prefs.plain_root_programmatic and placement.position == .fixed) witness: {
+                // Existing collector already requires a direct-body fixed
+                // host and rejects transforms. This is one plain, non-text
+                // and non-interactive opaque solid rectangular leaf only.
+                const style = plan.style;
+                if (plan.id == 0 or plan.id > doc.nodes.len) break :witness false;
+                var containing = doc.nodes[plan.id - 1].parent;
+                while (containing) |parent| : (containing = doc.nodes[parent].parent) {
+                    const ancestor = states[parent].computed.style;
+                    const caps = ancestor.contain orelse cascade.Containment{};
+                    if (hasTranslation(ancestor) or (ancestor.filter != null and ancestor.filter.? != .none) or
+                        ancestor.backdrop_filter != null or caps.layout or caps.paint or sizeContainer(ancestor))
+                        break :witness false;
+                }
+                if (placement.parent != null or block.text.len != 0 or block.content_width == null or
+                    block.content_height == null or plan.navigation_href != null or plan.svg_picture != null or
+                    plan.inline_svg_line != null or hiddenVisibility(style) or (style.opacity orelse 1) != 1 or
+                    hasPhysicalBorder(style) or style.hasCornerPaint() or style.box_shadow != null or
+                    style.outline_style != null or style.clip != null or style.clip_path != null or
+                    style.filter != null or style.backdrop_filter != null or hasBackgroundImage(style) or
+                    (style.background_color orelse break :witness false).a != 255 or
+                    !std.meta.eql(block.margin, layout.Margins{}) or
+                    !std.meta.eql(block.padding orelse layout.Insets{}, layout.Insets{}))
+                    break :witness false;
+                break :witness true;
+            } else false;
             if (placement.sticky_port != .visible or
-                (placement.position != .static and placement.position != .sticky) or
+                (placement.position != .static and placement.position != .sticky and !scoped_viewport_fixed) or
                 block.flow_parent != null or block.flex_row != null or block.flex_item or block.grid_template != null or
                 block.kind != .text or plan.generated or plan.columns != null or hasTranslation(plan.style))
                 return error.UnsupportedScrollFixture;
@@ -8677,6 +8775,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 next.lines[box.first_line].byte_start != 0 or
                 next.lines[box.first_line].byte_end != block.text.len) return error.UnsupportedTextBoxLine;
         };
+        if (block.font) |font| {
+            if (font.calibrated_baseline_64 != null) {
+                const ink = font.face.positioned_inline_ink orelse unreachable;
+                const pad = block.padding orelse layout.Insets{};
+                const edge = block.border_edges orelse layout.Insets{};
+                const inner = if (box.horizontal) |horizontal| horizontal.content_px64 else
+                    (box.rect.width -| (pad.left + pad.right + edge.left + edge.right + 2*block.border_width)) * layout.subpixels_per_px;
+                if (ink.right > inner or box.line_count != 1)
+                    return error.UnsupportedAtomicInlineScope;
+            }
+        }
         if (plan.closed_select) {
             const pad = block.padding orelse return error.UnsupportedClosedSelectScope;
             const edge = block.border_edges orelse layout.Insets{};
@@ -8902,6 +9011,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             break :paint if (plans[owner].capped_nested_row) owner else null;
         };
         next.boxes[i] = .{
+            .programmatic_viewport_fixed = prefs.plain_root_programmatic and placements[i].position == .fixed,
             .inline_underline = inline_underline,
             .border_image = border_image,
             .inline_bands = inline_bands,
@@ -8998,7 +9108,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .content_px64 = marker.rect.width * table_unit,
             .width_px64 = marker.rect.width * table_unit,
         };
-        const resolved = TableAt{ .x_64 = horizontal.x_px64, .y_64 = vertical.y_64, .width_64 = table.width_64 };
+        const resolved = TableAt{
+            .x_64 = horizontal.x_px64,
+            .y_64 = vertical.y_64,
+            .width_64 = table.width_64,
+            .scrollport_block_64 = vertical.height_64,
+        };
         const exact = try table.compose(allocator, proof_storage.allocator(), doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, resolved);
         if (exact.result.document_height != table.height or exact.result.document_height_64 != null)
             return error.UnsupportedResponsiveTableScope;
@@ -11539,7 +11654,14 @@ fn stockControlRun(alloc: std.mem.Allocator, provider: TextMetricsProvider, comp
     return .{ .metrics = metrics, .positions = positions, .width = width };
 }
 
-const TableAt = struct { x_64: u32 = 0, y_64: u32 = 0, width_64: u32 };
+const TableAt = struct {
+    x_64: u32 = 0,
+    y_64: u32 = 0,
+    width_64: u32,
+    // Set for the final positioned publication only, after reflow has
+    // proved the actual used padding box of this no-inset wrapper.
+    scrollport_block_64: ?u32 = null,
+};
 
 const ResponsiveTable = struct {
     plan: usize,
@@ -12255,6 +12377,20 @@ fn emitStandaloneTable(next: *Frame, shape: *const table_shape.Shape, tracks: au
         rows[r] = .{ .inner_height = tallest, .bottom_border = edge.width * table_unit };
     }
     const g = try auto_table.resolveBlock(tracks, rows[0..shape.row_count], if (caption) |cap| cap.geometry else null);
+    // Do not infer zero range from the clipped or snapped paint boxes.
+    // Compare exact used table tracks, caption/rows, and the in-flow
+    // trailing margin with the actual wrapper padding box at px64.
+    if (location) |outer| if (outer.scrollport_block_64) |block_64| {
+        _ = @import("responsive_scrollport_fit.zig").ZeroRange.prove(
+            .{ .inline_64 = outer.width_64, .block_64 = block_64 },
+            .{
+                .inline_start_64 = 0,
+                .block_start_64 = 0,
+                .extent = .{ .inline_64 = g.wrapper.width, .block_64 = g.wrapper.height },
+                .trailing_block_margin_64 = table_margin_after * table_unit,
+            },
+        ) catch return error.UnsupportedResponsiveTableScope;
+    };
     const total = (top + bottom + table_margin_after) * table_unit + g.wrapper.height;
     if (total > layout.max_document_height * table_unit) return error.UnsupportedTablePaintPrecision;
     next.result.document_height_64 = if (total % table_unit != 0) total else null;
@@ -13323,13 +13459,14 @@ fn inlineChildBaselineFace(_: *const anyopaque, req: FontRequest) ?FaceMetrics {
 }
 
 fn inlineChildBaselineShape(raw: *const anyopaque, req: FontRequest, out: []PositionedAsciiGlyph) ?FaceMetrics {
-    const face = inlineChildBaselineFace(raw, req) orelse return null;
+    var face = inlineChildBaselineFace(raw, req) orelse return null;
     var pen: u32 = 0;
     for (req.text, out) |c, *g| {
         const advance = face.advance(c);
         g.* = .{ .layout_advance_64 = advance, .draw_pen_65536 = pen * 1024 };
         pen += advance;
     }
+    if (req.measure_positioned_inline_ink) face.positioned_inline_ink = .{ .above = 576, .below = 128, .right = pen / 1024 };
     return face;
 }
 const atomic_inline_test_provider: TextMetricsProvider = .{ .ctx = &test_face_context, .resolve = inlineChildBaselineFace, .position_local_ascii = inlineChildBaselineShape };
@@ -13395,4 +13532,22 @@ test "atomic child style baseline insets text and boxes inside a bordered fixed 
     receipt = .{};
     try std.testing.expectError(error.UnsupportedDisplay, buildWithPreferences(a, start ++ "#run{height:20px}" ++ end, body_fixture_options, prefs, null, &receipt, &frame));
     try std.testing.expectEqualDeep(previous, frame.result);
+}
+
+
+test "explicit zero horizontal margin shorthand preserves atomic inline flow" {
+    const css = "<!doctype html><html><head><style>html,body{margin:0}" ++
+        "#run{width:70px;line-height:20px;font-family:'Atomic Fixture';font-size:12px}" ++
+        "span{display:inline-block;width:28px;height:18px;background:red}";
+    const body = "</style></head><body><div id=run><span></span> <span></span></div></body></html>";
+    var receipt: Certification = .{};
+    var frame: Frame = .{};
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture, .text_metrics = atomic_inline_test_provider };
+    try buildWithPreferences(a, css ++ "#run{margin:3px 0}" ++ body, body_fixture_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
+    try std.testing.expectEqual(layout.Rect{ .x = 0, .y = 3, .width = 70, .height = 25 }, frame.boxes[0].geometry.rect);
+    const prior = frame.result;
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedDisplay, buildWithPreferences(a, css ++ "#run{margin:3px 1px}" ++ body, body_fixture_options, prefs, null, &receipt, &frame));
+    try std.testing.expectEqualDeep(prior, frame.result);
 }

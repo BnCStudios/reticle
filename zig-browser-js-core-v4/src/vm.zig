@@ -110,6 +110,7 @@ pub const CallableRef = struct {
     const static_native_base: u16 = 0xe500;
     const symbol_native_base: u16 = 0xe600;
     const parser_dom_native_base: u16 = 0xe700;
+    const iterator_native_base: u16 = 0xe800;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -310,6 +311,13 @@ const CollectionCursor = struct {
     serial: u64 = 0,
     finished: bool = false,
 };
+
+const ArrayIteration = enum { keys, values, entries };
+const ArrayCursor = struct {
+    source: ?heap.Ref,
+    kind: ArrayIteration,
+    index: u64 = 0,
+};
 const collection_capacity = 64;
 const CollectionEntry = struct { owner: heap.Ref, serial: u64, key: Value, value: Value };
 const CollectionState = struct {
@@ -373,6 +381,11 @@ pub const State = struct {
     collection_prototypes: [@typeInfo(CollectionKind).@"enum".field_names.len]?heap.Ref = @splat(null),
     collection_iterator_prototypes: [2]?heap.Ref = @splat(null),
     collection_iterators: [heap.max_objects]?CollectionCursor = @splat(null),
+    array_iterator_prototype: ?heap.Ref = null,
+    array_iterators: [heap.max_objects]?ArrayCursor = @splat(null),
+    array_iterator_next_fn: ?heap.Ref = null,
+    iterator_identity_fn: ?heap.Ref = null,
+    iterator_prototype: ?heap.Ref = null,
     collection_function_properties: [@typeInfo(CollectionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     collections: [heap.max_objects]?CollectionState = @splat(null),
     collection_entries: [collection_capacity]?CollectionEntry = @splat(null),
@@ -2786,10 +2799,24 @@ const Parser = struct {
             try self.charge(true);
             return self.stringIntrinsic(native, receiver, args);
         }
+        if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |native| {
+            try self.charge(true);
+            return self.iteratorIntrinsic(native, receiver);
+        }
         if (ref.methodAs(ArrayMember, CallableRef.array_native_base)) |native| {
             try self.charge(true);
             if ((native == .sort or native == .toSorted) and args.len != 0 and
                 args[0] != .undefined and args[0] != .callable) return self.raiseNative(.TypeError);
+            if (native == .keys or native == .values or native == .entries) {
+                if (receiver == .undefined or receiver == .null) return self.raiseNative(.TypeError);
+                const source = try self.ordinaryDescriptorTarget(try self.makeBox(.Object, &.{receiver}));
+                return self.makeArrayIterator(source, switch (native) {
+                    .keys => .keys,
+                    .values => .values,
+                    .entries => .entries,
+                    else => unreachable,
+                });
+            }
             return self.arrayMember(try self.arrayReceiver(receiver), native, args);
         }
         if (ref.methodAs(ReflectOperation, CallableRef.reflect_native_base)) |operation| {
@@ -3915,6 +3942,11 @@ const Parser = struct {
         if (self.tok.kind != .name) return error.UnsupportedSyntax;
         const name = (try self.advance()).bytes;
         if (self.tok.kind == .optional_dot) return error.InvalidSyntax;
+        const starts_member = self.tok.kind == .dot or self.tok.kind == .lbracket;
+        if (starts_member and (!active or self.findBinding(name) != null or self.declarations.findFunction(name) != null or
+            std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object"))) {
+            return self.constructMember(name, active);
+        }
         if (try self.nativeConstructorMember(name, active)) |target| {
             if (self.tok.kind == .optional_dot) return error.InvalidSyntax;
             if (self.tok.kind == .dot or self.tok.kind == .lbracket) return error.UnsupportedSyntax;
@@ -3955,6 +3987,37 @@ const Parser = struct {
         if (is_array) return self.makeArray(args, true);
         if (box_kind) |kind| return self.makeBox(kind, args);
         return self.makeError(class.?, args);
+    }
+
+    /// A bounded MemberExpression base: ordinary identifier bindings and the
+    /// two materialized native constructors. Resolve keys/accessors left to
+    /// right, then evaluate arguments, then check IsConstructor.
+    fn constructMember(self: *Parser, name: []const u8, active: bool) Error!Value {
+        var target: Value = if (active) blk: {
+            if (self.findBinding(name)) |i| break :blk try self.bindingValue(i);
+            if (self.declarations.findFunction(name)) |fun| break :blk .{ .callable = try self.closure(fun, true) };
+            if (std.mem.eql(u8, name, "Array")) break :blk intrinsicObject(.Array);
+            if (std.mem.eql(u8, name, "Object")) break :blk intrinsicObject(.Object);
+            return error.UnsupportedSyntax;
+        } else .undefined;
+        while (self.tok.kind == .dot or self.tok.kind == .lbracket) {
+            const member = try self.nextPropertyKey(active);
+            if (!active) continue;
+            if (target == .undefined or target == .null) return self.raiseNative(.TypeError);
+            const owner = try self.ordinaryDescriptorTarget(try self.makeBox(.Object, &.{target}));
+            target = try self.propertyGet(.{ .object = owner, .key = member, .primitive_receiver = if (target != .object) target else null });
+        }
+        if (self.tok.kind == .optional_dot) return error.InvalidSyntax;
+        var storage: [max_args]Value = undefined;
+        const args = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
+        if (!active) return .undefined;
+        if (target != .callable or nonConstructibleIntrinsic(target.callable)) return self.raiseNative(.TypeError);
+        if (target.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |ctor| switch (ctor) {
+            .Object => return self.makeBox(.Object, args),
+            .Array => return self.makeArray(args, true),
+            else => unreachable,
+        };
+        return self.instantiateCallable(target.callable, args, target.callable);
     }
 
     fn collectionIntrinsic(op: CollectionOp) Value {
@@ -4182,6 +4245,86 @@ const Parser = struct {
         return .{ .object = result };
     }
 
+    const IteratorIntrinsic = enum {
+        next,
+        identity,
+        fn name(op: IteratorIntrinsic) []const u8 {
+            return switch (op) { .next => "next", .identity => "[Symbol.iterator]" };
+        }
+    };
+
+    fn iteratorCallable(op: IteratorIntrinsic) Value {
+        return .{ .callable = CallableRef.method(IteratorIntrinsic, op, CallableRef.iterator_native_base) };
+    }
+
+    fn iteratorPrototype(self: *Parser) Error!heap.Ref {
+        if (self.state.iterator_prototype) |known| return known;
+        const ref = try self.state.objects.create(.ordinary);
+        try self.state.objects.seedIntrinsic(ref, .{ .symbol = @backingInt(SymbolName.iterator) }, iteratorCallable(.identity));
+        self.state.iterator_prototype = ref;
+        return ref;
+    }
+
+    fn arrayIteratorPrototype(self: *Parser) Error!heap.Ref {
+        if (self.state.array_iterator_prototype) |known| return known;
+        const proto = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(proto, .{ .object = try self.iteratorPrototype() });
+        try self.applyOwnDescriptor(proto, .{ .symbol = @backingInt(SymbolName.toStringTag) }, .{
+            .value = .{ .string = try String.init("Array Iterator") }, .configurable = true,
+        });
+        try self.state.objects.seedIntrinsic(proto, try heap.Key.fromAscii("next"), iteratorCallable(.next));
+        self.state.array_iterator_prototype = proto;
+        return proto;
+    }
+
+    fn makeArrayIterator(self: *Parser, source: heap.Ref, kind: ArrayIteration) Error!Value {
+        const proto = try self.arrayIteratorPrototype();
+        const iterator = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(iterator, .{ .object = proto });
+        self.state.array_iterators[iterator.slot] = .{ .source = source, .kind = kind };
+        return .{ .object = iterator };
+    }
+
+    fn arrayIterationIndexKey(index: u64) Error!heap.Key {
+        if (index < std.math.maxInt(u32)) return .{ .index = @intCast(index) };
+        var name: [16]u8 = undefined;
+        return heap.Key.fromAscii(std.fmt.bufPrint(&name, "{d}", .{index}) catch unreachable);
+    }
+
+    fn arrayIteratorStep(self: *Parser, cursor: *ArrayCursor) Error!?Value {
+        const owner = cursor.source orelse return null;
+        // Capture the upcoming index before observing the (possibly accessor)
+        // length. Advancing before Get(index) preserves effects of a throwing
+        // indexed getter, and exhaustion permanently releases the source.
+        const index = cursor.index;
+        const length = try self.arrayLikeLength(owner);
+        if (@as(f64, @floatFromInt(index)) >= length) {
+            cursor.source = null;
+            return null;
+        }
+        cursor.index = index + 1;
+        const index_value: Value = .{ .number = @floatFromInt(index) };
+        if (cursor.kind == .keys) return index_value;
+        const value = try self.propertyGet(.{ .object = owner, .key = try arrayIterationIndexKey(index) });
+        return if (cursor.kind == .values) value else try self.makeArray(&.{ index_value, value }, false);
+    }
+
+    fn iteratorIntrinsic(self: *Parser, op: IteratorIntrinsic, receiver: Value) Error!Value {
+        switch (op) {
+            .identity => return receiver,
+            .next => {
+                if (receiver != .object) return self.raiseNative(.TypeError);
+                const slot = &self.state.array_iterators[receiver.object.slot];
+                if (slot.* == null) return self.raiseNative(.TypeError);
+                const next = try self.arrayIteratorStep(&slot.*.?);
+                const result = try self.state.objects.create(.ordinary);
+                try self.putOwn(result, try heap.Key.fromAscii("value"), next orelse .undefined);
+                try self.putOwn(result, try heap.Key.fromAscii("done"), .{ .boolean = next == null });
+                return .{ .object = result };
+            },
+        }
+    }
+
     const SetRecord = struct {
         object: Value,
         size: f64,
@@ -4246,6 +4389,9 @@ const Parser = struct {
         try self.charge(true);
         const receiver = record.iterator.object;
         if (record.next != .callable) return self.raiseNativeException(.TypeError);
+        if (self.state.array_iterators[receiver.slot] != null and
+            record.next.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .next)
+            return self.arrayIteratorStep(&self.state.array_iterators[receiver.slot].?);
         if (self.state.collection_iterators[receiver.slot]) |native| {
             const brand = self.state.collections[native.owner.slot].?.brand;
             const op: CollectionOp = if (brand == .Set) .setIteratorNext else .mapIteratorNext;
@@ -5265,7 +5411,7 @@ const Parser = struct {
 
     fn objectBaseString(self: *Parser, receiver: Value) Error!Value {
         var result = try String.init("[object ");
-        const tagged: Value = if (self.state.symbol_prototype != null or receiver == .symbol or
+        const tagged: Value = if (self.state.symbol_prototype != null or receiver == .symbol or self.state.array_iterator_prototype != null or
             self.state.collection_prototypes[2] != null or self.state.collection_prototypes[3] != null)
         blk: {
             const owner = switch (receiver) {
@@ -5367,6 +5513,7 @@ const Parser = struct {
             inline for (@typeInfo(ArrayMember).@"enum".field_names) |member| {
                 try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(member), intrinsicArray(@field(ArrayMember, member)));
             }
+            try self.state.objects.seedIntrinsic(ref, .{ .symbol = @backingInt(SymbolName.iterator) }, intrinsicArray(.values));
             self.state.array_prototype = ref;
             return ref;
         }
@@ -5500,6 +5647,9 @@ const Parser = struct {
     }
 
     fn standardMember(self: *Parser, p: Property) Error!?Value {
+        if (p.key == .symbol and p.key.symbol == @backingInt(SymbolName.iterator) and self.state.array_prototype == null and
+            (try self.actualPrototypeRoots(p.object)).array)
+            return intrinsicArray(.values);
         if (p.key != .name) return null;
         const name = p.key.name.slice();
         const roots = try self.actualPrototypeRoots(p.object);
@@ -5926,6 +6076,7 @@ const Parser = struct {
     fn nonConstructibleIntrinsic(ref: CallableRef) bool {
         return ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
             ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
+            ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != null or
             ref.methodAs(StringMember, CallableRef.string_native_base) != null or
             ref.methodAs(ArrayMember, CallableRef.array_native_base) != null or
             ref.methodAs(MathMember, CallableRef.math_native_base) != null or
@@ -5953,6 +6104,11 @@ const Parser = struct {
     }
 
     fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
+        if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op|
+            return try self.nativeFunctionProperties(switch (op) {
+                .next => &self.state.array_iterator_next_fn,
+                .identity => &self.state.iterator_identity_fn,
+            }, op.name(), 0);
         if (ref.methodAs(SymbolOp, CallableRef.symbol_native_base)) |op| return try self.symbolProperties(op);
         if (ref.methodAs(StaticBuiltin, CallableRef.static_native_base)) |method|
             return try self.nativeFunctionProperties(&self.state.static_functions[@backingInt(method)], method.name(), method.arity());
@@ -7182,6 +7338,9 @@ const Parser = struct {
         toSorted,
         flat,
         flatMap,
+        keys,
+        values,
+        entries,
     };
 
     fn arrayInteger(self: *Parser, value: Value) Error!f64 {
@@ -7263,6 +7422,9 @@ const Parser = struct {
 
     fn arrayMember(self: *Parser, receiver: heap.Ref, method: ArrayMember, args: []const Value) Error!Value {
         const objects = &self.state.objects;
+        if (method == .keys or method == .values or method == .entries) return self.makeArrayIterator(receiver, switch (method) {
+            .keys => .keys, .values => .values, .entries => .entries, else => unreachable,
+        });
         const is_array = try objects.kind(receiver) == .array;
         const generic_mutation = if (!is_array) true else switch (method) {
             .push, .pop, .shift, .unshift, .reverse, .fill, .copyWithin, .sort, .splice => !try objects.plainArrayMutation(receiver) or !try self.plainIndexedPrototype(receiver) or arrayMutationMayChangeDescriptors(method, args),
@@ -7299,6 +7461,7 @@ const Parser = struct {
         const first: Value = if (args.len > 0) args[0] else .undefined;
         const second: Value = if (args.len > 1) args[1] else .undefined;
         switch (method) {
+            .keys, .values, .entries => unreachable,
             .splice, .toSpliced => return self.arraySplice(receiver, method == .toSpliced, generic_mutation, length, args),
             .toReversed, .with => return self.arrayDenseCopy(receiver, method, length, first, second),
             .sort, .toSorted => return self.arraySort(receiver, method == .toSorted, generic_mutation, length, first),
@@ -7790,7 +7953,7 @@ const Parser = struct {
 
     fn arrayMethodLength(method: ArrayMember) f64 {
         return switch (method) {
-            .pop, .shift, .reverse, .toString, .toReversed, .flat => 0,
+            .pop, .shift, .reverse, .toString, .toReversed, .flat, .keys, .values, .entries => 0,
             .slice, .copyWithin, .splice, .toSpliced, .with => 2,
             else => 1,
         };
@@ -8123,6 +8286,11 @@ const Parser = struct {
                         } else if (std.mem.eql(u8, key.name.slice(), "prototype")) {
                             receiver = .undefined;
                         } else return error.UnsupportedSyntax;
+                        continue;
+                    }
+                    if (receiver.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != null) {
+                        const owner = (try self.reflectFunctionProperties(receiver.callable)).?;
+                        receiver = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = receiver });
                         continue;
                     }
                     if (receiver.callable.methodAs(ArrayMember, CallableRef.array_native_base)) |native| {
@@ -11996,4 +12164,67 @@ test "legacy accessor validation precedes key coercion and definition respects i
         \\errors===3&&coercions===1&&frozen.x===3;
     , null);
     try std.testing.expect(v.boolean);
+}
+
+test "array cursor uses live array-like length, Get and final exhaustion" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const source={length:3,0:'a',get 1(){throw 8;}};
+        \\const values=Array.prototype.values.call(source);
+        \\const keys=Array.prototype.keys.call(source);
+        \\const first=values.next().value==='a';
+        \\let abrupt=false;
+        \\try {values.next();}catch(e){abrupt=e===8;}
+        \\const missing=values.next();
+        \\const ended=values.next();
+        \\source[3]='new';source.length=4;
+        \\first&&abrupt&&!missing.done&&missing.value===undefined&&ended.done&&values.next().done&&
+        \\keys.next().value===0&&keys.next().value===1&&keys.next().value===2&&keys.next().value===3;
+    , null);
+    try std.testing.expect(result.boolean);
+}
+
+test "array iterator prototype and alias are actual owned intrinsic identities" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const values=Array.prototype.values;
+        \\const i=[1][Symbol.iterator]();
+        \\const p=Object.getPrototypeOf(i);
+        \\const d=Object.getOwnPropertyDescriptor(p,Symbol.toStringTag);
+        \\let rejected=false;
+        \\try{p.next.call(Object.create(p));}catch(e){rejected=e instanceof TypeError;}
+        \\values===Array.prototype[Symbol.iterator]&&i[Symbol.iterator]()===i&&
+        \\Object.getPrototypeOf([].entries())===p&&Object.getPrototypeOf([].keys())===p&&
+        \\Object.prototype.toString.call(i)==='[object Array Iterator]'&&d.value==='Array Iterator'&&
+        \\!d.writable&&!d.enumerable&&d.configurable&&rejected;
+    , null);
+    try std.testing.expect(result.boolean);
+}
+
+test "constructor members evaluate keys, accessors and arguments before construction" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const effects=[];
+        \\function Build(n){this.n=n;}
+        \\const holder={get type(){effects.push('get');return Build;}};
+        \\const key={toString(){effects.push('key');return 'type';}};
+        \\function arg(){effects.push('arg');return 7;}
+        \\const created=new holder[key](arg());
+        \\let rejected=false;
+        \\try{new Array.prototype[Symbol.iterator](arg());}catch(e){rejected=e instanceof TypeError;}
+        \\created.n===7&&rejected&&effects.join()==='key,get,arg,arg';
+    , null);
+    try std.testing.expect(result.boolean);
+}
+
+test "ordinary iterable consumers share native array iterator position" {
+    var state: State = .{};
+    const result = try state.run(
+        \\const cursor=[9,8,7].values();
+        \\const first=cursor.next().value;
+        \\const groups=Object.groupBy(cursor,x=>x%2);
+        \\const shifted=Array.from([4,5].entries(),p=>p[0]+p[1]);
+        \\first===9&&groups[0][0]===8&&groups[1][0]===7&&cursor.next().done&&shifted.join()==='4,6';
+    , null);
+    try std.testing.expect(result.boolean);
 }

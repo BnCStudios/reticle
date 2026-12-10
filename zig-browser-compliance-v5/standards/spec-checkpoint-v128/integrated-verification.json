@@ -1,0 +1,24 @@
+{
+  "renderer_sha256": "430a8af5fe5cca2e9f00f397582a6c30c9251bf980d3f6c3ad70189996d164e2",
+  "historical_unchanged": 2067,
+  "retention_sha256": "67327c7ff12c4f56aab71ddaba5d36b6e4e783c1fb9a63f3de1728493bd5e1f2",
+  "release_safe_units": {
+    "cascade": 316,
+    "intake": 300,
+    "layout": 98
+  },
+  "full_inventory": {
+    "css": [
+      2889,
+      40514
+    ],
+    "js": [
+      8987,
+      53832
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ]
+  }
+}

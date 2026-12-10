@@ -1,0 +1,364 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "scope": "authored linked offline controls, not native Dashboard",
+  "cases": {
+    "pair normal order": [
+      {
+        "offset_y": 0,
+        "geometry": {
+          "y": 0,
+          "h": 188,
+          "sticky": [
+            0,
+            40,
+            120,
+            12
+          ],
+          "fixed": [
+            0,
+            188,
+            120,
+            0
+          ],
+          "stickyColor": "rgb(165, 42, 42)",
+          "hover": 0
+        },
+        "chromium_rgb": "8d023b8e631cefc5cdaff39892a63bfa920a5b0a8e31d1e89dcc70c4036194d6",
+        "native_rgb": "8d023b8e631cefc5cdaff39892a63bfa920a5b0a8e31d1e89dcc70c4036194d6"
+      },
+      {
+        "offset_y": 55,
+        "geometry": {
+          "y": 55,
+          "h": 188,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            0,
+            133,
+            120,
+            0
+          ],
+          "stickyColor": "rgb(165, 42, 42)",
+          "hover": 0
+        },
+        "chromium_rgb": "c0011cc5384d6ea282bd2a375d9fcfe8ed0559510d1be03d11b896ca5e502031",
+        "native_rgb": "c0011cc5384d6ea282bd2a375d9fcfe8ed0559510d1be03d11b896ca5e502031"
+      },
+      {
+        "offset_y": 128,
+        "geometry": {
+          "y": 128,
+          "h": 188,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            0,
+            60,
+            120,
+            0
+          ],
+          "stickyColor": "rgb(165, 42, 42)",
+          "hover": 0
+        },
+        "chromium_rgb": "c0011cc5384d6ea282bd2a375d9fcfe8ed0559510d1be03d11b896ca5e502031",
+        "native_rgb": "c0011cc5384d6ea282bd2a375d9fcfe8ed0559510d1be03d11b896ca5e502031"
+      }
+    ],
+    "pair reversed changes cascade": [
+      {
+        "offset_y": 0,
+        "geometry": {
+          "y": 0,
+          "h": 187,
+          "sticky": [
+            0,
+            40,
+            120,
+            12
+          ],
+          "fixed": [
+            0,
+            187,
+            120,
+            0
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee",
+        "native_rgb": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee"
+      },
+      {
+        "offset_y": 55,
+        "geometry": {
+          "y": 55,
+          "h": 187,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            0,
+            132,
+            120,
+            0
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "4fca76c5b1c673b19da0b33d9dfc298de91505fe57884e87014bea4d70388ef1",
+        "native_rgb": "4fca76c5b1c673b19da0b33d9dfc298de91505fe57884e87014bea4d70388ef1"
+      },
+      {
+        "offset_y": 127,
+        "geometry": {
+          "y": 127,
+          "h": 187,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            0,
+            60,
+            120,
+            0
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "4fca76c5b1c673b19da0b33d9dfc298de91505fe57884e87014bea4d70388ef1",
+        "native_rgb": "4fca76c5b1c673b19da0b33d9dfc298de91505fe57884e87014bea4d70388ef1"
+      }
+    ],
+    "fixed visible at fractional max": [
+      {
+        "offset_y": 0,
+        "geometry": {
+          "y": 0,
+          "h": 188,
+          "sticky": [
+            0,
+            40,
+            120,
+            12
+          ],
+          "fixed": [
+            106,
+            49,
+            10,
+            8
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "ad9bc8ce1ffb513a63471c963382012c1905d31ff63b3305796c8dc71bd6ee1d",
+        "native_rgb": "ad9bc8ce1ffb513a63471c963382012c1905d31ff63b3305796c8dc71bd6ee1d"
+      },
+      {
+        "offset_y": 55,
+        "geometry": {
+          "y": 55,
+          "h": 188,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            106,
+            49,
+            10,
+            8
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "22b35043d2dfda0428cfa158d72d65a0c13062aa4a70bcc36a03ae1c77a3ff56",
+        "native_rgb": "22b35043d2dfda0428cfa158d72d65a0c13062aa4a70bcc36a03ae1c77a3ff56"
+      },
+      {
+        "offset_y": 128,
+        "geometry": {
+          "y": 128,
+          "h": 188,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            106,
+            49,
+            10,
+            8
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "b6a8188ba53ec989e2e0873ec3032ed88dbca9a5abac6ad796e5cf699444f541",
+        "native_rgb": "b6a8188ba53ec989e2e0873ec3032ed88dbca9a5abac6ad796e5cf699444f541"
+      }
+    ],
+    "fixed offscreen does not extend root": [
+      {
+        "offset_y": 0,
+        "geometry": {
+          "y": 0,
+          "h": 187,
+          "sticky": [
+            0,
+            40,
+            120,
+            12
+          ],
+          "fixed": [
+            15,
+            200,
+            10,
+            8
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee",
+        "native_rgb": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee"
+      },
+      {
+        "offset_y": 55,
+        "geometry": {
+          "y": 55,
+          "h": 187,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            15,
+            200,
+            10,
+            8
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "4fca76c5b1c673b19da0b33d9dfc298de91505fe57884e87014bea4d70388ef1",
+        "native_rgb": "4fca76c5b1c673b19da0b33d9dfc298de91505fe57884e87014bea4d70388ef1"
+      },
+      {
+        "offset_y": 127,
+        "geometry": {
+          "y": 127,
+          "h": 187,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            15,
+            200,
+            10,
+            8
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "4fca76c5b1c673b19da0b33d9dfc298de91505fe57884e87014bea4d70388ef1",
+        "native_rgb": "4fca76c5b1c673b19da0b33d9dfc298de91505fe57884e87014bea4d70388ef1"
+      }
+    ],
+    "absolute contrast extends root": [
+      {
+        "offset_y": 0,
+        "geometry": {
+          "y": 0,
+          "h": 208,
+          "sticky": [
+            0,
+            40,
+            120,
+            12
+          ],
+          "fixed": [
+            15,
+            200,
+            10,
+            8
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee"
+      },
+      {
+        "offset_y": 55,
+        "geometry": {
+          "y": 55,
+          "h": 208,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            15,
+            145,
+            10,
+            8
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "4fca76c5b1c673b19da0b33d9dfc298de91505fe57884e87014bea4d70388ef1"
+      },
+      {
+        "offset_y": 148,
+        "geometry": {
+          "y": 148,
+          "h": 208,
+          "sticky": [
+            0,
+            0,
+            120,
+            12
+          ],
+          "fixed": [
+            15,
+            52,
+            10,
+            8
+          ],
+          "stickyColor": "rgb(255, 0, 0)",
+          "hover": 0
+        },
+        "chromium_rgb": "29838a148062387b47c6276fc7175256e95b63f5f807ddd42743ae7dca0702a7"
+      }
+    ]
+  },
+  "checked_native_negatives": [
+    "document pin",
+    "first stylesheet pin",
+    "second stylesheet pin",
+    "second response changed"
+  ]
+}

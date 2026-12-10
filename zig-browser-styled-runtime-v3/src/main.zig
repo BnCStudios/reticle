@@ -35,6 +35,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     if (args.len < 2 or args[1].len == 0) return error.InvalidPort;
     if (std.mem.eql(u8, args[1], "scroll-fixture")) return @import("scroll_fixture.zig").run(init, args[2..]);
     if (std.mem.eql(u8, args[1], "linked-scroll-fixture")) return @import("linked_scroll_fixture.zig").run(init, args[2..]);
+    if (std.mem.eql(u8, args[1], "linked-scroll-pair")) return @import("linked_scroll_pair.zig").run(init, args[2..]);
     var options = paint.default_options;
     var saw_viewport = false;
     var saw_scroll = false;

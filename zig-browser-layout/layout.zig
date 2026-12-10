@@ -201,6 +201,9 @@ pub const FaceMetrics = struct {
     ordinary_single_line_ink: ?struct { above: u32, below: u32 } = null,
     /// Outward right edge of the exact verified positioned glyph run.
     clipped_run_right_ink_64: ?u32 = null,
+    /// Whole shaped run, not isolated nominal advances. Left edge is
+    /// proved nonnegative by the producer before it sets this witness.
+    positioned_inline_ink: ?struct { above: u32, below: u32, right: u32 } = null,
     /// Zero marks an unavailable glyph, not a usable zero advance.
     advances_64: [ascii_printable_count]u32,
     unicode: [max_unicode_glyphs]UnicodeGlyph = undefined,
@@ -276,6 +279,9 @@ pub const TextMetrics = struct {
     /// A paragraph's final line and the line before a forced break.
     /// Null means auto: inherit text-align except justify, which becomes left.
     alignment_last: ?Align = null,
+    /// Restricted stock line baseline relative to the line box. Derived
+    /// from the same witnessed shaping/profile as the published pens.
+    calibrated_baseline_64: ?u32 = null,
 
     fn valid(self: *const TextMetrics) bool {
         return self.face.face_id != 0 and std.math.isFinite(self.font_px) and self.font_px > 0 and
@@ -285,6 +291,7 @@ pub const TextMetrics = struct {
             self.face.ascent_64 <= max_metric * subpixels_per_px and
             self.face.descent_64 <= max_metric * subpixels_per_px and
             self.face.ascent_64 + self.face.descent_64 != 0 and
+            (if (self.calibrated_baseline_64) |y| self.trim == null and y <= self.advanceY() else true) and
             (if (self.trim) |t| t.extents(self.face, self.advanceY()) != null else true);
     }
 
@@ -315,6 +322,7 @@ pub const TextMetrics = struct {
     }
 
     fn baseline(self: *const TextMetrics, top_64: u32) i64 {
+        if (self.calibrated_baseline_64) |y| return @as(i64, top_64) + y;
         const ink_height = self.face.ascent_64 + self.face.descent_64;
         const leading = @as(i64, self.advanceY()) - ink_height;
         return @as(i64, top_64) + self.face.ascent_64 + @divFloor(leading, 2);

@@ -131,6 +131,16 @@ pub fn scrollFixtureFrame(allocator: std.mem.Allocator, source: []const u8, opti
 /// bytes. The managed host owns the provenance and supplies no focus/hover
 /// projection. Range is derived first at zero from measured normal flow.
 pub fn linkedProgrammaticFixture(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, loader: StylesheetLoader, output: *std.Io.Writer) !u32 {
+    return linkedProgrammaticObserved(allocator, source, options, loader, null, output);
+}
+
+pub const LinkedPhaseObserver = struct {
+    ctx: *anyopaque,
+    before_repeat: *const fn (*anyopaque) anyerror!void,
+    before_publish: *const fn (*anyopaque) anyerror!void,
+};
+
+pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, loader: StylesheetLoader, observer: ?LinkedPhaseObserver, output: *std.Io.Writer) !u32 {
     const extent = @import("root_scroll_extent.zig");
     const page = try allocator.create(intake.Frame);
     defer allocator.destroy(page);
@@ -170,12 +180,19 @@ pub fn linkedProgrammaticFixture(allocator: std.mem.Allocator, source: []const u
             .x1 = (@as(i64, r.x) + r.width) * unit,
             .y1 = @as(i64, used.y_64) + used.height_64,
         };
-        if (bounds.y1 > flow_end) return error.UnsupportedScrollFixture;
-        try measured.add(.{ .root_propagated = bounds });
+        if (box.programmatic_viewport_fixed) {
+            if (bounds.x0 < 0 or bounds.x1 > @as(i64, options.width) * unit)
+                return error.UnsupportedScrollFixture;
+            try measured.add(.{ .viewport_fixed = bounds });
+        } else {
+            if (bounds.y1 > flow_end) return error.UnsupportedScrollFixture;
+            try measured.add(.{ .root_propagated = bounds });
+        }
     }
     const range = try measured.finishPinnedDpr1();
     _ = try range.exactOffset(options.scroll_y);
     if (options.scroll_y != 0) {
+        if (observer) |r| try r.before_repeat(r.ctx);
         page.* = .{};
         receipt = .{};
         try intake.buildWithPreferences(allocator, source, options, prefs, loader, &receipt, page);
@@ -186,6 +203,7 @@ pub fn linkedProgrammaticFixture(allocator: std.mem.Allocator, source: []const u
             final_used.height_64 != flow_end or final_flow != flow_end or page.result.lines_written != 0 or page.backdrop != null)
             return error.UnsupportedScrollFixture;
     }
+    if (observer) |r| try r.before_publish(r.ctx);
     if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
     page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
     try paintPreparedFrame(allocator, page, options, null, null, null, output);

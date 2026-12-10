@@ -1104,6 +1104,7 @@ pub const Program = struct {
     font_zero: ?FontZeroMeasure = null,
     color_scheme_options: ColorScheme.Options = .{},
     compact_variables: bool = false,
+    sparse_invalid_registration_defaults: bool = false,
     registrations: []const RegisteredProperties.Registration = &.{},
     offline_images: ?StaticBackground.OfflineImages = null,
     initial_keyframes: ?InitialKeyframeSampler = null,
@@ -1299,7 +1300,7 @@ pub const Program = struct {
         else
             try vars.Resolver.init(parent.custom);
         defer if (self.compact_variables) resolver.deinitCompact(scratch_allocator);
-        try resolver.applyRegistrations(self.registrations);
+        try resolver.applyRegistrationsFor(self.registrations, self.sparse_invalid_registration_defaults);
         var local = self.registrations.len != 0;
         for (self.ruleView()[0..self.count], 0..) |rule, ordinal| {
             var best: ?u32 = null;
@@ -6412,6 +6413,7 @@ pub fn parseExactInitialArchiveCapture(source: []const u8, program: *Program, ar
     if (!profile.isTimelineFreeArchive() or source.len > max_linked_source) return error.SourceLimit;
     try measured.validate();
     try parseCaptureWithCapacity(source, program, arena, marks, profile, measured, true);
+    program.sparse_invalid_registration_defaults = true;
 }
 
 fn parseCaptureWithBudget(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: bool) (ParseError || error{OutOfMemory})!void {
@@ -6453,6 +6455,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.font_zero = null;
     program.color_scheme_options = .{};
     program.compact_variables = compact_arena != null;
+    program.sparse_invalid_registration_defaults = false;
     program.layer_aware = marks != null;
     program.captured = captured;
     program.registrations = &.{};

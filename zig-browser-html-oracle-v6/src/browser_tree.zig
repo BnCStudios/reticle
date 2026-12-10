@@ -269,27 +269,75 @@ const ParserScriptKind = enum { classic_inline, inert_data };
 
 /// Narrow, offline subset of HTML's script preparation type check. Types
 /// are matched as ASCII-case-insensitive tokens after HTML space trimming;
-/// a MIME parameter suffix is not stripped. Unknown types, module-like
-/// kinds and loading/configuration attributes fail closed.
+/// a MIME parameter suffix is not stripped for JavaScript matching. Valid
+/// media-typed data retains raw text without a callback. Unknown non-MIME
+/// tokens, module-like kinds and loading/configuration attributes fail closed.
 fn parserScriptKind(attributes: []const Attribute) !ParserScriptKind {
-    if (attributes.len == 0) return .classic_inline;
-    if (attributes.len != 1 or attributes[0].namespace != null or !eq(attributes[0].name, "type"))
-        return error.UnsupportedParserScriptAttributes;
-    const raw = attributes[0].value;
+    var explicit_type: ?[]const u8 = null;
+    var language: ?[]const u8 = null;
+    var source_present = false;
+    for (attributes) |attr| {
+        if (attr.namespace != null) return error.UnsupportedParserScriptAttributes;
+        if (eq(attr.name, "type")) {
+            explicit_type = attr.value;
+        } else if (eq(attr.name, "language")) {
+            language = attr.value;
+        } else if (eq(attr.name, "src")) {
+            source_present = true;
+        } else if (!eq(attr.name, "id") and !eq(attr.name, "class")) {
+            return error.UnsupportedParserScriptAttributes;
+        }
+    }
+    const kind = if (explicit_type) |raw| try parserExplicitScriptKind(raw) else parserLanguageKind(language);
+    // Data blocks never initiate a fetch. An active script bearing src,
+    // including an empty src, still needs a loader and must refuse.
+    if (kind == .classic_inline and source_present) return error.UnsupportedParserScriptAttributes;
+    return kind;
+}
+
+fn parserLanguageKind(language: ?[]const u8) ParserScriptKind {
+    const raw = language orelse return .classic_inline;
+    if (raw.len == 0) return .classic_inline;
+    // The legacy language attribute has a virtual text/ prefix, not
+    // the whitespace trimming applied to the explicit type attribute.
+    for (classic_javascript_types) |kind| {
+        if (std.mem.startsWith(u8, kind, "text/") and std.ascii.eqlIgnoreCase(raw, kind["text/".len..]))
+            return .classic_inline;
+    }
+    return .inert_data;
+}
+
+fn parserExplicitScriptKind(raw: []const u8) !ParserScriptKind {
     if (raw.len == 0) return .classic_inline;
     const value = std.mem.trim(u8, raw, "\t\n\x0c\r ");
     // HTML checks for a literally empty type before stripping HTML space.
     if (value.len == 0) return .inert_data;
-    const classics = [_][]const u8{
-        "application/ecmascript", "application/javascript", "application/x-ecmascript",
-        "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
-        "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4",
-        "text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript", "text/x-javascript",
-    };
-    for (classics) |kind| if (std.ascii.eqlIgnoreCase(value, kind)) return .classic_inline;
-    for ([_][]const u8{ "application/json", "application/ld+json", "text/plain" }) |kind|
-        if (std.ascii.eqlIgnoreCase(value, kind)) return .inert_data;
+    for (classic_javascript_types) |kind| if (std.ascii.eqlIgnoreCase(value, kind)) return .classic_inline;
+    if (scriptMimeEssence(value)) return .inert_data;
     return error.UnsupportedParserScriptAttributes;
+}
+
+const classic_javascript_types = [_][]const u8{
+    "application/ecmascript",   "application/javascript", "application/x-ecmascript",
+    "application/x-javascript", "text/ecmascript",        "text/javascript",
+    "text/javascript1.0",       "text/javascript1.1",     "text/javascript1.2",
+    "text/javascript1.3",       "text/javascript1.4",     "text/javascript1.5",
+    "text/jscript",             "text/livescript",        "text/x-ecmascript",
+    "text/x-javascript",
+};
+
+/// A MIME-shaped data block cannot be one of the special keyword modes.
+/// Reject malformed essence rather than guessing unknown future keywords.
+fn scriptMimeEssence(raw: []const u8) bool {
+    const essence = raw[0 .. std.mem.indexOfScalar(u8, raw, ';') orelse raw.len];
+    const slash = std.mem.indexOfScalar(u8, essence, '/') orelse return false;
+    if (slash == 0 or slash + 1 == essence.len) return false;
+    for (essence, 0..) |c, i| {
+        if (i == slash) continue;
+        if (!std.ascii.isAlphanumeric(c) and
+            std.mem.indexOfScalar(u8, "!#$%&'*+-.^_`|~", c) == null) return false;
+    }
+    return true;
 }
 
 const ScriptMode = union(enum) { writes: ParserScriptWriter, tree: ParserTreeExecutor };
@@ -2732,7 +2780,81 @@ test "parser refuses loading or unmodeled script type without invoking host" {
         "<script type=module>ignored</script>",
         "<script type=importmap>{}</script>",
         "<script type=speculationrules>{}</script>",
-        "<script type='text/javascript; charset=utf-8'>ignored</script>",
+        "<script type='future-script-keyword'>ignored</script>",
         "<script type=text/javascript nonce=x>ignored</script>",
     }) |source| try std.testing.expectError(error.UnsupportedParserScriptAttributes, observeDocumentWithParserTree(arena.allocator(), source, .{}, executor));
+}
+
+test "media-typed data blocks never consume the script callback budget" {
+    const Recorder = struct {
+        hits: usize = 0,
+        fn run(ctx: *anyopaque, script: []const u8, _: ScriptTree) !void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            self.hits += 1;
+            try std.testing.expectEqualStrings("actual", script);
+        }
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var r: Recorder = .{};
+    const offline = "<script type='text/javascript; charset=utf-8'>not executed</script>";
+    const source = offline ++ offline ++ offline ++ offline ++ offline ++ offline ++ offline ++ offline ++ offline ++ "<script type=text/x-template><p>template</script>" ++
+        "<script type=application/xml><some/></script><script type=application/ecmascript>actual</script>";
+    const obs = try observeDocumentWithParserTree(arena.allocator(), source, .{}, .{ .ctx = &r, .run = Recorder.run });
+    var bodies: usize = 0;
+    for (obs.rows) |row| {
+        if (row.kind == .text and (eq(row.value, "not executed") or eq(row.value, "<p>template") or eq(row.value, "<some/>")))
+            bodies += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 11), bodies);
+    try std.testing.expectEqual(@as(usize, 1), r.hits);
+}
+
+test "legacy script language uses a virtual text prefix and yields to any explicit type" {
+    const Recorder = struct {
+        hits: usize = 0,
+        fn run(ctx: *anyopaque, script: []const u8, _: ScriptTree) !void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            self.hits += 1;
+            try std.testing.expectEqualStrings("actual", script);
+        }
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var r: Recorder = .{};
+    const source = "<script language=Octopus>inert</script><script language=' jscript '>inert</script>" ++
+        "<script language=jscript type=' '>inert</script><script language=javascript type=application/xml>inert</script>" ++
+        "<script language=JScript>actual</script><script language=Octopus type=''>actual</script>" ++
+        "<script language=javascript1.3>actual</script><script language=''>actual</script>";
+    _ = try observeDocumentWithParserTree(arena.allocator(), source, .{}, .{ .ctx = &r, .run = Recorder.run });
+    try std.testing.expectEqual(@as(usize, 4), r.hits);
+}
+
+test "parser retains script identity and inert src but rejects active external script" {
+    const Recorder = struct {
+        hits: usize = 0,
+        fn run(ctx: *anyopaque, script: []const u8, tree: ScriptTree) !void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            self.hits += 1;
+            try std.testing.expectEqualStrings("actual", script);
+            const identity = tree.getElementById("own") orelse return error.MissingIdentity;
+            try std.testing.expectEqualStrings("known", (try tree.getAttribute(identity, "class")).?);
+            const data = tree.getElementById("data") orelse return error.MissingData;
+            try std.testing.expectEqualStrings("/never.js", (try tree.getAttribute(data, "src")).?);
+        }
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var r: Recorder = .{};
+    const executor: ParserTreeExecutor = .{ .ctx = &r, .run = Recorder.run };
+    const source = "<script id=data type=application/json src=/never.js>preserved</script>" ++
+        "<script id=own class=known type=text/javascript>actual</script>";
+    _ = try observeDocumentWithParserTree(arena.allocator(), source, .{}, executor);
+    try std.testing.expectEqual(@as(usize, 1), r.hits);
+    for ([_][]const u8{
+        "<script id=own src=''>external</script>",
+        "<script type=text/javascript src=/never.js>external</script>",
+        "<script type=application/json onload='no()'>unproved</script>",
+    }) |unsafe| try std.testing.expectError(error.UnsupportedParserScriptAttributes, observeDocumentWithParserTree(arena.allocator(), unsafe, .{}, executor));
+    try std.testing.expectEqual(@as(usize, 1), r.hits);
 }

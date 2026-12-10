@@ -284,15 +284,25 @@ pub const Resolver = struct {
     }
 
     pub fn applyRegistrations(self: *Resolver, regs: []const registered.Registration) Error!void {
+        try self.applyRegistrationsFor(regs, false);
+    }
+
+    pub fn applyRegistrationsFor(self: *Resolver, regs: []const registered.Registration, sparse_invalid_defaults: bool) Error!void {
         self.registrations = regs;
         for (regs) |reg| {
             const items = self.entries();
+            const default = self.defaultValue(reg);
             const i = self.find(reg.name) orelse b: {
+                // An unbacked universal registration with no computed
+                // default represents guaranteed-invalid. Its registration
+                // stays available for a later author declaration; an absent
+                // resolver entry has the same var() substitution behavior.
+                if (sparse_invalid_defaults and reg.syntax == .universal and default == null) continue;
                 if (self.len == items.len) return error.VariableLimit;
                 defer self.len += 1;
                 break :b self.len;
             };
-            items[i] = .{ .name = reg.name, .state = .ready, .value = self.defaultValue(reg) };
+            items[i] = .{ .name = reg.name, .state = .ready, .value = default };
         }
     }
 
@@ -612,4 +622,60 @@ test "finish publishes null for a cycle even when raw tokens remain in scratch" 
         try std.testing.expectEqual(@as(?[]const u8, null), out[0].value);
         try std.testing.expectEqualStrings("blue", out[1].value.?);
     }
+}
+
+test "sparse universal registration defaults preserve reset inheritance and authored fallback" {
+    const a = std.testing.allocator;
+    const regs = [_]registered.Registration{
+        .{ .name = "--absent", .syntax = .universal, .inherits = false, .initial = null },
+        .{ .name = "--reset", .syntax = .universal, .inherits = false, .initial = null },
+        .{ .name = "--follow", .syntax = .universal, .inherits = true, .initial = null },
+        .{ .name = "--normal", .syntax = .length, .inherits = false, .initial = "2px" },
+    };
+    const parent = [_]Property{
+        .{ .name = "--reset", .value = "red" },
+        .{ .name = "--follow", .value = "green" },
+    };
+    var dense = try Resolver.initCompact(&parent, a);
+    defer dense.deinitCompact(a);
+    try dense.applyRegistrations(&regs);
+    var sparse = try Resolver.initCompact(&parent, a);
+    defer sparse.deinitCompact(a);
+    try sparse.applyRegistrationsFor(&regs, true);
+    try std.testing.expectEqual(@as(usize, 4), dense.len);
+    try std.testing.expectEqual(@as(usize, 3), sparse.len);
+    try std.testing.expect(sparse.find("--absent") == null);
+    try std.testing.expect(sparse.find("--reset") != null);
+    try std.testing.expect(sparse.registration("--absent") != null);
+    var x: [max_tokens]u8 = undefined;
+    var y: [max_tokens]u8 = undefined;
+    for ([_][]const u8{ "var(--absent,purple)", "var(--reset,purple)", "var(--follow,purple)", "var(--normal,9px)" }) |ref_value| {
+        try std.testing.expectEqualStrings((try dense.resolve(ref_value, 0, &x)).?, (try sparse.resolve(ref_value, 0, &y)).?);
+    }
+    try std.testing.expectEqualStrings("purple", (try sparse.resolve("var(--reset,purple)", 0, &x)).?);
+    try sparse.put(.{ .name = "--reset", .raw = "inherit" }, 1);
+    try sparse.put(.{ .name = "--absent", .raw = "blue" }, 1);
+    try std.testing.expectEqualStrings("red", (try sparse.resolve("var(--reset,purple)", 0, &x)).?);
+    try std.testing.expectEqualStrings("blue", (try sparse.resolve("var(--absent,purple)", 0, &x)).?);
+    try sparse.put(.{ .name = "--absent", .raw = "initial" }, 2);
+    try std.testing.expectEqualStrings("purple", (try sparse.resolve("var(--absent,purple)", 0, &x)).?);
+}
+
+test "sparse universal registration defaults reserve no slots but do not grow resolver cap" {
+    const a = std.testing.allocator;
+    var names: [max_compact_properties][12]u8 = undefined;
+    var registrations: [48]registered.Registration = undefined;
+    var missing: [48][12]u8 = undefined;
+    for (&registrations, &missing, 0..) |*reg, *name, i| reg.* = .{
+        .name = try std.fmt.bufPrint(name, "--empty{d}", .{i}), .syntax = .universal, .inherits = false, .initial = null,
+    };
+    var sparse = try Resolver.initCompact(&.{}, a);
+    defer sparse.deinitCompact(a);
+    try sparse.applyRegistrationsFor(&registrations, true);
+    try std.testing.expectEqual(@as(usize, 0), sparse.len);
+    for (&names, 0..) |*name, i| try sparse.put(.{ .name = try std.fmt.bufPrint(name, "--p{d}", .{i}), .raw = "5px" }, 1);
+    try std.testing.expectEqual(max_compact_properties, sparse.len);
+    try std.testing.expectError(error.VariableLimit, sparse.put(.{ .name = "--empty0", .raw = "7px" }, 1));
+    var scratch: [max_tokens]u8 = undefined;
+    try std.testing.expectEqualStrings("6px", (try sparse.resolve("var(--empty0,6px)", 0, &scratch)).?);
 }

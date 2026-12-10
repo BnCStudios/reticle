@@ -1,0 +1,173 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "bca20f93d844dfe6a54150c2d6abf708ff77690df654c9726f2fe93fd8bd6e1e",
+  "scope": "Authored offline script classification; no network requests",
+  "iterations": {
+    "1": [
+      {
+        "source_sha256": "30563430406ac7366b29e05fad44f36642840f4f72423f91c136966b0f240afd",
+        "attributes": {
+          "type": "application/xml"
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "d2c48c1cb64130e77208a23cd3cbe8a99c961c5c8eb074643a7230eb5f1fc036",
+        "attributes": {
+          "type": "text/x-template"
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "c4a4f85cedc5aec1cdd637a207cabda0a3a6cd18d27c36a0e1d6ca1ef1f232ed",
+        "attributes": {
+          "type": "text/javascript; charset=utf-8"
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "70a11e9c9689180fb150b4465a0b7334ef6643f767704b339bebf49c52093635",
+        "attributes": {
+          "type": "text/javascript;"
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "0c9626ba1fb859b91b595d007c1ab57162f69a9eeb7ca00acb0db1e0f6e09238",
+        "attributes": {
+          "type": "application/json;charset=UTF-8"
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "da3d3f7a47cfb47440463d72052e1986f3c0f3149e3aefe67ae68f4977ea62d3",
+        "attributes": {
+          "type": " application/ecmascript\t"
+        },
+        "executed": true
+      }
+    ],
+    "2": [
+      {
+        "source_sha256": "4747fed50013500776a5aab8ec20a4964a4a8ccf4c22c8714284ad29911934c7",
+        "attributes": {
+          "language": "jscript"
+        },
+        "executed": true
+      },
+      {
+        "source_sha256": "efae9dc22587cd97aea7d8b4f039127aba9001f55480759a83f2e07173a920c9",
+        "attributes": {
+          "language": "javascript1.3"
+        },
+        "executed": true
+      },
+      {
+        "source_sha256": "f16b29aabeb82c9be8312a55f75a77a296b933fca894cae1f7908dc403b5a230",
+        "attributes": {
+          "language": "octopus"
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "167437d9fdbb195a5a69bc2eae0bf13ab242ca72d9703d88927c3410da8447a0",
+        "attributes": {
+          "language": " javaScript "
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "4d5d8a35f77ca189751c599f076df76cd960e45dcdc7a87937be6d6cb06a1526",
+        "attributes": {
+          "language": ""
+        },
+        "executed": true
+      },
+      {
+        "source_sha256": "0330d22e303861d18383abfe6650032dd5398e0c640176487e5f0f9dc26816e5",
+        "attributes": {
+          "language": " "
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "714265d84f0c963ca7f54a72123f71cb86531fe6b6f8e31ae8f392b4fa46260b",
+        "attributes": {
+          "language": "jscript",
+          "type": " "
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "4dc5e6f9c39777561767587360144c76ff8c8d1d9e844ca15fe13f746032d0b1",
+        "attributes": {
+          "language": "octopus",
+          "type": ""
+        },
+        "executed": true
+      },
+      {
+        "source_sha256": "af5c8bc7cce261f5b10ac5d58d11b5b6159ea7b37efd9f9d5ab2117a30e65802",
+        "attributes": {
+          "language": "octopus",
+          "type": "application/javascript"
+        },
+        "executed": true
+      },
+      {
+        "source_sha256": "491f5ad0f0ebf777e60215f131f703a95429aa95e79efedabb7a0fd51f7318c0",
+        "attributes": {
+          "type": "application/json",
+          "language": "javascript"
+        },
+        "executed": false
+      }
+    ],
+    "3": [
+      {
+        "source_sha256": "c8c12a16ff6e704ba2c849ca9f8cd8d7dc182e6664441ce3d97523c91c690f5a",
+        "attributes": {
+          "id": "own",
+          "class": "known"
+        },
+        "executed": true
+      },
+      {
+        "source_sha256": "84b697ecd6536aeb0fdff526d52f3ebdcb8cc445e754dbc577f8dab891cda085",
+        "attributes": {
+          "id": "own",
+          "class": "known",
+          "type": "text/javascript"
+        },
+        "executed": true
+      },
+      {
+        "source_sha256": "9ec91b9974704c065da82678f980840400f5864f88c081f699843b0abcb3be93",
+        "attributes": {
+          "id": "own",
+          "class": "known",
+          "type": "application/json"
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "6e46795d513a54ec74467574d00a28ee04ea4006b1df06aff007f818620adb76",
+        "attributes": {
+          "id": "own",
+          "class": "known",
+          "type": "application/json",
+          "src": "/never.js"
+        },
+        "executed": false
+      },
+      {
+        "source_sha256": "575c743224247e2cae3d3da2b4fafad49d4088063666d6f767abef1f54544b87",
+        "attributes": {
+          "type": "text/javascript; charset=utf-8",
+          "src": "/never.js"
+        },
+        "executed": false
+      }
+    ]
+  }
+}

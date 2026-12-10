@@ -661,6 +661,32 @@ pub const FontSet = struct {
             .layout_advance_64 = slot.layout_advance_64,
             .draw_pen_65536 = slot.draw_pen_65536,
         };
+        if (req.measure_positioned_inline_ink) {
+            const em: i64 = font.metrics.units_per_em;
+            const size: i64 = @intFromFloat(req.font_px);
+            const denominator = em * 1024;
+            var above: i64 = 0;
+            var below: i64 = 0;
+            var right: i64 = 0;
+            for (proven, slots[0..out.len], req.text) |glyph, slot, byte| {
+                const bounds = (font.outlines.designBounds(glyph) catch return null) orelse {
+                    if (byte != ' ') return null;
+                    continue;
+                };
+                const pen = @as(i64, slot.draw_pen_65536) * em;
+                const min_x = pen + @as(i64, bounds.x_min) * size * 65536;
+                if (min_x < 0) return null;
+                const max_x = pen + @as(i64, bounds.x_max) * size * 65536;
+                right = @max(right, -@divFloor(-max_x, denominator));
+                above = @max(above, -@divFloor(-@as(i64,bounds.y_max)*size*64,em));
+                below = @max(below, -@divFloor(@as(i64,bounds.y_min)*size*64,em));
+            }
+            metrics_for_run.positioned_inline_ink = .{
+                .above = std.math.cast(u32,above) orelse return null,
+                .below = std.math.cast(u32,below) orelse return null,
+                .right = std.math.cast(u32,right) orelse return null,
+            };
+        }
         if (table_run) {
             const scale = req.font_px / @as(f64, @floatFromInt(font.metrics.units_per_em));
             var above: u32 = 0;

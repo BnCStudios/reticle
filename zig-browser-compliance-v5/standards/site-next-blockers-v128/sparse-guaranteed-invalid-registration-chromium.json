@@ -1,0 +1,78 @@
+{
+  "source": "https://tailwindcss.com/docs/installation/using-vite",
+  "source_sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+  "reference_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "scope": "Independent Chromium computed values, fallback, local reset, reset of ancestor, explicit inherit, and registered cycle. No native archive output.",
+  "live": {
+    "blank": {
+      "color": "rgb(128, 0, 128)",
+      "margin": "2px",
+      "properties": {
+        "--absent": "",
+        "--reset": "",
+        "--follow": "green",
+        "--normal": "2px"
+      }
+    },
+    "cleared": {
+      "color": "rgb(128, 0, 128)",
+      "margin": "2px",
+      "properties": {
+        "--absent": "",
+        "--reset": "",
+        "--follow": "green",
+        "--normal": "2px"
+      }
+    },
+    "inherited": {
+      "color": "rgb(0, 128, 0)",
+      "margin": "2px",
+      "properties": {
+        "--absent": "",
+        "--reset": "",
+        "--follow": "green",
+        "--normal": "2px"
+      }
+    },
+    "explicit": {
+      "color": "rgb(255, 0, 0)",
+      "margin": "2px",
+      "properties": {
+        "--absent": "",
+        "--reset": "red",
+        "--follow": "green",
+        "--normal": "2px"
+      }
+    },
+    "authored": {
+      "color": "rgb(0, 0, 255)",
+      "margin": "2px",
+      "properties": {
+        "--absent": "blue",
+        "--reset": "",
+        "--follow": "green",
+        "--normal": "2px"
+      }
+    },
+    "resetAuthored": {
+      "color": "rgb(128, 0, 128)",
+      "margin": "2px",
+      "properties": {
+        "--absent": "",
+        "--reset": "",
+        "--follow": "green",
+        "--normal": "2px"
+      }
+    },
+    "cycled": {
+      "color": "rgb(128, 0, 128)",
+      "margin": "2px",
+      "properties": {
+        "--absent": "",
+        "--reset": "",
+        "--follow": "green",
+        "--normal": "2px"
+      }
+    }
+  }
+}
