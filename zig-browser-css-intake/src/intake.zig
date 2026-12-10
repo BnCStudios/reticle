@@ -2260,6 +2260,7 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
             std.ascii.findIgnoreCase(sheet, "-moz-osx-font-smoothing") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-box-sizing") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-tab-size") == null and
+            std.ascii.findIgnoreCase(sheet, "-moz-column-gap") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-fit-content") == null and
             std.ascii.findIgnoreCase(sheet, "-webkit-tap-highlight-color") == null and
             std.ascii.findIgnoreCase(sheet, "-o-tab-size") == null and
@@ -2336,6 +2337,12 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
                 // proof. Other values and support queries are untouched.
                 if (!std.ascii.eqlIgnoreCase(value, "antialiased")) continue;
                 count.linux_webkit_smoothing += 1;
+            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-moz-column-gap")) {
+                // Unknown property, unlike the real grid-column-gap alias.
+                _ = cascade.Columns.length(value) catch continue;
+            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "-ms-user-select")) {
+                // The pinned Chromium registry has no such property or alias.
+                if (!std.ascii.eqlIgnoreCase(value, "none")) continue;
             } else if (isAny(key, &.{ "user-select", "-webkit-user-select", "-moz-user-select" })) {
                 // No restored selection or pointer/keyboard action exists
                 // in this fresh profile; do not claim mutable selection.
@@ -2374,7 +2381,7 @@ fn certifiedDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
 fn certifiedStockChromiumDeclarationSupport(raw: []const u8) viewport_media.FeatureState {
     if (std.mem.indexOfScalar(u8, raw, ':')) |colon| {
         const property = std.mem.trim(u8, raw[0..colon], css_spaces);
-        if (isAny(property, &.{ "-moz-tab-size", "-o-tab-size" })) return .rejected;
+        if (isAny(property, &.{ "-moz-tab-size", "-o-tab-size", "-moz-column-gap", "-ms-user-select" })) return .rejected;
     }
     if (cascade.deferredComparisonQuery(raw)) return .supported;
     return certifiedDeclarationSupport(raw);
@@ -7658,9 +7665,21 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const t = try cascade.Translate.Value.plus(plan.style.transform orelse .{}, plan.style.translate orelse .{});
         const unit = layout.subpixels_per_px;
         const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
-        const dx = t.x.resolve(@floatFromInt(box.rect.width)) catch return error.UnsupportedTranslationPrecision;
-        const dy = t.y.resolve(@as(f64, @floatFromInt(raw.height_64)) / unit) catch return error.UnsupportedTranslationPrecision;
-        try positioned.shift(box, &next.lines, dx, dy, options);
+        if (t.reflected()) {
+            // Only an opaque rectangular leaf is invariant under reflection.
+            const block = blocks[i];
+            const color = plan.style.background_color orelse return error.UnsupportedTranslationScope;
+            if (color.a != 255 or block.text.len != 0 or plan.svg_picture != null or plan.grid_template != null or
+                plan.flex_row != null or plan.columns != null or nested_owner[i] or plan.style.clip_path != null or
+                plan.style.clip != null or hasPhysicalBorder(plan.style) or plan.style.hasCornerPaint() or
+                !std.meta.eql(paddingFor(plan.style, options.padding) orelse layout.Insets{}, layout.Insets{}) or
+                hasBackgroundImage(plan.style) or plan.style.outline_style != null or plan.style.box_shadow != null or
+                box.horizontal != null or box.continuations != null or plan.paint_containment or plan.auto_visibility)
+                return error.UnsupportedTranslationScope;
+        }
+        const shift = t.boundaryShift(plan.style.transform_origin, @floatFromInt(box.rect.width),
+            @as(f64, @floatFromInt(raw.height_64)) / unit) catch return error.UnsupportedTranslationPrecision;
+        try positioned.shift(box, &next.lines, shift[0], shift[1], options);
         const final = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
         const end = final.y_64 + final.height_64;
         const extent = next.result.document_height_64 orelse next.result.document_height * unit;

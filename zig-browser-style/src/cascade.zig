@@ -198,6 +198,7 @@ pub const BackgroundAttachment = enum { scroll, fixed, local };
 pub const Filter = enum { none };
 
 pub const Translate = @import("translate_values.zig");
+pub const TransformOrigin = @import("transform_origin.zig");
 pub const SvgFill = union(enum) { none, current_color, rgb: Color };
 pub const SvgStrokeWidth = struct {
     scalar: f64,
@@ -317,6 +318,7 @@ pub const Style = struct {
     background_size: ?StaticBackground.Decl = null,
     filter: ?Filter = null,
     transform: ?Translate.Value = null,
+    transform_origin: ?TransformOrigin.Value = null,
     translate: ?Translate.Value = null,
     top: ?Offset = null,
     right: ?Offset = null,
@@ -1096,6 +1098,9 @@ pub const Program = struct {
             if (could_match) {
                 var style = rule.declarations.style;
                 style.box_sizing = null;
+                // Origin alone does not paint; any transform still fails
+                // the primitive proof and presentation-attribute guards.
+                style.transform_origin = null;
                 if (style.overflow_x != null and style.overflow_x != .visible and style.overflow_x != .hidden) return false;
                 if (style.overflow_y != null and style.overflow_y != .visible and style.overflow_y != .hidden) return false;
                 style.overflow_x = null;
@@ -1444,6 +1449,7 @@ pub const Program = struct {
             if (priorities[comptime fieldIndex("transform")].order & important_bit != 0) break :animation_sample;
             out.transform = sampled;
         }
+        if (out.transform_origin) |pivot| out.transform_origin = try pivot.compute(font_px, root_font_px);
         if (out.transform) |t| out.transform = try t.withFont(font_px, root_font_px);
         if (out.translate) |t| out.translate = try t.withFont(font_px, root_font_px);
         // CSS Overflow Level 3 editor's draft: visible becomes auto
@@ -2754,6 +2760,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?TabSize) return .{ .space_multiple = 8 };
     if (comptime std.mem.eql(u8, field, "color")) return .{ .r = 0, .g = 0, .b = 0 };
     if (comptime @FieldType(Style, field) == ?Filter) return .none;
+    if (comptime @FieldType(Style, field) == ?TransformOrigin.Value) return TransformOrigin.Value.center;
     if (comptime @FieldType(Style, field) == ?Clip) return .auto;
     if (comptime @FieldType(Style, field) == ?ClipPath) return .none;
     if (comptime @FieldType(Style, field) == ?Isolation) return .auto;
@@ -2909,6 +2916,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Columns.LineCount => .{ .count = try Columns.integer(value) },
         BorderStyle => Visual.borderStyle(value) orelse error.UnsupportedValue,
         ColumnRuleColor => try parseBorderColor(value),
+        TransformOrigin.Value => try TransformOrigin.Value.parse(value),
         Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) try Translate.list(value) else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
         ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "size", .size }, .{ "initial", .normal }, .{ "unset", .normal } }),
@@ -4972,6 +4980,15 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
         // This is an internal relevance bit, not an author CSS property.
         if (std.ascii.eqlIgnoreCase(name, "animation-effect") or
             std.ascii.eqlIgnoreCase(name, "animation-play") or std.ascii.eqlIgnoreCase(name, "initial-animation")) return error.UnsupportedProperty;
+        if (std.ascii.eqlIgnoreCase(name, "transform-origin")) {
+            if (deferred or inherits) return error.UnsupportedValue;
+            const origin = if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+                TransformOrigin.Value.center
+            else
+                try TransformOrigin.Value.parse(value);
+            declarations.put("transform_origin", comptime fieldIndex("transform_origin"), origin, important);
+            continue;
+        }
         const animation_shorthand = std.ascii.eqlIgnoreCase(name, "animation");
         if (std.ascii.eqlIgnoreCase(name, "animation-play-state")) {
             if (deferred) return error.UnsupportedValue;

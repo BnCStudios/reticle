@@ -194,7 +194,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         decorated = decorated or box.visible_precise != null;
         if (!item.hidden_box_paint and box.visible != null and (item.control_group != null or !cascade.PaintRadius.squareAll(item.radii) or (item.background_color != null and item.background_clip != .border_box))) {
             if (control or (box.actionable and item.control_group == null)) return error.UnsupportedCornerPaintScope;
-            const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y);
+            const painted_corners = try paintRoundedElement(&events, allocator, instances.count, item, options.scroll_y, page.background_svgs[box_index] != null);
             decorated = decorated or painted_corners;
             // Admission proves the image does not meet either the borders
             // or a rounded corner, so this event cannot overpaint them.
@@ -266,14 +266,14 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
                 const before = events.items.len;
                 try paintIndependentEdges(&events, allocator, instances.count, border_rect, border_precise, options.scroll_y, .{
                     paintEdge(edges.top), paintEdge(edges.right), paintEdge(edges.bottom), paintEdge(edges.left),
-                });
+                }, alphaBorderBackdrop(item, page.background_svgs[box_index] != null));
                 decorated = decorated or events.items.len != before;
             } else if (item.border_width != 0) {
                 const border = if (item.border_color) |rgb| colorOf(rgb) else if (item.color) |rgb| colorOf(rgb) else ink;
                 if (border_precise != null) {
                     decorated = true;
                     const edge = PaintEdge{ .width = item.border_width, .color = border };
-                    try paintIndependentEdges(&events, allocator, instances.count, border_rect, border_precise, options.scroll_y, @splat(edge));
+                    try paintIndependentEdges(&events, allocator, instances.count, border_rect, border_precise, options.scroll_y, @splat(edge), null);
                 } else try paintBorder(&instances, border_rect, item.border_width, options, border, box.id);
             }
         }
@@ -739,7 +739,12 @@ fn shadowChannel(src: u8, dst: u8, alpha: u8) u8 {
     return @intCast(premultiplied + under);
 }
 
-fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, item: intake.StyledBox, scroll: u32) !bool {
+fn alphaBorderBackdrop(item: intake.StyledBox, background_image: bool) ?cascade.Color {
+    if (background_image or item.background_clip != .border_box or item.inset_shadow != null) return null;
+    const own = item.background_color orelse return null;
+    return if (own.a == 255) own else null;
+}
+fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, item: intake.StyledBox, scroll: u32, background_image: bool) !bool {
     const box = item.geometry;
     const original = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
     const control_paint = if (item.control_group != null) value: {
@@ -772,13 +777,31 @@ fn paintRoundedElement(events: *std.ArrayList(PaintEvent), allocator: std.mem.Al
     const report_content = report_padding.inner(item.used_padding);
     const before = events.items.len;
     const bg = item.background_color;
+    if (hasAlphaBorder(edges)) {
+        if (item.control_group != null) return error.UnsupportedAlphaBorderScope;
+        // Only square endpoints; opposite background corners may curve.
+        for (edges, 0..) |edge, side| {
+            if (edge.width == 0) continue;
+            const a = contour.radii[side];
+            const z = contour.radii[(side + 1) % 4];
+            if (a.x != 0 or a.y != 0 or z.x != 0 or z.y != 0) return error.UnsupportedAlphaBorderScope;
+        }
+        const fill = switch (item.background_clip) {
+            .border_box => contour,
+            .padding_box => report_padding,
+            .content_box => report_content,
+        };
+        if (bg) |rgb| try addRounded(events, allocator, index, fill, null, colorOf(rgb));
+        try paintIndependentEdges(events, allocator, index, box.rect, box.precise, scroll, edges, alphaBorderBackdrop(item, background_image));
+        return events.items.len != before;
+    }
     if (flat) {
         if (bg) |rgb| {
             const clip = if (item.control_group != null) contour else if (item.background_clip == .content_box) report_content else report_padding;
             try addRounded(events, allocator, index, clip, null, colorOf(rgb));
         }
         const sharp_rect = control_paint orelse box.rect;
-        try paintIndependentEdges(events, allocator, index, sharp_rect, if (item.control_group != null) null else box.precise, scroll, edges);
+        try paintIndependentEdges(events, allocator, index, sharp_rect, if (item.control_group != null) null else box.precise, scroll, edges, null);
         return events.items.len != before;
     }
 
@@ -953,7 +976,46 @@ fn paintDashedFrame(events: *std.ArrayList(PaintEvent), allocator: std.mem.Alloc
     }
 }
 
-fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: layout.Rect, precise: ?layout.VerticalGeometry, scroll: u32, edges: [4]PaintEdge) !void {
+fn hasAlphaBorder(edges: [4]PaintEdge) bool {
+    for (edges) |e| if (e.width > 0 and e.color[3] > 0 and e.color[3] < 1) return true;
+    return false;
+}
+
+fn paintSolidAlphaBands(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, outer: OutlineRect, inner: OutlineRect, edges: [4]PaintEdge, backdrop: ?cascade.Color) !void {
+    if (@mod(outer.y0, 64) != 0 or @mod(outer.y1, 64) != 0) return error.UnsupportedAlphaBorderScope;
+    for (edges, 0..) |edge, side| {
+        if (edge.width == 0) continue;
+        if (edge.style != .solid) return error.UnsupportedAlphaBorderScope;
+        const next = edges[(side + 1) % 4];
+        if (next.width != 0 and !std.meta.eql(edge.color, next.color)) return error.UnsupportedAlphaBorderJoin;
+    }
+    // Disjoint integral bands; same inks never lay twice at a corner.
+    const regions = [4]OutlineRect{
+        .{ .x0 = outer.x0, .x1 = outer.x1, .y0 = outer.y0, .y1 = inner.y0 },
+        .{ .x0 = inner.x1, .x1 = outer.x1, .y0 = inner.y0, .y1 = inner.y1 },
+        .{ .x0 = outer.x0, .x1 = outer.x1, .y0 = inner.y1, .y1 = outer.y1 },
+        .{ .x0 = outer.x0, .x1 = inner.x0, .y0 = inner.y0, .y1 = inner.y1 },
+    };
+    const one_ring = for (edges) |edge| {
+        if (edge.width == 0 or !std.meta.eql(edge.color, edges[0].color)) break false;
+    } else true;
+    for (edges, regions) |e, q| {
+        if (e.width == 0 or e.color[3] == 0 or q.x0 >= q.x1 or q.y0 >= q.y1) continue;
+        var ink_edge = e;
+        const black_ink = e.color[0] == 0 and e.color[1] == 0 and e.color[2] == 0;
+        const white_ink = e.color[0] == 1 and e.color[1] == 1 and e.color[2] == 1;
+        if (e.color[3] != 1 and backdrop != null and (one_ring or black_ink or white_ink)) {
+            var u: [4]u8 = undefined;
+            for (e.color, &u) |channel, *byte| byte.* = @intFromFloat(@round(channel * 255));
+            const sample: cascade.Color = .{ .r = u[0], .g = u[1], .b = u[2], .a = u[3] };
+            ink_edge.color = colorOf(compositeStockOpaqueShadow(sample, backdrop).?);
+        }
+        try polygon(events, allocator, index, ink_edge, .{ .{ .x = q.x0, .y = q.y0 }, .{ .x = q.x1, .y = q.y0 },
+            .{ .x = q.x1, .y = q.y1 }, .{ .x = q.x0, .y = q.y1 } });
+    }
+}
+
+fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.Allocator, index: usize, box: layout.Rect, precise: ?layout.VerticalGeometry, scroll: u32, edges: [4]PaintEdge, backdrop: ?cascade.Color) !void {
     const y_64: i64 = if (precise) |v| v.y_64 else @as(i64, box.y) * 64;
     const height_64: i64 = if (precise) |v| v.height_64 else @as(i64, box.height) * 64;
     if (@as(u64, edges[3].width) + edges[1].width > box.width or
@@ -971,10 +1033,9 @@ fn paintIndependentEdges(events: *std.ArrayList(PaintEvent), allocator: std.mem.
         if (edge.width > 0 and edge.style == .dashed)
             return paintDashedFrame(events, allocator, index, .{ .x0 = x0, .x1 = x1, .y0 = y0, .y1 = y1 }, edges);
     }
-    for (edges) |edge| {
-        if (edge.width > 0 and edge.color[3] > 0 and edge.color[3] < 1)
-            return error.UnsupportedAlphaBorderScope;
-    }
+    if (hasAlphaBorder(edges))
+        return paintSolidAlphaBands(events, allocator, index, .{ .x0 = x0, .x1 = x1, .y0 = y0, .y1 = y1 },
+            .{ .x0 = l, .x1 = r, .y0 = t, .y1 = b }, edges, backdrop);
     var active: usize = 0;
     var doubled: usize = 0;
     var uniform = true;
@@ -1346,7 +1407,9 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("/>\n");
                 },
                 .border => |b| {
-                    try w.print("<polygon data-kind=\"border-side\" fill=\"#{s}\" points=\"", .{colorHex(b.color)});
+                    try w.print("<polygon data-kind=\"border-side\" fill=\"#{s}\"", .{colorHex(b.color)});
+                    try writeFillAlpha(w, b.color[3]);
+                    try w.writeAll(" points=\"");
                     for (b.points) |xy| {
                         try writePoint64(w, xy.x);
                         try w.writeByte(',');

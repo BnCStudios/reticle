@@ -1,0 +1,110 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "8f759487dd5f05d689cdf7fd6d9cfc24f58b37bd8f3ffc381e0c16317b20c3c0",
+  "cases": [
+    {
+      "case": "CSS currentColor round caps",
+      "chromium_computed": [
+        "rgb(19, 137, 173)",
+        "1px",
+        "round",
+        "round"
+      ],
+      "differing_pixels": 0,
+      "worst_channel": 0,
+      "native_bytes": 1329
+    },
+    {
+      "case": "presentation currentColor",
+      "chromium_computed": [
+        "rgb(51, 73, 221)",
+        "2px",
+        "square",
+        "bevel"
+      ],
+      "differing_pixels": 0,
+      "worst_channel": 0,
+      "native_bytes": 1330
+    },
+    {
+      "case": "CSS overrides root attributes",
+      "chromium_computed": [
+        "rgb(255, 34, 0)",
+        "2px",
+        "butt",
+        "miter"
+      ],
+      "differing_pixels": 0,
+      "worst_channel": 0,
+      "native_bytes": 1328
+    },
+    {
+      "case": "path local stroke overrides root",
+      "chromium_computed": [
+        "rgb(255, 170, 0)",
+        "1.5px",
+        "butt",
+        "miter"
+      ],
+      "differing_pixels": 0,
+      "worst_channel": 0,
+      "native_bytes": 1328
+    },
+    {
+      "case": "stroke plus real fill",
+      "chromium_computed": [
+        "rgb(170, 51, 153)",
+        "1px",
+        "butt",
+        "miter"
+      ],
+      "differing_pixels": 0,
+      "worst_channel": 0,
+      "native_bytes": 1353
+    },
+    {
+      "case": "stroke none",
+      "chromium_computed": [
+        "none",
+        "1px",
+        "butt",
+        "miter"
+      ],
+      "differing_pixels": 0,
+      "worst_channel": 0,
+      "native_bytes": 1256
+    },
+    {
+      "case": "alpha stroke",
+      "chromium_computed": [
+        "rgba(194, 55, 231, 0.6)",
+        "1.5px",
+        "round",
+        "miter"
+      ],
+      "differing_pixels": 0,
+      "worst_channel": 0,
+      "native_bytes": 1359
+    },
+    {
+      "hold": "paint-server",
+      "exit": 1,
+      "diagnostic": "CSS admission refused: normalized rule 2, byte 19: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "hold": "unknown-css-primitive-override",
+      "exit": 1,
+      "diagnostic": "CSS admission did not certify the frame: UnprovenSvgPrimitiveStyle\nCSS admission progress: 3 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnprovenSvgPrimitiveStyle"
+    },
+    {
+      "hold": "percentage-width",
+      "exit": 1,
+      "diagnostic": "CSS admission refused: normalized rule 2, byte 19: UnsupportedValue\nCSS admission progress: 1 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "hold": "unknown-join",
+      "exit": 1,
+      "diagnostic": "CSS admission did not certify the frame: UnsupportedSvgAttribute\nCSS admission progress: 2 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgAttribute"
+    }
+  ]
+}
