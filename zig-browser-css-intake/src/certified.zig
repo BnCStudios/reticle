@@ -58,6 +58,19 @@ const Block = struct { rule: Trace, reason: []const u8 };
 
 const ProofError = error{ UncertifiedStylesheet, CertificationLimit };
 
+// This is fuel for the sequential proof scan, not bytes or compiled rules.
+// An authenticated fresh stock archive can contain many utilities that
+// provably cannot match its unchanged DOM. Bound that scan independently.
+const max_initial_archive_scanned_rules: usize = 8192;
+
+fn examinedRuleLimit(css_profile: cascade.SourceProfile, selector_profile: cascade.SelectorParseProfile) usize {
+    if (selector_profile != .chromium_158_linux_headless_stock) return layer.max_proof_rules;
+    return switch (css_profile) {
+        .archive_initial_certified_linked, .archive_initial_history_free_certified_linked => max_initial_archive_scanned_rules,
+        else => layer.max_proof_rules,
+    };
+}
+
 fn trim(raw: []const u8) []const u8 {
     return std.mem.trim(u8, raw, " \t\r\n\x0c");
 }
@@ -174,6 +187,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
     var next_mark: usize = 0;
     var next_offset: usize = 0;
     const ranks = if (layers) |l| l.plan.ranks() else undefined;
+    const examined_limit = examinedRuleLimit(css_profile, selector_profile);
     var rest = trim(source);
     while (rest.len != 0) {
         if (std.mem.startsWith(u8, rest, "/*")) {
@@ -181,7 +195,13 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             rest = trim(rest[end + 4 ..]);
             continue;
         }
-        if (receipt.rules_examined == layer.max_proof_rules) return error.CertificationLimit;
+        if (receipt.rules_examined >= examined_limit) {
+            if (examined_limit != layer.max_proof_rules) receipt.blocked = .{
+                .rule = .{ .index = receipt.rules_examined + 1, .offset = source.len - rest.len },
+                .reason = "InitialArchiveRuleScanLimit",
+            };
+            return error.CertificationLimit;
+        }
         receipt.rules_examined += 1;
         const trace: Trace = .{ .index = receipt.rules_examined, .offset = source.len - rest.len };
         var ordinal_mark: ?*RetainedOffset = null;
@@ -344,7 +364,8 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 (err == error.UnsupportedValue or err == error.UnsupportedProperty or err == error.UnsupportedSelector or err == error.SelectorLimit))
             {
                 var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
-                const required = cascade.archiveRequiredPseudoHostClassFor(selector, &decoded, selector_profile) orelse if (err == error.SelectorLimit)
+                const required = cascade.archiveRequiredPseudoHostClassFor(selector, &decoded, selector_profile) orelse
+                    cascade.archiveRequiredFilteredHostClass(selector, &decoded) orelse if (err == error.SelectorLimit)
                     cascade.archiveRequiredDeepPositiveClass(selector, &decoded)
                 else
                     cascade.archiveRequiredFailedCompoundClass(selector, &decoded);
@@ -446,7 +467,8 @@ fn allArchivePositiveArmsAbsent(selector: []const u8, index: Index) bool {
         const arm = cascade.nextArchivePositiveClassArm(selector, &at) orelse return false;
         const class = cascade.archiveRequiredDeepPositiveClass(arm, &decoded) orelse
             cascade.archiveRequiredPseudoHostClass(arm, &decoded) orelse
-            cascade.archiveRequiredFormStateClass(arm, &decoded) orelse return false;
+            cascade.archiveRequiredFormStateClass(arm, &decoded) orelse
+            cascade.archiveRequiredFocusVisibleDescendantClass(arm, &decoded) orelse return false;
         if (index.contains(index.ctx, .class, class)) return false;
         count += 1;
     }
@@ -963,4 +985,141 @@ test "archived focus validity chain holds an unknown live subject" {
     receipt = .{};
     try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
     try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "archive active background needs a real absent class, not an uneventful press guess" {
+    const Seen = struct {
+        fn contains(raw: *const anyopaque, kind: Kind, token: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw));
+            return kind != .class or (present.* and std.mem.eql(u8, token, "active:bg-blue-600"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".active\\:bg-blue-600:active{background-color:var(--color-blue-600)}";
+    var receipt: Receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    present = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "archive focus descendant class must actually be absent to avoid live has matching" {
+    const Seen = struct {
+        fn contains(raw: *const anyopaque, kind: Kind, token: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw));
+            return kind != .class or (present.* and std.mem.eql(u8, token, "has-focus-visible:outline-2"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".has-focus-visible\\:outline-2:has(:focus-visible){outline-style:var(--tw-outline-style);outline-width:2px}";
+    var receipt: Receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    present = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "only a stock initial archive gets bounded extra rule-scan fuel" {
+    const IndexHarness = struct {
+        fn contains(_: *const anyopaque, kind: Kind, _: []const u8) bool {
+            return kind != .class;
+        }
+    };
+    var marker: u8 = 0;
+    const index: Index = .{ .ctx = &marker, .contains = IndexHarness.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const dead = ".utility\\:never{color:red}";
+    const surviving = "p{color:green}";
+    const css = try a.alloc(u8, max_initial_archive_scanned_rules * dead.len + surviving.len);
+    for (0..max_initial_archive_scanned_rules) |i| @memcpy(css[i * dead.len ..][0..dead.len], dead);
+    @memcpy(css[css.len - surviving.len ..], surviving);
+    var receipt: Receipt = .{};
+    try std.testing.expectError(error.CertificationLimit, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(layer.max_proof_rules, receipt.rules_examined);
+    receipt = .{};
+    try std.testing.expectError(error.CertificationLimit, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .portable, null, .archive_initial_certified_linked));
+    try std.testing.expectEqual(layer.max_proof_rules, receipt.rules_examined);
+    receipt = .{};
+    try std.testing.expectError(error.CertificationLimit, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_initial_certified_linked));
+    try std.testing.expectEqual(max_initial_archive_scanned_rules, receipt.rules_examined);
+    try std.testing.expectEqual(max_initial_archive_scanned_rules + 1, receipt.blocked.?.rule.index);
+    try std.testing.expectEqual(css.len - surviving.len, receipt.blocked.?.rule.offset);
+    try std.testing.expectEqualStrings("InitialArchiveRuleScanLimit", receipt.blocked.?.reason);
+
+    // Removing one inert rule leaves exactly 8,192, including a genuine
+    // terminal declaration. It must retain that declaration verbatim.
+    receipt = .{};
+    const kept = try projectLayeredWithOffsets(a, a, css[dead.len..], &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_initial_history_free_certified_linked);
+    try std.testing.expectEqualStrings(surviving, kept);
+    try std.testing.expectEqual(max_initial_archive_scanned_rules - 1, receipt.rules_proven_absent);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_admitted);
+}
+
+test "hover active disabled compound with a live class cannot use class absence" {
+    const Seen = struct {
+        fn contains(raw: *const anyopaque, kind: Kind, token: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw));
+            return kind != .class or (present.* and std.mem.eql(u8, token, "sm:hover:active:disabled:opacity-75"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".sm\\:hover\\:active\\:disabled\\:opacity-75:hover:active:disabled{opacity:.75}";
+    var receipt: Receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    present = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "filtered pseudo host proof can only remove a whole unreachable archive rule" {
+    const Seen = struct {
+        fn contains(raw: *const anyopaque, kind: Kind, _: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw));
+            return kind != .class or present.*;
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const rules = [_][]const u8{
+        ".xl\\:nth-\\[4n\\+1\\]\\:line-y:nth-child(4n+1):before{content:var(--tw-content);width:200vw}",
+        ".dark\\:file\\:bg-violet-600:where(.dark,.dark *)::file-selector-button{background-color:var(--color-violet-600)}",
+        ".dark\\:open\\:bg-gray-950\\/50:where(.dark,.dark *):is([open],:popover-open,:open){background-color:#03071280}",
+    };
+    for (rules) |css| {
+        present = false;
+        var receipt: Receipt = .{};
+        const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+        try std.testing.expectEqualStrings("", projected);
+        try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+        present = true;
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    }
 }

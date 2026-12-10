@@ -5204,7 +5204,18 @@ const Parser = struct {
         return self.propertyKey(key);
     }
 
-    const ObjectIntrinsic = enum { Object, Array, hasOwnProperty, propertyIsEnumerable, isPrototypeOf, toString, valueOf };
+    const ObjectIntrinsic = enum {
+        Object, Array, hasOwnProperty, propertyIsEnumerable, isPrototypeOf, toString, valueOf,
+        __defineGetter__, __defineSetter__, __lookupGetter__, __lookupSetter__,
+
+        fn arity(op: ObjectIntrinsic) f64 {
+            return switch (op) {
+                .toString, .valueOf => 0,
+                .__defineGetter__, .__defineSetter__ => 2,
+                else => 1,
+            };
+        }
+    };
 
     fn objectTag(self: *Parser, receiver: Value) Error![]const u8 {
         return switch (receiver) {
@@ -5297,6 +5308,7 @@ const Parser = struct {
                 else => .{ .object = try self.boxPrimitive(receiver) },
             },
             .hasOwnProperty, .propertyIsEnumerable => self.ownPropertyPredicate(receiver, try self.propertyKey(first), op == .propertyIsEnumerable),
+            .__defineGetter__, .__defineSetter__, .__lookupGetter__, .__lookupSetter__ => self.legacyAccessor(op, receiver, args),
             .isPrototypeOf => blk: {
                 if (first != .object) break :blk .{ .boolean = false };
                 const ref = try self.arrayReceiver(receiver);
@@ -5309,6 +5321,32 @@ const Parser = struct {
                 return error.DepthLimit;
             },
         };
+    }
+
+    fn legacyAccessor(self: *Parser, op: ObjectIntrinsic, receiver: Value, args: []const Value) Error!Value {
+        // Annex B algorithms ToObject the receiver before key coercion. For
+        // definitions, callable validation precedes any observable key coercion.
+        if (receiver == .null or receiver == .undefined) return self.raiseNative(.TypeError);
+        const object = try self.ordinaryDescriptorTarget(try self.makeBox(.Object, &.{receiver}));
+        const key_arg: Value = if (args.len > 0) args[0] else .undefined;
+        if (op == .__defineGetter__ or op == .__defineSetter__) {
+            const hook: Value = if (args.len > 1) args[1] else .undefined;
+            if (hook != .callable) return self.raiseNative(.TypeError);
+            const key = try self.propertyKey(key_arg);
+            try self.applyOwnDescriptor(object, key, .{
+                .getter = if (op == .__defineGetter__) hook else null,
+                .setter = if (op == .__defineSetter__) hook else null,
+                .enumerable = true,
+                .configurable = true,
+            });
+            return .undefined;
+        }
+        const key = try self.propertyKey(key_arg);
+        // Locate only descriptors. A target getter is not invoked and an own
+        // data property shadows an otherwise matching accessor upstream.
+        const part = (try self.locateProperty(.{ .object = object, .key = key }, false)) orelse return .undefined;
+        if (!part.accessor) return .undefined;
+        return if (op == .__lookupGetter__) part.getter else part.setter;
     }
 
     fn intrinsicObject(op: ObjectIntrinsic) Value {
@@ -5341,6 +5379,9 @@ const Parser = struct {
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("isPrototypeOf"), intrinsicObject(.isPrototypeOf));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("toString"), intrinsicObject(.toString));
         try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii("valueOf"), intrinsicObject(.valueOf));
+        inline for (.{ ObjectIntrinsic.__defineGetter__, .__defineSetter__, .__lookupGetter__, .__lookupSetter__ }) |method| {
+            try self.state.objects.seedIntrinsic(ref, try heap.Key.fromAscii(@tagName(method)), intrinsicObject(method));
+        }
         self.state.object_prototype = ref;
         return ref;
     }
@@ -5470,6 +5511,9 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "hasOwnProperty")) return intrinsicObject(.hasOwnProperty);
             if (std.mem.eql(u8, name, "propertyIsEnumerable")) return intrinsicObject(.propertyIsEnumerable);
             if (std.mem.eql(u8, name, "isPrototypeOf")) return intrinsicObject(.isPrototypeOf);
+            inline for (.{ ObjectIntrinsic.__defineGetter__, .__defineSetter__, .__lookupGetter__, .__lookupSetter__ }) |method| {
+                if (std.mem.eql(u8, name, @tagName(method))) return intrinsicObject(method);
+            }
             if (std.mem.eql(u8, name, "toString")) return intrinsicObject(.toString);
             if (std.mem.eql(u8, name, "valueOf")) {
                 if ((try self.state.objects.prototype(p.object)) == .standard and
@@ -5914,7 +5958,7 @@ const Parser = struct {
             return try self.nativeFunctionProperties(&self.state.static_functions[@backingInt(method)], method.name(), method.arity());
         if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |method| {
             if (method == .Object or method == .Array) return try self.constructorProperties(method);
-            return try self.nativeFunctionProperties(&self.state.object_functions[@backingInt(method)], @tagName(method), if (method == .toString or method == .valueOf) 0 else 1);
+            return try self.nativeFunctionProperties(&self.state.object_functions[@backingInt(method)], @tagName(method), method.arity());
         }
         if (ref.methodAs(MathMember, CallableRef.math_native_base)) |method|
             return try self.nativeFunctionProperties(&self.state.math_functions[@backingInt(method)], @tagName(method), method.arity());
@@ -11914,6 +11958,42 @@ test "object iterable consumers close only on entry or key processing abrupt com
         \\try { Object.groupBy(grouped,(x)=>x); } catch(err){preserved=preserved&&err===original;}
         \\const normal=Object.fromEntries(new Map([[1,'first'],[2,'second']]));
         \\preserved && closed===1 && normal[1]==='first' && normal[2]==='second';
+    , null);
+    try std.testing.expect(v.boolean);
+}
+
+test "legacy accessor definitions and lookups use true symbol keys and ordinary descriptors" {
+    var state: State = .{};
+    const v = try state.run(
+        \\const key=Symbol('entry'); let reads=0;
+        \\const getter=function(){reads++;return this.n;};
+        \\const setter=function(v){this.n=v;};
+        \\const proto={};
+        \\proto.__defineGetter__(key,getter);
+        \\proto.__defineSetter__(key,setter);
+        \\const child=Object.create(proto);
+        \\const untouched=child.__lookupGetter__(key)===getter&&child.__lookupSetter__(key)===setter&&reads===0;
+        \\child[key]=8;
+        \\const desc=Object.getOwnPropertyDescriptor(proto,key);
+        \\const got=child[key];
+        \\Object.defineProperty(child,key,{value:3});
+        \\untouched&&desc.get===getter&&desc.set===setter&&desc.enumerable&&desc.configurable&&
+        \\got===8&&reads===1&&child[key]===3&&child.__lookupGetter__(key)===undefined;
+    , null);
+    try std.testing.expect(v.boolean);
+}
+
+test "legacy accessor validation precedes key coercion and definition respects integrity" {
+    var state: State = .{};
+    const v = try state.run(
+        \\const define=Object.prototype.__defineSetter__;
+        \\let coercions=0; let errors=0;
+        \\const key={toString(){coercions++;return 'x';}};
+        \\try {define.call(undefined,key,()=>{});}catch(e){if(e instanceof TypeError)errors++;}
+        \\try {define.call({},key,0);}catch(e){if(e instanceof TypeError)errors++;}
+        \\const frozen=Object.freeze({x:3});
+        \\try {define.call(frozen,key,()=>{});}catch(e){if(e instanceof TypeError)errors++;}
+        \\errors===3&&coercions===1&&frozen.x===3;
     , null);
     try std.testing.expect(v.boolean);
 }

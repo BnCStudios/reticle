@@ -1,0 +1,161 @@
+{
+  "scope": "authored bounded linked DPR1 normal flow; borrowed Chromium on identical input only",
+  "native_verified": true,
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "frames": [
+    {
+      "fraction_64": 31,
+      "offset": 0,
+      "max_y": 127,
+      "chromium_geometry": [
+        0,
+        187,
+        187.484375,
+        0,
+        40,
+        0.484375
+      ],
+      "chromium_rgb_sha256": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee",
+      "native_rgb_sha256": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee"
+    },
+    {
+      "fraction_64": 31,
+      "offset": 55,
+      "max_y": 127,
+      "chromium_geometry": [
+        55,
+        187,
+        187.484375,
+        -55,
+        0,
+        0.484375
+      ],
+      "chromium_rgb_sha256": "08ef4b3d2d26d00248208bf30c14818f0305b26c6de078f8ab7861090543b68b",
+      "native_rgb_sha256": "08ef4b3d2d26d00248208bf30c14818f0305b26c6de078f8ab7861090543b68b"
+    },
+    {
+      "fraction_64": 31,
+      "offset": 127,
+      "max_y": 127,
+      "chromium_geometry": [
+        127,
+        187,
+        187.484375,
+        -127,
+        0,
+        0.484375
+      ],
+      "chromium_rgb_sha256": "d69d75f7a735f9fe0c0dc5c49f9aeb016a57a3722a6d7cd96d1dc08d4052191b",
+      "native_rgb_sha256": "d69d75f7a735f9fe0c0dc5c49f9aeb016a57a3722a6d7cd96d1dc08d4052191b"
+    },
+    {
+      "fraction_64": 32,
+      "offset": 0,
+      "max_y": 128,
+      "chromium_geometry": [
+        0,
+        188,
+        187.5,
+        0,
+        40,
+        0.5
+      ],
+      "chromium_rgb_sha256": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee",
+      "native_rgb_sha256": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee"
+    },
+    {
+      "fraction_64": 32,
+      "offset": 55,
+      "max_y": 128,
+      "chromium_geometry": [
+        55,
+        188,
+        187.5,
+        -55,
+        0,
+        0.5
+      ],
+      "chromium_rgb_sha256": "08ef4b3d2d26d00248208bf30c14818f0305b26c6de078f8ab7861090543b68b",
+      "native_rgb_sha256": "08ef4b3d2d26d00248208bf30c14818f0305b26c6de078f8ab7861090543b68b"
+    },
+    {
+      "fraction_64": 32,
+      "offset": 128,
+      "max_y": 128,
+      "chromium_geometry": [
+        128,
+        188,
+        187.5,
+        -128,
+        0,
+        0.5
+      ],
+      "chromium_rgb_sha256": "698eb92d04df452ebe5415b708a65543da400c7b992c0d08e3f69c232e334c9b",
+      "native_rgb_sha256": "698eb92d04df452ebe5415b708a65543da400c7b992c0d08e3f69c232e334c9b"
+    },
+    {
+      "fraction_64": 50,
+      "offset": 0,
+      "max_y": 128,
+      "chromium_geometry": [
+        0,
+        188,
+        187.78125,
+        0,
+        40,
+        0.78125
+      ],
+      "chromium_rgb_sha256": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee",
+      "native_rgb_sha256": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee"
+    },
+    {
+      "fraction_64": 50,
+      "offset": 55,
+      "max_y": 128,
+      "chromium_geometry": [
+        55,
+        188,
+        187.78125,
+        -55,
+        0,
+        0.78125
+      ],
+      "chromium_rgb_sha256": "08ef4b3d2d26d00248208bf30c14818f0305b26c6de078f8ab7861090543b68b",
+      "native_rgb_sha256": "08ef4b3d2d26d00248208bf30c14818f0305b26c6de078f8ab7861090543b68b"
+    },
+    {
+      "fraction_64": 50,
+      "offset": 128,
+      "max_y": 128,
+      "chromium_geometry": [
+        128,
+        188,
+        187.78125,
+        -128,
+        0,
+        0.78125
+      ],
+      "chromium_rgb_sha256": "698eb92d04df452ebe5415b708a65543da400c7b992c0d08e3f69c232e334c9b",
+      "native_rgb_sha256": "698eb92d04df452ebe5415b708a65543da400c7b992c0d08e3f69c232e334c9b"
+    }
+  ],
+  "negative_controls": [
+    {
+      "name": "above rounded boundary",
+      "reason": "zig-styled-browser: UnsupportedRootScrollOffset"
+    },
+    {
+      "name": "fractional value outside exact px64 lane",
+      "reason": "zig-styled-browser: UnsupportedFractionalGeometry"
+    },
+    {
+      "name": "fractional paint deferred",
+      "reason": "zig-styled-browser: UnsupportedFractionalGeometry"
+    },
+    {
+      "name": "nonterminal fractional layout deferred",
+      "reason": "zig-styled-browser: UnsupportedFractionalGeometry"
+    }
+  ],
+  "native_sha256": "3ce0748914ce2910d27cdc64ef8d8f4f9cdafe1a783d45472b77b1c1c029a934"
+}

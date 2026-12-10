@@ -96,6 +96,12 @@ pub const Extent = struct {
         }
     }
 
+    pub fn finishPinnedDpr1(self: Extent) !Range {
+        if (!self.has_flow) return error.UnsupportedRootScrollExtent;
+        const axis = try @import("layout").root_scroll_axis.pinnedDpr1(self.end_64, self.height);
+        return .{ .scrolling_height = axis.scrolling_height, .max_scroll_y = axis.max_scroll_y };
+    }
+
     pub fn finish(self: Extent) !Range {
         // Fractional bottom scrolling and scrollbar-dependent horizontal
         // propagation need their own Chromium witnesses; do not round away

@@ -1889,7 +1889,7 @@ pub fn archiveRequiredFormStateClass(source: []const u8, decoded: []u8) ?[]const
         "default", "checked", "indeterminate", "placeholder-shown", "autofill",
         "optional", "required", "valid", "invalid", "user-valid", "user-invalid",
         "in-range", "out-of-range", "read-only", "read-write",
-        "focus", "focus-visible", "focus-within", "enabled", "disabled",
+        "focus", "focus-visible", "focus-within", "enabled", "disabled", "active", "hover",
     };
     var count: usize = 0;
     while (at < source.len) {
@@ -1905,6 +1905,70 @@ pub fn archiveRequiredFormStateClass(source: []const u8, decoded: []u8) ?[]const
     }
     if (count == 0) return null;
     return decodeClassProofToken(token, decoded);
+}
+
+/// The outer class is necessary in a complete .class:has(:focus-visible)
+/// compound, regardless of descendant focus. No :has() state is evaluated.
+pub fn archiveRequiredFocusVisibleDescendantClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    if (source.len < 3 or source[0] != '.') return null;
+    var at: usize = 1;
+    const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    if (!std.ascii.eqlIgnoreCase(source[at..], ":has(:focus-visible)")) return null;
+    return decodeClassProofToken(token, decoded);
+}
+
+/// Proof-only selector grammar: a direct leading required class plus
+/// validated positive filters, optionally ending at a known pseudo target.
+/// No filter or pseudo-element is rendered or matched on a live subject.
+pub fn archiveRequiredFilteredHostClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    if (source.len < 3 or source.len > max_selector_bytes or source[0] != '.') return null;
+    var at: usize = 1;
+    const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    var count: usize = 0;
+    var nth_child = false;
+    while (at < source.len and count < 4) : (count += 1) {
+        const tail = source[at..];
+        if (count == 0 and std.ascii.startsWithIgnoreCase(tail, ":nth-child(")) {
+            at += ":nth-child".len;
+            const nth = parseNth(source, &at, .child, .{ .escaped_classes = true }) catch return null;
+            if (nth.filter != null) return null;
+            nth_child = true;
+            count = 1;
+            break;
+        }
+        const opener_len: usize = if (std.ascii.startsWithIgnoreCase(tail, ":is("))
+            ":is(".len
+        else if (std.ascii.startsWithIgnoreCase(tail, ":where("))
+            ":where(".len
+        else
+            break;
+        var arm = at + opener_len;
+        for (0..max_archive_positive_class_arms) |_| {
+            const bound = forgivingBranch(source, arm, true) catch return null;
+            if (bound.end == source.len or bound.has_pseudo_element or trim(source[arm..bound.end]).len == 0) return null;
+            if (source[bound.end] == ')') {
+                at = bound.end + 1;
+                break;
+            }
+            if (source[bound.end] != ',') return null;
+            arm = bound.end + 1;
+        } else return null;
+    }
+    if (count == 0) return null;
+    const trailing = source[at..];
+    if (nth_child) {
+        for ([_][]const u8{ ":before", "::before", ":after", "::after" }) |target| {
+            if (std.ascii.eqlIgnoreCase(trailing, target)) return decodeClassProofToken(token, decoded);
+        }
+        return null;
+    }
+    if (trailing.len == 0) return decodeClassProofToken(token, decoded);
+    const pseudo = std.mem.trimStart(u8, trailing, " \t\r\n\x0c");
+    for ([_][]const u8{ "::marker", "::-webkit-details-marker" }) |target| {
+        if (std.ascii.eqlIgnoreCase(pseudo, target)) return decodeClassProofToken(token, decoded);
+    }
+    if (pseudo.len == trailing.len and std.ascii.eqlIgnoreCase(pseudo, "::file-selector-button")) return decodeClassProofToken(token, decoded);
+    return null;
 }
 
 fn decodeClassProofToken(ident_bytes: []const u8, buffer: []u8) ?[]const u8 {
@@ -9100,4 +9164,61 @@ test "form class proof accepts a whole positive state chain without assuming its
         ".a:focus:not(:invalid)", ".a:focus:invalid()", ".a:focus:invalid[data-x]",
         ".a:focus :invalid", ".a:focus:invalid-more", ".a:focus:invalid:checked:enabled:valid",
     }) |unsupported| try std.testing.expect(archiveRequiredFormStateClass(unsupported, &decoded) == null);
+}
+
+test "archive mandatory class witness does not infer active state" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    const actual = ".active\\:bg-blue-600:active";
+    try std.testing.expectEqualStrings("active:bg-blue-600", archiveRequiredFormStateClass(actual, &decoded).?);
+    try std.testing.expectEqualStrings("compound", archiveRequiredFormStateClass(".compound:ACTIVE:disabled", &decoded).?);
+    for ([_][]const u8{
+        ".x:activate", ".x:not(:active)", ".x:active()", ".x\\:active",
+        actual ++ "::before", actual ++ ",.live", "a:active",
+    }) |unknown| try std.testing.expect(archiveRequiredFormStateClass(unknown, &decoded) == null);
+}
+
+test "archive focus descendant witness requires complete positive host conjunction" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    const actual = ".has-focus-visible\\:outline-2:has(:focus-visible)";
+    try std.testing.expectEqualStrings("has-focus-visible:outline-2", archiveRequiredFocusVisibleDescendantClass(actual, &decoded).?);
+    try std.testing.expectEqualStrings("other,token", archiveRequiredFocusVisibleDescendantClass(".other\\,token:HAS(:FOCUS-VISIBLE)", &decoded).?);
+    for ([_][]const u8{
+        ".a:has(:not(:focus-visible))", ".a:not(:has(:focus-visible))", ".a:has(:focus-visible,.always)",
+        ".a:has(> :focus-visible)", ".a:has(:focus-visible )", ".a :has(:focus-visible)",
+        actual ++ ",.live", actual ++ "::after", actual ++ " > input",
+    }) |unsupported| try std.testing.expect(archiveRequiredFocusVisibleDescendantClass(unsupported, &decoded) == null);
+}
+
+test "archive compound mandatory class survives an interacting disabled state" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    const actual = ".sm\\:hover\\:active\\:disabled\\:opacity-75:hover:active:disabled";
+    try std.testing.expectEqualStrings("sm:hover:active:disabled:opacity-75", archiveRequiredFormStateClass(actual, &decoded).?);
+    for ([_][]const u8{
+        ".missing:hover:active:disabled()", ".missing:not(:hover):active:disabled",
+        ".missing:hover:is(:active,:disabled)", ".missing:hover:active:disabled::after",
+        actual ++ ",.unconditional", actual ++ " + button",
+    }) |unsupported| try std.testing.expect(archiveRequiredFormStateClass(unsupported, &decoded) == null);
+}
+
+test "required archived class gates positive filtering and bounded pseudo attachment" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    try std.testing.expectEqualStrings("xl:nth-[4n+1]:line-y", archiveRequiredFilteredHostClass(".xl\\:nth-\\[4n\\+1\\]\\:line-y:nth-child(4n+1):before", &decoded).?);
+    try std.testing.expectEqualStrings("xl:nth-[4n+1]:line-y", archiveRequiredFilteredHostClass(".xl\\:nth-\\[4n\\+1\\]\\:line-y:nth-child(4n+1):after", &decoded).?);
+    try std.testing.expectEqualStrings("ltr:ml-3", archiveRequiredFilteredHostClass(".ltr\\:ml-3:where(:not(:lang(ae),:lang(ar),:lang(arc),:lang(bcc),:lang(bqi),:lang(ckb),:lang(dv),:lang(fa),:lang(glk),:lang(he),:lang(ku),:lang(mzn),:lang(nqo),:lang(pnb),:lang(ps),:lang(sd),:lang(ug),:lang(ur),:lang(yi)),[dir=ltr],[dir=ltr] *)", &decoded).?);
+    try std.testing.expectEqualStrings("rtl:mr-3", archiveRequiredFilteredHostClass(".rtl\\:mr-3:where(:is(:lang(ae),:lang(ar),:lang(arc),:lang(bcc),:lang(bqi),:lang(ckb),:lang(dv),:lang(fa),:lang(glk),:lang(he),:lang(ku),:lang(mzn),:lang(nqo),:lang(pnb),:lang(ps),:lang(sd),:lang(ug),:lang(ur),:lang(yi)),[dir=rtl],[dir=rtl] *)", &decoded).?);
+    try std.testing.expectEqualStrings("rtl:ml-0", archiveRequiredFilteredHostClass(".rtl\\:ml-0:where(:is(:lang(ae),:lang(ar),:lang(arc),:lang(bcc),:lang(bqi),:lang(ckb),:lang(dv),:lang(fa),:lang(glk),:lang(he),:lang(ku),:lang(mzn),:lang(nqo),:lang(pnb),:lang(ps),:lang(sd),:lang(ug),:lang(ur),:lang(yi)),[dir=rtl],[dir=rtl] *)", &decoded).?);
+    try std.testing.expectEqualStrings("dark:marker:text-[color-mix(in_oklab,var(--color-gray-300)_35%,transparent)]", archiveRequiredFilteredHostClass(".dark\\:marker\\:text-\\[color-mix\\(in_oklab\\,var\\(--color-gray-300\\)_35\\%\\,transparent\\)\\]:where(.dark,.dark *) ::marker", &decoded).?);
+    try std.testing.expectEqualStrings("dark:marker:text-[color-mix(in_oklab,var(--color-gray-300)_35%,transparent)]", archiveRequiredFilteredHostClass(".dark\\:marker\\:text-\\[color-mix\\(in_oklab\\,var\\(--color-gray-300\\)_35\\%\\,transparent\\)\\]:where(.dark,.dark *)::marker", &decoded).?);
+    try std.testing.expectEqualStrings("dark:marker:text-[color-mix(in_oklab,var(--color-gray-300)_35%,transparent)]", archiveRequiredFilteredHostClass(".dark\\:marker\\:text-\\[color-mix\\(in_oklab\\,var\\(--color-gray-300\\)_35\\%\\,transparent\\)\\]:where(.dark,.dark *) ::-webkit-details-marker", &decoded).?);
+    try std.testing.expectEqualStrings("dark:marker:text-[color-mix(in_oklab,var(--color-gray-300)_35%,transparent)]", archiveRequiredFilteredHostClass(".dark\\:marker\\:text-\\[color-mix\\(in_oklab\\,var\\(--color-gray-300\\)_35\\%\\,transparent\\)\\]:where(.dark,.dark *)::-webkit-details-marker", &decoded).?);
+    try std.testing.expectEqualStrings("dark:file:bg-violet-600", archiveRequiredFilteredHostClass(".dark\\:file\\:bg-violet-600:where(.dark,.dark *)::file-selector-button", &decoded).?);
+    try std.testing.expectEqualStrings("dark:file:text-violet-100", archiveRequiredFilteredHostClass(".dark\\:file\\:text-violet-100:where(.dark,.dark *)::file-selector-button", &decoded).?);
+    try std.testing.expectEqualStrings("dark:open:border-gray-700/50", archiveRequiredFilteredHostClass(".dark\\:open\\:border-gray-700\\/50:where(.dark,.dark *):is([open],:popover-open,:open)", &decoded).?);
+    try std.testing.expectEqualStrings("dark:open:bg-gray-950/50", archiveRequiredFilteredHostClass(".dark\\:open\\:bg-gray-950\\/50:where(.dark,.dark *):is([open],:popover-open,:open)", &decoded).?);
+    for ([_][]const u8{
+        ".a:not(.dark)::marker", ".a:where(.dark)::marker:hover", ".a:where(.dark) ::file-selector-button",
+        ".a:where(.dark) > ::marker", ".a:where(.dark,,.other)::marker", ".a:where(.dark)::marker,.live",
+        ".a:where(::before)::marker", ".a:where(.dark):not(.source)::marker", ".a:where(.dark):where()",
+        ".a:nth-child(4n+1 of .b):before", ".a:nth-child(4n+1) :before", ".a:nth-child(4n+1):before:hover",
+    }) |selector| try std.testing.expect(archiveRequiredFilteredHostClass(selector, &decoded) == null);
 }

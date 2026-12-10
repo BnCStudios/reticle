@@ -146,39 +146,44 @@ pub fn linkedProgrammaticFixture(allocator: std.mem.Allocator, source: []const u
     zero.scroll_y = 0;
     try intake.buildWithPreferences(allocator, source, zero, prefs, loader, &receipt, page);
     const body = page.body_geometry orelse return error.UnsupportedScrollFixture;
-    if (body.x != 0 or body.y != 0 or body.width != options.width or page.body_geometry_precision != null or
-        page.result.document_height_64 != null or page.result.document_height != body.height or
+    const unit = layout.subpixels_per_px;
+    const flow_end = page.result.document_height_64 orelse page.result.document_height * unit;
+    const body_used = page.body_geometry_precision orelse layout.VerticalGeometry.fromRect(body);
+    if (body.x != 0 or body_used.y_64 != 0 or body.width != options.width or body_used.height_64 != flow_end or
         page.result.lines_written != 0 or page.backdrop != null)
         return error.UnsupportedScrollFixture;
     var measured = try extent.Extent.init(options.width, options.height);
-    const flow_end = @as(i64, page.result.document_height) * layout.subpixels_per_px;
     try measured.add(.{ .root_flow_end_64 = flow_end });
     for (page.boxes[0..page.result.boxes_written]) |box| {
         // All these flat, normal/contained-sticky rows were admitted by
         // intake. Reject extra contributions and paint whose overflow is
         // outside this fixture's proved model.
         const g = box.geometry;
-        if (g.actionable or g.continuations != null or g.horizontal != null or g.precise != null or
+        if (g.actionable or g.continuations != null or g.horizontal != null or
             box.outline != null or box.exterior_shadow != null)
             return error.UnsupportedScrollFixture;
         const r = g.rect;
+        const used = g.precise orelse layout.VerticalGeometry.fromRect(r);
         const bounds: extent.Box = .{
-            .x0 = @as(i64, r.x) * layout.subpixels_per_px,
-            .y0 = @as(i64, r.y) * layout.subpixels_per_px,
-            .x1 = (@as(i64, r.x) + r.width) * layout.subpixels_per_px,
-            .y1 = (@as(i64, r.y) + r.height) * layout.subpixels_per_px,
+            .x0 = @as(i64, r.x) * unit,
+            .y0 = used.y_64,
+            .x1 = (@as(i64, r.x) + r.width) * unit,
+            .y1 = @as(i64, used.y_64) + used.height_64,
         };
         if (bounds.y1 > flow_end) return error.UnsupportedScrollFixture;
         try measured.add(.{ .root_propagated = bounds });
     }
-    const range = try measured.finish();
+    const range = try measured.finishPinnedDpr1();
     _ = try range.exactOffset(options.scroll_y);
     if (options.scroll_y != 0) {
         page.* = .{};
         receipt = .{};
         try intake.buildWithPreferences(allocator, source, options, prefs, loader, &receipt, page);
-        if (page.result.document_height != body.height or page.result.document_height_64 != null or
-            page.result.lines_written != 0 or page.backdrop != null)
+        const final_body = page.body_geometry orelse return error.UnsupportedScrollFixture;
+        const final_used = page.body_geometry_precision orelse layout.VerticalGeometry.fromRect(final_body);
+        const final_flow = page.result.document_height_64 orelse page.result.document_height * unit;
+        if (final_body.x != 0 or final_body.width != options.width or final_used.y_64 != 0 or
+            final_used.height_64 != flow_end or final_flow != flow_end or page.result.lines_written != 0 or page.backdrop != null)
             return error.UnsupportedScrollFixture;
     }
     if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };

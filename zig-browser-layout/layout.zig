@@ -1,3 +1,4 @@
+pub const root_scroll_axis = @import("root_scroll_axis.zig");
 pub const inline_grid_text = @import("inline_grid_text.zig");
 const std = @import("std");
 pub const AutoTable = @import("auto_table.zig");
@@ -407,6 +408,8 @@ pub const Block = struct {
     content_height: ?u32 = null,
     /// CSS used content height of an independently proved replaced block.
     replaced_block_height_64: ?u32 = null,
+    /// Exact used block size of a separately proved terminal inert leaf.
+    terminal_block_height_64: ?u32 = null,
     relative_height: ?u32 = null,
     aspect_ratio: ?AspectRatio = null,
     min_height: ?Width = null,
@@ -3053,7 +3056,19 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 block.measured_compound_row != null or block.flex_flow_height_64 != null or model.content_inset.vertical() != 0)
                 return error.InvalidMetrics;
         }
-        var content_64: u32 = block.replaced_block_height_64 orelse
+        if (block.terminal_block_height_64) |height| {
+            if (height == 0 or height > max_viewport_axis * subpixels_per_px or i + 1 != blocks.len or
+                block.kind != .text or block.text.len != 0 or block.flow_parent != null or block.flow_root or
+                block.flex_item or block.flex_row != null or block.grid_template != null or block.grid_item != null or
+                block.floating != null or block.clear_float != .none or block.columns != null or
+                block.content_height != null or block.relative_height != null or block.min_height != null or
+                block.max_height != null or block.aspect_ratio != null or block.replaced_line != null or
+                block.measured_compound_row != null or block.flex_flow_height_64 != null or
+                block.replaced_block_height_64 != null or model.content_inset.vertical() != 0 or
+                !std.meta.eql(block.margin, Margins{}))
+                return error.InvalidMetrics;
+        }
+        var content_64: u32 = block.terminal_block_height_64 orelse block.replaced_block_height_64 orelse
             (if (block.replaced_line) |line| line.height_64 else if (block.measured_compound_row) |row| row.height_64 else block.flex_flow_height_64 orelse 0);
         if (block.clipped_initial_indent) |indent| {
             const now = block.font orelse return error.UnsupportedTextIndent;
@@ -6149,4 +6164,23 @@ test "precise replaced width distributes three-item space-between remainders" {
     source[0].flex_row.?.wrap = true;
     try std.testing.expectError(error.UnsupportedFractionalFlexGap, layout(&source, opt, &boxes, &lines));
     try std.testing.expectEqualDeep(preserved, boxes);
+}
+
+test "programmatic terminal fractional block supplies actual unrounded document extent" {
+    var boxes: [3]Box = undefined;
+    var lines: [1]Line = undefined;
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .content_height = 187 },
+        .{ .id = 2, .text = "", .terminal_block_height_64 = 31 },
+        .{ .id = 3, .text = "", .content_height = 1 },
+    };
+    const viewport: Options = .{ .width = 120, .height = 60, .outer = 0, .padding = 0, .gap = 0 };
+    const before = try layout(blocks[0..2], viewport, &boxes, &lines);
+    try std.testing.expectEqual(@as(?u32, 187 * 64 + 31), before.document_height_64);
+    try std.testing.expectEqual(@as(u32, 127), (try root_scroll_axis.pinnedDpr1(before.document_height_64.?, 60)).max_scroll_y);
+    blocks[1].terminal_block_height_64 = 32;
+    const after = try layout(blocks[0..2], viewport, &boxes, &lines);
+    try std.testing.expectEqual(@as(?u32, 187 * 64 + 32), after.document_height_64);
+    try std.testing.expectEqual(@as(u32, 128), (try root_scroll_axis.pinnedDpr1(after.document_height_64.?, 60)).max_scroll_y);
+    try std.testing.expectError(error.InvalidMetrics, layout(&blocks, viewport, &boxes, &lines));
 }
