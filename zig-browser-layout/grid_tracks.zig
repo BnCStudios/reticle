@@ -33,6 +33,9 @@ pub const Axis = struct {
     available: ?u32 = null,
     gap: Length = .{ .px_64 = 0 },
     alignment: Alignment = .start,
+    /// Opt-in by the stock offline capture profile, not generic CSS
+    /// arithmetic. Only explicit equal 1fr tracks with zero resolved minima.
+    pinned_equal_flex_rounding: bool = false,
 };
 
 pub const Mode = enum { row_sparse, row_dense, column_sparse, column_dense };
@@ -137,6 +140,39 @@ fn alignAxis(result: *AxisResult, axis: Axis) Error!void {
     result.extent = try sum(result.extent, last);
 }
 
+fn pinnedEqualFlex(axis: Axis, gap: u32, all_gaps: u32) Error!?AxisResult {
+    const available = axis.available orelse return null;
+    if (!axis.pinned_equal_flex_rounding or axis.alignment != .start or
+        axis.tracks.len < 2 or axis.gap != .px_64 or
+        available <= all_gaps or available > 32768 * subpixels_per_px)
+        return null;
+    for (axis.tracks) |track| {
+        if (track != .flex or track.flex.factor != scale or track.flex.minimum_is_auto or
+            track.flex.minimum != .px_64 or track.flex.minimum.px_64 != 0)
+            return null;
+    }
+    const free = available - all_gaps;
+    const n: u32 = @intCast(axis.tracks.len);
+    // Keep the old exact rational path when nothing needs quantization.
+    if (free % n == 0) return null;
+    const step: f32 = @as(f32, @floatFromInt(free)) / @as(f32, @floatFromInt(n));
+    var result: AxisResult = .{ .extent = 0 };
+    var before: u32 = 0;
+    for (result.slots[0..n], 0..) |*slot, i| {
+        // Pinned Chromium widens the rounded flex step before each
+        // accumulated edge is converted to the 1/64 layout unit grid.
+        const ideal = @as(f64, step) * @as(f64, @floatFromInt(i + 1));
+        const end: u32 = @intFromFloat(@floor(ideal));
+        if (end < before or end > free) return error.UnsupportedFractionalTrack;
+        const offset: u32 = @as(u32,@intCast(i)) * gap;
+        slot.* = .{ .offset = try sum(before, offset), .size = end - before };
+        before = end;
+    }
+    if (free - before > 1) return error.UnsupportedFractionalTrack;
+    result.extent = try sum(before, all_gaps);
+    return result;
+}
+
 fn axes(axis: Axis) Error!AxisResult {
     if (axis.tracks.len == 0) return error.ImplicitTrackRequired;
     if (axis.tracks.len > max_tracks) return error.Capacity;
@@ -144,6 +180,7 @@ fn axes(axis: Axis) Error!AxisResult {
     const gap = try resolve(axis.gap, axis.available);
     const gaps = @as(u64, gap) * (axis.tracks.len - 1);
     if (gaps > max_extent) return error.ExtentLimit;
+    if (try pinnedEqualFlex(axis, gap, @intCast(gaps))) |pinned| return pinned;
     var result: AxisResult = .{ .extent = 0 };
     var factors: [max_tracks]u32 = @splat(0);
     var frozen: [max_tracks]bool = @splat(true);
@@ -616,4 +653,22 @@ test "distributed overflow uses start but unproved unsafe alignment stays atomic
     axis.alignment = .center;
     try std.testing.expectError(error.UnsupportedPlacementMode, sizeTracks(axis, &got));
     try std.testing.expectEqual(prior, got[0]);
+}
+
+test "pinned equal flex rounds native cumulative edges without inventing min or max" {
+    const track: Track = .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = scale } };
+    var tracks: [12]Track = @splat(track);
+    var result: [12]Slice = undefined;
+    const a = Axis{ .tracks = &tracks, .available = 1232 * 64, .gap = .{ .px_64 = 12 * 64 }, .pinned_equal_flex_rounding = true };
+    try std.testing.expectEqual(@as(u32, 1232 * 64 - 1), try sizeTracks(a, &result));
+    try std.testing.expectEqualDeep(@as(Slice, .{ .offset = 6634, .size = 5867 }), result[1]);
+    try std.testing.expectEqualDeep(@as(Slice, .{ .offset = 53077, .size = 5866 }), result[8]);
+    const before = result;
+    tracks[0].flex.factor = scale * 2;
+    try std.testing.expectError(error.UnsupportedFractionalTrack, sizeTracks(a, &result));
+    try std.testing.expectEqualDeep(before, result);
+    tracks[0] = track;
+    tracks[1].flex.minimum = .{ .px_64 = 120 * 64 };
+    try std.testing.expectError(error.UnsupportedFractionalTrack, sizeTracks(a, &result));
+    try std.testing.expectEqualDeep(before, result);
 }

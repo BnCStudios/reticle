@@ -95,7 +95,7 @@ pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8
         if (page.canvas_color == null) page.canvas_color = .{ .r = 255, .g = 255, .b = 255 };
         page.fallback_text_color = cascade.systemRgb(.canvas_text, .light);
     }
-    return paintPreparedFrame(allocator, page, options, if (prefs.navigation_links) null else prefs.authored_container_generation orelse 1, null, fonts, output);
+    return paintPreparedFrame(allocator, page, options, if (prefs.navigation_links) null else prefs.authored_container_generation orelse prefs.linked_container_generation orelse 1, null, fonts, output);
 }
 
 /// Bounded, scripts-off, inline-styles-only fixture lane. Unlike the linked
@@ -117,7 +117,7 @@ pub fn scrollFixtureFrame(allocator: std.mem.Allocator, source: []const u8, opti
     if (body.x != 0 or body.y != 0 or body.width != options.width or
         page.body_geometry_precision != null or page.result.document_height_64 != null or
         page.result.document_height != body.height or page.result.lines_written != 0 or
-        page.backdrop != null)
+        page.backdrops.count != 0)
         return error.UnsupportedScrollFixture;
     for (page.boxes[0..page.result.boxes_written]) |box| {
         const rect = box.geometry.rect;
@@ -171,7 +171,7 @@ pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const 
     const flow_end = page.result.document_height_64 orelse page.result.document_height * unit;
     const body_used = page.body_geometry_precision orelse layout.VerticalGeometry.fromRect(body);
     if (body.x != 0 or body_used.y_64 != 0 or body.width != options.width or body_used.height_64 != flow_end or
-        page.result.lines_written != 0 or page.backdrop != null)
+        page.result.lines_written != 0 or page.backdrops.count != 0)
         return error.UnsupportedScrollFixture;
     var measured = try extent.Extent.init(options.width, options.height);
     try measured.add(.{ .root_flow_end_64 = flow_end });
@@ -217,7 +217,7 @@ pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const 
         const final_used = page.body_geometry_precision orelse layout.VerticalGeometry.fromRect(final_body);
         const final_flow = page.result.document_height_64 orelse page.result.document_height * unit;
         if (final_body.x != 0 or final_body.width != options.width or final_used.y_64 != 0 or
-            final_used.height_64 != flow_end or final_flow != flow_end or page.result.lines_written != 0 or page.backdrop != null)
+            final_used.height_64 != flow_end or final_flow != flow_end or page.result.lines_written != 0 or page.backdrops.count != 0)
             return error.UnsupportedScrollFixture;
     }
     if (observer) |r| try r.before_publish(r.ctx);
@@ -264,15 +264,14 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         }
         painted[at] = index;
     }
+    var barriers: intake.BackdropLedger.Cursor = .{ .source = &page.backdrops };
     for (painted) |box_index| {
         const item = page.boxes[box_index];
         const box = item.geometry;
-        if (page.backdrop) |barrier| {
-            // This cursor is after viewport/body paint, before target
-            // background, border, glyphs or any following paint.
-            if (item.source_node != barrier.owner or events.items.len != 0 or
-                instances.count != @as(usize, if (page.body_paint != null) 1 else 0) or
-                !verifyBackdropBarrier(page, item, options, canvas_color, barrier.filter))
+        if (barriers.visit(box_index, item.source_node) catch return error.UnsupportedBackdropFilterPaint) |effect| {
+            // Only the current ordered prefix is available here. Vector
+            // material or groups may affect it; no guessed bound for them.
+            if (events.items.len != 0 or !verifyBackdropBarrier(item, options, canvas_color, effect, instances.storage[0..instances.count]))
                 return error.UnsupportedBackdropFilterPaint;
         }
         if (box.continuations) |sequence| {
@@ -601,6 +600,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         if (item.opacity != 1)
             try addEvent(&events, allocator, instances.count, .close_group);
     }
+    barriers.finish() catch return error.UnsupportedBackdropFilterPaint;
     var svg: std.Io.Writer.Allocating = .init(allocator);
     defer svg.deinit();
     if (fonts != null or decorated) {
@@ -674,7 +674,7 @@ const OutlinePlacement = struct {
     glyph_id: ?u16 = null,
     color: [4]f32,
 };
-fn verifyBackdropBarrier(page: *const intake.Frame, item: intake.StyledBox, options: layout.Options, canvas_color: [4]f32, filter: cascade.BackdropFilter) bool {
+fn verifyBackdropBarrier(item: intake.StyledBox, options: layout.Options, canvas_color: [4]f32, filter: cascade.BackdropFilter, prefix: []const Instance) bool {
     const effect = switch (filter) {
         .none => return false,
         .blur_saturate => |v| v,
@@ -689,20 +689,30 @@ fn verifyBackdropBarrier(page: *const intake.Frame, item: intake.StyledBox, opti
         .right = @intCast(box.rect.x + box.rect.width),
         .bottom = @intCast(box.rect.y + box.rect.height),
     };
-    var draw: [1]backdrop_witness.Draw = undefined;
-    const prior: []const backdrop_witness.Draw = if (page.body_paint) |body| blk: {
-        if (body.precise != null or body.color.a != 255) return false;
-        const r = body.rect;
-        draw[0] = .{ .opaque_integer_rect = .{
-            .bounds = .{ .left = @intCast(r.x), .top = @intCast(r.y), .right = @intCast(r.x + r.width), .bottom = @intCast(r.y + r.height) },
-            .ink = .{ body.color.r, body.color.g, body.color.b },
-        } };
-        break :blk &draw;
-    } else &.{};
+    if (prefix.len > 33) return false;
+    var prior: [33]backdrop_witness.Draw = undefined;
+    for (prefix, prior[0..prefix.len]) |draw, *out| {
+        if (draw.kind != @backingInt(Kind.rect) or draw.flags != 0 or draw.border_width != 0 or
+            draw.shadow_rgba[3] != 0 or draw.shadow_blur != 0)
+            return false;
+        for (draw.radii) |radius| if (radius != 0) return false;
+        for (draw.rect) |v_| if (!std.math.isFinite(v_) or @trunc(v_) != v_ or
+            v_ < 0 or v_ > @as(f32, @floatFromInt(layout.max_viewport_axis)))
+            return false;
+        const bounds: backdrop_witness.Rect = .{
+            .left = @intFromFloat(draw.rect[0]), .top = @intFromFloat(draw.rect[1]),
+            .right = @intFromFloat(draw.rect[0] + draw.rect[2]), .bottom = @intFromFloat(draw.rect[1] + draw.rect[3]),
+        };
+        const c = draw.fill_rgba;
+        out.* = if (c[3] == 1) .{ .opaque_integer_rect = .{
+            .bounds = bounds,
+            .ink = .{ @intFromFloat(@round(c[0] * 255)), @intFromFloat(@round(c[1] * 255)), @intFromFloat(@round(c[2] * 255)) },
+        } } else .{ .unproved = bounds };
+    }
     return backdrop_witness.provesIdentity(.{
         .sample_domain = region,
         .initial_canvas = .{ @intFromFloat(@round(canvas_color[0] * 255)), @intFromFloat(@round(canvas_color[1] * 255)), @intFromFloat(@round(canvas_color[2] * 255)) },
-        .prior = prior,
+        .prior = prior[0..prefix.len],
         .exact_order_and_root = true,
         // The filter's spec mirrors the clipped, transformed border box.
         // Scope above admits only an unclipped, untransformed integer box.
@@ -1576,6 +1586,53 @@ fn paintPrefix(out: []backdrop_witness.Draw, rects: []const Instance, events: []
     return out[0..n];
 }
 
+// A device-aligned, opaque orthogonal SVG contour has only full or
+// empty coverage. Convert the actual typed source once and emit only its
+// exact covered pixels. No assumption about backdrop or neighboring paint.
+fn writeIntegralGamutSvg(w: *std.Io.Writer, svg: SvgPaint, in_group: bool) !bool {
+    if (in_group or !svg.graphic.exact_block_viewport or svg.graphic.cover or svg.inline_strut or svg.scroll_y != 0 or svg.graphic.count != 1)
+        return false;
+    const h = svg.horizontal orelse return false;
+    const path = svg.page.svg_paths[svg.graphic.start];
+    const lab = path.vector_lab orelse return false;
+    if (path.stroke != null or h.x_px64 % 64 != 0 or svg.vertical.y_64 % 64 != 0 or
+        h.width_px64 % 64 != 0 or svg.vertical.height_64 % 64 != 0)
+        return false;
+    const width = h.width_px64 / 64;
+    const height = svg.vertical.height_64 / 64;
+    const box = svg.graphic.view_box;
+    if (width == 0 or height == 0 or width > 16 or height > 16 or box.x != 0 or box.y != 0 or
+        box.width != @as(f64, @floatFromInt(width)) or box.height != @as(f64, @floatFromInt(height)))
+        return false;
+    var parsed: [64]intake.SvgSymbols.PathSegment = undefined;
+    const path_commands = intake.SvgSymbols.decodePath(svg.page.svgPathData(path), &parsed) catch return false;
+    var mask: [256]u16 = undefined;
+    const coverage = intake.SvgPathCoverage.integralIdentityMask(path_commands, @intCast(width), @intCast(height), path.rule, &mask) catch return false;
+    const rgb = lab.deviceSrgb();
+    for (rgb) |c| if (!std.math.isFinite(c)) return error.UnsupportedSvgFill;
+    const typed_ink: cascade.Color = .{
+        .r = @intFromFloat(@round(std.math.clamp(rgb[0], 0, 1)*255)),
+        .g = @intFromFloat(@round(std.math.clamp(rgb[1], 0, 1)*255)),
+        .b = @intFromFloat(@round(std.math.clamp(rgb[2], 0, 1)*255)),
+    };
+    for (0..height) |y| {
+        const row = coverage[y * width..][0..width];
+        var x: usize = 0;
+        while (x < width) {
+            if (row[x] == 0) {
+                x += 1;
+                continue;
+            }
+            const start = x;
+            while (x < width and row[x] != 0) x += 1;
+            try w.print("<rect data-kind=\"native-integral-svg\" x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"1\" fill=\"#{s}\"/>\n", .{
+                h.x_px64 / 64 + start, svg.vertical.y_64 / 64 + y, x - start, colorHex(colorOf(typed_ink)),
+            });
+        }
+    }
+    return true;
+}
+
 fn writeWideGamutSvgFirst(w: *std.Io.Writer, allocator: std.mem.Allocator, options: layout.Options, canvas: [4]f32, svg: SvgPaint, rects: []const Instance, events: []const PaintEvent, isolated: bool) !bool {
     const paths = svg.page.svg_paths[svg.graphic.start..][0..svg.graphic.count];
     var has_lab = false;
@@ -1704,6 +1761,7 @@ fn writeNativePaintSvg(w: *std.Io.Writer, allocator: std.mem.Allocator, options:
                     try w.writeAll("/>\n");
                 },
                 .svg => |svg| {
+                    if (try writeIntegralGamutSvg(w, svg, in_group)) continue;
                     const painted_first = try writeWideGamutSvgFirst(w, allocator, options, canvas, svg, rects[0..i], placed[0..p], in_group);
                     try writeSvgGraphic(w, svg, p, painted_first);
                 },

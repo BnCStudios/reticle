@@ -28,6 +28,7 @@ pub const GridTemplate = struct {
     justify_items_at_center: bool = false,
     align_items_at_center: bool = false,
     allow_visible_overflow: bool = false,
+    pinned_equal_flex_rounding: bool = false,
 };
 const flex_rows = @import("flex_row.zig");
 const advanced_flex = @import("flex_advanced.zig");
@@ -215,6 +216,8 @@ pub const FaceMetrics = struct {
     /// Prepared-byte-specific captured alphabetic baseline policy.
     /// Only consumers with the initial pinned Chromium profile may use it.
     pinned_capture_integral_baseline: bool = false,
+    /// Exact captured metrics policy for a calibrated mixed-font inline box.
+    capture_inline_band_role: enum { none, strut, ink } = .none,
     /// Whole shaped run, not isolated nominal advances. Left edge is
     /// proved nonnegative by the producer before it sets this witness.
     positioned_inline_ink: ?struct { above: u32, below: u32, right: u32 } = null,
@@ -363,6 +366,7 @@ pub const InlineMetricRun = struct {
     start: usize,
     end: usize,
     metrics: *const TextMetrics,
+    advances_64: []const u32 = &.{},
     raise_64: i32 = 0,
 };
 const max_inline_metric_runs = 32;
@@ -500,6 +504,11 @@ pub const Block = struct {
     clip_contained_child_overflow: bool = false,
     grid_overflow_leaf: bool = false,
     grid_fractional_paint_leaf: bool = false,
+    /// A direct Grid item owns separately represented static block flow.
+    owned_grid_flow_root: bool = false,
+    owned_grid_flow_leaf: bool = false,
+    /// Transaction-internal compact replay; never supplied by intake.
+    grid_flow_contents: []const Block = &.{},
     grid_intrinsic_row_leaf: bool = false,
     allow_visible_text_overflow: bool = false,
     /// This static block subtree has no clearance, anonymous leading
@@ -584,7 +593,7 @@ fn clusterInRuns(font: *const TextMetrics, text: []const u8, overrides: []const 
         if (cursor < run.start) break;
         if (cursor < run.end) {
             if (run.end > text.len) return null;
-            return run.metrics.face.clusterAt(text[run.start..run.end], cursor - run.start);
+            return overrideCluster(run.metrics, text[run.start..run.end], run.advances_64, cursor - run.start);
         }
     }
     return overrideCluster(font, text, overrides, cursor);
@@ -951,7 +960,15 @@ pub fn layoutWithInlineMeasurements(blocks: []const Block, opt: Options, boxes: 
 
 fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement) LayoutError!Result {
     var prepared: [max_blocks]Prepared = undefined;
-    const preflight = try prepareOrdinaryFlexSubtrees(blocks, opt, &prepared, measurements != null);
+    var owned_grid_flow = false;
+    for (blocks) |block| {
+        if (block.grid_flow_contents.len != 0) return error.UnsupportedGridScope;
+        owned_grid_flow = owned_grid_flow or block.owned_grid_flow_root or block.owned_grid_flow_leaf;
+    }
+    const preflight = if (owned_grid_flow)
+        try prepareOwnedGridFlow(blocks, opt, &prepared, measurements != null)
+    else
+        try prepareOrdinaryFlexSubtrees(blocks, opt, &prepared, measurements != null);
     if (boxes.len < preflight.boxes_written or lines.len < preflight.lines_written) return error.BufferCapacity;
     var next_line: usize = 0;
     for (blocks, 0..) |block, index| {
@@ -974,7 +991,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             const column_x = if (placed.columns) |columns| columns.x(fragment.column) catch unreachable else 0;
             const line_y_64 = y_64 + model.content_inset.top * subpixels_per_px + fragment.y_64;
             const origin_x = box_x + model.content_inset.left + column_x;
-            const line_width = if (block.flex_precise_text or block.precise_ordinary_text) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
+            const line_width = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf) text_model.exactWidth() else text_model.content_width * subpixels_per_px;
             const free_64 = if (block.font != null) line_width - span.advance_64 else 0;
             const chosen_align: Align = if (block.font) |font| alignment: {
                 const last = span.end == block.text.len or
@@ -986,7 +1003,7 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
             } else .left;
             const slots: u32 = if (chosen_align == .justify) @intCast(std.mem.count(u8, block.text[span.start..span.end], " ")) else 0;
             const distributed = if (slots != 0) free_64 else 0;
-            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.flex_precise_text or block.precise_ordinary_text) placed.inline_offset_px64 else 0) + switch (chosen_align) {
+            const line_x_64 = origin_x * subpixels_per_px + @as(u32, if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf) placed.inline_offset_px64 else 0) + switch (chosen_align) {
                 .left, .justify => @as(u32, 0),
                 .center => free_64 / 2,
                 .right => free_64,
@@ -2328,6 +2345,24 @@ fn gridAutoMinimumContribution(child: Block, comptime inline_axis: bool, span: u
         .percent => return error.UnsupportedGridScope,
     } else null) else null;
 
+    if (inline_axis and child.grid_flow_contents.len != 0) {
+        // A grid item spanning multiple flexible columns has zero automatic
+        // minimum when at least one of those tracks is flexible. The sized
+        // column span still must fit its actual min-content to publish.
+        if (span != 1) return 0;
+        var min_64: u32 = 0;
+        var edges: [max_grid_flow_children]u32 = @splat(0);
+        for (child.grid_flow_contents, 0..) |member, i| {
+            const inherited = if (member.flow_parent) |parent| edges[parent] else 0;
+            const pad = member.padding orelse Insets{};
+            const border_edge = member.border_edges orelse Insets.uniform(member.border_width);
+            const margin = @as(u32, @intCast(member.margin.left + member.margin.right));
+            edges[i] = inherited + (pad.horizontal() + border_edge.horizontal() + margin) * subpixels_per_px;
+            const need = (try intrinsicInlineSize(member)).min_64 + edges[i];
+            min_64 = @max(min_64, need);
+        }
+        return min_64;
+    }
     if (span != 1) {
         if (preferred != null or (min_px orelse 0) != 0 or inset != 0)
             return error.UnsupportedGridScope;
@@ -2439,6 +2474,145 @@ fn resolveGridAxis(start: grid.Line, end: grid.Line, explicit_count: usize) Sign
     return .{ .start = if (b) |position| position - @as(i32, span) else null, .span = span };
 }
 
+const max_grid_flow_children: usize = 16;
+
+fn ownedGridFlowChild(block: Block) bool {
+    return block.owned_grid_flow_leaf and block.kind == .text and (block.text.len == 0 or block.font != null) and
+        !block.flex_item and block.flex_row == null and block.grid_template == null and block.grid_item == null and
+        block.admitted_flex_owner == null and block.grid_flow_contents.len == 0 and !block.owned_grid_flow_root and
+        block.fractional_width == null and block.content_width == null and block.relative_width == null and
+        block.min_width == null and block.max_width == null and block.relative_height == null and
+        block.min_height == null and block.max_height == null and block.intrinsic_width == null and block.aspect_ratio == null and
+        block.terminal_block_height_64 == null and block.replaced_line == null and block.replaced_block_height_64 == null and
+        block.measured_compound_row == null and block.columns == null and block.floating == null and !block.flow_root and
+        block.clear_float == .none and !block.stretch.any() and block.resolved_inline_basis_64 == null and
+        !block.rtl_containing and !block.percent_padding.any() and std.meta.eql(block.percent_margin, Margins{}) and
+        std.meta.eql(block.auto_margin, AutoMargins{}) and block.margin.left >= 0 and block.margin.right >= 0 and
+        block.margin.top >= 0 and block.margin.bottom >= 0 and block.margin.bounded() and
+        (block.padding orelse Insets{}).bounded() and (block.border_edges orelse Insets.uniform(block.border_width)).bounded() and
+        !block.clip_contained_child_overflow and !block.allow_visible_child_overflow and !block.allow_visible_text_overflow;
+}
+
+fn ownedGridFlowLayout(children: []const Block, width_64: u32, opt: Options, scratch: *[max_blocks]Prepared) LayoutError!Result {
+    if (children.len == 0 or children.len > max_grid_flow_children or width_64 == 0 or ceilPx(width_64) > max_viewport_axis)
+        return error.UnsupportedGridScope;
+    var own = opt;
+    own.width = ceilPx(width_64);
+    // Every textual member owns trusted glyph metrics; the fallback test
+    // cell width must not reject a narrower real measured line.
+    own.cell_width = @min(own.cell_width, own.width);
+    own.outer = 0;
+    own.padding = 0;
+    own.gap = 0;
+    own.scroll_y = 0;
+    own.containing_height = null;
+    // Like any Grid item, edges of the in-flow block formatting context
+    // cannot collapse through the item into the Grid track.
+    own.margin_collapse = .{ .before = false, .after = false };
+    return measureIntoAtGridBasis(children, own, scratch, false, width_64);
+}
+
+fn ownedGridFlowContribution(children: []const Block, width_64: u32, opt: Options) LayoutError!u32 {
+    var scratch: [max_blocks]Prepared = undefined;
+    const reflow = try ownedGridFlowLayout(children, width_64, opt, &scratch);
+    if (reflow.visible_child_overflow_end_64 != null) return error.UnsupportedGridScope;
+    return reflow.document_height_64 orelse reflow.document_height * subpixels_per_px;
+}
+
+fn prepareOwnedGridFlow(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, witnesses: bool) LayoutError!Result {
+    if (witnesses or opt.margin_collapse == null or blocks.len > max_blocks)
+        return error.UnsupportedGridScope;
+    var owned_by: [max_blocks]?usize = @splat(null);
+    for (blocks, 0..) |block, i| {
+        if (block.flow_parent) |parent| {
+            if (parent >= i) return error.UnsupportedGridScope;
+            owned_by[i] = if (blocks[parent].owned_grid_flow_root) parent else owned_by[parent];
+        }
+        if ((owned_by[i] != null and !ownedGridFlowChild(block)) or
+            (owned_by[i] == null and block.owned_grid_flow_leaf))
+            return error.UnsupportedGridScope;
+    }
+    var outer: [max_blocks]Block = undefined;
+    var inner: [max_blocks]Block = undefined;
+    var outer_for: [max_blocks]?usize = @splat(null);
+    var inner_for: [max_blocks]?usize = @splat(null);
+    var outer_count: usize = 0;
+    var inner_count: usize = 0;
+    var roots: usize = 0;
+    for (blocks, 0..) |block, i| {
+        if (owned_by[i] != null) continue;
+        outer_for[i] = outer_count;
+        var next = block;
+        if (block.flow_parent) |parent| next.flow_parent = outer_for[parent] orelse return error.UnsupportedGridScope;
+        if (block.admitted_flex_owner) |parent| {
+            if (parent >= i) return error.UnsupportedGridScope;
+            next.admitted_flex_owner = outer_for[parent] orelse return error.UnsupportedGridScope;
+        }
+        if (block.owned_grid_flow_root) {
+            if (roots == 8 or block.grid_item == null or !block.flex_item or block.flow_parent != null or
+                block.kind != .text or block.text.len != 0 or (block.content_height != null or block.relative_height != null or block.min_height != null or block.max_height != null) or block.content_width != null or
+                block.relative_width != null or block.fractional_width != null or block.min_width != null or block.max_width != null or
+                block.intrinsic_width != null or block.aspect_ratio != null or block.grid_template != null or block.flex_row != null or
+                block.columns != null or block.percent_padding.any() or block.stretch.any() or block.rtl_containing or
+                (block.grid_inline_self != null and block.grid_inline_self != .stretch) or
+                (block.grid_block_self != null and block.grid_block_self != .stretch) or
+                !std.meta.eql(block.padding orelse Insets{}, Insets{}) or block.border_width != 0 or block.border_edges != null)
+                return error.UnsupportedGridScope;
+            roots += 1;
+            const first = inner_count;
+            for (blocks[i + 1 ..], i + 1..) |child, j| {
+                if (owned_by[j] != i) continue;
+                if (inner_count - first == max_grid_flow_children) return error.UnsupportedGridScope;
+                var copy = child;
+                const from = child.flow_parent.?;
+                copy.flow_parent = if (from == i) null else (inner_for[from] orelse return error.UnsupportedGridScope) - first;
+                copy.precise_ordinary_text = true;
+                inner_for[j] = inner_count;
+                inner[inner_count] = copy;
+                inner_count += 1;
+            }
+            if (inner_count == first) return error.UnsupportedGridScope;
+            next.owned_grid_flow_root = false;
+            next.grid_flow_contents = inner[first..inner_count];
+        }
+        outer[outer_count] = next;
+        outer_count += 1;
+    }
+    var scratch: [max_blocks]Prepared = undefined;
+    var result = try prepareOrdinaryFlexSubtrees(outer[0..outer_count], opt, &scratch, false);
+    for (blocks, 0..) |_, i| if (outer_for[i]) |slot| {
+        prepared[i] = scratch[slot];
+    };
+    for (blocks, 0..) |host, i| {
+        if (!host.owned_grid_flow_root) continue;
+        const slot = outer_for[i].?;
+        const contents = outer[slot].grid_flow_contents;
+        const parent = prepared[i];
+        const reflow = try ownedGridFlowLayout(contents, parent.model.exactWidth(), opt, &scratch);
+        const height = reflow.document_height_64 orelse reflow.document_height * subpixels_per_px;
+        if (height > parent.height_64 or reflow.visible_child_overflow_end_64 != null)
+            return error.UnsupportedGridScope;
+        result.lines_written = std.math.add(usize, result.lines_written, reflow.lines_written) catch return error.InputLimit;
+        var used: usize = 0;
+        for (blocks[i + 1 ..], i + 1..) |_, j| {
+            if (owned_by[j] != i) continue;
+            var item = scratch[used];
+            used += 1;
+            const res = @as(u32, item.inline_offset_px64) + parent.inline_offset_px64;
+            item.x += parent.x + res / subpixels_per_px;
+            item.inline_offset_px64 = @intCast(res % subpixels_per_px);
+            item.y_64 += parent.y_64;
+            if (@as(u64, item.x) * subpixels_per_px + item.inline_offset_px64 + item.model.exactWidth() +
+                item.model.content_inset.horizontal() * subpixels_per_px > @as(u64, opt.width) * subpixels_per_px or
+                @as(u64, item.y_64) + item.height_64 > max_document_height * subpixels_per_px)
+                return error.UnsupportedGridScope;
+            prepared[j] = item;
+        }
+    }
+    result.boxes_written = blocks.len;
+    return result;
+}
+
 const LeadingGridTracks = struct { rows: usize = 0, columns: usize = 0 };
 
 /// Signed CSS lines read the original, expanded number of explicit
@@ -2525,6 +2699,16 @@ fn extendGridTracks(out: *[grid.max_tracks]grid.Track, explicit: usize, count: u
 /// Solve nonspanning auto-track base sizes and the final equal stretch
 /// share for definite free space. Any intrinsic contribution not proved by
 /// the ordinary leaf model remains outside this track profile.
+fn definiteEndSnapshotLeaf(block: Block) bool {
+    return block.grid_inline_self == .end and block.kind == .text and block.text.len == 0 and block.font == null and
+        block.content_width != null and block.content_height != null and block.fractional_width == null and
+        block.relative_width == null and block.relative_height == null and block.intrinsic_width == null and
+        block.grid_template == null and block.flex_row == null and block.replaced_line == null and
+        block.aspect_ratio == null and block.min_width == null and block.max_width == null and
+        !block.rtl_containing and !block.percent_padding.any() and !block.stretch.any() and
+        std.meta.eql(block.margin, Margins{}) and std.meta.eql(block.auto_margin, AutoMargins{});
+}
+
 fn fractionalGridPaintLeaf(child: Block) bool {
     return child.grid_fractional_paint_leaf and child.kind == .text and child.text.len == 0 and
         child.font == null and child.grid_template == null and child.flex_row == null and child.columns == null and
@@ -2600,9 +2784,11 @@ fn solveMeasuredMinContentRows(tracks: []grid.Track, available: ?u32, gap: u32, 
             child.inline_grid_line != null or child.replaced_line != null or child.clipped_initial_indent != null or
             child.margin.top != 0 or child.margin.bottom != 0 or
             child.percent_margin.top != 0 or child.percent_margin.bottom != 0 or
-            (child.content_height == null and !child.grid_intrinsic_row_leaf))
+            (child.content_height == null and !child.grid_intrinsic_row_leaf and child.grid_flow_contents.len == 0))
             return error.UnsupportedGridScope;
-        contributions[i] = if (child.content_height == null and child.text.len != 0)
+        contributions[i] = if (child.grid_flow_contents.len != 0)
+            try ownedGridFlowContribution(child.grid_flow_contents, gridAreaInlineWidth(columns, cell.column, item.column_span), opt)
+        else if (child.content_height == null and child.text.len != 0)
             try gridNaturalBlockContribution(child, gridAreaInlineWidth(columns, cell.column, item.column_span), opt)
         else
             try gridAutoMinimumContribution(child, false, 1);
@@ -2674,7 +2860,9 @@ fn solveGridAutoTracks(tracks: []grid.Track, available: ?u32, gap: u32, stretch:
                 const content = try intrinsicInlineSize(child);
                 if (content.min_64 != content.max_64) return error.UnsupportedGridScope;
             }
-            const base = if (!inline_axis and child.content_height == null and child.text.len != 0)
+            const base = if (!inline_axis and child.grid_flow_contents.len != 0)
+                try ownedGridFlowContribution(child.grid_flow_contents, gridAreaInlineWidth(completed_inline, cell.column, item.column_span), opt)
+            else if (!inline_axis and child.content_height == null and child.text.len != 0)
                 try gridNaturalBlockContribution(child, gridAreaInlineWidth(completed_inline, cell.column, item.column_span), opt)
             else
                 try gridAutoMinimumContribution(child, inline_axis, 1);
@@ -2828,11 +3016,14 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
     var computed_rows: [grid.max_tracks]grid.Track = undefined;
     const columns = try resolveGridAutoMinimum(col_tracks, cells, selected, children, &computed_columns, true);
     var column_geometry: [grid.max_tracks]grid.Slice = undefined;
-    if (columns.len != 0) _ = try grid.sizeTracks(.{ .tracks = columns, .available = width_64, .gap = .{ .px_64 = col_gap }, .alignment = template.align_columns }, &column_geometry);
+    const columns_axis: grid.Axis = .{ .tracks = columns, .available = width_64, .gap = .{ .px_64 = col_gap },
+        .alignment = template.align_columns, .pinned_equal_flex_rounding = template.pinned_equal_flex_rounding and
+            template.column_repeat == null and leading.columns == 0 and placement.columns == col_explicit };
+    if (columns.len != 0) _ = try grid.sizeTracks(columns_axis, &column_geometry);
     try solveGridAutoTracks(row_tracks, height_64, row_gap, template.stretch_rows, cells, selected, children, column_geometry[0..columns.len], opt, false);
     const rows = try resolveGridAutoMinimum(row_tracks, cells, selected, children, &computed_rows, false);
     const grid_options: grid.Options = .{
-        .columns = .{ .tracks = columns, .available = width_64, .gap = .{ .px_64 = col_gap }, .alignment = template.align_columns },
+        .columns = columns_axis,
         .rows = .{ .tracks = rows, .available = height_64, .gap = .{ .px_64 = row_gap }, .alignment = template.align_rows },
         .mode = template.mode,
     };
@@ -2849,8 +3040,10 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
         return error.UnsupportedGridScope;
     for (areas, 0..) |slot, i| {
         const area = slot.area;
-        if (area.height % subpixels_per_px != 0 or area.width == 0 or
-            ((area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) and !fractionalGridPaintLeaf(children[i])))
+        const owned_flow = children[i].grid_flow_contents.len != 0;
+        if ((!owned_flow and area.height % subpixels_per_px != 0) or area.width == 0 or
+            ((area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) and !owned_flow and !fractionalGridPaintLeaf(children[i]) and
+                !(columns_axis.pinned_equal_flex_rounding and definiteEndSnapshotLeaf(children[i]))))
             return error.UnsupportedFractionalTrack;
         if (area.height == 0) {
             // An occupied implicit auto row can still have zero used
@@ -2877,6 +3070,10 @@ fn prepareGrid(template: GridTemplate, model: BoxModel, children: []const Block,
 }
 
 fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, exact_inline_witnesses: bool) LayoutError!Result {
+    return measureIntoAtGridBasis(blocks, opt, prepared, exact_inline_witnesses, null);
+}
+
+fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepared, exact_inline_witnesses: bool, grid_basis_64: ?u32) LayoutError!Result {
     if (opt.width == 0 or opt.width > max_viewport_axis or opt.height == 0 or opt.height > max_viewport_axis or
         opt.scroll_y > max_document_height) return error.InvalidViewport;
     if (opt.outer > max_metric or opt.padding > max_metric or opt.gap > max_metric or
@@ -3024,13 +3221,21 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         bytes += block.text.len;
         if (block.inline_advances_64.len != 0 and (block.font == null or block.inline_advances_64.len != block.text.len)) return error.InvalidMetrics;
         if (block.inline_metric_runs.len != 0) {
-            if (block.font == null or block.kind != .text or block.flex_item or block.flow_parent != null or
+            // A compacted Grid item flow is reparsed by the same inline
+            // measurement engine. Its bounded text leaf may own one complete
+            // font run while the enclosing normal-flow strut stays distinct.
+            const owned_complete_run = block.owned_grid_flow_leaf and block.inline_metric_runs.len == 1 and
+                block.inline_metric_runs[0].start == 0 and block.inline_metric_runs[0].end == block.text.len and
+                block.inline_metric_runs[0].raise_64 == 0 and block.white_space == .normal and !block.forced_break and
+                ownedGridFlowChild(block);
+            if (block.font == null or block.kind != .text or block.flex_item or (block.flow_parent != null and !owned_complete_run) or
                 block.flex_row != null or block.grid_template != null or block.columns != null or block.inline_advances_64.len != 0)
                 return error.InvalidMetrics;
             if (block.inline_metric_runs.len > max_inline_metric_runs) return error.InputLimit;
             var past: usize = 0;
             for (block.inline_metric_runs) |run| {
                 if (run.start < past or run.start >= run.end or run.end > block.text.len or !run.metrics.valid() or @abs(run.raise_64) > 1024 * subpixels_per_px or
+                    (run.advances_64.len != 0 and (!owned_complete_run or run.advances_64.len != run.end - run.start)) or
                     !std.unicode.utf8ValidateSlice(block.text[run.start..run.end]) or
                     std.mem.indexOfScalar(u8, block.text[run.start..run.end], '\n') != null)
                     return error.InvalidMetrics;
@@ -3195,6 +3400,14 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 try ratioChildMinimum(blocks, i)
             else
                 0, nested_intrinsic);
+        if (grid_basis_64) |root_basis| {
+            const basis_px64 = if (block.flow_parent) |parent| prepared[parent].model.exactWidth() else root_basis;
+            const inset = @as(u32, @intCast(block.margin.left + block.margin.right)) + model.content_inset.horizontal();
+            if (inset * subpixels_per_px >= basis_px64) return error.UnsupportedGridScope;
+            const used_64 = basis_px64 - inset * subpixels_per_px;
+            model.content_width = used_64 / subpixels_per_px;
+            model.inline_px64 = used_64;
+        }
         if (block.resolved_inline_basis_64) |basis_64| {
             if (block.flex_item or block.flow_parent != null or block.content_width != null or block.relative_width != null or
                 block.fractional_width != null or (block.flex_row != null and !block.precise_ordinary_row and !block.proven_nav_row) or
@@ -3224,12 +3437,18 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         }
         if (grid_area) |area| {
             if (area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) {
-                if (!fractionalGridPaintLeaf(block) or grid_inline != .stretch or model.content_inset.horizontal() != 0 or
-                    prepared[container.?].inline_offset_px64 != 0) return error.UnsupportedFractionalTrack;
-                // Width is the snapped track solver's exact area; never
-                // floor it in the published geometry or cumulative x.
-                model.content_width = area.width / subpixels_per_px;
-                model.inline_px64 = area.width;
+                const measured_end = parent_grid_template.?.pinned_equal_flex_rounding and definiteEndSnapshotLeaf(block);
+                if (prepared[container.?].inline_offset_px64 != 0) return error.UnsupportedFractionalTrack;
+                if (measured_end) {
+                    // The item's definite width survives; the exact area
+                    // endpoint is consumed later by the normal alignment.
+                    model.inline_px64 = model.content_width * subpixels_per_px;
+                } else {
+                    if ((!fractionalGridPaintLeaf(block) and block.grid_flow_contents.len == 0) or
+                        grid_inline != .stretch or model.content_inset.horizontal() != 0) return error.UnsupportedFractionalTrack;
+                    model.content_width = area.width / subpixels_per_px;
+                    model.inline_px64 = area.width;
+                }
             }
         }
         const grid_item_at_start = grid_inline == .start;
@@ -3420,7 +3639,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 (local.width - model.content_width - model.content_inset.horizontal()) % 2 != 0) 32 else 0,
             .inline_line = atomic_line,
             .fit_content_children = nested_intrinsic != null,
-            .height_64 = box_height_64,
+            .height_64 = if (block.grid_flow_contents.len != 0) grid_area.?.height else box_height_64,
             .line_count = count,
             .text_overflow_edge_64 = if (text_overflows)
                 model.content_inset.top * subpixels_per_px + content_64
@@ -4681,7 +4900,7 @@ fn spansFor(block: Block, model: BoxModel, opt: Options) SpanCursor {
     if (block.font) |font| return .{ .trusted = .{
         .text = block.text,
         .font = font,
-        .width_64 = if (block.flex_precise_text or block.precise_ordinary_text) model.exactWidth() else model.content_width * subpixels_per_px,
+        .width_64 = if (block.flex_precise_text or block.precise_ordinary_text or block.owned_grid_flow_leaf) model.exactWidth() else model.content_width * subpixels_per_px,
         .white_space = block.white_space,
         .overflow_wrap = block.overflow_wrap,
         .simple_wrap = simpleWrap(block.text, block.forced_break or block.white_space == .pre_line),
@@ -6600,4 +6819,100 @@ test "definite justify-self end grid leaf anchors to its actual track end" {
     blocks[1].content_width = null;
     try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
     try std.testing.expectEqualDeep(before, boxes);
+}
+
+test "owned grid flow lays out nested text at the solved fractional column span" {
+    const base = fixtureProportionalFont();
+    var font = base;
+    font.line_height_64 = 16 * 64 + 32;
+    const track = grid.Track{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale, .minimum_is_auto = true } };
+    const columns = [4]grid.Track{ track, track, track, track };
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .grid_template = .{ .columns = &columns, .rows = &.{} } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_item = .{ .authored = .{
+            .column_start = .{ .positive = 2 }, .column_end = .{ .span = 2 },
+        } }, .owned_grid_flow_root = true },
+        .{ .id = 3, .text = "", .flow_parent = 1, .owned_grid_flow_leaf = true, .padding = .{ .left = 3, .right = 2 } },
+        .{ .id = 4, .text = "AAAA AAAA AAAA", .font = &font, .flow_parent = 2, .owned_grid_flow_leaf = true },
+        .{ .id = 5, .text = "", .content_height = 7 },
+    };
+    var opt: Options = .{ .width = 101, .height = 100, .gap = 0, .padding = 0, .outer = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [4]Line = undefined;
+    const tight = try layout(&blocks, opt, &boxes, &lines);
+    for (blocks, boxes) |block, box| try std.testing.expectEqual(block.id, box.id);
+    try std.testing.expectEqual(@as(usize, 2), tight.lines_written);
+    try std.testing.expectEqual(@as(usize, 2), boxes[3].line_count);
+    const span = boxes[1].horizontal.?;
+    try std.testing.expect(span.width_px64 % 64 != 0 and span.x_px64 % 64 != 0);
+    try std.testing.expectEqual(span.width_px64, boxes[2].horizontal.?.width_px64);
+    try std.testing.expectEqual(span.width_px64 - 5*64, boxes[3].horizontal.?.width_px64);
+    try std.testing.expectEqual(span.x_px64 + 3*64, boxes[3].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 33), boxes[4].rect.y);
+    try std.testing.expect(lines[0].font.?.x_64 >= boxes[3].horizontal.?.x_px64);
+    opt.width = 161;
+    const wide = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 1), wide.lines_written);
+    try std.testing.expectEqual(@as(u32, 1056), boxes[1].precise.?.height_64);
+    try std.testing.expectEqual(@as(u32, 1056), boxes[4].precise.?.y_64);
+    const stable = boxes;
+    blocks[3].margin.right = -1;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(stable, boxes);
+}
+
+test "owned grid flow keeps a glyph that fits only the fractional inline edge" {
+    const font = fixtureProportionalFont();
+    const fixed = grid.Track{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale } };
+    const tracks = [4]grid.Track{ fixed, fixed, fixed, fixed };
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .grid_template = .{ .columns = &tracks, .rows = &.{} } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_item = .{ .authored = .{ .column_start = .{ .positive = 2 } } }, .owned_grid_flow_root = true },
+        .{ .id = 3, .text = "i", .font = &font, .flow_parent = 1, .owned_grid_flow_leaf = true },
+    };
+    var boxes: [3]Box = undefined;
+    var lines: [1]Line = undefined;
+    const opt: Options = .{ .width = 14, .height = 92, .gap = 0, .outer = 0, .padding = 0, .margin_collapse = .{} };
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 224), boxes[2].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 224), lines[0].font.?.advance_64);
+    try std.testing.expectEqual(@as(u32, 224), lines[0].font.?.x_64);
+}
+
+test "owned Grid flow uses its parent strut and a complete distinct inline font run" {
+    var body = fixtureProportionalFont();
+    body.line_height_64 = 20 * 64;
+    body.calibrated_baseline_64 = 14 * 64;
+    var anchor = body;
+    anchor.font_px = 24;
+    anchor.line_height_64 = 26 * 64 + 25;
+    anchor.calibrated_baseline_64 = 20 * 64;
+    anchor.face.advances_64['A' - ' '] = 9 * 64;
+    const run = [_]InlineMetricRun{.{ .start = 0, .end = 2, .metrics = &anchor, .advances_64 = &.{ 9 * 64 - 16, 9 * 64 + 16 } }};
+    const fr: grid.Track = .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale } };
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .grid_template = .{ .columns = &.{ fr, fr }, .rows = &.{} } },
+        .{ .id = 2, .text = "", .flex_item = true, .grid_item = .{ .authored = .{ .column_start = .{ .positive = 2 } } }, .owned_grid_flow_root = true },
+        .{ .id = 3, .text = "AA", .font = &body, .flow_parent = 1, .owned_grid_flow_leaf = true, .inline_metric_runs = &run },
+        .{ .id = 4, .text = "", .content_height = 7 },
+    };
+    const opt: Options = .{ .width = 101, .height = 100, .gap = 0, .outer = 0, .padding = 0, .margin_collapse = .{} };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [1]Line = undefined;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    const l = lines[0].font.?;
+    try std.testing.expectEqual(@as(u32, 18 * 64), l.advance_64);
+    try std.testing.expectEqual(@as(i64, 20 * 64), l.baseline_64);
+    try std.testing.expectEqual(@as(u32, 26 * 64 + 25), l.line_height_64);
+    try std.testing.expectEqual(@as(u32, 26 * 64 + 25), boxes[3].precise.?.y_64);
+    body.line_height_64 = 36 * 64;
+    body.calibrated_baseline_64 = 24 * 64;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 18 * 64), lines[0].font.?.advance_64);
+    try std.testing.expectEqual(@as(i64, 24 * 64), lines[0].font.?.baseline_64);
+    try std.testing.expectEqual(@as(u32, 36), boxes[3].rect.y);
+    const stable = boxes;
+    blocks[2].owned_grid_flow_leaf = false;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(stable, boxes);
 }

@@ -5,6 +5,8 @@ const layout = @import("layout");
 const collector = @import("container_collector.zig");
 const values = @import("container_values.zig");
 const raw_plan = @import("rule_plan.zig");
+const linked = @import("linked_container_plan.zig");
+const certified = @import("certified.zig");
 
 pub const max_hosts = 8;
 
@@ -23,12 +25,14 @@ pub const Receipt = struct {
     applied: usize,
     not_matched: usize,
     compiler_sha256: [64]u8,
+    linked_guard_sha256: ?[64]u8 = null,
 };
 const Slot = struct { identity: cascade.RuleIdentity, scopes: collector.GuardChain };
 
 pub const Stage = struct {
     generation: u32,
     compiler_sha256: [64]u8,
+    linked_guard_sha256: ?[64]u8 = null,
     rules: [cascade.max_rules]Slot = undefined,
     queries: [raw_plan.max_marks]values.Query = undefined,
     count: usize,
@@ -72,6 +76,62 @@ pub const Stage = struct {
         return stage;
     }
 
+    pub fn initLinked(plan: *const linked.Plan, offsets: []const certified.RetainedOffset, compiler: []const u8, sheet: *const cascade.Program, generation: u32) !Stage {
+        if (generation == 0 or sheet.has_generated or offsets.len != plan.marks.items.len or plan.curr != null)
+            return error.UnprovenContainerFrame;
+        var h: std.crypto.hash.sha2.Sha256 = .init(.{});
+        h.update("linked-container-snapshot/v1");
+        h.update(compiler);
+        var result: Stage = .{ .generation = generation, .count = 0, .compiler_sha256 = undefined };
+        var previous: ?usize = null;
+        var query_count: usize = 0;
+        for (plan.marks.items, offsets) |guard, mapped| {
+            if (mapped.flat_offset != guard.flat) return error.UnprovenContainerFrame;
+            const offset = mapped.compiled_offset orelse {
+                if (mapped.compiled_ordinal != null) return error.UnprovenContainerFrame;
+                continue;
+            };
+            const ordinal = mapped.compiled_ordinal orelse return error.UnprovenContainerFrame;
+            if (offset >= compiler.len or result.count == result.rules.len or result.count == result.queries.len or
+                (previous != null and previous.? >= offset)) return error.UnprovenContainerFrame;
+            const id = sheet.ruleIdentityAt(offset) orelse return error.UnprovenContainerFrame;
+            if (id.ordinal != ordinal or guard.count == 0 or guard.count > collector.max_guard_depth)
+                return error.UnprovenContainerFrame;
+            const i = result.count;
+            var chain: collector.GuardChain = .{};
+            for (guard.entries()) |scope| {
+                if (scope.query.name != null or query_count == result.queries.len or
+                    guard.leaf.end >= scope.span.end or scope.span.end > guard.source.total_len)
+                    return error.UnprovenContainerFrame;
+                chain.ids[chain.len] = @intCast(query_count);
+                chain.len += 1;
+                result.queries[query_count] = scope.query;
+                query_count += 1;
+            }
+            result.rules[i] = .{ .identity = id, .scopes = chain };
+            result.count += 1;
+            previous = offset;
+            h.update(&guard.source.path_sha);
+            h.update(&guard.source.body_sha);
+            for (guard.entries()) |scope| {
+                var encoded: [16]u8 = undefined;
+                std.mem.writeInt(u64, encoded[0..8], scope.span.start, .little);
+                std.mem.writeInt(u64, encoded[8..16], scope.span.end, .little);
+                h.update(&encoded);
+            }
+            for ([_]usize{ guard.source.ordinal, guard.leaf.start, guard.leaf.end, offset, ordinal }) |n| {
+                var encoded: [8]u8 = undefined;
+                std.mem.writeInt(u64, &encoded, n, .little);
+                h.update(&encoded);
+            }
+        }
+        result.linked_guard_sha256 = std.fmt.bytesToHex(h.finalResult(), .lower);
+        var compiler_digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(compiler, &compiler_digest, .{});
+        result.compiler_sha256 = std.fmt.bytesToHex(compiler_digest, .lower);
+        return result;
+    }
+
     pub fn entries(self: *const Stage) []const Host {
         return self.hosts[0..self.host_count];
     }
@@ -101,7 +161,7 @@ pub const Stage = struct {
             if (self.count != 0 or self.margin_width_uses == 0) return error.UnprovenContainerFrame;
             const small = self.fallback_small_width orelse return error.UnprovenContainerFrame;
             return .{ .generation = self.generation, .owner = 0, .used_inline_px64 = small * layout.subpixels_per_px,
-                .applied = 0, .not_matched = 0, .compiler_sha256 = self.compiler_sha256 };
+                .applied = 0, .not_matched = 0, .compiler_sha256 = self.compiler_sha256, .linked_guard_sha256 = self.linked_guard_sha256 };
         }
         // No selected ancestor may publish from an early sizing estimate.
         // Validate all registered hosts, including those with no leaf match.
@@ -112,7 +172,7 @@ pub const Stage = struct {
         // Keep the existing first-host receipt schema. Other hosts must
         // agree too even though they are not exposed in the summary fields.
         const first = self.hosts[0].width;
-        return .{ .generation = self.generation, .owner = first.owner_id, .used_inline_px64 = first.content_px64, .applied = self.applied, .not_matched = self.not_matched, .compiler_sha256 = self.compiler_sha256 };
+        return .{ .generation = self.generation, .owner = first.owner_id, .used_inline_px64 = first.content_px64, .applied = self.applied, .not_matched = self.not_matched, .compiler_sha256 = self.compiler_sha256, .linked_guard_sha256 = self.linked_guard_sha256 };
     }
 };
 

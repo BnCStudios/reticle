@@ -45,14 +45,53 @@ fn cut(raw: []const u8, closing: bool) ?usize {
     return if (!closing and quote == 0 and len == 0) raw.len else null;
 }
 
-fn branchAbsent(raw: []const u8, ctx: *const anyopaque, contains: Contains, depth: usize) bool {
+pub const StartingState = struct {
+    hasAttribute: Contains,
+    closed_popovers: bool = false,
+    closed_open_states: bool = false,
+};
+
+fn identifier(raw: []const u8) bool {
+    if (raw.len == 0 or raw.len > 64 or !std.ascii.isAlphabetic(raw[0])) return false;
+    for (raw) |c| if (!std.ascii.isAlphanumeric(c) and c != '-' and c != '_') return false;
+    return true;
+}
+
+fn requiredStateAbsent(raw: []const u8, ctx: *const anyopaque, state: StartingState) bool {
+    if (raw.len < 3) return false;
+    if (raw[0] == '[' and raw[raw.len - 1] == ']') {
+        const parts = raw[1 .. raw.len - 1];
+        const eq_at = std.mem.indexOfScalar(u8, parts, '=') orelse parts.len;
+        if (!identifier(parts[0..eq_at])) return false;
+        // Match the literal [name] and [name=ident] grammar only. The
+        // receipt proves that name absent, not a guessed decoded value.
+        if (eq_at != parts.len and !identifier(parts[eq_at + 1 ..])) return false;
+        return !state.hasAttribute(ctx, parts[0..eq_at]);
+    }
+    if (std.ascii.eqlIgnoreCase(raw, ":popover-open")) return state.closed_popovers;
+    if (std.ascii.eqlIgnoreCase(raw, ":open")) return state.closed_open_states;
+    if (std.ascii.startsWithIgnoreCase(raw, ":is(") and raw[raw.len - 1] == ')') {
+        var parts = std.mem.splitScalar(u8, raw[4 .. raw.len - 1], ',');
+        var count: usize = 0;
+        while (parts.next()) |part| {
+            const term = std.mem.trim(u8, part, space);
+            count += 1;
+            if (count > 8 or term.len < 3 or std.mem.indexOfAny(u8, term, "()") != null or
+                !requiredStateAbsent(term, ctx, state)) return false;
+        }
+        return count != 0;
+    }
+    return false;
+}
+
+fn branchAbsent(raw: []const u8, ctx: *const anyopaque, contains: Contains, depth: usize, state: ?StartingState) bool {
     const branch = std.mem.trim(u8, raw, space);
     if (branch.len == 0) return false;
     const positive: usize = if (std.ascii.startsWithIgnoreCase(branch, ":where(")) ":where(".len else if (std.ascii.startsWithIgnoreCase(branch, ":is(")) ":is(".len else 0;
     if (positive != 0) {
         const contents = branch[positive..];
         const end = cut(contents, true) orelse return false;
-        return allAbsent(contents[0..end], ctx, contains, depth + 1);
+        return allAbsent(contents[0..end], ctx, contains, depth + 1, state);
     }
     if (branch[0] != '.') return false;
     var at: usize = 1;
@@ -73,15 +112,18 @@ fn branchAbsent(raw: []const u8, ctx: *const anyopaque, contains: Contains, dept
     }
     // Whatever the remaining compound or combinator chain does, an element
     // carrying this leading class is a necessary positive witness.
-    return len != 0 and !contains(ctx, decoded[0..len]);
+    if (len == 0) return false;
+    if (!contains(ctx, decoded[0..len])) return true;
+    if (state) |witness| return requiredStateAbsent(branch[at..], ctx, witness);
+    return false;
 }
 
-fn allAbsent(raw: []const u8, ctx: *const anyopaque, contains: Contains, depth: usize) bool {
+fn allAbsent(raw: []const u8, ctx: *const anyopaque, contains: Contains, depth: usize, state: ?StartingState) bool {
     if (depth > 4 or raw.len == 0 or raw.len > 4096) return false;
     var rest = raw;
     for (0..32) |_| {
         const end = cut(rest, false) orelse return false;
-        if (!branchAbsent(rest[0..end], ctx, contains, depth)) return false;
+        if (!branchAbsent(rest[0..end], ctx, contains, depth, state)) return false;
         if (end == rest.len) return true;
         rest = rest[end + 1 ..];
     }
@@ -89,7 +131,11 @@ fn allAbsent(raw: []const u8, ctx: *const anyopaque, contains: Contains, depth: 
 }
 
 pub fn selectorsAbsent(raw: []const u8, ctx: *const anyopaque, contains: Contains) bool {
-    return allAbsent(raw, ctx, contains, 0);
+    return allAbsent(raw, ctx, contains, 0, null);
+}
+
+pub fn startingSelectorsAbsent(raw: []const u8, ctx: *const anyopaque, contains: Contains, state: StartingState) bool {
+    return allAbsent(raw, ctx, contains, 0, state);
 }
 
 test "escaped classes, positive where, selector lists and uncertain anchors" {
@@ -107,4 +153,28 @@ test "escaped classes, positive where, selector lists and uncertain anchors" {
     try std.testing.expect(!selectorsAbsent(":not(.absent) .target", &test_index, Test.contains));
     try std.testing.expect(!selectorsAbsent(".\\40 min", &test_index, Test.contains));
     try std.testing.expect(!selectorsAbsent(".absent,", &test_index, Test.contains));
+}
+
+test "starting styles use positive same-frame facts, never negative or unknown arms" {
+    const Mock = struct {
+        const State = struct { has_enter: bool = false, has_open: bool = false };
+        fn classes(_: *const anyopaque, _: []const u8) bool { return true; }
+        fn attrs(p: *const anyopaque, name: []const u8) bool {
+            const x: *const State = @ptrCast(@alignCast(p));
+            return (x.has_enter and std.ascii.eqlIgnoreCase(name, "data-enter")) or (x.has_open and std.ascii.eqlIgnoreCase(name, "open"));
+        }
+    };
+    var data: Mock.State = .{};
+    const closed: StartingState = .{ .hasAttribute = Mock.attrs, .closed_popovers = true, .closed_open_states = true };
+    try std.testing.expect(startingSelectorsAbsent(".live[data-enter=animate]", &data, Mock.classes, closed));
+    try std.testing.expect(startingSelectorsAbsent(".live:is([open],:popover-open,:open)", &data, Mock.classes, closed));
+    try std.testing.expect(!startingSelectorsAbsent(".live:is([open],:hover)", &data, Mock.classes, closed));
+    try std.testing.expect(!startingSelectorsAbsent(".live:not([open])", &data, Mock.classes, closed));
+    try std.testing.expect(!startingSelectorsAbsent(".live[data-enter*=animate]", &data, Mock.classes, closed));
+    try std.testing.expect(!startingSelectorsAbsent(".live[data-enter=animate],.live", &data, Mock.classes, closed));
+    data.has_enter = true;
+    data.has_open = true;
+    try std.testing.expect(!startingSelectorsAbsent(".live[data-enter=animate]", &data, Mock.classes, closed));
+    try std.testing.expect(!startingSelectorsAbsent(".live:is([open],:popover-open,:open)", &data, Mock.classes, closed));
+    try std.testing.expect(!selectorsAbsent(".live[data-enter=animate]", &data, Mock.classes));
 }

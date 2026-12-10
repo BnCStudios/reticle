@@ -359,3 +359,62 @@ test "native conservative ink hull recognizes real separation and retains reflec
     const far = try visualHull(try svg.decodePath("M20 0 l6 6 v3z", &storage));
     try std.testing.expect(first.separatedX(far, 1));
 }
+
+/// A tiny opaque orthogonal path on an integral device pixel grid has no
+/// antialiasing overlap and needs no predecessor backdrop. This proof
+/// rejects merely near-integer coords, curves, diagonal closures and
+/// transform scaling; a final full-coverage check guards the same edges.
+pub fn integralIdentityMask(segments: []const svg.PathSegment, width: u8, height: u8, rule: svg.Rule, mask: *[256]u16) ![]const u16 {
+    if (width == 0 or height == 0 or width > 16 or height > 16 or segments.len == 0 or segments.len > 64)
+        return error.UnsupportedSvgCoverage;
+    var cursor: Vec = .{ .x = 0, .y = 0 };
+    var start = cursor;
+    var open = false;
+    const g: Geometry = .{ .x = 0, .y = 0, .scale = 1, .sx = 0, .sy = 0, .width = width, .height = height };
+    for (segments) |segment| {
+        const name = @backingInt(segment.command);
+        const a = segment.operands();
+        const relative = std.ascii.isLower(name);
+        const last = cursor;
+        switch (std.ascii.toUpper(name)) {
+            'M' => {
+                if (open and last.x != start.x and last.y != start.y) return error.UnsupportedSvgCoverage;
+                cursor = try point(g, cursor, a[0], a[1], relative);
+                start = cursor;
+                open = true;
+            },
+            'L', 'H', 'V', 'Z' => {
+                if (!open) return error.UnsupportedSvgCoverage;
+                cursor = switch (std.ascii.toUpper(name)) {
+                    'L' => try point(g, cursor, a[0], a[1], relative),
+                    'H' => .{ .x = if (relative) cursor.x + a[0] else a[0], .y = cursor.y },
+                    'V' => .{ .x = cursor.x, .y = if (relative) cursor.y + a[0] else a[0] },
+                    'Z' => start,
+                    else => unreachable,
+                };
+                if (last.x != cursor.x and last.y != cursor.y) return error.UnsupportedSvgCoverage;
+            },
+            else => return error.UnsupportedSvgCoverage,
+        }
+        if (cursor.x != @floor(cursor.x) or cursor.y != @floor(cursor.y) or
+            cursor.x < 0 or cursor.y < 0 or cursor.x > @as(f64, @floatFromInt(width)) or
+            cursor.y > @as(f64, @floatFromInt(height))) return error.UnsupportedSvgCoverage;
+    }
+    if (cursor.x != start.x and cursor.y != start.y) return error.UnsupportedSvgCoverage;
+    const support = mask[0..@as(usize, width) * height];
+    try rasterize(segments, g, rule, support);
+    for (support) |val| if (val != 0 and val != 65535) return error.UnsupportedSvgCoverage;
+    return support;
+}
+
+test "integral native fill spans over empty SVG cells, rejects fractional coverage and implicit diagonals" {
+    var commands: [32]svg.PathSegment = undefined;
+    var mask: [256]u16 = undefined;
+    const shape = try svg.decodePath("M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z", &commands);
+    const coverage = try integralIdentityMask(shape, 5, 5, .nonzero, &mask);
+    for (coverage, 0..) |v, i| try std.testing.expectEqual(@as(u16, if (i / 5 == 2 or i % 5 == 2) 65535 else 0), v);
+    for ([_][]const u8{ "M0 0H5V5", "M0.0001 0H5V5H0.0001Z", "M0 0Q5 0 5 5Z", "M0 0H6V5H0Z" }) |text| {
+        const invalid = try svg.decodePath(text, &commands);
+        try std.testing.expectError(error.UnsupportedSvgCoverage, integralIdentityMask(invalid, 5, 5, .nonzero, &mask));
+    }
+}

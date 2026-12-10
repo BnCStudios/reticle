@@ -1,6 +1,7 @@
 const std = @import("std");
 const datetime_hosts = @import("datetime_hosts.zig");
 const stages = @import("container_frame_stage.zig");
+const linked_containers = @import("linked_container_plan.zig");
 const collector = @import("container_collector.zig");
 const dom = @import("dom");
 const cascade = @import("cascade");
@@ -166,6 +167,7 @@ pub const Preferences = struct {
     archive_class_reference: ?CharacterReferenceResolver = null,
     /// Opt-in authored one-sheet first frame, revision-bound end to end.
     authored_container_generation: ?u32 = null,
+    linked_container_generation: ?u32 = null,
     fn allowsProgrammaticCss(self: Preferences, use: programmatic_document.CssUse) bool {
         return if (self.programmatic_document) |proof| proof.permits(use) else false;
     }
@@ -351,9 +353,11 @@ pub const BodyPaint = struct {
     precise: ?layout.VerticalGeometry = null,
 };
 
+pub const BackdropLedger = @import("ordered_backdrop_stage.zig").Ledger(cascade.BackdropFilter);
+
 /// Owns normalized text and geometry. No allocation or source slice survives build.
 pub const Frame = struct {
-    backdrop: ?struct { owner: u32, filter: cascade.BackdropFilter } = null,
+    backdrops: BackdropLedger = .{},
     result: layout.Result = .{ .boxes_written = 0, .lines_written = 0, .document_height = 0 },
     boxes: [layout.max_blocks]StyledBox = undefined,
     lines: [max_lines]layout.Line = undefined,
@@ -641,6 +645,7 @@ const AttributeBuffer = struct {
     html_character_reference: ?CharacterReferenceResolver = null,
     authenticated_class_reference: ?CharacterReferenceResolver = null,
     stock_unquoted_anchor_href: bool = false,
+    raw_name_inventory: bool = false,
 
     fn append(self: *AttributeBuffer, start: usize, key: []const u8, value: []const u8) !void {
         for (self.storage[start..self.used]) |attribute| {
@@ -742,7 +747,7 @@ fn opening(source: []const u8, name: []const u8, sink: ?*AttributeBuffer) !Openi
             }
         }
         if (sink) |buffer| {
-            value = try buffer.decode(value, dom.eq(key, "class"));
+            if (!buffer.raw_name_inventory) value = try buffer.decode(value, dom.eq(key, "class"));
             try buffer.append(attr_start, key, value);
         }
         if (dom.eq(key, "hidden")) attrs.hidden = true;
@@ -1578,6 +1583,7 @@ fn measuredAtomicStrut(metrics: layout.TextMetrics) !inline_block_line.Strut {
 
 const Plan = struct {
     inline_bands_anchor: ?u16 = null,
+    owned_positioned_inline_band: bool = false,
     inline_underline_anchor: ?u16 = null,
     orthogonal_overlay: ?OrthogonalOverlayPlan = null,
     flow_parent: ?usize = null,
@@ -1616,6 +1622,8 @@ const Plan = struct {
     /// Scoped in-flow grid container with no current relative displacement.
     /// Its author relative positioning remains intact.
     owned_zero_offset_grid: bool = false,
+    owned_grid_flow_root: bool = false,
+    owned_grid_flow_leaf: bool = false,
     measured_hidden_grid_control: ?struct { width: u32, height: u32 } = null,
     owned_relative_title: bool = false,
     /// Positive z-index on an intake-proved static item of a source-owned
@@ -3185,6 +3193,15 @@ fn collectImportPrefix(
 
 const CaptureClassInventory = struct {
     names: std.StringHashMapUnmanaged(void) = .empty,
+    attr_names: std.StringHashMapUnmanaged(void) = .empty,
+    attrs_verified: bool = false,
+
+    fn hasAttribute(ptr: *const anyopaque, name: []const u8) bool {
+        const self: *const CaptureClassInventory = @ptrCast(@alignCast(ptr));
+        if (!self.attrs_verified or name.len > 64) return true;
+        var folded: [64]u8 = undefined;
+        return self.attr_names.contains(std.ascii.lowerString(&folded, name));
+    }
 
     fn contains(ptr: *const anyopaque, name: []const u8) bool {
         const self: *const CaptureClassInventory = @ptrCast(@alignCast(ptr));
@@ -3219,13 +3236,34 @@ fn decodeLinkedGuardClasses(scratch: std.mem.Allocator, raw: []const u8) ![]cons
     return out[0..count];
 }
 
-fn captureClassInventory(scratch: std.mem.Allocator, source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, decoded: ?*AttributeBuffer) !?CaptureClassInventory {
-    var result: CaptureClassInventory = .{};
+fn captureClassInventory(scratch: std.mem.Allocator, source: []const u8, doc: dom.Document, parsed: ?[]const NodeInfo, decoded: ?*AttributeBuffer, starting_state: bool) !?CaptureClassInventory {
+    var result: CaptureClassInventory = .{ .attrs_verified = starting_state };
+    var storage: [128]cascade.Attribute = undefined;
+    var scan: AttributeBuffer = .{ .storage = &storage, .decoded = &.{}, .raw_name_inventory = true };
     for (doc.nodes, 0..) |node, i| {
         if (node.kind != .element) continue;
-        const tag = styleTag(source, doc, parsed, i, decoded) catch return null;
+        if (result.attrs_verified) scan.used = 0;
+        const sink = if (result.attrs_verified) &scan else decoded;
+        const tag = styleTag(source, doc, parsed, i, sink) catch inventory: {
+            // Attribute state is additive. Bounded raw proof failures must
+            // not alter availability of the existing class-only inventory.
+            if (!result.attrs_verified) return null;
+            result.attrs_verified = false;
+            break :inventory styleTag(source, doc, parsed, i, decoded) catch return null;
+        };
+        if (result.attrs_verified) for (storage[0..scan.used]) |attr| {
+            if (attr.name.len > 64) continue; // no bounded selector refers to it
+            var folded: [64]u8 = undefined;
+            const key = std.ascii.lowerString(&folded, attr.name);
+            if (result.attr_names.contains(key)) continue;
+            if (result.attr_names.count() >= 1024) {
+                result.attrs_verified = false;
+                break;
+            }
+            try result.attr_names.put(scratch, try scratch.dupe(u8, key), {});
+        };
         const raw_classes = tag.attrs.classes orelse continue;
-        const classes = if (decoded == null and std.mem.indexOfScalar(u8, raw_classes, '&') != null)
+        const classes = if ((decoded == null or result.attrs_verified) and std.mem.indexOfScalar(u8, raw_classes, '&') != null)
             (decodeLinkedGuardClasses(scratch, raw_classes) catch return null)
         else
             raw_classes;
@@ -3244,7 +3282,7 @@ fn captureClassInventory(scratch: std.mem.Allocator, source: []const u8, doc: do
 
 const InitialKeyframes = @import("initial_keyframes.zig");
 
-fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool, layer_plan: *author_layers.Plan, registrations: *@import("property_registration_sink.zig").Registry, initial_keyframes: ?*InitialKeyframes.Roster, container_source: ?*?[]const u8) !usize {
+fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Document, css: []u8, options: layout.Options, prefs: Preferences, parsed: ?[]const NodeInfo, loader: ?StylesheetLoader, ignored: []bool, receipt: ?*Certification, source_hash: *std.crypto.hash.sha2.Sha256, loaded_ahem: *bool, layer_plan: *author_layers.Plan, registrations: *@import("property_registration_sink.zig").Registry, initial_keyframes: ?*InitialKeyframes.Roster, container_source: ?*?[]const u8, linked_plan: ?*linked_containers.Plan) !usize {
     var image_transcript: ?OfflineImageCapture.Transcript = if (prefs.offline_images) |images|
         OfflineImageCapture.Transcript.init(images.origin, images.document_path, source)
     else
@@ -3291,6 +3329,8 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
     }
     var admitted: std.ArrayList([]const u8) = .empty;
+    const LinkedScope = struct { path: []const u8, raw: []const u8, preamble: usize };
+    var linked_scopes: std.ArrayList(LinkedScope) = .empty;
     // Proof mode allocated this buffer. Consume the raw aggregate in tree order.
     const source_limit = css.len;
     var raw_len: usize = 0;
@@ -3397,7 +3437,18 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 var stack: [1][]const u8 = undefined;
                 if (loaded_identity) |path| stack[0] = path;
                 try collectImportPrefix(scratch, body[start..], options, prefs, loader.?, stack[0..@as(usize, if (loaded_identity == null) 0 else 1)], &admitted, &raw_len, source_limit, &imported, imported_limit);
-            } else try admitted.append(scratch, body[start..]);
+            } else {
+                try admitted.append(scratch, body[start..]);
+                if (linked_plan != null) {
+                    if (anonymous_capture or (link and tag.attrs.href == null)) return error.UnprovedLinkedContainer;
+                    const locator = if (link) dom.trim(tag.attrs.href.?) else inline_scope: {
+                        var digest: [32]u8 = undefined;
+                        std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+                        break :inline_scope try std.fmt.allocPrint(scratch, "inline-source/{s}/{d}", .{ std.fmt.bytesToHex(digest, .lower), i });
+                    };
+                    try linked_scopes.append(scratch, .{ .path = locator, .raw = body, .preamble = start });
+                }
+            }
         }
     }
     // Resource admission is independent of the smaller supported cascade.
@@ -3422,26 +3473,41 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // Only an exact scripts-off initial capture may use absence to discard
     // an otherwise unsupported size-query guard. A future live tree must
     // get a new proof rather than reusing this immutable class inventory.
+    const starting_state = linked_plan != null and parsed == null and decoded == null and source.len <= 1024 * 1024 and
+        initialFocusAbsent(prefs, source) and options.scroll_y == 0 and
+        std.ascii.findIgnoreCase(source, "shadowroot") == null;
     const class_inventory = if (receipt != null and loader != null and
         prefs.capture_sheet_budget and !prefs.navigation_links and
         prefs.initial_focus == .fresh_scripts_off and prefs.reference_runtime == .chromium_158_linux_headless_stock and hasScopedGuardText(admitted.items))
-        try captureClassInventory(scratch, source, doc, parsed, decoded)
+        try captureClassInventory(scratch, source, doc, parsed, decoded, starting_state)
     else
         null;
     const absent_classes: ?viewport_media.ClassPresence = if (class_inventory) |*classes|
-        .{ .ctx = classes, .contains = CaptureClassInventory.contains }
+        .{ .ctx = classes, .contains = CaptureClassInventory.contains,
+            .starting_state = if (classes.attrs_verified) .{
+                .hasAttribute = CaptureClassInventory.hasAttribute,
+                .closed_popovers = true,
+                .closed_open_states = !CaptureClassInventory.hasAttribute(classes, "open"),
+            } else null,
+        }
     else
         null;
     const parsed_sheet = if (receipt == null) try scratch.create(cascade.Program) else null;
     const profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
     var len: usize = 0;
-    for (admitted.items) |body| {
+    for (admitted.items, 0..) |body, sheet_idx| {
+        if (linked_plan) |plan| {
+            if (sheet_idx >= linked_scopes.items.len) return error.UnprovedLinkedContainer;
+            const exact = linked_scopes.items[sheet_idx];
+            try plan.begin(sheet_idx, exact.path, exact.preamble, exact.raw);
+        }
         const projection: viewport_media.FeatureProjection = .{
             .reference_runtime = prefs.reference_runtime,
             .scripts_off = prefs.initial_focus == .fresh_scripts_off,
             .fixed_scroll = prefs.scroll_behavior == .static_fixed_offset,
             .outside_cursor = prefs.scroll_behavior == .static_fixed_offset and prefs.noCursorPaint(),
             .initial_keyframes = if (initial_keyframes) |roster| roster.sink() else null,
+            .linked_guard_sink = if (linked_plan) |plan| plan.sink() else null,
         };
         const written = if (receipt) |trace| viewport_media.flattenCertifiedWithRegistrations(
             body,
@@ -3484,6 +3550,7 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         // Each candidate sheet is independently parsed; its rules then join the
         // shared cascade in document order, not in fetch completion order.
         const part = css[len..][0..written];
+        if (linked_plan) |plan| try plan.end();
         if (prefs.scroll_behavior == .static_fixed_offset) {
             if (receipt != null) source_hash.update(part);
             const projected = projectFixedScrollSheet(part) catch |err| {
@@ -5753,8 +5820,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const initial_keyframes = receipt != null and prefs.reference_runtime == .chromium_158_linux_headless_stock and
         prefs.initial_focus == .fresh_scripts_off and prefs.scroll_behavior == .static_fixed_offset and
         !prefs.navigation_links and prefs.authored_container_generation == null;
+    var proof_storage: std.heap.ArenaAllocator = .init(allocator);
+    defer proof_storage.deinit();
     var container_source: ?[]const u8 = null;
-    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, &registrations, if (initial_keyframes) &animation_roster else null, if (prefs.authored_container_generation != null) &container_source else null) else 0;
+    var linked_plan: ?linked_containers.Plan = if (prefs.linked_container_generation) |generation| guarded: {
+        if (generation == 0 or attrs != null or receipt == null or loader == null or !prefs.capture_sheet_budget or
+            prefs.authored_container_generation != null or prefs.offline_images != null or prefs.navigation_links or prefs.pinned_ahem != null or
+            prefs.body_geometry != .standards_block_fixture or prefs.scroll_behavior != .static_fixed_offset or
+            prefs.reference_runtime != .chromium_158_linux_headless_stock or options.scroll_y != 0 or !initialFocusAbsent(prefs, source))
+            return error.UnprovedLinkedContainer;
+        break :guarded .{ .a = proof_storage.allocator() };
+    } else null;
+    const raw_len = if (attrs == null) try collectStyles(allocator, source, doc, css, options, prefs, null, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, &registrations, if (initial_keyframes) &animation_roster else null, if (prefs.authored_container_generation != null) &container_source else null, if (linked_plan) |*plan| plan else null) else 0;
     const indexes = try allocator.alloc(NodeInfo, doc.nodes.len);
     defer allocator.free(indexes);
     // Node and document byte caps remain independent. Captured document
@@ -5859,11 +5936,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             }
         }
     }
-    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, &registrations, if (initial_keyframes) &animation_roster else null, null) else raw_len;
+    const css_len = if (attrs != null) try collectStyles(allocator, source, doc, css, options, prefs, indexes, loader, ignored, receipt, &original_css_hash, &loaded_ahem, &layer_plan, &registrations, if (initial_keyframes) &animation_roster else null, null, null) else raw_len;
     const sheet = try allocator.create(cascade.Program);
     defer allocator.destroy(sheet);
-    var proof_storage: std.heap.ArenaAllocator = .init(allocator);
-    defer proof_storage.deinit();
     if (prefs.scroll_behavior == .static_fixed_offset) {
         if (receipt) |trace| {
             const digest = original_css_hash.finalResult();
@@ -5957,7 +6032,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // holds during flattening. This scope grants no transition sampler.
     const timeline_free_archive = authenticated_archive and fixed_stock_interaction and initial_keyframes and
         candidate == null and options.scroll_y == 0 and !prefs.recovered_static_html and !prefs.recovered_static_xhtml;
-    const certified_capture_profile: cascade.SourceProfile = if (authenticated_archive)
+    const certified_capture_profile: cascade.SourceProfile = if (linked_plan != null)
+        .container_certified_linked
+    else if (authenticated_archive)
         if (timeline_free_archive)
             (if (history_free_capture) .archive_initial_history_free_certified_linked else .archive_initial_certified_linked)
         else
@@ -5966,6 +6043,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .history_free_certified_linked
     else
         .certified_linked;
+    const linked_offsets = if (linked_plan) |*plan| try plan.offsets() else null;
     const compiler_source = if (candidate) |compiled| compiled.compiler_input else if (receipt) |trace| proof: {
         const original_digest = trace.source_sha256;
         defer {
@@ -6096,7 +6174,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }, trace, if (layer_plan.count != 0) &layered_proof else null, switch (prefs.reference_runtime) {
             .chromium_158_linux_headless_stock => .chromium_158_linux_headless_stock,
             .unspecified => .portable,
-        }, null, if (wide_capture_lists) certified_capture_profile else .linked);
+        }, linked_offsets, if (wide_capture_lists) certified_capture_profile else .linked);
     } else css[0..css_len];
     const source_profile: cascade.SourceProfile = if (loader != null) .linked else .inline_only;
     // Authentication of the document/origin/path/stylesheet transcript by
@@ -6159,6 +6237,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         sheet.offline_images = images.query();
     }
     sheet.registrations = try registrations.finish(&layer_plan);
+    if (linked_plan) |*plan| if (plan.counters.items.len != 0) {
+        // The immutable host has already established complete matched CSS
+        // source and no page scripts; include inline and typed defaults as
+        // possible transitive token sources, not just rule declarations.
+        var styles: std.ArrayList([]const u8) = .empty;
+        for (indexes) |info| if (info.attrs.style) |style| try styles.append(proof_storage.allocator(), style);
+        if (try plan.certifyCounters(compiler_source, styles.items, sheet.registrations)) |witness| {
+            var h: std.crypto.hash.sha2.Sha256 = .init(.{});
+            h.update("linked-counter-source/v1");
+            h.update(&receipt.?.source_sha256);
+            h.update(&witness);
+            receipt.?.source_sha256 = std.fmt.bytesToHex(h.finalResult(), .lower);
+        }
+    };
     sheet.initial_keyframes = if (initial_keyframes) animation_roster.sampler() else null;
     if (receipt) |trace| if (sheet.registrations.len != 0) {
         var hash: std.crypto.hash.sha2.Sha256 = .init(.{});
@@ -6258,6 +6350,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     var container_stage: ?stages.Stage = if (candidate) |compiled| initialized: {
         if (implied_shell != .none and compiled.original_guard_candidates != 0) return error.UnprovenContainerFrame;
         break :initialized try stages.Stage.init(&compiled, container_source.?, sheet, prefs.authored_container_generation.?);
+    } else if (linked_plan) |*plan| linked: {
+        if (implied_shell != .none) return error.UnprovedLinkedContainer;
+        break :linked try stages.Stage.initLinked(plan, linked_offsets.?, compiler_source, sheet, prefs.linked_container_generation.?);
     } else null;
     if (container_stage == null and receipt != null and prefs.body_geometry == .standards_block_fixture and prefs.text_metrics != null and
         try standaloneTable(allocator, doc, indexes, sheet, implied_shell, variable_storage.allocator(), options, prefs.text_metrics.?, loaded_ahem, attrs != null, prefs.html_character_reference, prefs.reference_runtime == .chromium_158_linux_headless_stock, next))
@@ -6447,12 +6542,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 var generated: GeneratedBoxes = .{};
                 var computed = try compute(sheet, doc, indexes, i, state.computed, variable_storage.allocator(), allocator, implied_shell, &generated, if (container_stage) |*sizing| sizing else null);
                 if (computed.style.backdrop_filter) |filter| if (filter != .none and computed.style.display != .none) {
-                    // This first carrier is a sole, direct-body, text-only
-                    // formatting root. It cannot stratify descendants or
-                    // compete with siblings, so its mandatory stacking
-                    // context and containing block have no layout side effects.
+                    // Keep the authored effect and record its source owner.
+                    // Descendant containing-block and cross-context paint
+                    // effects have not been implemented here. Multiple
+                    // sibling owners must independently pass after layout.
                     const fs = computed.style;
-                    if (!fixed_stock_interaction or next.backdrop != null or
+                    if (!fixed_stock_interaction or
                         state.owner != null or !isDirectBodyChild(doc, i, body_index) or !dom.eq(tag, "div") or
                         fs.display != .block or (fs.position orelse .static) != .static or
                         fs.z_index != null or fs.isolation != null or (fs.opacity orelse 1) != 1 or
@@ -6464,7 +6559,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         if (child.parent != null and child.parent.? == i and child.kind == .element)
                             return error.UnsupportedBackdropFilterStructure;
                     }
-                    next.backdrop = .{ .owner = @intCast(i + 1), .filter = filter };
+                    next.backdrops.append(@intCast(i + 1), filter) catch return error.UnsupportedBackdropFilterStructure;
                 };
                 if (computed.style.box_shadow) |shadow| {
                     if (shadow == .exterior and !shadow.exterior.exactRasterSubset() and computed.style.display != .none)
@@ -7774,7 +7869,30 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     const ordinary_heading = heading and trusted and style.font_size != null and computed.font_weight_authored and
                         style.margin_top != null and style.margin_bottom != null and
                         !generated.active() and generated.first_letter == null and hasOnlyInlineChildren(doc, i);
-                    const ordinary_flex_descendant = (owned_flex_chain != null and !is_flex) or scope: {
+                    const owned_grid_flow_parent: ?usize = owned_grid: {
+                        if (!standards_body or !fixed_stock_interaction or !trusted or prefs.navigation_links or
+                            is_flex or flex_item or grid_item or is_float or clear or is_flow_root or position != .static or
+                            generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                            !staticFlexStackStyle(style) or !stickyViewportVisible(style) or hiddenVisibility(style) or
+                            style.hasCornerPaint() or style.hasColumns() or hasBackgroundImage(style) or style.box_shadow != null or
+                            style.z_index != null or style.width != null or style.min_width != null or style.max_width != null or
+                            percentagePaddingFor(style).any() or unproved_direction or
+                            (!normalBlockTag(tag) and !dom.eq(tag, "p") and !ordinary_heading) or
+                            (style.display != null and style.display != .block))
+                            break :owned_grid null;
+                        const owner = state.owner orelse break :owned_grid null;
+                        const host = plans[owner];
+                        if (node.parent == null or host.id != node.parent.? + 1 or
+                            host.block or host.navigation_href != null or host.generated or host.flex_row != null)
+                            break :owned_grid null;
+                        if (!host.owned_grid_flow_leaf) {
+                            const grid = host.grid_owner orelse break :owned_grid null;
+                            if (host.grid_item == null or !plans[grid].owned_zero_offset_grid)
+                                break :owned_grid null;
+                        }
+                        break :owned_grid owner;
+                    };
+                    const ordinary_flex_descendant = owned_grid_flow_parent != null or (owned_flex_chain != null and !is_flex) or scope: {
                         if (!state.within_flex_item or !standards_body or receipt == null or is_flex or is_float or clear or
                             is_flow_root or position != .static or generated.active() or generated_scope_count != 0 or
                             opacity != 1 or hasTranslation(style) or style.hasCornerPaint() or style.hasColumns() or
@@ -8175,7 +8293,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             plans[owner].grid_template = try mapGridTemplate(variable_storage.allocator(), style, standards_body and receipt != null and position == .static);
                             plans[owner].flow_parent = grid_holder;
                             plans[owner].owned_zero_offset_grid = zero_offset_relative_grid;
-                            if (zero_offset_relative_grid) state.positioned_parent = owner;
+                            if (zero_offset_relative_grid) {
+                                plans[owner].grid_template.?.pinned_equal_flex_rounding = true;
+                                state.positioned_parent = owner;
+                            }
                             if (nested_column_subgrid) {
                                 const parent = grid_parent.?;
                                 if (node.parent == null or plans[parent].id != node.parent.? + 1 or plans[parent].grid_template == null)
@@ -8396,6 +8517,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         }
                         plans[state.owner.?].first_letter = generated.first_letter;
                         plans[state.owner.?].flow_parent = nested_parent;
+                        if (owned_grid_flow_parent) |owner| {
+                            if (nested_parent != owner) return error.UnsupportedGridScope;
+                            plans[state.owner.?].owned_grid_flow_leaf = true;
+                            if (plans[owner].grid_item != null) plans[owner].owned_grid_flow_root = true;
+                        }
                         // Inline-size containment independently formats children,
                         // without replacing the author-computed display value.
                         plans[state.owner.?].flow_root = is_flow_root or sizeContainer(style);
@@ -8528,9 +8654,19 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     } else if (inline_bands_anchor) {
                         const owner = state.owner.?;
                         const before = ownerComputed(plans[owner], states, if (body_index) |b| states[b] else fragment_state);
-                        try compatibleTextRun(before, computed);
-                        if (weightFor(before) != weightFor(computed) or before.style.direction == .rtl or computed.style.direction == .rtl)
-                            return error.UnsupportedInlineBandScope;
+                        if (before.style.direction == .rtl or computed.style.direction == .rtl) return error.UnsupportedInlineBandScope;
+                        const typography_differs = if (compatibleTextRun(before, computed)) |_| weightFor(before) != weightFor(computed) else |_| true;
+                        if (typography_differs) {
+                            if (!plans[owner].owned_grid_flow_leaf or !state.english_default_latin or
+                                (style.white_space orelse .normal) != .normal or (style.vertical_align orelse .baseline) != .baseline or
+                                (style.text_transform orelse .none) != .none or
+                                (before.style.text_align orelse .start) == .justify or
+                                (before.style.text_align_last orelse .auto) == .justify or before.style.text_box_trim != null or
+                                style.text_box_trim != null or prefs.text_metrics.?.position_ascii == null)
+                                return error.UnsupportedMixedFontRun;
+                            plans[owner].owned_positioned_inline_band = true;
+                            state.mixed_size = true;
+                        }
                     } else if (hasBoxStyle(style)) {
                         return error.UnsupportedDimensionTarget;
                     } else if (state.owner) |owner_index| {
@@ -8994,6 +9130,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     break :metrics stored;
                 }
             }
+            if (plan.owned_positioned_inline_band) {
+                const run = mixed orelse return error.UnsupportedMixedFontRun;
+                if (allow_breaks or run.start != span.start or run.end != span.start + span.len)
+                    return error.UnsupportedMixedFontRun;
+                // This representative glyph selects the parent's actual
+                // pinned face; all published glyphs belong to the child.
+                stored.* = try resolveTrustedMetrics(provider, strut, "N", false, loaded_ahem);
+                if (stored.face.capture_inline_band_role != .strut) return error.UnsupportedInlineBandScope;
+                stored.calibrated_baseline_64 = (try measuredAtomicStrut(stored.*)).above;
+                break :metrics stored;
+            }
             if (mixed) |run| {
                 // A registered fallback glyph may exist only in the styled
                 // prefix. For this leaf scope, don't require the base strut
@@ -9066,9 +9213,37 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (metrics == null or advances.len != 0 or allow_breaks or (plan.style.position orelse cascade.Position.static).outOfFlow())
                 return error.UnsupportedMixedFontRun;
             const alternate = try variable_storage.allocator().create(layout.TextMetrics);
-            alternate.* = resolveTrustedMetricsWithPunctuation(prefs.text_metrics.?, run.computed.*, next.labels[run.start..run.end], false, loaded_ahem, true) catch |err| switch (err) {
-                error.UnsupportedFontFamilyMetrics => return error.UnsupportedMixedFontRun,
-                else => return err,
+            const inline_advances: []const u32 = if (plan.owned_positioned_inline_band) shaped: {
+                const label = next.labels[run.start..run.end];
+                if (run.start != span.start or run.end != span.start + span.len or label.len == 0 or label.len > 96)
+                    return error.UnsupportedInlineBandScope;
+                for (label) |c| if (!std.ascii.isAlphabetic(c) and c != ' ') return error.UnsupportedInlineBandScope;
+                const provider = prefs.text_metrics.?;
+                const position = provider.position_ascii orelse return error.UnsupportedInlineBandScope;
+                const computed = run.computed.*;
+                const pos = try variable_storage.allocator().alloc(PositionedAsciiGlyph, label.len);
+                const face = position(provider.ctx, .{
+                    .family = computed.style.font_family,
+                    .font_px = computed.font_px,
+                    .weight = weightFor(computed),
+                    .ligatures = computed.style.font_variant_ligatures orelse .normal,
+                    .features = usedFontFeatures(computed),
+                    .letter_spacing_px = computed.style.letter_spacing orelse 0,
+                    .text = label,
+                }, pos) orelse return error.UnsupportedCapturedAsciiShaping;
+                if (face.capture_inline_band_role != .ink) return error.UnsupportedInlineBandScope;
+                alternate.* = try metricsWithLineHeight(computed, face);
+                alternate.calibrated_baseline_64 = (try measuredAtomicStrut(alternate.*)).above;
+                const dense = try variable_storage.allocator().alloc(u32, pos.len);
+                for (dense, pos) |*slot, glyph| slot.* = glyph.layout_advance_64;
+                positioned_runs[plan_index] = pos;
+                break :shaped dense;
+            } else unshaped: {
+                alternate.* = resolveTrustedMetricsWithPunctuation(prefs.text_metrics.?, run.computed.*, next.labels[run.start..run.end], false, loaded_ahem, true) catch |err| switch (err) {
+                    error.UnsupportedFontFamilyMetrics => return error.UnsupportedMixedFontRun,
+                    else => return err,
+                };
+                break :unshaped &.{};
             };
             const order = try variable_storage.allocator().alloc(layout.InlineMetricRun, 1);
             const raise_64: i32 = switch (run.computed.style.vertical_align orelse .baseline) {
@@ -9083,7 +9258,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     break :middle @divFloor(x - ascent + d, 2);
                 },
             };
-            order[0] = .{ .start = run.start - span.start, .end = run.end - span.start, .metrics = alternate, .raise_64 = raise_64 };
+            order[0] = .{ .start = run.start - span.start, .end = run.end - span.start, .metrics = alternate, .advances_64 = inline_advances, .raise_64 = raise_64 };
             try next.appendInlineGlyphFace(run.start, run.end, alternate.face.face_id, alternate.font_px);
             next.inline_glyph_faces[next.inline_glyph_face_count - 1].raise_64 = raise_64;
             break :mapped order;
@@ -9261,6 +9436,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .nested_max_row = plan.max_content_toolbar or plan.fixed_intrinsic_flex,
             .fixed_intrinsic_flex = plan.fixed_intrinsic_flex,
             .owned_intrinsic_row = plan.owned_intrinsic_row,
+            .owned_grid_flow_root = plan.owned_grid_flow_root,
+            .owned_grid_flow_leaf = plan.owned_grid_flow_leaf,
             .owned_relative_title = plan.owned_relative_title,
             .replaced_line = if (plan.inline_svg_line) |line| .{ .width_64 = line.width64(), .height_64 = line.line_height_64 } else null,
             .precise_inline_replaced = if (plan.inline_svg_line) |line| line.image_width_64 != null else false,
@@ -9726,8 +9903,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     return error.UnprovenContainerFrame;
             }
         }
-        if (candidate.?.original_guard_candidates == 0 and !has_size and sizing.margin_width_uses == 0)
-            return error.UnprovenContainerFrame;
+        if (candidate) |inline_candidate| {
+            if (inline_candidate.original_guard_candidates == 0 and !has_size and sizing.margin_width_uses == 0)
+                return error.UnprovenContainerFrame;
+        }
         receipt.?.container_frame = confirmed;
         next.certification = receipt.?.*;
         break :measured laid;
@@ -9856,10 +10035,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 next.body_paint = .{ .rect = clip.rect, .color = color, .precise = clip.precise };
         }
     };
-    if (next.backdrop) |filter| {
-        if (count != 1 or plans[0].id != filter.owner or plans[0].block or plans[0].generated or
-            plans[0].flow_parent != null or geometry[0].continuations != null or geometry[0].actionable)
-            return error.UnsupportedBackdropFilterStructure;
+    if (next.backdrops.count != 0) {
+        try bindBackdropBoxes(&next.backdrops, doc, body_index, plans[0..count], geometry[0..count], blocks[0..count]);
     }
     const has_measured_nested_row = for (blocks[0..count]) |block| {
         if (block.precise_ordinary_text or ((block.flex_item or block.precise_ordinary_row) and block.flex_row != null and block.flex_row.?.direction == .row)) break true;
@@ -9881,7 +10058,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 next.lines[box.first_line].byte_end != block.text.len) return error.UnsupportedTextBoxLine;
         };
         if (block.font) |font| {
-            if (font.calibrated_baseline_64 != null) {
+            if (font.calibrated_baseline_64 != null and !plan.owned_positioned_inline_band) {
                 const ink = font.face.positioned_inline_ink orelse unreachable;
                 const pad = block.padding orelse layout.Insets{};
                 const edge = block.border_edges orelse layout.Insets{};
@@ -10099,9 +10276,18 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 return error.UnsupportedInlineBandScope;
             const line = next.lines[box.first_line];
             const glyph = line.font orelse return error.UnsupportedInlineBandScope;
-            if (line.byte_start != 0 or line.byte_end != block.text.len or block.inline_metric_runs.len != 0 or positioned_runs[i] == null)
+            if (line.byte_start != 0 or line.byte_end != block.text.len or positioned_runs[i] == null)
                 return error.UnsupportedInlineBandScope;
-            const face = (block.font orelse return error.UnsupportedInlineBandScope).face;
+            const face = if (plan.owned_positioned_inline_band) child: {
+                if (block.inline_metric_runs.len != 1) return error.UnsupportedInlineBandScope;
+                const run = block.inline_metric_runs[0];
+                if (run.start != 0 or run.end != block.text.len or run.raise_64 != 0)
+                    return error.UnsupportedInlineBandScope;
+                break :child run.metrics.face;
+            } else parent: {
+                if (block.inline_metric_runs.len != 0) return error.UnsupportedInlineBandScope;
+                break :parent (block.font orelse return error.UnsupportedInlineBandScope).face;
+            };
             const above = (face.ascent_64 + 32) / 64;
             const below = (face.descent_64 + 32) / 64;
             const inline_box: cascade.StaticBackground.HorizontalBands.Rect = .{
@@ -10526,6 +10712,56 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []con
     }
 }
 
+/// Before paint, prove that flattening these stacking contexts has no
+/// observable ordering/containing-block effect. The old sole text root
+/// remains valid. A broader scene is limited to wholly disjoint, authored
+/// static direct-body rectangles; related/nested layout remains held.
+fn bindBackdropBoxes(ledger: *BackdropLedger, doc: dom.Document, body_index: ?usize, plans: []const Plan, geometry: []const layout.Box, blocks: []const layout.Block) !void {
+    if (plans.len == 1 and ledger.count == 1) {
+        const owner = plans[0];
+        const box = geometry[0];
+        if (owner.block or owner.generated or owner.flow_parent != null or box.continuations != null or box.actionable)
+            return error.UnsupportedBackdropFilterStructure;
+        ledger.bind(owner.id, 0) catch return error.UnsupportedBackdropFilterStructure;
+        return;
+    }
+    // Bounded quadratic conservative overlap gate is a substitute for
+    // full stacking only for these exact non-overlapping rectangle sets.
+    if (plans.len == 0 or plans.len > 32) return error.UnsupportedBackdropFilterStructure;
+    var bound: usize = 0;
+    for (plans, geometry, blocks, 0..) |plan, box, block, i| {
+        const style = plan.style;
+        if (plan.id == 0 or plan.id > doc.nodes.len or doc.nodes[plan.id - 1].kind != .element or
+            !isDirectBodyChild(doc, plan.id - 1, body_index) or plan.generated or plan.anonymous_body or
+            plan.block or plan.flow_parent != null or plan.svg_picture != null or plan.inline_svg_line != null or
+            plan.orthogonal_overlay != null or plan.inline_bands_anchor != null or
+            plan.inline_underline_anchor != null or plan.paint_containment or plan.auto_visibility or
+            plan.flex_item or plan.flex_row != null or plan.grid_template != null or plan.columns != null or
+            block.text.len != 0 or box.actionable or box.continuations != null or box.horizontal != null or
+            box.precise != null or box.visible_precise != null or box.visible_text_overflow or box.line_count != 0 or
+            style.display != .block or (style.position orelse .static) != .static or
+            style.z_index != null or style.isolation != null or (style.opacity orelse 1) != 1 or
+            style.box_shadow != null or style.outline_style != null or style.filter != null or
+            hasPhysicalBorder(style) or style.hasCornerPaint() or hasTranslation(style) or
+            style.clip != null or style.clip_path != null or hasBackgroundImage(style) or
+            (style.float orelse .none) != .none or (style.clear orelse .none) != .none)
+            return error.UnsupportedBackdropFilterStructure;
+        const rect = box.visible orelse return error.UnsupportedBackdropFilterStructure;
+        if (!std.meta.eql(rect, box.rect) or rect.width == 0 or rect.height == 0)
+            return error.UnsupportedBackdropFilterStructure;
+        for (geometry[0..i]) |prior| {
+            if (clippedContainedRect(rect, prior.rect) != null) return error.UnsupportedBackdropFilterStructure;
+        }
+        for (ledger.entries[0..ledger.count]) |entry| {
+            if (entry.owner != plan.id) continue;
+            ledger.bind(plan.id, i) catch return error.UnsupportedBackdropFilterStructure;
+            bound += 1;
+            break;
+        }
+    }
+    if (bound != ledger.count) return error.UnsupportedBackdropFilterStructure;
+}
+
 fn svgViewportInkDisjoint(first: layout.Rect, second: layout.Rect) bool {
     const bleed: u64 = 2; // one snapped edge from each certified envelope
     return @as(u64, first.x) + first.width + bleed <= second.x or @as(u64, second.x) + second.width + bleed <= first.x or
@@ -10540,7 +10776,7 @@ const opaque_isolation = @import("opaque_isolation_order.zig");
 fn publishOpaqueIsolationOrder(doc: dom.Document, page: *Frame, plans: []const Plan, placements: []const positioned.Placement, hosts: []const usize) !bool {
     const boxes = page.boxes[0..page.result.boxes_written];
     if (boxes.len != plans.len or plans.len != placements.len or boxes.len > opaque_isolation.max_items or
-        page.backdrop != null or page.result.lines_written != 0) return false;
+        page.backdrops.count != 0 or page.result.lines_written != 0) return false;
     var entries: [opaque_isolation.max_items]opaque_isolation.Entry = undefined;
     var ranks: [opaque_isolation.max_items]u16 = undefined;
     var sources: [max_snapshot_nodes]?usize = @splat(null);

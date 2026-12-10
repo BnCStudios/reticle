@@ -1,0 +1,165 @@
+{
+  "native": "c9b45f97cf77b4a6141c23db31a60c1a586125d90ce52374e197094b1afe42c4",
+  "fixture": "3a503a6c434b04deb91ff4d0c57143da73a7cdbea5355239162510a03379ce5d",
+  "results": {
+    "cyan": {
+      "rect": [
+        25,
+        12,
+        5,
+        5
+      ],
+      "exact_pixels": 25,
+      "native_painted_pixels": 9,
+      "viewport_sha256": "02ff45aab380e86da4656d0f1c53a0c6f499a363ba354c436eace29a54f1de41",
+      "spans": [
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "12",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "13",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "25",
+          "y": "14",
+          "width": "5",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "15",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "16",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        }
+      ]
+    },
+    "#232838": {
+      "rect": [
+        25,
+        12,
+        5,
+        5
+      ],
+      "exact_pixels": 25,
+      "native_painted_pixels": 9,
+      "viewport_sha256": "db5453c291c37eb4ec7a817ab415cbb1739aab7be2d176b09c04b3aa2c584190",
+      "spans": [
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "12",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "13",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "25",
+          "y": "14",
+          "width": "5",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "15",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "16",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        }
+      ]
+    },
+    "#efaf47": {
+      "rect": [
+        25,
+        12,
+        5,
+        5
+      ],
+      "exact_pixels": 25,
+      "native_painted_pixels": 9,
+      "viewport_sha256": "767036cd399211e6f11c313b889a7f0f12c899a344227ce1a467f26350731e0d",
+      "spans": [
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "12",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "13",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "25",
+          "y": "14",
+          "width": "5",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "15",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        },
+        {
+          "data-kind": "native-integral-svg",
+          "x": "27",
+          "y": "16",
+          "width": "1",
+          "height": "1",
+          "fill": "#74d4ff"
+        }
+      ]
+    }
+  }
+}

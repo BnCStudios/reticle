@@ -461,6 +461,7 @@ pub const CaptureFaceSink = struct {
 pub const ClassPresence = struct {
     ctx: *const anyopaque,
     contains: *const fn (*const anyopaque, []const u8) bool,
+    starting_state: ?@import("linked_container_absence.zig").StartingState = null,
 };
 
 pub const RegistrationSink = struct {
@@ -468,7 +469,17 @@ pub const RegistrationSink = struct {
     enroll: *const fn (*anyopaque, []const u8, []const u8, ?layer.Id) (error{UnsupportedPropertyRegistration} || std.mem.Allocator.Error)!void,
 };
 
+pub const max_linked_guard_depth = 4;
+pub const GuardedQuery = struct { prelude: []const u8, whole: []const u8 };
+pub const LinkedGuardSink = struct {
+    ctx: *anyopaque,
+    enroll: *const fn (*anyopaque, []const GuardedQuery, []const u8, usize) error{UnprovedLinkedContainer, OutOfMemory}!void,
+    counter: *const fn (*anyopaque, []const u8, []const u8, []const u8) error{UnprovedCounterStyle, OutOfMemory}!void,
+};
+
 const LayerContext = struct {
+    active_guards: [max_linked_guard_depth]GuardedQuery = undefined,
+    guard_count: usize = 0,
     registrations: ?RegistrationSink = null,
     plan: *layer.Plan,
     parent: ?layer.Id,
@@ -492,7 +503,7 @@ pub const Origins = struct {
         self.count += 1;
     }
 };
-const GroupError = Error || keyframes.Error || layer.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, UnsupportedScrollBehaviorFeatureQuery, UnsupportedStaticCursorFeatureQuery, MediaDepth, SourceLimit, UnsupportedPropertyRegistration, UnsupportedNestedQualifiedRule, OutOfMemory };
+const GroupError = Error || keyframes.Error || layer.Error || error{ InvalidSyntax, UnsupportedAtRule, UnsupportedSupports, InvalidSupportsCondition, FeatureQueryUnproven, UnsupportedScrollBehaviorFeatureQuery, UnsupportedStaticCursorFeatureQuery, MediaDepth, SourceLimit, UnsupportedPropertyRegistration, UnsupportedNestedQualifiedRule, UnprovedLinkedContainer, UnprovedCounterStyle, OutOfMemory };
 
 fn mark(source: []const u8, begin: usize, needles: []const u8) GroupError!?usize {
     var i = begin;
@@ -571,6 +582,7 @@ pub const CertifiedDeclarationSupport = *const fn ([]const u8) FeatureState;
 /// declaration operand can depend on a projected property's availability.
 pub const ReferenceRuntime = enum { unspecified, chromium_158_linux_headless_stock };
 pub const FeatureProjection = struct {
+    linked_guard_sink: ?LinkedGuardSink = null,
     reference_runtime: ReferenceRuntime = .unspecified,
     fixed_scroll: bool = false,
     outside_cursor: bool = false,
@@ -831,7 +843,9 @@ fn containerLeavesAbsent(source: []const u8, classes: ClassPresence, depth: usiz
             // A qualified leaf may contain declaration values only. Never
             // discard nested author rules whose scope effects are unproved.
             if (std.mem.indexOfAny(u8, body, "{}@") != null or
-                !absence.selectorsAbsent(rest[0..open], classes.ctx, classes.contains)) return false;
+                !(if (classes.starting_state) |witness|
+                    absence.startingSelectorsAbsent(rest[0..open], classes.ctx, classes.contains, witness)
+                else absence.selectorsAbsent(rest[0..open], classes.ctx, classes.contains))) return false;
         }
         rest = trim(rest[end + 1 ..]);
     }
@@ -948,6 +962,7 @@ fn group(
         const recover_conditional = certified and (eq(at_kind, "supports") or eq(at_kind, "media"));
         const open = (try groupOpening(rest, recover_conditional)) orelse return error.InvalidSyntax;
         if (layer_context) |ctx| if (eq(at_kind, "layer") and rest[open] == ';') {
+            if (ctx.guard_count != 0) return error.UnprovedLinkedContainer;
             if (at_kind.ptr != rest[1..].ptr) return error.UnsupportedLayerName;
             const layer_name = rest[1 + at_kind.len .. open];
             if (active) try ctx.plan.statement(ctx.parent, layer_name);
@@ -966,6 +981,9 @@ fn group(
         if (rest[0] == '@') {
             var rule = rest[1..open];
             const kind = word(&rule);
+            if (if (layer_context) |ctx| ctx.guard_count != 0 else false) {
+                if (!eq(kind, "supports") and !eq(kind, "media") and !eq(kind, "container")) return error.UnprovedLinkedContainer;
+            }
             if (eq(kind, "layer")) {
                 const ctx = layer_context orelse return error.UnsupportedAtRule;
                 if (kind.ptr != rest[1..].ptr) return error.UnsupportedLayerName;
@@ -985,9 +1003,32 @@ fn group(
             if (eq(kind, "container")) {
                 const ctx = layer_context orelse return error.UnsupportedAtRule;
                 const classes = ctx.container_classes orelse return error.UnsupportedAtRule;
-                if (@import("container_values.zig").parse(rule) == null or
-                    !containerLeavesAbsent(rest[open + 1 .. end], classes, 0))
-                    return error.UnsupportedAtRule;
+                const sized_query = @import("container_values.zig").parse(rule) orelse return error.UnsupportedAtRule;
+                var class_only = classes;
+                class_only.starting_state = null;
+                if (!containerLeavesAbsent(rest[open + 1 .. end], class_only, 0)) {
+                    if (evaluate == null or evaluate.?.options().linked_guard_sink == null)
+                        return error.UnsupportedAtRule;
+                    if (sized_query.name != null) return error.UnprovedLinkedContainer;
+                    if (active) {
+                        var guarded = ctx;
+                        if (guarded.guard_count == guarded.active_guards.len) return error.UnprovedLinkedContainer;
+                        guarded.active_guards[guarded.guard_count] = .{ .prelude = rule, .whole = rest[0 .. end + 1] };
+                        guarded.guard_count += 1;
+                        try group(rest[open + 1 .. end], width, height, out, len, depth + 1, active, evaluate, motion, scheme, guarded);
+                    }
+                }
+                rest = trim(rest[end + 1 ..]);
+                continue;
+            }
+            if (eq(kind, "counter-style")) {
+                const probe = evaluate orelse return error.UnsupportedAtRule;
+                const sink = probe.options().linked_guard_sink orelse return error.UnsupportedAtRule;
+                // A definition is retained as an obligation, never treated
+                // as a cascade declaration or silently discarded.
+                if (layer_context == null or depth != 0 or layer_context.?.parent != null or !active)
+                    return error.UnprovedCounterStyle;
+                try sink.counter(sink.ctx, rule, rest[open + 1 .. end], rest[0 .. end + 1]);
                 rest = trim(rest[end + 1 ..]);
                 continue;
             }
@@ -1044,6 +1085,7 @@ fn group(
                 if (opts.scripts_off and opts.fixed_scroll and opts.reference_runtime == .chromium_158_linux_headless_stock and
                     (try mark(body, 0, "{}")) != null)
                 {
+                    if (ctx.guard_count != 0) return error.UnprovedLinkedContainer;
                     try expandNested(trim(rest[0..open]), body, rest, out, len, ctx);
                     rest = trim(rest[end + 1 ..]);
                     continue;
@@ -1052,6 +1094,10 @@ fn group(
             if (layer_context) |ctx| {
                 if (ctx.parent) |id| try ctx.plan.mark(ctx.base + len.*, id);
                 if (ctx.origins) |origins| try origins.mark(rest, ctx.base + len.*);
+                if (ctx.guard_count != 0) {
+                    const sink = (evaluate orelse return error.UnprovedLinkedContainer).options().linked_guard_sink orelse return error.UnprovedLinkedContainer;
+                    try sink.enroll(sink.ctx, ctx.active_guards[0..ctx.guard_count], rest[0 .. end + 1], ctx.base + len.*);
+                }
             }
             if (end + 1 > out.len - len.*) return error.SourceLimit;
             @memcpy(out[len.*..][0 .. end + 1], rest[0 .. end + 1]);

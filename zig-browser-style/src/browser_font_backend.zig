@@ -28,6 +28,8 @@ pub const CapturedFonts = struct {
     active: [max_faces]bool = @splat(false),
     calibrated_zero: [max_faces]bool = @splat(false),
     calibrated_integral_baseline: [max_faces]bool = @splat(false),
+    inline_band_strut: [max_faces]bool = @splat(false),
+    inline_band_ink: [max_faces]bool = @splat(false),
     unavailable_active: [unavailable_aliases.len]bool = @splat(false),
     prove_helvetica_absent: bool = false,
 
@@ -59,6 +61,15 @@ pub const CapturedFonts = struct {
             std.mem.eql(u8, &hashed, "b00bebab1bbda6c19a982b6bbda267b213bdefdadf363a514a810449d6b7a68c") and
             std.mem.eql(u8, &std.fmt.bytesToHex(resource.woff2_sha256, .lower),
                 "9d3f980121659e323f3a19a62eb3821864664b33064d5e75ac457ad9b5e29955");
+        const wire_hashed = std.fmt.bytesToHex(resource.woff2_sha256, .lower);
+        // Separate roles and exact wire+prepared identities: this does not
+        // broaden the earlier ordinary-run integral-baseline profile.
+        self.inline_band_strut[@backingInt(id)] =
+            std.mem.eql(u8, &hashed, "79b804f3c77385c19e293890a58edb5f5f67d21bf1d470f942ce488d2f806e0f") and
+            std.mem.eql(u8, &wire_hashed, "1153e6a3191bb14dd40cf167d93ab5da23799309cb096c705f3fe6e06fb8d2af");
+        self.inline_band_ink[@backingInt(id)] =
+            std.mem.eql(u8, &hashed, "2ae85fab1ac83cdc5387845335e10f88f89c02180b8a0196f253ff2fc8364e48") and
+            std.mem.eql(u8, &wire_hashed, "435b82048776b334bfb6768a3909aee9147d13bb43d7526fd4923ae110da80a1");
         // Grid-fit calibration belongs to the prepared bytes, not the
         // family label, URL, or arbitrary font registered under that name.
         self.calibrated_zero[@backingInt(id)] = for ([_][]const u8{
@@ -841,6 +852,11 @@ pub const FontSet = struct {
             .cap_height_64 = if (font.cap_height) |metric| @intFromFloat(@floor(@as(f64, @floatFromInt(metric)) * scale * 64)) else null,
             .advances_64 = @splat(0),
         };
+        if (self.captured) |fonts| {
+            const slot = id - CapturedFonts.first_id;
+            if (fonts.inline_band_strut[slot] and req.font_px == 16) out.capture_inline_band_role = .strut;
+            if (fonts.inline_band_ink[slot] and (req.font_px == 24 or req.font_px == 32)) out.capture_inline_band_role = .ink;
+        }
         if (id == ahem_face_id) {
             // The SHA-pinned Ahem's ASCII alphanumerics fill their exact
             // advance/ascent/descent cell; a space contributes no ink.

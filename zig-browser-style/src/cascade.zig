@@ -6746,6 +6746,7 @@ pub const SourceProfile = enum {
     inline_only,
     linked,
     container_inline,
+    container_certified_linked,
     certified_linked,
     history_free_certified_linked,
     archive_certified_linked,
@@ -6760,7 +6761,7 @@ pub const SourceProfile = enum {
         return profile == .history_free_certified_linked or profile == .archive_history_free_certified_linked or profile == .archive_initial_history_free_certified_linked;
     }
     pub fn archiveEscapes(profile: SourceProfile) bool {
-        return profile == .archive_certified_linked or profile == .archive_history_free_certified_linked or profile.isTimelineFreeArchive();
+        return profile == .container_certified_linked or profile == .archive_certified_linked or profile == .archive_history_free_certified_linked or profile.isTimelineFreeArchive();
     }
     fn isTimelineFreeArchive(profile: SourceProfile) bool {
         return profile == .archive_initial_certified_linked or profile == .archive_initial_history_free_certified_linked;
@@ -6899,7 +6900,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const close = boundary.close;
         const selectors = try parseSelectors(program, trim(rest[0..open]), if (profile.certifiedLinked()) max_certified_capture_selector_list else max_selector_list, profile);
         const body = rest[open + 1 .. close];
-        const containers = profile == .container_inline;
+        const containers = profile == .container_inline or profile == .container_certified_linked;
         const ordinary_limit: usize = if (profile.certifiedLinked()) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
         const declarations = parseDeclarationsWithStorage(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive()) catch |err| switch (err) {
             error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive()) else return err,

@@ -20,7 +20,7 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     run(init, &stderr.interface) catch |err| {
         if (err == error.InvalidPort or err == error.InvalidViewportArgument) {
-            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
+            stderr.interface.writeAll("usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame | --linked-container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n") catch {};
         } else {
             stderr.interface.print("zig-styled-browser: {s}\n", .{@errorName(err)}) catch {};
         }
@@ -66,6 +66,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     var fixed_first_frame = false;
     var sticky_scroll_snapshot = false;
     var container_first_frame = false;
+    var linked_container_first_frame = false;
     var standards_body_flow = false;
     var recover_static_html = false;
     var use_static_xhtml = false;
@@ -203,6 +204,8 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             i += 1;
         } else if (std.mem.eql(u8, args[i], "--container-first-frame") and !container_first_frame) {
             container_first_frame = true;
+        } else if (std.mem.eql(u8, args[i], "--linked-container-first-frame") and !linked_container_first_frame) {
+            linked_container_first_frame = true;
             i += 1;
         } else if (std.mem.eql(u8, args[i], "--standards-body-flow") and !standards_body_flow) {
             standards_body_flow = true;
@@ -270,6 +273,10 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     if (container_first_frame and (!std.mem.eql(u8, args[1], "snapshot") or !certify_static or !fixed_first_frame or
         !standards_body_flow or recover_static_html or use_static_xhtml or use_scripted_view or use_stable_view or
         count != 0 or ahem_css != null or local_journey))
+        return error.InvalidViewportArgument;
+    if (linked_container_first_frame and (from_stdin or !certify_static or !fixed_first_frame or !standards_body_flow or
+        capture_origin == null or capture_route_count == 0 or foreign_count != 0 or use_scripted_view or use_stable_view or local_journey or
+        recover_static_html or use_static_xhtml or container_first_frame or ahem_css != null or count != 0 or saw_scroll))
         return error.InvalidViewportArgument;
     if (use_scripted_view and use_stable_view) return error.InvalidViewportArgument;
     if ((motion != null or color != null or certify_static or fixture_block_flow) and (use_scripted_view or use_stable_view or count != 0)) return error.InvalidViewportArgument;
@@ -487,6 +494,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             .reference_runtime = if (certify_static and standards_body_flow) .chromium_158_linux_headless_stock else .unspecified,
             .expanded_capture_css_budget = expanded_capture_css_budget,
             .authored_container_generation = if (container_first_frame) 1 else null,
+            .linked_container_generation = if (linked_container_first_frame) 1 else null,
             .linked_css_byte_input = if (!http_html_bytes) .legacy else if (decoded_document_utf8) .utf8_document else .other_document_encoding,
             .html_character_reference = if (http_html_bytes and !fixed_first_frame and !recover_static_html) htmlReference else null,
             .archive_class_reference = if (stock_fonts != null and stock_profile == .tailwind) htmlReference else null,
