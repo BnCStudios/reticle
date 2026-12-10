@@ -1,0 +1,49 @@
+{
+  "renderer_sha256": "49cf0a5081f719e210baf0ccd327c45fcebfac1c63e488af16cf7888903b3ad3",
+  "cases": [
+    {
+      "offset_y": 0,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure refused normalized CSS rule 361 at byte 25444: UnsupportedProperty\nLinked snapshot CSS examined 361; admitted 50; proved absent 308\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "offset_y": 160,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure refused normalized CSS rule 361 at byte 25444: UnsupportedProperty\nLinked snapshot CSS examined 361; admitted 50; proved absent 308\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "offset_y": 228,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure refused normalized CSS rule 361 at byte 25444: UnsupportedProperty\nLinked snapshot CSS examined 361; admitted 50; proved absent 308\nzig-styled-browser: UncertifiedStylesheet"
+    },
+    {
+      "offset_y": 229,
+      "exit": 1,
+      "stdout_bytes": 0,
+      "request_order": [
+        "/docs/5.3/examples/dashboard/",
+        "/docs/5.3/dist/css/bootstrap.min.css",
+        "/docs/5.3/examples/dashboard/dashboard.css"
+      ],
+      "diagnostic": "Linked snapshot measure refused normalized CSS rule 361 at byte 25444: UnsupportedProperty\nLinked snapshot CSS examined 361; admitted 50; proved absent 308\nzig-styled-browser: UncertifiedStylesheet"
+    }
+  ]
+}

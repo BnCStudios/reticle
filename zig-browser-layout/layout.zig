@@ -184,6 +184,16 @@ pub const UnicodeGlyph = struct {
     fallback_face_id: ?u32 = null,
 };
 pub const Cluster = struct { byte_len: u8, advance_64: u32 };
+/// Unhinted capture outline bounds relative to the positioned run's pen
+/// origin and baseline. Coordinates are signed px64 in paint space (y down),
+/// rounded outwards; they describe outlines, not Chromium raster coverage.
+pub const OutlineRunInk = struct {
+    left_64: i32,
+    top_64: i32,
+    right_64: i32,
+    bottom_64: i32,
+};
+
 pub const FaceMetrics = struct {
     face_id: u32,
     ascent_64: u32,
@@ -201,6 +211,7 @@ pub const FaceMetrics = struct {
     ordinary_single_line_ink: ?struct { above: u32, below: u32 } = null,
     /// Outward right edge of the exact verified positioned glyph run.
     clipped_run_right_ink_64: ?u32 = null,
+    measured_outline_run_ink: ?OutlineRunInk = null,
     /// Prepared-byte-specific captured alphabetic baseline policy.
     /// Only consumers with the initial pinned Chromium profile may use it.
     pinned_capture_integral_baseline: bool = false,
@@ -2003,6 +2014,21 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             if (block.aspect_ratio == null or block.flex_overflow != .visible or block.text.len != 0)
                 break false;
         } else true);
+    // Plain standards-flow rows can paint safe distributed overflow
+    // within the frame. Center/end, clipping, reverse flow and overlapping
+    // descendants are outside this ordinary painted leaf scope.
+    const visible_distributed_overhang = !vertical and !fractional and opt.margin_collapse != null and
+        blocks[container].flow_parent == null and !blocks[container].flex_item and blocks[container].flex_overflow == .visible and
+        blocks[container].fractional_width == null and main_size != null and cross_size != null and
+        !row.wrap and !row.wrap_reverse and !reverse and (justify == .space_between or justify == .space_around or justify == .space_evenly) and
+        for (blocks[start..end]) |block| {
+            const sizing = block.flex_sizing orelse FlexSizing{};
+            if (block.kind != .text or block.flow_parent != null or block.flex_row != null or block.replaced_line != null or
+                block.grid_item != null or block.columns != null or block.content_width == null or block.content_height != null or
+                block.aspect_ratio != null or block.flex_overflow != .visible or block.relative_width != null or
+                sizing.shrink != 0 or sizing.grow != 0 or sizing.basis != .auto or sizing.order != 0)
+                break false;
+        } else true;
     const measured_children = (blocks[container].precise_ordinary_row or blocks[container].fixed_nested_row) and for (blocks[start..end]) |item| {
         if (item.nested_max_row and item.measured_nested_row_inline_64 != null) break true;
     } else false;
@@ -2033,11 +2059,17 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         .align_content = if (row.align_content) |value| @fromBackingInt(@intCast(@backingInt(value))) else .stretch,
         .align_items = row.alignment,
         .allow_visible_main_overflow = visible_ratio_overhang,
+        .allow_distributed_visible_main_overflow = visible_distributed_overhang,
     }, positions[0 .. end - start], FlexCrossMeasurement{ .blocks = blocks[start..end], .items = prepared[start..end], .opt = opt, .vertical = vertical, .alignment = row.alignment, .definite_stretch_cross = if (row.wrap) null else cross_size }, FlexCrossMeasurement.used);
     prepared[container].height_64 = (if (vertical) planned.main else planned.cross) + container_model.content_inset.vertical() * subpixels_per_px;
     for (blocks[start..end], prepared[start..end], positions[0 .. end - start]) |block, *item, slot| {
         const x_64 = if (vertical) slot.cross else slot.main;
         const width_64 = if (vertical) slot.cross_size else slot.main_size;
+        if (visible_distributed_overhang and @as(u64, x_64) + width_64 > container_model.exactWidth()) {
+            const absolute_end = (@as(u64, container_model.x) + container_model.content_inset.left) * subpixels_per_px + x_64 + width_64;
+            if (absolute_end > @as(u64, opt.width) * subpixels_per_px)
+                return error.UnsupportedFlexOverflow;
+        }
         const fractional_box = x_64 % subpixels_per_px != 0 or width_64 % subpixels_per_px != 0;
         if (!fractional and !exact_column_cross and fractional_box and (!precise_items or block.kind != .text or
             (block.text.len != 0 and width_64 % subpixels_per_px != 0 and !block.flex_precise_text)))

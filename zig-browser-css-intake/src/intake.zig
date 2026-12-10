@@ -27,6 +27,7 @@ pub const ScrollBehaviorAdmission = enum {
 };
 pub const BodyGeometryProfile = enum { legacy, standards_block_fixture };
 pub const FaceMetrics = layout.FaceMetrics;
+pub const OutlineRunInk = layout.OutlineRunInk;
 pub const UnicodeGlyph = layout.UnicodeGlyph;
 pub const FontRequest = struct {
     family: ?cascade.FontFamily.Computed,
@@ -43,6 +44,7 @@ pub const FontRequest = struct {
     ligatures: cascade.FontLigatures = .normal,
     features: cascade.FontFeatures = .{},
     measure_clip_ink: bool = false,
+    measure_outline_run_ink: bool = false,
     measure_positioned_inline_ink: bool = false,
 };
 pub const PositionedAsciiGlyph = struct {
@@ -110,6 +112,8 @@ pub const CaptureFaceSink = viewport_media.CaptureFaceSink;
 pub const CharacterReference = struct { consumed: usize, utf8_len: u4 };
 pub const CharacterReferenceResolver = *const fn ([]const u8, bool, *[8]u8) ?CharacterReference;
 pub const OfflineImageCapture = @import("offline_image_capture.zig");
+const programmatic_document = @import("programmatic_document_proof.zig");
+pub const ProgrammaticDocumentProof = programmatic_document.Proof;
 pub const Preferences = struct {
     motion: MotionPreference = .no_preference,
     color: ColorPreference = .light,
@@ -119,9 +123,8 @@ pub const Preferences = struct {
     /// Reuses only the simple, non-interactive geometry restrictions.
     /// This never attaches first-frame pointer/focus CSS projections.
     plain_root_programmatic: bool = false,
-    /// The linked host proved an immutable, stateless outside-pointer
-    /// operation. Only cursor presentation uses this independent fact.
-    programmatic_cursor_outside: bool = false,
+    /// Typed one-shot state from an immutable source that is rechecked at intake.
+    programmatic_document: ?ProgrammaticDocumentProof = null,
 
     /// One stateless certified initial frame only. The host guarantees no
     /// initial pointer target and never reuses this for pointer updates.
@@ -158,8 +161,12 @@ pub const Preferences = struct {
     archive_class_reference: ?CharacterReferenceResolver = null,
     /// Opt-in authored one-sheet first frame, revision-bound end to end.
     authored_container_generation: ?u32 = null,
+    fn allowsProgrammaticCss(self: Preferences, use: programmatic_document.CssUse) bool {
+        return if (self.programmatic_document) |proof| proof.permits(use) else false;
+    }
+
     fn noCursorPaint(self: Preferences) bool {
-        return self.initial_pointer_outside or self.programmatic_cursor_outside;
+        return self.initial_pointer_outside or self.allowsProgrammaticCss(.cursor_paint);
     }
 };
 
@@ -316,6 +323,7 @@ pub const SvgPath = struct {
 pub const SvgGraphic = struct {
     view_box: SvgViewport,
     blockified_flex: bool = false,
+    exact_block_viewport: bool = false,
     cover: bool = false,
     start: u8,
     count: u8,
@@ -1591,6 +1599,7 @@ const Plan = struct {
     replaced_block_size: ?html_image.Size = null,
     terminal_block_height_64: ?u32 = null,
     inline_svg_child: ?usize = null,
+    fixed_block_svg: bool = false,
     inline_svg_line: ?InlineSvgLine = null,
     anonymous_flex_text: bool = false,
     solitary_inline_grid: bool = false,
@@ -2831,8 +2840,10 @@ fn projectStockTouchCalloutBody(body: []u8) !usize {
 // source without before-change style or a clock. Author transitions can
 // therefore only be inert metadata here. Starting-style and animations
 // remain in the upstream flatten/compiler guards.
-fn projectQuietTransitionBody(body: []u8) !usize {
-    var removed: usize = 0;
+const QuietMetadata = struct { transitions: usize = 0, invalid_legacy_position: usize = 0 };
+
+fn projectQuietTransitionBody(body: []u8) !QuietMetadata {
+    var removed: QuietMetadata = .{};
     var rest = body;
     while (rest.len != 0) {
         const end = try cascade.declarationEnd(rest);
@@ -2841,15 +2852,21 @@ fn projectQuietTransitionBody(body: []u8) !usize {
         const colon = std.mem.indexOfScalar(u8, raw, ':') orelse continue;
         const key = std.mem.trim(u8, raw[0..colon], css_spaces);
         const value = std.mem.trim(u8, raw[colon + 1 ..], css_spaces);
-        if (!typedInitialTransition(key, value)) continue;
-        @memset(raw, ' ');
-        removed += 1;
+        if (typedInitialTransition(key, value)) {
+            @memset(raw, ' ');
+            removed.transitions += 1;
+        } else if (std.ascii.eqlIgnoreCase(key, "position") and try ignoredStockPosition(value)) {
+            // Pinned Chromium rejects this exact legacy token before
+            // cascade. Preserve every authored valid fallback/inset.
+            @memset(raw, ' ');
+            removed.invalid_legacy_position += 1;
+        }
     }
     return removed;
 }
 
-fn projectQuietTransitionSheet(sheet: []u8) !usize {
-    var skipped: usize = 0;
+fn projectQuietTransitionSheet(sheet: []u8) !QuietMetadata {
+    var skipped: QuietMetadata = .{};
     var rest = sheet;
     while (true) {
         rest = rest[rest.len - std.mem.trimStart(u8, rest, css_spaces).len ..];
@@ -2860,7 +2877,9 @@ fn projectQuietTransitionSheet(sheet: []u8) !usize {
             continue;
         }
         const hit = try cascade.findRule(rest);
-        skipped += try projectQuietTransitionBody(rest[hit.open + 1 .. hit.close]);
+        const got = try projectQuietTransitionBody(rest[hit.open + 1 .. hit.close]);
+        skipped.transitions += got.transitions;
+        skipped.invalid_legacy_position += got.invalid_legacy_position;
         rest = rest[hit.close + 1 ..];
     }
 }
@@ -3408,12 +3427,17 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 return err;
             };
             if (receipt) |trace| trace.fixed_scroll_declarations += projected;
-            if (prefs.programmatic_cursor_outside and std.ascii.findIgnoreCase(part, "transition") != null) {
+            if (prefs.allowsProgrammaticCss(.literal_inert_metadata) and (std.ascii.findIgnoreCase(part, "transition") != null or
+                std.ascii.findIgnoreCase(part, "-webkit-sticky") != null))
+            {
                 const removed = projectQuietTransitionSheet(part) catch |err| {
                     if (receipt) |trace| trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
                     return err;
                 };
-                if (receipt) |trace| trace.initial_transition_declarations += removed;
+                if (receipt) |trace| {
+                    trace.initial_transition_declarations += removed.transitions;
+                    trace.stock_touch_scroll_declarations += removed.invalid_legacy_position;
+                }
             }
             if (prefs.noCursorPaint()) {
                 const cursor = certifyStaticCursorSheet(part) catch |err| {
@@ -3613,12 +3637,15 @@ pub fn buildWithPreferences(allocator: std.mem.Allocator, source: []const u8, op
         (prefs.linked_css_byte_input == .legacy or receipt == null or loader == null or
             prefs.initial_focus != .unproved or prefs.navigation_links))
         return error.UnsupportedCharacterReferenceScope;
-    if (prefs.programmatic_cursor_outside and
+    if (prefs.programmatic_document != null and
         (!prefs.plain_root_programmatic or prefs.plain_root_wheel or prefs.initial_pointer_outside or
             prefs.initial_focus != .unproved or receipt == null or loader == null or
             prefs.navigation_links or prefs.authored_container_generation != null or
             prefs.scroll_behavior != .static_fixed_offset or prefs.reference_runtime != .chromium_158_linux_headless_stock))
         return error.UnsupportedProgrammaticCursorScope;
+    if (prefs.programmatic_document) |proof| {
+        if (!proof.matchesSource(source)) return error.UnsupportedProgrammaticRootOrigin;
+    }
     if (prefs.initial_pointer_outside and
         (receipt == null or prefs.scroll_behavior != .static_fixed_offset or options.scroll_y != 0))
         return error.UnsupportedInitialPointerScope;
@@ -3836,6 +3863,12 @@ const Presence = struct {
     fn containsAttributeName(ptr: *const anyopaque, name: []const u8) bool {
         const self: *const Presence = @ptrCast(@alignCast(ptr));
         return certified.staticHtmlMayContainAttribute(self.source, name);
+    }
+
+    fn quietNoListAttribute(_: *const anyopaque, name: []const u8) bool {
+        // Only [list] may use the distinct quiet-host proof. The legacy
+        // broader attribute absence callback retains its own scope.
+        return !std.ascii.eqlIgnoreCase(name, "list");
     }
 
     fn containsExactAttribute(ptr: *const anyopaque, name: []const u8, value: []const u8) bool {
@@ -4828,6 +4861,8 @@ const SvgAttributes = struct {
     indexes: []const NodeInfo,
     sheet: ?*const cascade.Program,
 
+    support_direct_fill: ?DirectSvgFill = null,
+
     fn read(ptr: *const anyopaque, i: usize) []const cascade.Attribute {
         const self: *const SvgAttributes = @ptrCast(@alignCast(ptr));
         return self.indexes[i].element.?.attributes;
@@ -4839,6 +4874,10 @@ const SvgAttributes = struct {
         const el = self.indexes[i].element.?;
         var ancestors: [cascade.max_ancestors]cascade.Element = undefined;
         const original = self.parents(self.doc.nodes[i].parent, &ancestors) orelse return false;
+        if (self.support_direct_fill) |direct| {
+            if (cloned_under_use == null and self.doc.nodes[i].parent == direct.host and dom.eq(el.tag, "path"))
+                return sheet.svgPrimitiveFillProof(el, original, true) != .unproven;
+        }
         if (!sheet.canKeepSvgPrimitivePaint(el, original)) return false;
         if (cloned_under_use) |use_node| {
             // Cloned symbol is the sole child of use. Its path siblings
@@ -4860,6 +4899,32 @@ const SvgAttributes = struct {
             if (!sheet.canKeepSvgPrimitivePaint(subject, ancestors[0 .. prefix + suffix.len])) return false;
         }
         return true;
+    }
+
+    fn directPathFill(ptr: *const anyopaque, i: usize) anyerror!?svg_shapes.Paint {
+        const self: *const SvgAttributes = @ptrCast(@alignCast(ptr));
+        const direct = self.support_direct_fill orelse return error.UnprovenSvgPrimitiveStyle;
+        const sheet = self.sheet orelse return error.UnprovenSvgPrimitiveStyle;
+        const element = self.indexes[i].element orelse return error.UnprovenSvgPrimitiveStyle;
+        if (self.doc.nodes[i].parent != direct.host or !dom.eq(element.tag, "path"))
+            return error.UnprovenSvgPrimitiveStyle;
+        var chain: [cascade.max_ancestors]cascade.Element = undefined;
+        const ancestors = self.parents(self.doc.nodes[i].parent, &chain) orelse return error.UnprovenSvgPrimitiveStyle;
+        switch (sheet.svgPrimitiveFillProof(element, ancestors, true)) {
+            .unproven => return error.UnprovenSvgPrimitiveStyle,
+            .unchanged => return null,
+            .owned => {},
+        }
+        for (element.attributes) |attr| {
+            if (isAny(attr.name, &.{"fill", "style"})) return error.UnprovenSvgPrimitiveStyle;
+        }
+        const resolved = try sheet.computeResolvedWithScratch(element, ancestors, null, direct.inherited, direct.allocator, direct.scratch);
+        const ink = resolved.style.fill orelse return error.UnprovenSvgPrimitiveStyle;
+        return switch (ink) {
+            .none => .none,
+            .current_color => .current_color,
+            .rgb => |c| if (c.a == 255) .{ .rgb = c } else error.UnprovenSvgPrimitiveStyle,
+        };
     }
 
     fn unlinkSymbolSibling(element: *cascade.Element) void {
@@ -4938,6 +5003,32 @@ fn attachSvgPicture(allocator: std.mem.Allocator, doc: dom.Document, indexes: []
     if (style.width == null or style.width.? != .px or style.width.?.px == 0 or
         fixedHeight(style.height) == null or fixedHeight(style.height) == 0)
         return error.UnsupportedSvgViewport;
+    return attachSvgPictureToMeasuredViewport(allocator, doc, indexes, i, style, initial_color, sheet, .{
+        .x = 0, .y = 0, .width = @floatFromInt(style.width.?.px), .height = @floatFromInt(fixedHeight(style.height).?),
+    });
+}
+
+const DirectSvgFill = struct {
+    host: u16,
+    inherited: cascade.Computed,
+    allocator: std.mem.Allocator,
+    scratch: std.mem.Allocator,
+};
+
+fn attachSvgPictureToMeasuredViewport(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, viewport: svg_shapes.Band) !*const svg_shapes.Picture {
+    return attachSvgPictureToViewport(allocator, doc, indexes, i, style, initial_color, sheet, viewport, null);
+}
+
+fn attachBlockSvgPictureWithFill(allocator: std.mem.Allocator, scratch: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, svg_computed: cascade.Computed, initial_color: ?cascade.Color, sheet: *const cascade.Program, viewport: svg_shapes.Band) !*const svg_shapes.Picture {
+    return attachSvgPictureToViewport(allocator, doc, indexes, i, svg_computed.style, initial_color, sheet, viewport, .{
+        .host = @intCast(i),
+        .inherited = svg_computed,
+        .allocator = allocator,
+        .scratch = scratch,
+    });
+}
+
+fn attachSvgPictureToViewport(allocator: std.mem.Allocator, doc: dom.Document, indexes: []const NodeInfo, i: usize, style: cascade.Style, initial_color: ?cascade.Color, sheet: ?*const cascade.Program, viewport: svg_shapes.Band, direct: ?DirectSvgFill) !*const svg_shapes.Picture {
     // Caller has certified there are no style rules capable of reaching a
     // cloned path. An inline host declaration wins its presentation attr.
     const inherited: svg_shapes.Paint = if (style.fill) |fill| switch (fill) {
@@ -4955,9 +5046,14 @@ fn attachSvgPicture(allocator: std.mem.Allocator, doc: dom.Document, indexes: []
         .rgb => |rgb| .{ .rgb = rgb },
     };
     const stroke_width = if (style.stroke_width) |value| value.scalar else 1;
-    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet };
+    const reader_state: SvgAttributes = .{ .doc = doc, .indexes = indexes, .sheet = sheet, .support_direct_fill = direct };
     const result = try allocator.create(svg_shapes.Picture);
-    result.* = try svg_shapes.extract(doc, .{ .ptr = &reader_state, .get = SvgAttributes.read, .proof = SvgAttributes.known }, i, inherited, stroke, stroke_width, style.color orelse initial_color orelse .{ .r = 0, .g = 0, .b = 0 }, .{ .x = 0, .y = 0, .width = @floatFromInt(style.width.?.px), .height = @floatFromInt(fixedHeight(style.height).?) });
+    result.* = try svg_shapes.extract(doc, .{
+        .ptr = &reader_state,
+        .get = SvgAttributes.read,
+        .proof = SvgAttributes.known,
+        .direct_path_fill = if (direct != null) SvgAttributes.directPathFill else null,
+    }, i, inherited, stroke, stroke_width, style.color orelse initial_color orelse .{ .r = 0, .g = 0, .b = 0 }, viewport);
     return result;
 }
 
@@ -5612,7 +5708,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         var selector_index = try Presence.init(proof_allocator, indexes, source, prefs.recovered_static_html or prefs.recovered_static_xhtml, prefs.reference_runtime == .chromium_158_linux_headless_stock and
             prefs.scroll_behavior == .static_fixed_offset and
             prefs.body_geometry == .standards_block_fixture and attrs == null and
-            (initialFocusAbsent(prefs, source) or prefs.programmatic_cursor_outside), fixed_stock_interaction and fixed_capture_attributes, archive_class_reference != null);
+            (initialFocusAbsent(prefs, source) or prefs.allowsProgrammaticCss(.immutable_html)), fixed_stock_interaction and fixed_capture_attributes, archive_class_reference != null);
         if (fixed_stock_interaction and implied_shell == .none and !selector_index.classes_unknown and
             !prefs.recovered_static_html and !prefs.recovered_static_xhtml)
             selector_index.topology = doc;
@@ -5625,6 +5721,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             styles[count] = style_attr;
             count += 1;
         };
+        const QuietFacts = @import("quiet_input_facts.zig").Facts;
+        const quiet: QuietFacts = if (prefs.allowsProgrammaticCss(.immutable_html) and attrs == null)
+            QuietFacts.fromImmutable(source)
+        else
+            .{};
         const bound_html_state = fixed_stock_interaction and fixed_capture_attributes and
             !prefs.recovered_static_html and !prefs.recovered_static_xhtml and source.len <= 128 * 1024 and
             std.unicode.utf8ValidateSlice(source) and std.mem.indexOfScalar(u8, source, 0) == null;
@@ -5633,8 +5734,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .contains = Presence.contains,
             .containsExactAttribute = Presence.containsExactAttribute,
             .initial_pointer_outside = prefs.initial_pointer_outside,
-            .programmatic_positive_terminal_hover_absent = prefs.programmatic_cursor_outside,
-            .programmatic_positive_press_absent = prefs.programmatic_cursor_outside,
+            .programmatic_positive_terminal_hover_absent = prefs.allowsProgrammaticCss(.terminal_hover),
+            .programmatic_paint_only_empty_rules = prefs.allowsProgrammaticCss(.literal_inert_metadata),
+            .programmatic_positive_press_absent = prefs.allowsProgrammaticCss(.terminal_press),
             .initial_press_absent = fixed_stock_interaction,
             .stock_archived_interaction_attachment = bound_html_state,
             .stock_html_rtl_attr_absent = bound_html_state and @import("selector_reach.zig").staticHtmlRtlAttributeAbsent(source),
@@ -5643,41 +5745,41 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .markerAncestryPossible = if (selector_index.archive_marker_topology != null) Presence.markerAncestryPossible else null,
             .descendantAncestryPossible = if (selector_index.archive_marker_topology != null) Presence.descendantAncestryPossible else null,
             .initial_focus_absent = initialFocusAbsent(prefs, source),
-            .programmatic_positive_focus_absent = prefs.programmatic_cursor_outside,
-            .stock_chromium_datetime_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+            .programmatic_positive_focus_absent = prefs.allowsProgrammaticCss(.positive_focus),
+            .stock_chromium_datetime_hosts_absent = quiet.datetime_absent or (prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
-                datetime_hosts.definitelyNoDatetimeHosts(source),
+                datetime_hosts.definitelyNoDatetimeHosts(source)),
             .stock_chromium_details_marker_hosts_absent = fixed_stock_interaction and fixed_capture_attributes and
                 std.ascii.findIgnoreCase(source, "<summary") == null and std.ascii.findIgnoreCase(source, "<details") == null,
-            .stock_chromium_inner_spin_hosts_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+            .stock_chromium_inner_spin_hosts_absent = quiet.inner_spin_absent or (prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 (datetime_hosts.definitelyNoInnerSpinHosts(source) or
-                    (authenticated_archive and fixed_stock_interaction and datetime_hosts.definitelyNoArchivedSpinHosts(source))),
+                    (authenticated_archive and fixed_stock_interaction and datetime_hosts.definitelyNoArchivedSpinHosts(source)))),
             .stock_fixed_archive_spin_parts = authenticated_archive and fixed_stock_interaction,
             .stock_fixed_capture_terminal_ua_parts = fixed_capture_attributes and fixed_stock_interaction,
-            .stock_html_type_search_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+            .stock_html_type_search_absent = quiet.search_absent or (prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 (@import("search_type_absence.zig").definitelyAbsentWithBudget(source, .search, fixed_capture_attributes and fixed_stock_interaction) or
-                    (authenticated_archive and fixed_stock_interaction and @import("search_type_absence.zig").definitelyAbsentInAuthenticatedArchive(source, .search))),
-            .stock_html_type_color_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                    (authenticated_archive and fixed_stock_interaction and @import("search_type_absence.zig").definitelyAbsentInAuthenticatedArchive(source, .search)))),
+            .stock_html_type_color_absent = quiet.color_absent or (prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
-                @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .color, fixed_capture_attributes and fixed_stock_interaction),
+                @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .color, fixed_capture_attributes and fixed_stock_interaction)),
             .archive_input_hosts_absent = authenticated_archive and fixed_stock_interaction and
                 @import("search_type_absence.zig").noInputOpenerInArchive(source),
-            .stock_html_type_file_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+            .stock_html_type_file_absent = quiet.file_absent or (prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
                 (@import("search_type_absence.zig").definitelyAbsentWithBudget(source, .file, fixed_capture_attributes and fixed_stock_interaction) or
                     (authenticated_archive and (@import("search_type_absence.zig").noInputOpenerInArchive(source) or
-                        (fixed_stock_interaction and @import("search_type_absence.zig").definitelyAbsentInAuthenticatedArchive(source, .file))))),
-            .stock_html_type_range_absent = prefs.reference_runtime == .chromium_158_linux_headless_stock and
+                        (fixed_stock_interaction and @import("search_type_absence.zig").definitelyAbsentInAuthenticatedArchive(source, .file)))))),
+            .stock_html_type_range_absent = quiet.range_absent or (prefs.reference_runtime == .chromium_158_linux_headless_stock and
                 prefs.body_geometry == .standards_block_fixture and attrs == null and initialFocusAbsent(prefs, source) and
-                @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .range, fixed_capture_attributes and fixed_stock_interaction),
+                @import("search_type_absence.zig").definitelyAbsentWithBudget(source, .range, fixed_capture_attributes and fixed_stock_interaction)),
             // Disabledness can propagate from an ancestor fieldset or
             // optgroup. Check original HTML globally, not this input's attrs
             // or the projected tree. Encoded values cannot hide attr names.
-            .stock_html_disabled_absent = bound_html_state and
+            .stock_html_disabled_absent = quiet.disabled_absent or bound_html_state and
                 !@import("selector_reach.zig").staticHtmlMayContainAttribute(source, "disabled"),
-            .stock_html_aria_disabled_absent = bound_html_state and
+            .stock_html_aria_disabled_absent = quiet.aria_disabled_absent or bound_html_state and
                 !@import("selector_reach.zig").staticHtmlMayContainAttribute(source, "aria-disabled"),
             .stock_fixed_control_type_subjects = bound_html_state,
             .stock_html_control_attrs = if (bound_html_state)
@@ -5690,6 +5792,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .containsAttributeName = if (initialFocusAbsent(prefs, source) and attrs == null and source.len <= 64 * 1024 and
                 std.unicode.utf8ValidateSlice(source) and std.mem.indexOfScalar(u8, source, 0) == null)
                 Presence.containsAttributeName
+            else if (quiet.list_absent)
+                Presence.quietNoListAttribute
             else
                 null,
         }, trace, if (layer_plan.count != 0) &layered_proof else null, switch (prefs.reference_runtime) {
@@ -6444,6 +6548,24 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             style.height = .{ .px = used_height };
                         }
                     }
+                    const fixed_graphic_anchor: ?usize = draw: {
+                        if (fixed_subtree_node == null or !fixed_stock_interaction or !trusted or !standards_body or
+                            prefs.navigation_links or !flex_item or grid_item or !dom.eq(tag, "a") or
+                            node_attrs.href == null or node_attrs.duplicate_href or generated.active() or
+                            generated.first_letter != null or generated_scope_count != 0 or
+                            style.text_decoration_line != .none or (style.position orelse .static) != .static or
+                            (style.display != null and style.display != .block and style.display != .inline_box) or
+                            hasBoxStyle(style) or !fixedSubtreeStyle(style) or !zeroRowMargins(style) or
+                            (style.flex_basis orelse .auto) != .auto or (style.flex_grow orelse 0) != 0)
+                            break :draw null;
+                        const holder = plans[admitted_flex_owner orelse break :draw null];
+                        if (!holder.fixed_intrinsic_flex or node.parent == null or holder.id != node.parent.? + 1)
+                            break :draw null;
+                        // A text-free link does not need a UA link glyph
+                        // style. Child paint still requires independent CSS
+                        // color and exact block replaced sizing below.
+                        break :draw soleInlineGraphicChild(doc, i, "svg");
+                    };
                     const only_inline_svg: ?usize = icon: {
                         if (!fixed_stock_interaction or !trusted or !standards_body or prefs.navigation_links or
                             !flex_item or grid_item or !dom.eq(tag, "a") or node_attrs.href == null or node_attrs.duplicate_href or
@@ -6476,7 +6598,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             break :img null;
                         break :img soleInlineGraphicChild(doc, i, "img");
                     };
-                    const sole_inline_picture = only_inline_svg orelse sole_replaced_image;
+                    const sole_inline_picture = fixed_graphic_anchor orelse only_inline_svg orelse sole_replaced_image;
                     if (sole_replaced_image != null) style.display = .block;
                     const inline_underline_anchor = inline_underline: {
                         if (style.text_decoration_line != .underline or !trusted or !standards_body or receipt == null or
@@ -7220,6 +7342,50 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             }
                         }
                         if (icon_only_host) |owner| {
+                            if (plans[owner].fixed_block_svg) {
+                                if (!svg_leaf or flex_item or grid_item or !state.within_flex_item or
+                                    style.display != .block or !computed.height_authored or computed.width_authored or
+                                    style.width != null or style.color == null or position != .static or
+                                    generated.active() or generated.first_letter != null or generated_scope_count != 0 or
+                                    style.z_index != null or !fixedSubtreeStyle(style) or hasPhysicalBorder(style) or
+                                    style.hasCornerPaint() or !zeroRowMargins(style) or style.min_width != null or
+                                    style.max_width != null or style.min_height != null or style.max_height != null or
+                                    style.padding_top != null or style.padding_bottom != null or style.padding_left != null or
+                                    style.padding_right != null or style.background_color != null)
+                                    return error.UnsupportedInlineSvg;
+                                const height = fixedHeight(style.height) orelse return error.UnsupportedSvgViewport;
+                                if (height == 0 or height > layout.max_viewport_axis) return error.UnsupportedSvgViewport;
+                                var raw_view_box: ?[]const u8 = null;
+                                for (element.attributes) |attr| {
+                                    if (std.ascii.eqlIgnoreCase(attr.name, "width") or std.ascii.eqlIgnoreCase(attr.name, "height"))
+                                        return error.UnsupportedSvgViewport;
+                                    if (std.ascii.eqlIgnoreCase(attr.name, "viewBox")) {
+                                        if (raw_view_box != null) return error.UnsupportedSvgViewport;
+                                        raw_view_box = attr.value;
+                                    }
+                                }
+                                const unit = layout.subpixels_per_px;
+                                const width_64 = try svg_shapes.integralViewBoxWidth64(raw_view_box orelse return error.UnsupportedSvgViewport, height * unit);
+                                plans[owner].inline_svg_line = .{
+                                    .width = (width_64 + unit / 2) / unit,
+                                    .image_width_64 = width_64,
+                                    .svg_height_64 = height * unit,
+                                    // display:block yields the same outer
+                                    // content height and no baseline strut.
+                                    .line_height_64 = height * unit,
+                                    .offset_y_64 = 0,
+                                };
+                                if (css_len == 0) return error.UnsupportedInlineSvg;
+                                var painted_style = computed;
+                                painted_style.style = style;
+                                plans[owner].svg_picture = try attachBlockSvgPictureWithFill(proof_storage.allocator(), allocator,
+                                    doc, indexes, i, painted_style, style.color, sheet, .{
+                                        .x = 0, .y = 0, .width = @as(f64, @floatFromInt(width_64)) / unit, .height = @floatFromInt(height),
+                                    });
+                                state.paint_clipped = true;
+                                states[i] = state;
+                                continue;
+                            }
                             if (!svg_leaf or flex_item or grid_item or !state.within_flex_item or state.owner != owner or
                                 style.display != .inline_block or style.width == null or style.width.? != .px or
                                 fixedHeight(style.height) == null or position != .static or generated.active() or
@@ -7558,10 +7724,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     // anchor with proved author color/decoration, but never
                     // issues a navigation action for this profile. An HTML
                     // link without those rules still has UA color/underline.
-                    const passive_anchor = fixed_stock_interaction and !prefs.navigation_links and dom.eq(tag, "a") and
+                    const passive_anchor = fixed_graphic_anchor != null or (fixed_stock_interaction and !prefs.navigation_links and dom.eq(tag, "a") and
                         node_attrs.href != null and !node_attrs.duplicate_href and !generated.active() and
                         (style.text_decoration_line == .none or sole_inline_picture != null) and style.color != null and
-                        (flex_item or style.display == .block or inline_bands_anchor);
+                        (flex_item or style.display == .block or inline_bands_anchor));
                     if (local_anchor and node_attrs.href != null) {
                         if (node_attrs.duplicate_href) return error.DuplicateAnchorHref;
                         if (state.owner != null or (!flex_item and (style.display != .block or !isDirectBodyChild(doc, i, body_index))) or
@@ -7794,6 +7960,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                         }
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].inline_svg_child = sole_inline_picture;
+                        plans[state.owner.?].fixed_block_svg = fixed_graphic_anchor != null;
                         plans[state.owner.?].blockified_grid_text = blockified_inline_grid;
                         plans[state.owner.?].blockified_legacy_inline_atomic = blockified_inline_block;
                         plans[state.owner.?].passive_flex_rule = passive_flex_rule;
@@ -8172,20 +8339,41 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             if (plan.block and !plan.clipped_control_label) return error.UnsupportedTrustedControlTypography;
             const stored = try variable_storage.allocator().create(layout.TextMetrics);
             const strut = ownerComputed(plan, states, body_strut);
-            // Now-block-level legacy inline-blocks still have regular child
-            // line boxes. In this proved plain stock leaf scope, feed the
-            // exact shaped positions/strut to layout, rather than drawing
-            // nominal glyph advances for a different formatting context.
+            // Plain stock text uses a real measured shaping run and a
+            // calibrated strut. A qualifying float and a qualifying flex
+            // item both establish an independent block formatting context;
+            // their former or authored outer display cannot change the
+            // baseline/ink placement of a sole direct text child.
             if (provider.position_local_ascii) |position| stock_leaf: {
-                const parent_plan = plan.admitted_flex_owner orelse break :stock_leaf;
-                const host = plans[parent_plan];
                 const source_index = plan.id - 1;
-                const row = host.flex_row orelse break :stock_leaf;
-                // The flex item formatting context also blockifies the
-                // normal inline outer display of a span. Use the same
-                // stock line proof as the legacy explicit inline-block.
-                const stock_outer_display = plan.blockified_legacy_inline_atomic or plan.style.display == null or plan.style.display == .inline_box;
-                if (!standards_body or receipt == null or !stock_outer_display or !plan.flex_item or
+                const owner = stock_owner: {
+                    if (plan.flex_item) {
+                        const owner = plan.admitted_flex_owner orelse break :stock_leaf;
+                        const host = plans[owner];
+                        const row = host.flex_row orelse break :stock_leaf;
+                        const outer = plan.blockified_legacy_inline_atomic or plan.style.display == null or plan.style.display == .inline_box or plan.style.display == .block;
+                        const ordinary_row = row.direction == .row and !row.wrap and !row.wrap_reverse and row.justify == .start;
+                        const fixed_column_leaf = (row.direction == .column or row.direction == .column_reverse) and
+                            row.justify == .start and plan.style.width != null and plan.style.width.? == .px and
+                            fixedHeight(plan.style.height) != null;
+                        if (!outer or (!ordinary_row and !fixed_column_leaf) or
+                            row.alignment != .stretch or plan.style.align_self != null)
+                            break :stock_leaf;
+                        break :stock_owner owner;
+                    }
+                    // Keep this bounded to proven floated spans in a
+                    // definite ordinary owner. The native float solver,
+                    // not this text scope, still owns exclusions and clear.
+                    if ((plan.style.float orelse .none) == .none or plan.style.display != .block or
+                        (plan.style.clear orelse .none) != .none or plan.style.width == null or plan.style.width.? != .px or
+                        fixedHeight(plan.style.height) == null)
+                        break :stock_leaf;
+                    const owner = plan.flow_parent orelse break :stock_leaf;
+                    if (plans[owner].flex_row != null or plans[owner].grid_template != null) break :stock_leaf;
+                    break :stock_owner owner;
+                };
+                const host = plans[owner];
+                if (!standards_body or receipt == null or
                     plan.grid_item != null or plan.block or plan.generated or plan.first_letter != null or
                     plan.navigation_href != null or plan.closed_select or plan.columns != null or plan.clipped_initial_indent != null or
                     plan.white_space != .normal or mixed != null or allow_breaks or unproved_direction or source_index >= doc.nodes.len or
@@ -8194,8 +8382,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     doc.nodes[source_index + 1].kind != .text or
                     (source_index + 2 < doc.nodes.len and doc.nodes[source_index + 2].parent == @as(u16, @intCast(source_index))) or
                     host.flow_parent != null or !isDirectBodyChild(doc, host.id - 1, body_index) or
-                    fixedHeight(host.style.height) == null or row.direction != .row or row.wrap or row.wrap_reverse or row.justify != .start or
-                    row.alignment != .stretch or plan.style.align_self != null or
+                    fixedHeight(host.style.height) == null or
                     plan.style.letter_spacing != null or !usedFontFeatures(strut).isNormal() or
                     (plan.style.position orelse .static) != .static or hasTranslation(plan.style) or
                     plan.style.text_decoration_line == .underline or (plan.style.text_align != null and plan.style.text_align != .start and plan.style.text_align != .left) or
@@ -8934,8 +9121,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         const region = try fixed_subtree.sourcePartition(parents, plan_sources[0..count], source_id);
         for (plans[region.first..region.end]) |plan| {
-            if (!fixedSubtreeStyle(plan.style) or plan.block or plan.navigation_href != null or plan.svg_picture != null or
-                plan.inline_svg_child != null or plan.orthogonal_overlay != null or plan.paint_containment or plan.columns != null)
+            if (!fixedSubtreeStyle(plan.style) or plan.block or plan.navigation_href != null or
+                (!plan.fixed_block_svg and (plan.svg_picture != null or plan.inline_svg_child != null)) or
+                (plan.fixed_block_svg and (plan.svg_picture == null or plan.inline_svg_line == null or
+                    plan.inline_svg_child == null or !plan.flex_item)) or
+                plan.orthogonal_overlay != null or plan.paint_containment or plan.columns != null)
                 return error.UnsupportedFixedScope;
         }
         break :bounded @as(?struct { first: usize, end: usize }, .{ .first = region.first, .end = region.end });
@@ -9568,7 +9758,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         for (inline_atom_rows[0..inline_atom_count]) |row| try row.publish(next, options);
     }
     if (isolation_host_count != 0) {
-        certifyUnchangedIsolation(doc, next, isolation_hosts[0..isolation_host_count]) catch |err| {
+        certifyUnchangedIsolation(doc, next, plans[0..count], isolation_hosts[0..isolation_host_count]) catch |err| {
             if (!fixed_stock_interaction or !try publishOpaqueIsolationOrder(doc, next, plans[0..count], placements[0..count], isolation_hosts[0..isolation_host_count]))
                 return err;
         };
@@ -9634,8 +9824,9 @@ fn containmentRect(outer: layout.Rect, inner: layout.Rect) bool {
 /// A new stacking context may reorder ink against outside content. Flat
 /// source paint is equivalent only for disjoint paint bounds (or an
 /// unchanged earlier plain ancestor backdrop). No blend mode is admitted.
-fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, hosts: []const usize) !void {
+fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, plans: []const Plan, hosts: []const usize) !void {
     const boxes = page.boxes[0..page.result.boxes_written];
+    if (plans.len != boxes.len) return error.UnsupportedIsolationScope;
     var budget: usize = 4 * 4096;
     for (hosts) |host| {
         var carrying = false;
@@ -9671,6 +9862,17 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, hosts: []con
                 const inside_visible = inside.geometry.visible orelse return error.UnsupportedIsolationScope;
                 if (plain_background[j] and containmentRect(outside_visible, inside_visible) and
                     (outside.paint_order < inside.paint_order or (outside.paint_order == inside.paint_order and j < i))) continue;
+                // This particular SVG uses the owner's complete
+                // block viewport, whose emitted <svg> clips paint. Allow
+                // one extra pixel on each edge for snap/projection before
+                // considering it disjoint from another known envelope.
+                const inside_viewport = plans[i].fixed_block_svg and page.svg_graphics[i] != null;
+                const outside_viewport = plans[j].fixed_block_svg and page.svg_graphics[j] != null;
+                if ((inside_viewport or outside_viewport) and inside.geometry.line_count == 0 and
+                    outside.geometry.line_count == 0 and page.background_svgs[i] == null and page.background_svgs[j] == null and
+                    (page.svg_graphics[i] == null or inside_viewport) and (page.svg_graphics[j] == null or outside_viewport) and
+                    svgViewportInkDisjoint(inside_visible, outside_visible))
+                    continue;
                 // Plain rectangles have no out-of-box ink. The current
                 // direct glyph and SVG painters do not furnish a suitable
                 // cross-context ink envelope (including glyph overhangs).
@@ -9683,6 +9885,12 @@ fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, hosts: []con
             }
         }
     }
+}
+
+fn svgViewportInkDisjoint(first: layout.Rect, second: layout.Rect) bool {
+    const bleed: u64 = 2; // one snapped edge from each certified envelope
+    return @as(u64, first.x) + first.width + bleed <= second.x or @as(u64, second.x) + second.width + bleed <= first.x or
+        @as(u64, first.y) + first.height + bleed <= second.y or @as(u64, second.y) + second.height + bleed <= first.y;
 }
 
 const opaque_isolation = @import("opaque_isolation_order.zig");
@@ -14377,7 +14585,7 @@ test "wrapped capture full percentage uses measured body width rather than viewp
 test "quiet linked transition projection is length-preserving and does not hide live timeline metadata" {
     const source = "div{transition:color .15s ease-in-out;transition-delay:1s;animation-timeline:scroll();transition-duration:var(--clock);color:red}";
     var css = source[0..].*;
-    try std.testing.expectEqual(@as(usize,2),try projectQuietTransitionSheet(&css));
+    try std.testing.expectEqual(@as(usize,2),(try projectQuietTransitionSheet(&css)).transitions);
     for ([_][]const u8{ "animation-timeline:scroll()", "transition-duration:var(--clock)", "color:red" }) |kept| {
         const at = std.mem.indexOf(u8,source,kept).?;
         try std.testing.expectEqualStrings(kept,css[at..][0..kept.len]);
@@ -14403,4 +14611,17 @@ test "positive definite float inline spans blockify into the native shared exclu
     trace = .{};
     try std.testing.expectError(error.UnsupportedFloatScope, buildWithPreferences(a, start ++ "span{width:auto}" ++ end, body_fixture_options, prefs, null, &trace, &frame));
     try std.testing.expectEqualDeep(prior, frame.result);
+}
+
+
+test "quiet pinned CSS drops only the invalid legacy sticky token" {
+    const source = "div{position:sticky;position:-webkit-sticky!important;top:0;position:var(--dynamic)}";
+    var css = source[0..].*;
+    const quiet = try projectQuietTransitionSheet(&css);
+    try std.testing.expectEqual(@as(usize, 1), quiet.invalid_legacy_position);
+    try std.testing.expectEqual(@as(usize, 0), quiet.transitions);
+    for ([_][]const u8{ "position:sticky", "top:0", "position:var(--dynamic)" }) |kept| {
+        const i = std.mem.indexOf(u8, source, kept).?;
+        try std.testing.expectEqualStrings(kept, css[i..][0..kept.len]);
+    }
 }

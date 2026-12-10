@@ -30,8 +30,8 @@ pub fn verify(observed: Observation, source: []const u8) !void {
 }
 
 /// Source-bound receipt produced by the same one-shot managed host that
-/// observed real response metadata. It can justify an unpainted cursor only:
-/// no selectors, forms, timed styles, or later interactive revisions.
+/// observed real response metadata. CSS consumes separate source-bound facts
+/// for this immutable no-input operation. No fact transfers to a later frame.
 pub const QuietDocument = struct {
     source_sha256: [32]u8,
 

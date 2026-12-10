@@ -588,23 +588,38 @@ pub const FontSet = struct {
             };
         }
         _ = ascii_run.positionTracked(steps[0..out.len], font.metrics.units_per_em, @intFromFloat(req.font_px), req.letter_spacing_px, slots[0..out.len]) catch return null;
+        if (req.measure_clip_ink or req.measure_outline_run_ink) {
+            const em: i64 = font.metrics.units_per_em;
+            const size: i64 = @intFromFloat(req.font_px);
+            const divisor = em * 1024; // fixed-65536 pens to px64.
+            var ink: ?intake.OutlineRunInk = null;
+            for (glyphs[0..out.len], slots[0..out.len]) |glyph, slot| {
+                if ((font.outlines.designBounds(glyph) catch return null)) |bounds| {
+                    const pen = @as(i64, slot.draw_pen_65536) * em;
+                    const unit = size * 65536;
+                    const box: intake.OutlineRunInk = .{
+                        .left_64 = std.math.cast(i32, @divFloor(pen + @as(i64, bounds.x_min) * unit, divisor)) orelse return null,
+                        .top_64 = std.math.cast(i32, @divFloor(-@as(i64, bounds.y_max) * unit, divisor)) orelse return null,
+                        .right_64 = std.math.cast(i32, -@divFloor(-(pen + @as(i64, bounds.x_max) * unit), divisor)) orelse return null,
+                        .bottom_64 = std.math.cast(i32, -@divFloor(@as(i64, bounds.y_min) * unit, divisor)) orelse return null,
+                    };
+                    if (ink) |accumulated| {
+                        ink = .{
+                            .left_64 = @min(accumulated.left_64, box.left_64),
+                            .top_64 = @min(accumulated.top_64, box.top_64),
+                            .right_64 = @max(accumulated.right_64, box.right_64),
+                            .bottom_64 = @max(accumulated.bottom_64, box.bottom_64),
+                        };
+                    } else ink = box;
+                }
+            }
+            if (req.measure_clip_ink) positioned_metrics.clipped_run_right_ink_64 = @intCast(@max(0, if (ink) |box| box.right_64 else 0));
+            if (req.measure_outline_run_ink) positioned_metrics.measured_outline_run_ink = ink;
+        }
         for (out, slots[0..out.len]) |*glyph, slot| glyph.* = .{
             .layout_advance_64 = slot.layout_advance_64,
             .draw_pen_65536 = slot.draw_pen_65536,
         };
-        if (req.measure_clip_ink) {
-            const em: i64 = font.metrics.units_per_em;
-            const size: i64 = @intFromFloat(req.font_px);
-            const divisor = em * 1024; // fixed-65536 pens to px64.
-            var right: i64 = 0;
-            for (glyphs[0..out.len], slots[0..out.len]) |glyph, slot| {
-                if ((font.outlines.designBounds(glyph) catch return null)) |bounds| {
-                    const numerator = @as(i64, slot.draw_pen_65536) * em + @as(i64, bounds.x_max) * size * 65536;
-                    right = @max(right, -@divFloor(-numerator, divisor));
-                }
-            }
-            positioned_metrics.clipped_run_right_ink_64 = std.math.cast(u32, right) orelse return null;
-        }
         positioned_metrics.pinned_capture_integral_baseline = captured.calibrated_integral_baseline[id];
         return positioned_metrics;
     }

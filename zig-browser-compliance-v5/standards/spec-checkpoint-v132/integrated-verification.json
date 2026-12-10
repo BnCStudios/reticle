@@ -1,0 +1,32 @@
+{
+  "renderer_sha256": "49cf0a5081f719e210baf0ccd327c45fcebfac1c63e488af16cf7888903b3ad3",
+  "native_release_safe": {
+    "cascade": 324,
+    "intake": 329,
+    "layout": 100,
+    "proof_holdout": "221/329 programmatic_document_proof.test.outside pointer does not prove focus, press or inert timing...OK"
+  },
+  "renderer_retention": {
+    "count": 2067,
+    "changed": 0,
+    "receipt_sha256": "40977dd8d8a147b40d7d53ebf411358df2e23d5224c9717341b64529a9371cc0"
+  },
+  "standards": {
+    "css": [
+      2930,
+      40514
+    ],
+    "js": [
+      9250,
+      53832
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ]
+  },
+  "offline_first_frames": [
+    1,
+    10
+  ]
+}

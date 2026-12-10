@@ -22,6 +22,7 @@ pub const Index = struct {
     initial_pointer_outside: bool = false,
     /// Source-bound stateless paired host, not a general first-frame flag.
     programmatic_positive_terminal_hover_absent: bool = false,
+    programmatic_paint_only_empty_rules: bool = false,
 
     /// Exact linked static capture only. Prunes a bare HTML type branch
     /// only when its complete existing type witness proves absence.
@@ -344,6 +345,18 @@ pub fn quietPositiveFocusAbsent(selector: []const u8, index: Index) bool {
     };
     const focus_only: Index = .{ .ctx = index.ctx, .contains = Unknown.contains, .initial_focus_absent = true };
     return check(selector, focus_only, false, false, true) and !check(selector, focus_only, false, false, false);
+}
+
+/// The caller already has a structurally bounded normal qualified rule.
+/// Empty whitespace and separators are inert in a paint-only replay, even
+/// when a retained selector may match. Never classify comments, malformed
+/// escapes, custom properties or nested syntax as empty.
+pub fn paintOnlyEmptyDeclarations(body: []const u8) bool {
+    for (body) |ch| switch (ch) {
+        ' ', '\t', '\n', '\r', '\x0c', ';' => {},
+        else => return false,
+    };
+    return true;
 }
 
 pub const HoverProjection = struct { written: usize, removed: usize };
@@ -2069,4 +2082,11 @@ test "quiet immutable type inventory distinguishes absent control openers from f
     try std.testing.expect(inert.couldContain("summary") and inert.couldContain("progress"));
     const damaged = TypeAnchors.fromStaticHtmlWithExplicitControls(source ++ "\x00", true);
     try std.testing.expect(damaged.couldContain("summary"));
+}
+
+
+test "after certified metadata projection only physically empty declarations can disappear" {
+    for ([_][]const u8{ "", " ", "  ;  ;\n\t" }) |body| try std.testing.expect(paintOnlyEmptyDeclarations(body));
+    for ([_][]const u8{ "--state: ;", "color:red", "/*...*/", ": ;", "{ }", "@starting-style{}", "\x00", "cursor:var(--cursor)" }) |body|
+        try std.testing.expect(!paintOnlyEmptyDeclarations(body));
 }

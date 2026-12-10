@@ -1,0 +1,14 @@
+{
+  "renderer_sha256": "49cf0a5081f719e210baf0ccd327c45fcebfac1c63e488af16cf7888903b3ad3",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "prior_ledger_sha256": "fb9f885dacd58304cd7fa56cd615941054c9c5ce340ac3908fc3ec12e483591a",
+  "exact_report_sha256": "056bddc95e1a5fec0e59d329055e389372aaf35767749ca25d8f1c80a1ee4613",
+  "prior_retained_count": 25,
+  "new_verified_count": 3,
+  "new_verified_urls": [
+    "/css/css-flexbox/flexbox_flex-natural-variable-auto-basis.html",
+    "/css/css-flexbox/flexbox_justifycontent-spacearound-negative.html",
+    "/css/css-flexbox/flexbox_justifycontent-spacebetween-negative.html"
+  ],
+  "uncredited_count": 2
+}

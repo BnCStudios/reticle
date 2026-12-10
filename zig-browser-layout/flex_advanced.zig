@@ -19,6 +19,7 @@ pub const Settings = struct {
     justify: ContentAlign = .start,
     align_content: ContentAlign = .stretch,
     allow_visible_main_overflow: bool = false,
+    allow_distributed_visible_main_overflow: bool = false,
     align_items: legacy.Align = .stretch,
 };
 
@@ -188,7 +189,11 @@ pub fn placeMeasured(items: []const Item, settings: Settings, output: []Slot, co
             if (settings.wrap and hi != lo and next > main) break;
             hypothesized = next;
         }
-        const occupied = try lineSizes(items, ordered[lo..hi], main, settings.main_gap, settings.allow_visible_main_overflow and !settings.wrap and !settings.reverse and settings.justify == .start, &measured);
+        const distributed = settings.justify == .space_between or settings.justify == .space_around or settings.justify == .space_evenly;
+        const admits_end_overflow = !settings.wrap and !settings.reverse and
+            ((settings.allow_visible_main_overflow and settings.justify == .start) or
+                (settings.allow_distributed_visible_main_overflow and distributed));
+        const occupied = try lineSizes(items, ordered[lo..hi], main, settings.main_gap, admits_end_overflow, &measured);
         for (ordered[lo..hi]) |index| {
             const item = items[index];
             const cross_i = try measureCross(context, index, measured[index], item.cross);
@@ -334,4 +339,27 @@ test "positive fractional leftover goes to each auto edge rather than justify" {
     try std.testing.expectEqual(@as(u32, 0), slots[0].main);
     try std.testing.expectEqual(@as(u32, 36), slots[1].main);
     try std.testing.expectEqual(@as(u32, 64), slots[1].cross);
+}
+
+
+test "distributed alignment applies start fallback on proved visible main overflow" {
+    const entry: Item = .{
+        .base = 40, .inner_base = 40, .min_main = 0, .max_main = 90, .cross = 10,
+        .cross_auto = false, .grow = 0, .shrink = 0, .order = 0,
+        .main_before = 5, .main_after = 5, .cross_before = 0, .cross_after = 0, .alignment_override = null,
+    };
+    var slots: [3]Slot = undefined;
+    for ([_]ContentAlign{ .space_between, .space_around, .space_evenly }) |mode| {
+        const settings: Settings = .{ .main = 100, .cross = 30, .justify = mode, .allow_distributed_visible_main_overflow = true };
+        const result = try place(&.{ entry, entry, entry }, settings, &slots);
+        try std.testing.expectEqual(@as(u32, 100), result.main);
+        for (slots, [_]u32{ 5, 55, 105 }) |slot, x| {
+            try std.testing.expectEqual(x, slot.main);
+            try std.testing.expectEqual(@as(u32, 40), slot.main_size);
+        }
+    }
+    const prior = slots;
+    try std.testing.expectError(error.UnsupportedFlexOverflow, place(&.{ entry, entry, entry },
+        .{ .main = 100, .cross = 30, .justify = .space_between, .allow_distributed_visible_main_overflow = true, .reverse = true }, &slots));
+    try std.testing.expectEqualDeep(prior, slots);
 }

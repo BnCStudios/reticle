@@ -1,3 +1,4 @@
+const svg_viewport_geometry = @import("svg_viewport_geometry.zig");
 const backdrop_witness = @import("backdrop_witness.zig");
 const conic_png = @import("conic_png.zig");
 const dashed_border = @import("dashed_border.zig");
@@ -134,13 +135,14 @@ pub fn linkedProgrammaticFixture(allocator: std.mem.Allocator, source: []const u
     return linkedProgrammaticObserved(allocator, source, options, loader, null, output);
 }
 
+pub const ProgrammaticDocumentProof = intake.ProgrammaticDocumentProof;
 pub const LinkedAdmissionPhase = enum { measure, paint };
 pub const LinkedPhaseObserver = struct {
     ctx: *anyopaque,
     before_repeat: *const fn (*anyopaque) anyerror!void,
     before_publish: *const fn (*anyopaque) anyerror!void,
-    // Observed by the managed host and rebound to the exact renderer input.
-    quiet_document_sha256: ?[32]u8 = null,
+    // Observed by the managed host. Intake rebinds this to its exact input.
+    quiet_document: ?ProgrammaticDocumentProof = null,
     on_admission_failure: ?*const fn (*anyopaque, LinkedAdmissionPhase, anyerror, *const Certification) void = null,
 };
 
@@ -150,17 +152,11 @@ pub fn linkedProgrammaticObserved(allocator: std.mem.Allocator, source: []const 
     defer allocator.destroy(page);
     page.* = .{};
     var receipt: Certification = .{};
-    const quiet_cursor = if (observer) |r| if (r.quiet_document_sha256) |proof| cursor: {
-        var actual: [32]u8 = undefined;
-        std.crypto.hash.sha2.Sha256.hash(source, &actual, .{});
-        if (!std.mem.eql(u8, &proof, &actual)) return error.UnsupportedProgrammaticRootOrigin;
-        break :cursor true;
-    } else false else false;
     const prefs: Preferences = .{
         .body_geometry = .standards_block_fixture,
         .scroll_behavior = .static_fixed_offset,
         .plain_root_programmatic = true,
-        .programmatic_cursor_outside = quiet_cursor,
+        .programmatic_document = if (observer) |r| r.quiet_document else null,
         .reference_runtime = .chromium_158_linux_headless_stock,
     };
     var zero = options;
@@ -448,7 +444,7 @@ fn paintPreparedFrame(allocator: std.mem.Allocator, page: *const intake.Frame, o
         }
         if (page.svg_graphics[box_index]) |graphic| if (graphic.count != 0) {
             if (item.hidden_box_paint) return error.UnsupportedVisibilityScope;
-            if (box.visible == null or (box.horizontal != null and !item.intrinsic_overlay and !graphic.blockified_flex and item.inline_svg_line == null) or box.continuations != null or box.actionable)
+            if (box.visible == null or (box.horizontal != null and !item.intrinsic_overlay and !graphic.blockified_flex and !graphic.exact_block_viewport and item.inline_svg_line == null) or box.continuations != null or box.actionable)
                 return error.UnsupportedSvgGeometry;
             var svg_vertical = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
             if (item.inline_svg_line) |line| {
@@ -1462,9 +1458,19 @@ fn snapOverlayEdge(value: u32) u32 {
 
 fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize) !void {
     const v = svg.graphic.view_box;
+    const exact_viewport = if (svg.graphic.exact_block_viewport)
+        try svg_viewport_geometry.exactBlockViewport(
+            if (svg.horizontal) |h| .{ .x = h.x_px64, .y = svg.vertical.y_64, .width = h.width_px64, .height = svg.vertical.height_64 } else null,
+            svg.graphic.cover,
+            svg.inline_strut,
+        )
+    else
+        null;
     const snap_viewport = svg.horizontal != null or svg.graphic.blockified_flex or svg.inline_strut;
-    const py = if (snap_viewport) snapOverlayEdge(svg.vertical.y_64) else svg.vertical.y_64;
-    const ph = if (snap_viewport) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
+    const py = if (exact_viewport) |r| r.y else if (snap_viewport) snapOverlayEdge(svg.vertical.y_64) else svg.vertical.y_64;
+    const ph = if (exact_viewport) |r| r.height else if (snap_viewport) snapOverlayEdge(svg.vertical.y_64 + svg.vertical.height_64) - py else svg.vertical.height_64;
+    const px = if (exact_viewport) |r| r.x else svg.rect.x * layout.subpixels_per_px;
+    const pw = if (exact_viewport) |r| r.width else svg.rect.width * layout.subpixels_per_px;
     if (svg.graphic.cover) {
         try w.print("<clipPath id=\"object-cover-{d}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"", .{event_id});
         try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
@@ -1477,11 +1483,11 @@ fn writeSvgGraphic(w: *std.Io.Writer, svg: SvgPaint, event_id: usize) !void {
         try w.print("\"/></clipPath><g clip-path=\"url(#object-cover-{d})\">\n", .{event_id});
     }
     try w.writeAll("<svg data-kind=\"svg-path-viewport\" x=\"");
-    try writePoint64(w, svg.rect.x * layout.subpixels_per_px);
+    try writePoint64(w, px);
     try w.writeAll("\" y=\"");
     try writePoint64(w, @as(i64, py) - @as(i64, svg.scroll_y) * layout.subpixels_per_px);
     try w.writeAll("\" width=\"");
-    try writePoint64(w, svg.rect.width * layout.subpixels_per_px);
+    try writePoint64(w, pw);
     try w.writeAll("\" height=\"");
     try writePoint64(w, ph);
     if (svg.horizontal) |exact| {

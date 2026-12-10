@@ -1191,11 +1191,21 @@ pub const Program = struct {
     /// Prove that matching author rules cannot change SVG primitive ink.
     /// The caller checks both the source and the known cloned ancestry.
     pub fn canKeepSvgPrimitivePaint(self: *const Program, element: Element, ancestors: []const Element) bool {
+        return self.svgPrimitiveFillProof(element, ancestors, false) == .unchanged;
+    }
+
+    pub const PrimitiveFillProof = enum { unchanged, owned, unproven };
+
+    /// Permit only fill declarations when separately requested by the
+    /// source-backed static path client. Still run ordinary cascade to
+    /// resolve the current winner, layer/inheritance and custom tokens.
+    pub fn svgPrimitiveFillProof(self: *const Program, element: Element, ancestors: []const Element, allow_fill: bool) PrimitiveFillProof {
+        var saw_fill = false;
         for (self.ruleView()[0..self.count]) |rule| {
             var could_match = false;
             for (self.selectorView()[rule.selectors.start..rule.selectors.end]) |selector| {
                 if (selector.generated != null) continue;
-                if (matchesChain(self.partView()[selector.parts.start..selector.parts.end], element, ancestors) catch return false) {
+                if (matchesChain(self.partView()[selector.parts.start..selector.parts.end], element, ancestors) catch return .unproven) {
                     could_match = true;
                     break;
                 }
@@ -1206,17 +1216,25 @@ pub const Program = struct {
                 // Origin alone does not paint; any transform still fails
                 // the primitive proof and presentation-attribute guards.
                 style.transform_origin = null;
-                if (style.overflow_x != null and style.overflow_x != .visible and style.overflow_x != .hidden) return false;
-                if (style.overflow_y != null and style.overflow_y != .visible and style.overflow_y != .hidden) return false;
+                if (style.overflow_x != null and style.overflow_x != .visible and style.overflow_x != .hidden) return .unproven;
+                if (style.overflow_y != null and style.overflow_y != .visible and style.overflow_y != .hidden) return .unproven;
                 style.overflow_x = null;
                 style.overflow_y = null;
-                if (!std.meta.eql(style, Style{}) or rule.declarations.borders.active) return false;
-                for (rule.declarations.deferred, rule.declarations.inherit) |deferred, inherit| {
-                    if (deferred != null or inherit) return false;
+                if (allow_fill and style.fill != null) {
+                    saw_fill = true;
+                    style.fill = null;
+                }
+                if (!std.meta.eql(style, Style{}) or rule.declarations.borders.active) return .unproven;
+                for (rule.declarations.deferred, rule.declarations.inherit, 0..) |deferred, inherit, index| {
+                    if (allow_fill and index == (comptime fieldIndex("fill")) and (deferred != null or inherit)) {
+                        saw_fill = true;
+                        continue;
+                    }
+                    if (deferred != null or inherit) return .unproven;
                 }
             }
         }
-        return true;
+        return if (saw_fill) .owned else .unchanged;
     }
 
     pub fn ruleIdentityAt(self: *const Program, offset: usize) ?RuleIdentity {
@@ -3704,18 +3722,7 @@ fn computedGapComponent(comptime field: []const u8, raw: []const u8, bases: Font
     // Our two gap consumers accept concrete integral lengths. Do not
     // silently turn a containing-block-dependent percentage into pixels.
     if (std.mem.indexOfScalar(u8, raw, '%') != null) return error.UncertifiedComputedValue;
-    const expression = font.parsePosition(raw) catch |err| return switch (err) {
-        error.ExpressionLimit => error.ComputedLengthLimit,
-        else => error.UncertifiedComputedValue,
-    };
-    const parts = expression.forPosition(.{
-        .parent_font_px = bases.em,
-        .root_font_px = bases.rem,
-        .viewport = bases.viewport,
-    }) catch |err| return switch (err) {
-        error.NoViewportBasis => error.MissingFontViewport,
-        else => error.ComputedLengthLimit,
-    };
+    const parts = (try computedLinearLengthPercentage(raw, bases)) orelse return error.UncertifiedComputedValue;
     if (parts.percent != 0) return error.UncertifiedComputedValue;
     // CSS math range checks happen on the final result, not its terms.
     return computedLength(field, .{ .unit = .px, .magnitude = @max(0, parts.px) }, bases);
@@ -3737,7 +3744,7 @@ fn admitLength(comptime field: []const u8, value: []const u8) ?font.Length {
     if (comptime !isLengthField(field) or std.mem.eql(u8, field, "flex_grow") or
         std.mem.eql(u8, field, "flex_shrink") or std.mem.eql(u8, field, "order")) return null;
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
-    if (comptime T == FlexBasis) return Flex.relativeBasis(value);
+    if (comptime T == FlexBasis) return Flex.deferredBasis(value);
     const physical = font.parsePhysical(value);
     const is_box_size = comptime (T == Height or T == Width);
     const length = physical orelse font.parse(value) orelse {
@@ -4303,15 +4310,16 @@ fn positionValue(raw: []const u8, bases: FontBases) ParseError!Offset {
     return .{ .length_percentage = result };
 }
 
-// The typed calc parser keeps percentages separate from resolved lengths.
-fn computedSpacingMath(comptime field: []const u8, raw: []const u8, bases: FontBases) ParseError!?@typeInfo(@FieldType(Style, field)).optional.child {
-    const T = @typeInfo(@FieldType(Style, field)).optional.child;
+/// Shared dependency-aware CSS math evaluation. Null is invalid syntax,
+/// not a supported zero or an engine refusal. Keep each property's
+/// percentage basis, range clamping and LayoutUnit policy at its caller.
+fn computedLinearLengthPercentage(raw: []const u8, bases: FontBases) ParseError!?font.LengthPercentage {
     const expression = font.parsePosition(raw) catch |err| return switch (err) {
         error.InvalidSyntax => null, // Substituted invalid winner resets; do not recascade.
         error.ExpressionLimit => error.ComputedLengthLimit,
         else => error.UncertifiedComputedValue,
     };
-    const parts = expression.forPosition(.{
+    return expression.forPosition(.{
         .parent_font_px = bases.em,
         .root_font_px = bases.rem,
         .viewport = bases.viewport,
@@ -4319,6 +4327,12 @@ fn computedSpacingMath(comptime field: []const u8, raw: []const u8, bases: FontB
         error.NoViewportBasis => error.MissingFontViewport,
         else => error.ComputedLengthLimit,
     };
+}
+
+// The typed calc parser keeps percentages separate from resolved lengths.
+fn computedSpacingMath(comptime field: []const u8, raw: []const u8, bases: FontBases) ParseError!?@typeInfo(@FieldType(Style, field)).optional.child {
+    const T = @typeInfo(@FieldType(Style, field)).optional.child;
+    const parts = (try computedLinearLengthPercentage(raw, bases)) orelse return null;
     if (parts.percent != 0) {
         if (parts.px != 0) return error.UncertifiedComputedValue;
         if (comptime T == PaddingLength) return .{ .percent = @max(0, parts.percent) };
@@ -4334,19 +4348,7 @@ fn computedSpacingMath(comptime field: []const u8, raw: []const u8, bases: FontB
 /// Box sizing uses the actual viewport and font metrics. Keep any
 /// unresolved containing-block percentage apart from absolute CSS pixels.
 fn computedBoxSizeMath(comptime field: []const u8, raw: []const u8, bases: FontBases) ParseError!?@typeInfo(@FieldType(Style, field)).optional.child {
-    const expression = font.parsePosition(raw) catch |err| return switch (err) {
-        error.InvalidSyntax => null,
-        error.ExpressionLimit => error.ComputedLengthLimit,
-        else => error.UncertifiedComputedValue,
-    };
-    const parts = expression.forPosition(.{
-        .parent_font_px = bases.em,
-        .root_font_px = bases.rem,
-        .viewport = bases.viewport,
-    }) catch |err| return switch (err) {
-        error.NoViewportBasis => error.MissingFontViewport,
-        else => error.ComputedLengthLimit,
-    };
+    const parts = (try computedLinearLengthPercentage(raw, bases)) orelse return null;
     const percent_syntax = std.mem.indexOfScalar(u8, raw, '%') != null;
     if (percent_syntax and std.mem.indexOf(u8, raw, "/*") != null) return error.UncertifiedComputedValue;
     if (percent_syntax) {
@@ -4690,7 +4692,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (Flex.invalidUnitlessBasis(value)) return initialLonghand(field);
         const result = Flex.sizing(value) catch return error.UncertifiedComputedValue;
         if (comptime std.mem.eql(u8, field, "flex_basis")) {
-            if (result.relative_basis) |length| return try computedLength(field, length, bases);
+            if (result.deferred_basis) |length| return try computedLength(field, length, bases);
             return result.basis;
         }
         if (comptime std.mem.eql(u8, field, "flex_grow")) return result.grow;
@@ -4726,7 +4728,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     }
     if (comptime @FieldType(Style, field) == ?Filter or @FieldType(Style, field) == ?BackdropFilter or @FieldType(Style, field) == ?TextDecorationColor or isScopedFlex(field) or isScopedPaint(field)) {
         if (comptime @FieldType(Style, field) == ?FlexBasis) {
-            if (Flex.relativeBasis(value)) |length| return try computedLength(field, length, bases);
+            if (Flex.deferredBasis(value)) |length| return try computedLength(field, length, bases);
         }
         return parseLonghand(field, value) catch return error.UncertifiedComputedValue;
     }
@@ -5981,7 +5983,7 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                     const sizing = try Flex.sizing(value);
                     const result = if (comptime std.mem.eql(u8, field, "flex_grow")) sizing.grow else if (comptime std.mem.eql(u8, field, "flex_shrink")) sizing.shrink else sizing.basis;
                     if (comptime std.mem.eql(u8, field, "flex_basis")) {
-                        if (sizing.relative_basis) |length|
+                        if (sizing.deferred_basis) |length|
                             declarations.putDeferred(field, index, .{ .length = length }, important)
                         else
                             declarations.put(field, index, result, important);
@@ -9631,4 +9633,54 @@ test "known-invalid unitless flex basis preserves fallback, except after substit
     try std.testing.expectEqualDeep(@as(?FlexBasis, .{ .px = 0 }), zero.flex_basis);
     try std.testing.expect(!supportsDeclaration("flex:0 1 4!important"));
     try std.testing.expectError(error.UnsupportedValue, checkInline("flex:0 1 min-content"));
+}
+
+test "SVG path proof isolates real linked fill and refuses strokes and opacity" {
+    const e: Element = .{ .tag = "path", .classes = &.{"fill-sky-400"} };
+    const css = "svg{--color-sky-400:#00bcfe}.fill-sky-400{fill:var(--color-sky-400)}";
+    const parsed = try parse(css);
+    const parent: Element = .{ .tag = "svg" };
+    try std.testing.expect(!parsed.canKeepSvgPrimitivePaint(e, &.{parent}));
+    try std.testing.expectEqual(Program.PrimitiveFillProof.owned, parsed.svgPrimitiveFillProof(e, &.{parent}, true));
+    try std.testing.expectEqual(Program.PrimitiveFillProof.unchanged, parsed.svgPrimitiveFillProof(.{ .tag = "path" }, &.{parent}, true));
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const host = try parsed.computeResolved(parent, &.{}, null, .{}, a);
+    const path = try parsed.computeResolved(e, &.{parent}, null, host, a);
+    try std.testing.expectEqual(Color{ .r = 0, .g = 188, .b = 254 }, path.style.fill.?.rgb);
+    const danger = try parse(css ++ "path{opacity:.5}");
+    try std.testing.expectEqual(Program.PrimitiveFillProof.unproven, danger.svgPrimitiveFillProof(e, &.{parent}, true));
+    const stroke = try parse(css ++ "path{stroke:currentColor}");
+    try std.testing.expectEqual(Program.PrimitiveFillProof.unproven, stroke.svgPrimitiveFillProof(e, &.{parent}, true));
+}
+
+test "physical flex basis uses CSS absolute equivalence and keeps unsupported subpixels held" {
+    var sheet = try parse("span{flex:1 2 2.54cm} b{flex-basis:72pt} i{--b:6pc;flex:var(--b) 0 0} q{flex-basis:.5pt}");
+    sheet.certify_values = true;
+    for ([_][]const u8{ "span", "b", "i" }) |tag| {
+        const item = try sheet.compute(.{ .tag = tag });
+        try std.testing.expectEqualDeep(@as(?FlexBasis, .{ .px = 96 }), item.flex_basis);
+    }
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, sheet.compute(.{ .tag = "q" }));
+    try std.testing.expectError(error.UnsupportedValue, checkInline("flex-basis:-1cm"));
+}
+
+test "shared linear math leaves property percent and invalidity policies distinct" {
+    const bases: FontBases = .{ .em = 20, .rem = 16 };
+    const linear = (try computedLinearLengthPercentage("calc(1em + 2rem + 15%)", bases)).?;
+    try std.testing.expectEqual(@as(f64, 52), linear.px);
+    try std.testing.expectEqual(@as(f64, 15), linear.percent);
+    try std.testing.expectEqual(@as(?font.LengthPercentage, null), try computedLinearLengthPercentage("calc(1px + )", bases));
+    try std.testing.expectError(error.MissingFontViewport, computedLinearLengthPercentage("calc(1vw + 1px)", bases));
+
+    try std.testing.expectEqual(@as(?PaddingLength, .{ .percent = 15 }), try computedSpacingMath("padding_left", "calc(15%)", bases));
+    try std.testing.expectEqual(@as(?Width, .{ .percent = 15 }), try computedBoxSizeMath("width", "calc(15%)", bases));
+    try std.testing.expectError(error.UncertifiedComputedValue, computedGapComponent("row_gap", "calc(15%)", bases));
+    try std.testing.expectEqual(@as(?MarginLength, null), try computedSpacingMath("margin_left", "calc(1px + )", bases));
+    try std.testing.expectEqual(@as(?Width, null), try computedBoxSizeMath("width", "calc(1px + )", bases));
+    try std.testing.expectError(error.UncertifiedComputedValue, computedGapComponent("row_gap", "calc(1px + )", bases));
+    try std.testing.expectEqual(@as(u32, 0), try computedGapComponent("row_gap", "calc(-2px)", bases));
+    try std.testing.expectEqual(@as(?MarginLength, .{ .px = -2 }), try computedSpacingMath("margin_left", "calc(-2px)", bases));
+    try std.testing.expectError(error.UnsupportedFractionalGeometry, computedGapComponent("row_gap", "calc(2.5px)", bases));
 }

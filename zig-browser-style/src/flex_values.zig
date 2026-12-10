@@ -87,7 +87,7 @@ test "flex-flow selects defaults and rejects two keywords of the same category" 
 
 pub const Basis = union(enum) { auto, content, px: u32, percent: u32 };
 pub const SelfAlignment = enum { auto, normal, start, end, flex_start, flex_end, self_start, self_end, center, stretch, baseline };
-pub const Size = struct { grow: f64 = 0, shrink: f64 = 1, basis: Basis = .auto, relative_basis: ?font.Length = null };
+pub const Size = struct { grow: f64 = 0, shrink: f64 = 1, basis: Basis = .auto, deferred_basis: ?font.Length = null };
 
 pub fn factor(raw: []const u8) error{UnsupportedValue}!f64 {
     const number = css_number(raw) orelse return error.UnsupportedValue;
@@ -108,7 +108,11 @@ pub fn basisValue(raw: []const u8) error{UnsupportedValue}!Basis {
     return if (px) .{ .px = @intFromFloat(number) } else .{ .percent = @intFromFloat(number) };
 }
 
-pub fn relativeBasis(raw: []const u8) ?font.Length {
+pub fn deferredBasis(raw: []const u8) ?font.Length {
+    // Physical units share font/box CSS Values' canonical conversion,
+    // including the wide intermediate that avoids an off-by-one boundary.
+    if (font.parsePhysical(raw)) |length|
+        return if (length.magnitude < 0) null else length;
     const length = font.parse(raw) orelse return null;
     if (length.magnitude < 0 or (length.unit != .em and length.unit != .rem)) return null;
     return length;
@@ -134,7 +138,7 @@ pub fn sizing(raw: []const u8) error{UnsupportedValue}!Size {
     var factors: [2]f64 = undefined;
     var count: usize = 0;
     var basis: ?Basis = null;
-    var relative_basis: ?font.Length = null;
+    var deferred_basis: ?font.Length = null;
     var factor_group_closed = false;
     while (try it.next()) |token| {
         if (count < 2 and !factor_group_closed) {
@@ -144,20 +148,20 @@ pub fn sizing(raw: []const u8) error{UnsupportedValue}!Size {
                 continue;
             } else |_| {}
         }
-        if (basis != null or relative_basis != null) return error.UnsupportedValue;
-        if (relativeBasis(token)) |length| {
-            relative_basis = length;
+        if (basis != null or deferred_basis != null) return error.UnsupportedValue;
+        if (deferredBasis(token)) |length| {
+            deferred_basis = length;
         } else {
             basis = try basisValue(token);
         }
         if (count != 0) factor_group_closed = true;
     }
-    if (count == 0 and basis == null and relative_basis == null) return error.UnsupportedValue;
+    if (count == 0 and basis == null and deferred_basis == null) return error.UnsupportedValue;
     return .{
         .grow = if (count > 0) factors[0] else 1,
         .shrink = if (count > 1) factors[1] else 1,
         .basis = basis orelse .{ .percent = 0 },
-        .relative_basis = relative_basis,
+        .deferred_basis = deferred_basis,
     };
 }
 

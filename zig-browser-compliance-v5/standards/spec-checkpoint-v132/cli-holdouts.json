@@ -1,0 +1,198 @@
+{
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "cli_sha256": "f6874c7c82054342c0e26fafe5726e60c67ef248d984ba8e197eed98649e993e",
+  "authored_total": 10,
+  "authored_matches": 10,
+  "rows": [
+    {
+      "id": "some actively closes after the first truthy predicate",
+      "source": "let n=0;let c=0;const a={next(){n++;return {done:false,value:n};},return(){c++;return {};}};Iterator.prototype.some.call(a,(v,i)=>v===3&&i===2)&&c===1&&n===3;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "some actively closes after the first truthy predicate",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "every empty true and false triggers close",
+      "source": "let c=0;const a={next(){return {done:false,value:1};},return(){c++;return {};}};[].values().every(()=>false)&&!Iterator.prototype.every.call(a,()=>0)&&c===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "every empty true and false triggers close",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "find yields exact object even with truthy nonboolean predicate",
+      "source": "const o={n:5};let n=0;const i=[0,o,1].values();i.find((x,j)=>{n++;return j===1?{}:0;})===o&&n===2&&i.next().value===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "find yields exact object even with truthy nonboolean predicate",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "normal early completion obeys abrupt return",
+      "source": "const a={next(){return {done:false,value:1};},return(){throw 9;}};let ok=false;try{Iterator.prototype.find.call(a,()=>true);}catch(e){ok=e===9;}ok;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "normal early completion obeys abrupt return",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "callback failure keeps original error but still closes",
+      "source": "const original={};let c=0;const a={next(){return {done:false,value:1};},get return(){c++;throw 9;}};let ok=false;try{Iterator.prototype.some.call(a,()=>{throw original;});}catch(e){ok=e===original;}ok&&c===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "callback failure keeps original error but still closes",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "a throwing next is not closed",
+      "source": "let c=0;const a={next(){throw 8;},return(){c++;return {};}};let ok=false;try{Iterator.prototype.every.call(a,()=>true);}catch(e){ok=e===8;}ok&&c===0;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "a throwing next is not closed",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "forEach exhausts without closing and callback sees strict this",
+      "source": "let n=0;let c=0;const a={next(){n++;return n===3?{done:true}:{done:false,value:n};},return(){c++;return {};}};let out=0;const back=Iterator.prototype.forEach.call(a,function(v,i){'use strict';if(this===undefined)out+=v+i;return 123;});out===4&&c===0&&back===undefined;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "forEach exhausts without closing and callback sees strict this",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "reduce distinguishes omitted and explicit undefined initial values",
+      "source": "const a=[2,3].values().reduce((acc,v,i)=>acc+v*10+i);const b=[2,3].values().reduce((acc,v,i)=>i===0&&acc===undefined?0:acc+v*10+i,undefined);a===33&&b===31&&[].values().reduce(()=>999,undefined)===undefined;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "reduce distinguishes omitted and explicit undefined initial values",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "empty reduction without initial throws TypeError",
+      "source": "let ok=false;try{[].values().reduce(()=>0);}catch(e){ok=e instanceof TypeError;}ok;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "empty reduction without initial throws TypeError",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "bad reducer closes before accessing next",
+      "source": "let n=0;let c=0;const a={get next(){n++;return function(){return {done:true};};},return(){c++;return {};}};let ok=false;try{Iterator.prototype.reduce.call(a,null);}catch(e){ok=e instanceof TypeError;}ok&&n===0&&c===1;",
+      "target": true,
+      "native": {
+        "kind": "boolean",
+        "value": true
+      },
+      "chromium": {
+        "id": "bad reducer closes before accessing next",
+        "assertions": 0,
+        "error": null,
+        "value": {
+          "kind": "boolean",
+          "value": true
+        }
+      },
+      "match": true
+    }
+  ]
+}

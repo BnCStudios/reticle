@@ -10,6 +10,7 @@ pub const AttributeReader = struct {
     ptr: *const anyopaque,
     get: *const fn (*const anyopaque, usize) []const cascade.Attribute,
     proof: ?*const fn (*const anyopaque, usize, ?usize) bool = null,
+    direct_path_fill: ?*const fn (*const anyopaque, usize) anyerror!?Paint = null,
     fn paints(self: AttributeReader, i: usize, cloned_under_use: ?usize) bool {
         return if (self.proof) |proof| proof(self.ptr, i, cloned_under_use) else true;
     }
@@ -169,6 +170,22 @@ pub fn viewBox(raw: []const u8) !Band {
     skipSpace(raw, &at);
     if (at != raw.len or terms[2] < 1.0 / 1024.0 or terms[3] < 1.0 / 1024.0) return error.UnsupportedSvgViewBox;
     return .{ .x = terms[0], .y = terms[1], .width = terms[2], .height = terms[3] };
+}
+
+/// The LayoutUnit contribution of an SVG with no supplied width and
+/// one definite CSS height. Keep sizing apart from fit/preserveAspectRatio:
+/// the placed viewport may have a slightly different ratio after truncation.
+pub fn integralViewBoxWidth64(raw: []const u8, definite_height_64: u32) !u32 {
+    if (definite_height_64 == 0 or definite_height_64 > 4096 * 64)
+        return error.UnsupportedSvgViewport;
+    const band = try viewBox(raw);
+    if (@trunc(band.width) != band.width or @trunc(band.height) != band.height)
+        return error.UnsupportedSvgViewport;
+    const w: u64 = @intFromFloat(band.width);
+    const h: u64 = @intFromFloat(band.height);
+    const result = @as(u64, definite_height_64) * w / h;
+    if (result < 64 or result > 4096 * 64) return error.UnsupportedSvgViewport;
+    return @intCast(result);
 }
 
 fn arity(cmd: u8) ?usize {
@@ -366,11 +383,19 @@ fn pathPrimitive(doc: dom.Document, reader: AttributeReader, index: usize, inher
     if (!reader.paints(index, cloned_under_use)) return error.UnprovenSvgPrimitiveStyle;
     var style = inherited;
     var geometry: ?[]const u8 = null;
+    const live_fill = if (cloned_under_use == null) reader.direct_path_fill else null;
     for (reader.attrs(index)) |attr| {
         if (keyword(attr.name, "d")) {
             if (geometry != null) return error.UnsupportedSvgAttribute;
             geometry = attr.value;
+        } else if (live_fill != null and keyword(attr.name, "class")) {
+            // This caller still proves the complete selector set; a class
+            // may select a real fill instead of being ignored as metadata.
+            continue;
         } else if (!(try attributeStyle(attr, &style))) return error.UnsupportedSvgAttribute;
+    }
+    if (live_fill) |resolve| {
+        if (try resolve(reader.ptr, index)) |ink| style.inherited_fill = ink;
     }
     const d = geometry orelse return error.UnsupportedSvgPath;
     try validatePath(d);
@@ -401,4 +426,18 @@ test "viewBox uses one centered contain transform" {
     try std.testing.expectEqual(Band{ .x = 20, .y = 8, .width = 4, .height = 4 }, got);
     try std.testing.expectError(error.UnsupportedSvgViewBox, viewBox("0 0 -1 28"));
     try std.testing.expectError(error.UnsupportedSvgViewBox, viewBox("0 0 1 20,"));
+}
+
+test "viewBox-only SVG width truncates exact ratio to LayoutUnit" {
+    const rows = [_][2]u32{
+        .{ 20 * 64, 10179 }, .{ 15 * 64, 7634 }, .{ 21 * 64, 167 * 64 },
+        .{ 23 * 64, 11705 }, .{ 20 * 64 + 32, 10433 },
+    };
+    for (rows) |r| try std.testing.expectEqual(r[1], try integralViewBoxWidth64("0 0 167 21", r[0]));
+    try std.testing.expectEqual(@as(u32, 10179), try integralViewBoxWidth64("8 9 167 21", 20 * 64));
+    try std.testing.expectEqual(@as(u32, 160), try integralViewBoxWidth64("0 0 21 167", 20 * 64));
+    try std.testing.expectError(error.UnsupportedSvgNumber, integralViewBoxWidth64("", 20 * 64));
+    try std.testing.expectError(error.UnsupportedSvgViewport, integralViewBoxWidth64("0 0 167.1 21", 20 * 64));
+    try std.testing.expectError(error.UnsupportedSvgViewport, integralViewBoxWidth64("0 0 1 32768", 20 * 64));
+    try std.testing.expectError(error.UnsupportedSvgViewport, integralViewBoxWidth64("0 0 167 21", 0));
 }

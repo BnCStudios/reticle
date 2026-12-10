@@ -136,7 +136,14 @@ pub fn run(init: std.process.Init, args: []const [:0]const u8, diagnostics: *std
         .ctx = &capture,
         .before_repeat = Capture.beforeRepeat,
         .before_publish = Capture.beforePublish,
-        .quiet_document_sha256 = quiet.source_sha256,
+        .quiet_document = .{
+            .source_sha256 = quiet.source_sha256,
+            .pointer = .outside,
+            .focus = .absent,
+            .press = .absent,
+            .document = .immutable,
+            .timing = .instantaneous_snapshot,
+        },
         .on_admission_failure = Capture.onAdmissionFailure,
     }, &frame.writer);
     var buffer: [8192]u8 = undefined;

@@ -1,0 +1,113 @@
+{
+  "fixture_sha256": "44b3413b5dd13a52792763d80d045c6747aa9c21ba82a4cc10922c9244dbeae3",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "viewport": [
+    128,
+    64
+  ],
+  "rects": {
+    "host": [
+      0,
+      0,
+      128,
+      0
+    ],
+    "wrapper": [
+      0,
+      0,
+      128,
+      0
+    ],
+    "bar": [
+      0,
+      0,
+      128,
+      31
+    ],
+    "band": [
+      0,
+      0,
+      128,
+      31
+    ],
+    "second": [
+      11,
+      3,
+      110,
+      24
+    ],
+    "row": [
+      16,
+      5,
+      100,
+      20
+    ],
+    "left-group": [
+      25,
+      9,
+      45,
+      12
+    ],
+    "tile": [
+      25,
+      10,
+      30,
+      10
+    ],
+    "graphic": [
+      25,
+      10,
+      30,
+      10
+    ],
+    "second-tile": [
+      60,
+      9,
+      10,
+      12
+    ],
+    "right-group": [
+      82,
+      7,
+      25,
+      16
+    ],
+    "right": [
+      82,
+      9,
+      9,
+      12
+    ],
+    "second-right": [
+      94,
+      7,
+      13,
+      16
+    ],
+    "spacer": [
+      0,
+      0,
+      128,
+      55
+    ],
+    "tail": [
+      0,
+      55,
+      128,
+      15
+    ]
+  },
+  "scroll_height": 70,
+  "rgb_sha256": "789fb7987a606b93699d04046ec0f022cb358e99c1932157912908e67b259efb",
+  "scope": "Offline authored Chromium positive. No native raster unless paired native keys are present.",
+  "native_sha256": "49cf0a5081f719e210baf0ccd327c45fcebfac1c63e488af16cf7888903b3ad3",
+  "native_rgb_sha256": "789fb7987a606b93699d04046ec0f022cb358e99c1932157912908e67b259efb",
+  "neutral_authored_raster": "pixel-identical",
+  "atomic_refusals": {
+    "real-transform-ancestor": "CSS admission did not certify the frame: UnsupportedTranslationScope\nCSS admission progress: 16 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTranslationScope",
+    "cross-context-graphic-overlap": "CSS admission did not certify the frame: UnsupportedIsolationOverlap\nCSS admission progress: 16 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedIsolationOverlap",
+    "missing-viewBox-refuses-default-replaced-fallback": "CSS admission did not certify the frame: UnsupportedSvgViewport\nCSS admission progress: 16 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSvgViewport",
+    "inline-svg-needs-baseline-strut": "CSS admission did not certify the frame: UnsupportedInlineSvg\nCSS admission progress: 16 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedInlineSvg",
+    "non-graphic-paint-in-anchor": "CSS admission did not certify the frame: UnsupportedTrustedTypographyElement\nCSS admission progress: 16 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedTrustedTypographyElement"
+  }
+}

@@ -16,6 +16,7 @@ pub const Receipt = struct {
     document_sha256: [64]u8 = @splat('0'),
     rules_examined: usize = 0,
     rules_discarded_invalid_selector: usize = 0,
+    rules_inert_projected_declarations: usize = 0,
     rules_proven_absent: usize = 0,
     rules_requiring_type_absence: usize = 0,
     rules_requiring_datetime_host_absence: usize = 0,
@@ -235,6 +236,14 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
             return error.UncertifiedStylesheet;
         };
         const selector = trim(rest[0..boundary.open]);
+        if (index.programmatic_paint_only_empty_rules and ordinal_mark == null and rank == null and
+            selector.len != 0 and selector[0] != '@' and
+            reach.paintOnlyEmptyDeclarations(rest[boundary.open + 1 .. boundary.close]))
+        {
+            receipt.rules_inert_projected_declarations += 1;
+            rest = trim(rest[boundary.close + 1 ..]);
+            continue;
+        }
         var pruned_absent_input = false;
         var rule = rest[0 .. boundary.close + 1];
         var open = boundary.open;
