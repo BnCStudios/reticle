@@ -1,0 +1,17 @@
+{
+  "source": "https://tailwindcss.com/docs/installation/using-vite",
+  "source_sha256": "f3e1d6ab781c4edf4d2e375f199f577e4885481cc443ccdb7a40fd30ad117275",
+  "sheets": {
+    "/_next/static/chunks/017r-ibrf-le-.css": "c4870da5ca1efe37273ba6a706c47825413c72bc2c9c553623f6f7e56027a40e",
+    "/_next/static/chunks/0n9_1tq74i09x.css": "4381b1c970af2bb270f5e22caab62bb88f1c6fe88af3b7f3d8890afee6e21133"
+  },
+  "renderer_sha256": "2c7aa32a8205af39cb5933b0f2911a125d5626b7ca53eb45ec418d61ae1f22c3",
+  "requests": [
+    "/docs/installation/using-vite",
+    "/_next/static/chunks/017r-ibrf-le-.css",
+    "/_next/static/chunks/0n9_1tq74i09x.css"
+  ],
+  "exit": 1,
+  "stdout_bytes": 0,
+  "diagnostics": "FORM-SCOUT 3833: .hover\\:scrollbar-thumb-sky-500:hover || --tw-scrollbar-thumb:var(--color-sky-500);scrollbar-color:var(--tw-scrollbar-thumb) var(--tw-scrollbar-track)\nFORM-SCOUT 3834: .hover\\:border-cyan-500:hover || border-color:var(--color-cyan-500)\nFORM-SCOUT 3835: .hover\\:border-gray-950\\/25:hover || border-color:#03071240\nArchive stock fallback catalog: 14 of 14 exact unavailable descriptors\nCSS admission refused: normalized rule 3835, byte 383103: UnsupportedSelector\nCSS admission progress: 511 rules admitted (3 exact compact), 3321 proven absent; 0 of 0 projected custom declarations retained\nCSS absent type-selector branches: 1\nCSS initial pointer proof: 27 selector branches pruned in admitted groups\nzig-styled-browser: UncertifiedStylesheet\n"
+}

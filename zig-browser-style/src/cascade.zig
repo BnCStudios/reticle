@@ -548,6 +548,7 @@ pub const Element = struct {
     history_free_hyperlink: ?bool = null,
     focus: ?bool = null,
     focus_within: ?bool = null,
+    fragment_target: ?bool = null,
     first_child: bool = false,
     last_child: bool = false,
     previous_element: ?*const Element = null,
@@ -592,7 +593,7 @@ pub const Element = struct {
     }
 };
 
-const Pseudo = enum { root, archive_document_unmatched_host, proof_hover, empty, disabled, enabled, checked, placeholder_shown, required, optional, focus, focus_within, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
+const Pseudo = enum { root, archive_document_unmatched_host, proof_hover, empty, disabled, enabled, checked, placeholder_shown, required, optional, focus, focus_within, fragment_target, first_child, last_child, only_child, first_of_type, last_of_type, only_of_type, history_free_visited, history_free_link };
 const Nth = struct {
     a: i32,
     b: i32,
@@ -784,6 +785,7 @@ const Compound = struct {
                         ((element.form_requirement orelse return error.UnsupportedSelector) == (if (p == .required) FormRequirement.required else FormRequirement.optional)),
                     .focus => element.focus orelse return error.UnsupportedSelector,
                     .focus_within => element.focus_within orelse return error.UnsupportedSelector,
+                    .fragment_target => element.fragment_target orelse return error.UnsupportedSelector,
                     .first_child => element.first_child,
                     .last_child => element.last_child,
                     .only_child => element.first_child and element.last_child,
@@ -1793,10 +1795,25 @@ fn escapedClassIdent(s: []const u8, offset: *usize) ParseError![]const u8 {
 }
 
 fn boundedEscapedClassIdent(s: []const u8, offset: *usize, decoded_limit: usize, source_limit: usize) ParseError![]const u8 {
+    return boundedEscapedClassIdentFor(s, offset, decoded_limit, source_limit, false);
+}
+
+fn relaxedIdentScalarLen(s: []const u8, i: usize) usize {
+    if (i >= s.len or s[i] < 0x80) return 0;
+    const len = std.unicode.utf8ByteSequenceLength(s[i]) catch return 0;
+    if (len > s.len - i) return 0;
+    _ = std.unicode.utf8Decode(s[i..][0..len]) catch return 0;
+    return len;
+}
+
+fn boundedEscapedClassIdentFor(s: []const u8, offset: *usize, decoded_limit: usize, source_limit: usize, legacy_nonascii: bool) ParseError![]const u8 {
     const start = offset.*;
     const starts = start < s.len and (s[start] == '\\' or
         (s[start] == '-' and start + 1 < s.len and s[start + 1] == '\\'));
-    if (!starts and !identStarts(s, start)) return error.UnsupportedSelector;
+
+    const starts_legacy = legacy_nonascii and
+        (relaxedIdentScalarLen(s, start) != 0 or (start < s.len and s[start] == '-' and relaxedIdentScalarLen(s, start + 1) != 0));
+    if (!starts and !starts_legacy and !identStarts(s, start)) return error.UnsupportedSelector;
     var decoded: usize = 0;
     while (offset.* < s.len) {
         const ch = s[offset.*];
@@ -1805,7 +1822,7 @@ fn boundedEscapedClassIdent(s: []const u8, offset: *usize, decoded_limit: usize,
             offset.* = part.next;
             decoded += part.len;
         } else {
-            const n = if (std.ascii.isDigit(ch) or ch == '-') 1 else nameStartLen(s, offset.*);
+            const n = if (std.ascii.isDigit(ch) or ch == '-') 1 else if (legacy_nonascii and ch >= 0x80) relaxedIdentScalarLen(s, offset.*) else nameStartLen(s, offset.*);
             if (n == 0) break;
             offset.* += n;
             decoded += n;
@@ -1831,20 +1848,51 @@ pub fn singleArchiveEscapedClass(source: []const u8, buffer: []u8) ?[]const u8 {
 }
 
 /// A class is a required host (or a required ancestor for a standalone
-/// descendant marker). Independent of pseudo painting; a present class
+/// descendant marker or highlight). Independent of pseudo painting; a present class
 /// is not enough to establish either a selector match or its absence.
 pub fn archiveRequiredPseudoHostClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    return archiveRequiredPseudoHostClassFor(source, decoded, .portable);
+}
+
+/// Chromium 158 still accepts all well-formed non-ASCII scalar values
+/// in an identifier, unlike the current CSS Syntax 3 restricted set.
+/// Only a pinned archive selector's host-absence proof opts into that
+/// interpretation. Normal stylesheet compilation remains unchanged.
+pub fn archiveRequiredPseudoHostClassFor(source: []const u8, decoded: []u8, profile: SelectorParseProfile) ?[]const u8 {
     if (source.len < 3 or source[0] != '.') return null;
     var at: usize = 1;
-    const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    const token = boundedEscapedClassIdentFor(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source, profile == .chromium_158_linux_headless_stock) catch return null;
     const tail = source[at..];
     const pseudo = std.mem.trimStart(u8, tail, " \t\r\n\x0c");
     const host = pseudo.len == tail.len;
-    if (!std.ascii.eqlIgnoreCase(pseudo, "::marker") and
-        !std.ascii.eqlIgnoreCase(pseudo, "::-webkit-details-marker") and
-        !(host and (std.ascii.eqlIgnoreCase(pseudo, ":first-line") or std.ascii.eqlIgnoreCase(pseudo, "::first-line"))))
-        return null;
-    return decodeClassProofToken(token, decoded);
+    const descendant_capable = [_][]const u8{ "::marker", "::-webkit-details-marker", "::selection" };
+    const direct_only = [_][]const u8{
+        ":first-line", "::first-line", ":first-letter", "::first-letter",
+        ":before", "::before", ":after", "::after", "::placeholder",
+        "::file-selector-button", "::backdrop", "::details-content",
+    };
+    for (descendant_capable) |name| if (std.ascii.eqlIgnoreCase(pseudo, name))
+        return decodeClassProofToken(token, decoded);
+    if (host) for (direct_only) |name| if (std.ascii.eqlIgnoreCase(pseudo, name))
+        return decodeClassProofToken(token, decoded);
+    return null;
+}
+
+/// A complete .class:state form selector requires the class regardless of
+/// current HTML validity, checked state or user history. This is only an
+/// absence witness; it never compiles an unsupported state on a live subject.
+pub fn archiveRequiredFormStateClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    if (source.len < 3 or source[0] != '.') return null;
+    var at: usize = 1;
+    const token = boundedEscapedClassIdent(source, &at, @min(decoded.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
+    const suppressed = [_][]const u8{
+        ":default", ":checked", ":indeterminate", ":placeholder-shown", ":autofill",
+        ":optional", ":required", ":valid", ":invalid", ":user-valid", ":user-invalid",
+        ":in-range", ":out-of-range", ":read-only", ":read-write",
+    };
+    for (suppressed) |state| if (std.ascii.eqlIgnoreCase(source[at..], state))
+        return decodeClassProofToken(token, decoded);
+    return null;
 }
 
 fn decodeClassProofToken(ident_bytes: []const u8, buffer: []u8) ?[]const u8 {
@@ -1921,7 +1969,7 @@ fn requiredCompoundClass(source: []const u8, decoded: []u8, only_negated_hover: 
 /// Bounded proof for the outer required class of .class:is(...).
 /// The full functional branch can be too deep for paint's selector matcher,
 /// but CSS token boundaries still make this outer class mandatory. Prove
-/// one balanced argument and the end of the selector; never inspect or
+/// a bounded balanced argument list and the end of the selector; never inspect or
 /// admit the branch's unsupported inner selector semantics.
 pub fn archiveRequiredDeepPositiveClass(source: []const u8, decoded: []u8) ?[]const u8 {
     if (source.len < 7 or source.len > max_selector_bytes or source[0] != '.') return null;
@@ -1932,11 +1980,20 @@ pub fn archiveRequiredDeepPositiveClass(source: []const u8, decoded: []u8) ?[]co
     var filters: usize = 0;
     while (at < source.len) {
         if (filters == 4 or !std.ascii.startsWithIgnoreCase(source[at..], ":is(")) return null;
-        const start = at + 4;
-        const branch = forgivingBranch(source, start, true) catch return null;
-        if (branch.end == source.len or source[branch.end] != ')' or branch.has_pseudo_element or trim(source[start..branch.end]).len == 0)
-            return null;
-        at = branch.end + 1;
+        var start = at + 4;
+        for (0..max_archive_positive_class_arms) |_| {
+            const branch = forgivingBranch(source, start, true) catch return null;
+            if (branch.end == source.len or branch.has_pseudo_element or trim(source[start..branch.end]).len == 0)
+                return null;
+            switch (source[branch.end]) {
+                ')' => {
+                    at = branch.end + 1;
+                    break;
+                },
+                ',' => start = branch.end + 1,
+                else => return null,
+            }
+        } else return null;
         filters += 1;
     }
     if (filters == 0) return null;
@@ -1951,7 +2008,6 @@ pub fn nextArchivePositiveClassArm(source: []const u8, at: *usize) ?[]const u8 {
     if (source.len > max_selector_bytes * max_archive_positive_class_arms or at.* >= source.len) return null;
     const begin = at.*;
     const branch = forgivingBranch(source, begin, true) catch return null;
-    if (branch.has_pseudo_element) return null;
     const arm = trim(source[begin..branch.end]);
     if (arm.len == 0 or arm.len > max_selector_bytes) return null;
     if (branch.end == source.len) {
@@ -2457,7 +2513,7 @@ fn parseCompoundDepth(s: []const u8, i: *usize, previous: Relation, generated: *
                         .{ "disabled", .disabled },         .{ "first-child", .first_child },   .{ "last-child", .last_child },       .{ "only-child", .only_child },
                         .{ "focus", .focus },               .{ "focus-within", .focus_within }, .{ "first-of-type", .first_of_type }, .{ "last-of-type", .last_of_type },
                         .{ "only-of-type", .only_of_type }, .{ "placeholder-shown", .placeholder_shown },
-                        .{ "required", .required }, .{ "optional", .optional },
+                        .{ "required", .required }, .{ "optional", .optional }, .{ "target", .fragment_target },
                     }) catch return error.UnsupportedSelector };
                     out.tests_count += 1;
                 }
@@ -8863,7 +8919,8 @@ test "deep selector outer-class absence uses CSS tokens not matcher depth" {
     var buffer: [128]u8 = undefined;
     try std.testing.expectEqualStrings("group-not-has-peer-not-data-active:underline", archiveRequiredDeepPositiveClass(deep, &buffer).?);
     try std.testing.expectEqualStrings("test,1", archiveRequiredDeepPositiveClass(".test\\,1:is(a[data-name=')'] b:is(i))", &buffer).?);
-    for ([_][]const u8{ deep ++ ",p", deep ++ " p", ".test:is(a,b)", ".test:is(a))", ".test:is()", ".test:not(a:is(b))", ".test:is(::before)", ":not(.test):is(a)" })
+    try std.testing.expectEqualStrings("test", archiveRequiredDeepPositiveClass(".test:is(a,b)", &buffer).?);
+    for ([_][]const u8{ deep ++ ",p", deep ++ " p", ".test:is(a,b),p", ".test:is(a))", ".test:is()", ".test:not(a:is(b))", ".test:is(::before)", ":not(.test):is(a)" })
         |raw| try std.testing.expect(archiveRequiredDeepPositiveClass(raw, &buffer) == null);
 }
 
@@ -8900,4 +8957,59 @@ test "archive pseudo class host proof checks whole selector boundaries" {
         try std.testing.expectEqualStrings("only:fixture", archiveRequiredPseudoHostClass(simple, &decoded).?);
     for ([_][]const u8{ ".only\\:fixture :first-line", ".only\\:fixture::marker,p", ".only\\:fixture > ::marker", ".only\\:fixture::marker:hover", ".only\\:fixture:first-line+div", ".only\\:fixture:is(::marker)" }) |complex|
         try std.testing.expect(archiveRequiredPseudoHostClass(complex, &decoded) == null);
+}
+
+
+test "classic generated pseudo classes require an exact direct host" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    for ([_][]const u8{ ":first-letter", "::first-letter", ":before", "::before", ":after", "::after", "::placeholder" }) |suffix| {
+        var buffer: [80]u8 = undefined;
+        const direct = try std.fmt.bufPrint(&buffer, ".host\\:fixture{s}", .{suffix});
+        try std.testing.expectEqualStrings("host:fixture", archiveRequiredPseudoHostClass(direct, &decoded).?);
+        const desc = try std.fmt.bufPrint(&buffer, ".host\\:fixture {s}", .{suffix});
+        try std.testing.expect(archiveRequiredPseudoHostClass(desc, &decoded) == null);
+    }
+}
+
+
+test "Chromium legacy Unicode scalar proof stays separate from portable identifier syntax" {
+    var out: [max_archive_class_proof_bytes]u8 = undefined;
+    const arrow = ".after\\:content-\\[\\'_↗\\'\\]:after";
+    try std.testing.expect(archiveRequiredPseudoHostClass(arrow, &out) == null);
+    try std.testing.expectEqualStrings("after:content-['_↗']", archiveRequiredPseudoHostClassFor(arrow, &out, .chromium_158_linux_headless_stock).?);
+    try std.testing.expectEqualStrings("↗rest", archiveRequiredPseudoHostClassFor(".↗rest::after", &out, .chromium_158_linux_headless_stock).?);
+    try std.testing.expect(archiveRequiredPseudoHostClassFor(".class\xED\xA0\x80::after", &out, .chromium_158_linux_headless_stock) == null);
+    try std.testing.expect(archiveRequiredPseudoHostClassFor(".class↗,p::after", &out, .chromium_158_linux_headless_stock) == null);
+}
+
+test "fragment target selector requires a witness in both positive and negated forms" {
+    var program = try parse("p{width:8px}p:target{width:1px}p:not(:target){height:4px}");
+    try std.testing.expectError(error.UnsupportedSelector, program.compute(.{ .tag = "p" }));
+    const current = try program.compute(.{ .tag = "p", .fragment_target = true });
+    try std.testing.expectEqual(Width{ .px = 1 }, current.width.?);
+    try std.testing.expect(current.height == null);
+    const other = try program.compute(.{ .tag = "p", .fragment_target = false });
+    try std.testing.expectEqual(Width{ .px = 8 }, other.width.?);
+    try std.testing.expect(other.height != null);
+}
+
+test "an outer class is mandatory regardless of alternatives inside is" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    const class = "open:border-black/10";
+    const raw = ".open\\:border-black\\/10:is([open],:popover-open,:open)";
+    try std.testing.expectEqualStrings(class, archiveRequiredDeepPositiveClass(raw, &decoded).?);
+    try std.testing.expectEqualStrings(class, archiveRequiredDeepPositiveClass(raw ++ ":is([data-v='x,y'],:where(.a,.b))", &decoded).?);
+    for ([_][]const u8{ raw ++ ",p", raw ++ " +p", raw ++ "::before", ".a:is(:open,,[open])",
+        ".a:is(:open,::before)", ".a:is([open,:open)", ".a:is([open],:open,)",
+    }) |unsupported| try std.testing.expect(archiveRequiredDeepPositiveClass(unsupported, &decoded) == null);
+}
+
+test "archive form proof requires a complete selector with a mandatory class" {
+    var decoded: [max_archive_class_proof_bytes]u8 = undefined;
+    try std.testing.expectEqualStrings("default:outline-2", archiveRequiredFormStateClass(".default\\:outline-2:DEFAULT", &decoded).?);
+    try std.testing.expectEqualStrings("checked:a,b", archiveRequiredFormStateClass(".checked\\:a\\,b:checked", &decoded).?);
+    for ([_][]const u8{
+        ".probe:default,.another", ".probe :default", ".probe:default + input",
+        ".probe:default::before", ".probe:nosuchpseudo", ".probe:default()", ".probe:not(:default)",
+    }) |sel| try std.testing.expect(archiveRequiredFormStateClass(sel, &decoded) == null);
 }

@@ -78,6 +78,9 @@ pub const Preferences = struct {
     /// fragment navigation, active UI, input, or externally focused target.
     /// The document must separately prove no possible autofocus candidate.
     initial_focus: enum { unproved, fresh_scripts_off } = .unproved,
+    /// Separate opt-in from focus. The caller has a fresh, fragmentless
+    /// document and attests no response-level Refresh header.
+    fragmentless_initial_snapshot: bool = false,
     body_geometry: BodyGeometryProfile = .legacy,
     text_metrics: ?TextMetricsProvider = null,
     capture_faces: ?CaptureFaceSink = null,
@@ -4421,7 +4424,8 @@ const RowStage = struct {
     caret_edges: BorderEdges,
     picture: *const svg_shapes.Picture,
 
-    fn geometry(raw: fixed_row.Rect, source_id: u32, actionable: bool, opt: layout.Options, line: usize) !layout.Box {
+    fn geometry(viewport: fixed_row.Rect, source_id: u32, actionable: bool, opt: layout.Options, line: usize) !layout.Box {
+        const raw = try fixed_row.documentRect(viewport, opt.scroll_y);
         const vertical: layout.VerticalGeometry = .{ .y_64 = raw.y, .height_64 = raw.height };
         const horizontal: layout.HorizontalGeometry = .{ .x_px64 = raw.x, .width_px64 = raw.width, .content_px64 = raw.width };
         const box = horizontal.project(vertical);
@@ -4468,10 +4472,10 @@ const RowStage = struct {
         const button_id: u32 = @intCast(stage.button_node + 1);
         const icon_id: u32 = @intCast(stage.icon_node + 1);
         const button = try geometry(stage.box, button_id, true, opt, line);
+        const button_viewport = button.visible orelse return error.UnsupportedFixedIntrinsicViewport;
         for (target.boxes[0..first]) |prior| {
-            if (prior.geometry.actionable and prior.geometry.visible != null and intersects(button.rect, prior.geometry.visible.?))
-                return error.UnsupportedFixedIntrinsicOverlap;
-            if (prior.paint_order >= stage.paint_order and prior.geometry.visible != null and intersects(button.rect, prior.geometry.visible.?))
+            const prior_viewport = prior.geometry.visible orelse continue;
+            if ((prior.geometry.actionable or prior.paint_order >= stage.paint_order) and intersects(button_viewport, prior_viewport))
                 return error.UnsupportedFixedIntrinsicOverlap;
         }
         target.boxes[first] = .{
@@ -4857,12 +4861,19 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const fixed_stock_interaction = receipt != null and attrs == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
         prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
+    const initial_target_absent = prefs.fragmentless_initial_snapshot and fixed_stock_interaction and
+        implied_shell == .none and !prefs.navigation_links and options.scroll_y == 0 and
+        !prefs.recovered_static_html and !prefs.recovered_static_xhtml and prefs.authored_container_generation == null and
+        // An unmanaged meta refresh can navigate even with scripting off.
+        // Ambiguous text conservatively disables the witness.
+        std.ascii.findIgnoreCase(source, "http-equiv") == null;
     const initial_form_state = fixed_stock_interaction and options.scroll_y == 0 and !prefs.navigation_links and
         !prefs.recovered_static_html and !prefs.recovered_static_xhtml and prefs.authored_container_generation == null;
     if (fixed_stock_interaction) for (indexes, 0..) |*info, i| {
         const element = if (info.element) |*e| e else continue;
         element.focus = false;
         element.focus_within = false;
+        if (initial_target_absent) element.fragment_target = false;
         if (initial_form_state and isAny(element.tag, &.{ "input", "textarea", "select", "button" })) exact: {
             var ancestor = doc.nodes[i].parent;
             while (ancestor) |parent| : (ancestor = doc.nodes[parent].parent)
@@ -12739,4 +12750,30 @@ test "authenticated timeline-free archive preserves native initial paint with re
     unauthenticated.capture_faces = null;
     fixture = 1;
     try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base, body_fixture_options, unauthenticated, loader, &unsafe, retained));
+}
+
+test "fresh fragmentless target witness does not attach to uncertain navigation or refresh" {
+    const css = "<!doctype html><html><head><style>html,body{margin:0}.tile{width:30px;height:20px;background:red}" ++
+        ".tile:target{background:blue}.tile:not(:target){background:lime}</style>";
+    const tail = "</head><body><div class=tile id=an-existing-fragment></div></body></html>";
+    const initial: Preferences = .{
+        .body_geometry = .standards_block_fixture,
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .fragmentless_initial_snapshot = true,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+    };
+    var receipt: Certification = .{};
+    var frame: Frame = .{};
+    try buildWithPreferences(a, css ++ tail, body_fixture_options, initial, null, &receipt, &frame);
+    const before = frame.result;
+    receipt = .{};
+    var unknown = initial;
+    unknown.fragmentless_initial_snapshot = false;
+    try std.testing.expectError(error.UnsupportedSelector, buildWithPreferences(a, css ++ tail, body_fixture_options, unknown, null, &receipt, &frame));
+    try std.testing.expectEqualDeep(before, frame.result);
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedSelector, buildWithPreferences(a, css ++ "<meta HTTP-EQUIV=refresh content='0;url=#an-existing-fragment'>" ++ tail, body_fixture_options, initial, null, &receipt, &frame));
+    try std.testing.expectEqualDeep(before, frame.result);
 }

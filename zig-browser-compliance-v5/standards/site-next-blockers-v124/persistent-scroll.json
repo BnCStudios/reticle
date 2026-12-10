@@ -1,0 +1,126 @@
+{
+  "scope": "Persistent native root wheel session on a bounded local authored fixture against Chromium wheel events",
+  "fixture_sha256": "3ba5ba8edc35c45de8aee470fa785f2036d892ae9b7cd1cec263b39219136329",
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "native_sha256": "7e215a458eecdb8dcc32b768526e9c2f4190f67bb6beb69ce481b9a4aa896408",
+  "steps": [
+    {
+      "wheel_delta": 0,
+      "geometry": {
+        "y": 0,
+        "h": 187,
+        "sticky": 40,
+        "below": 52
+      },
+      "state": {
+        "revision": 1,
+        "offset_y": 0,
+        "max_y": 127,
+        "pointer": null
+      },
+      "exact_rgb_sha256": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee"
+    },
+    {
+      "wheel_delta": 23,
+      "geometry": {
+        "y": 23,
+        "h": 187,
+        "sticky": 17,
+        "below": 29
+      },
+      "state": {
+        "revision": 2,
+        "offset_y": 23,
+        "max_y": 127,
+        "pointer": {
+          "x": 99,
+          "y": 43
+        }
+      },
+      "exact_rgb_sha256": "d53c4de7f0003e95122c9f69864f5f4512adf6e8ab16a237c2de8c35b5c2c3a8"
+    },
+    {
+      "wheel_delta": 17,
+      "geometry": {
+        "y": 40,
+        "h": 187,
+        "sticky": 0,
+        "below": 12
+      },
+      "state": {
+        "revision": 3,
+        "offset_y": 40,
+        "max_y": 127,
+        "pointer": {
+          "x": 99,
+          "y": 43
+        }
+      },
+      "exact_rgb_sha256": "d02f1c1ab816d393f2d3fbaf9d2911db30b64df171495c635ac894bf3a4ad937"
+    },
+    {
+      "wheel_delta": 15,
+      "geometry": {
+        "y": 55,
+        "h": 187,
+        "sticky": 0,
+        "below": -3
+      },
+      "state": {
+        "revision": 4,
+        "offset_y": 55,
+        "max_y": 127,
+        "pointer": {
+          "x": 99,
+          "y": 43
+        }
+      },
+      "exact_rgb_sha256": "08ef4b3d2d26d00248208bf30c14818f0305b26c6de078f8ab7861090543b68b"
+    },
+    {
+      "wheel_delta": 400,
+      "geometry": {
+        "y": 127,
+        "h": 187,
+        "sticky": 0,
+        "below": -75
+      },
+      "state": {
+        "revision": 5,
+        "offset_y": 127,
+        "max_y": 127,
+        "pointer": {
+          "x": 99,
+          "y": 43
+        }
+      },
+      "exact_rgb_sha256": "d69d75f7a735f9fe0c0dc5c49f9aeb016a57a3722a6d7cd96d1dc08d4052191b"
+    },
+    {
+      "wheel_delta": -500,
+      "geometry": {
+        "y": 0,
+        "h": 187,
+        "sticky": 40,
+        "below": 52
+      },
+      "state": {
+        "revision": 6,
+        "offset_y": 0,
+        "max_y": 127,
+        "pointer": {
+          "x": 99,
+          "y": 43
+        }
+      },
+      "exact_rgb_sha256": "c5e408c53abfe08299560bbaacc9423b4a13dfe7650824b0571665b9600fa5ee"
+    }
+  ],
+  "verified_controls": [
+    "stale revisions are inert",
+    "out-of-viewport pointer is inert",
+    "query echoes unchanged frame",
+    "at-boundary no-op retains revision",
+    "hidden root, independent scroll container and :hover refused"
+  ]
+}

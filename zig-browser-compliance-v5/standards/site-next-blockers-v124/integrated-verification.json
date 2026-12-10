@@ -1,0 +1,28 @@
+{
+  "renderer_sha256": "7e215a458eecdb8dcc32b768526e9c2f4190f67bb6beb69ce481b9a4aa896408",
+  "release_safe_units": {
+    "cascade": 302,
+    "intake": 279,
+    "layout": 96
+  },
+  "historical_unchanged": 2067,
+  "historical_receipt_sha256": "10882804c53e36b61caf87c5121b0e4c7dcd208c22893daa563ba319e7d15ac6",
+  "bootstrap_png_sha256": {
+    "native": "b049d13470bcb23f3da23a5ba23572c50cc6cadfb75de2cfe3227618f261e791",
+    "chromium": "50d2db99beeb0d499a17b2b87abb1550a6ce668c46e0e6a104c2c18e11bf6cf6"
+  },
+  "full_inventory": {
+    "css": [
+      2831,
+      40514
+    ],
+    "js": [
+      8900,
+      53832
+    ],
+    "html_tree": [
+      1956,
+      1973
+    ]
+  }
+}

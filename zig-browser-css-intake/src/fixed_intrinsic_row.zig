@@ -5,6 +5,19 @@ const std = @import("std");
 pub const unit = 64;
 
 pub const Rect = struct { x: u32, y: u32, width: u32, height: u32 };
+/// The fixed solver emits viewport-local coordinates, whereas the native
+/// frame stores paint geometry in document space. Preserve subpixels and
+/// reject overflow; do not permit an individual fixed overlay to determine
+/// the root scroll extent.
+pub fn documentRect(viewport: Rect, root_scroll_y: u32) !Rect {
+    const scroll_64 = std.math.mul(u32, root_scroll_y, unit) catch return error.UnprovedScrollOrigin;
+    const y = std.math.add(u32, viewport.y, scroll_64) catch return error.UnprovedScrollOrigin;
+    _ = std.math.add(u32, y, viewport.height) catch return error.UnprovedScrollOrigin;
+    var result = viewport;
+    result.y = y;
+    return result;
+}
+
 pub const Sides = struct { left: u32 = 0, right: u32 = 0, top: u32 = 0, bottom: u32 = 0 };
 pub const Item = struct { width: u32, height: u32, margins: Sides = .{} };
 pub const Input = struct {
@@ -77,4 +90,30 @@ test "exact late rounding creates a fractional fixed row without moving siblings
     try std.testing.expectEqual(Rect{ .x = 77435, .y = 47488, .width = 3461, .height = 2688 }, rect);
     try std.testing.expectEqual(Rect{ .x = 78267, .y = 48320, .width = 1024, .height = 1024 }, out[0]);
     try std.testing.expectEqual(Rect{ .x = 79552, .y = 48704, .width = 512, .height = 256 }, out[1]);
+}
+
+test "fixed overlay retains its viewport y, x and fractional geometry at every proved offset" {
+    const viewport = Rect{ .x = 77435, .y = 26943, .width = 3461, .height = 2688 };
+    for ([_]u32{ 0, 160, 228 }) |offset| {
+        const document = try documentRect(viewport, offset);
+        try std.testing.expectEqual(viewport.x, document.x);
+        try std.testing.expectEqual(viewport.y, document.y - offset * unit);
+        try std.testing.expectEqual(viewport.height, document.height);
+        try std.testing.expectEqual(viewport.width, document.width);
+    }
+}
+
+test "fixed overlay projection checks both origin and bottom arithmetic" {
+    try std.testing.expectError(error.UnprovedScrollOrigin, documentRect(.{
+        .x = 0,
+        .y = 0,
+        .width = 1,
+        .height = 1,
+    }, std.math.maxInt(u32)));
+    try std.testing.expectError(error.UnprovedScrollOrigin, documentRect(.{
+        .x = 0,
+        .y = std.math.maxInt(u32) - 128,
+        .width = 1,
+        .height = 128,
+    }, 1));
 }

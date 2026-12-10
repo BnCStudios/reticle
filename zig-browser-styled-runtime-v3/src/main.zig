@@ -406,6 +406,9 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
         return runJourney(&host, port.?, path);
     }
     var decoded_document_utf8 = false;
+    // This one-shot snapshot has no history, navigation, or URL fragments.
+    // HTTP Refresh and authored refresh metadata may still invalidate that proof.
+    var fragmentless_snapshot = fixed_first_frame and standards_body_flow;
     const html = if (port == null) blk: {
         var read_buffer: [4096]u8 = undefined;
         var stdin = std.Io.File.stdin().reader(init.io, &read_buffer);
@@ -419,8 +422,14 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     } else blk: {
         owned = try init.gpa.alloc(u8, paint.document_byte_limit);
         errdefer init.gpa.free(owned);
-        if (!http_html_bytes) break :blk try transport.fetchDocumentAt(init.io, port.?, path, owned);
+        if (!http_html_bytes) {
+            if (!fragmentless_snapshot) break :blk try transport.fetchDocumentAt(init.io, port.?, path, owned);
+            const response = try transport.fetchDocumentForInitialSnapshotAt(init.io, port.?, path, owned);
+            fragmentless_snapshot = !response.refresh_present;
+            break :blk response.body;
+        }
         const response = try transport.fetchDocumentWithMetadataAt(init.io, port.?, path, owned);
+        fragmentless_snapshot = fragmentless_snapshot and !response.refresh_present;
         const decoded = try html_bytes.decodeDocument(init.arena.allocator(), response.body, .{
             .transport_label = response.charset(),
             .fallback = .@"windows-1252",
@@ -466,6 +475,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             // This CLI branch never restores history, accepts a fragment,
             // dispatches input, or runs page scripts.
             .initial_focus = if (fixed_first_frame) .fresh_scripts_off else .unproved,
+            .fragmentless_initial_snapshot = fragmentless_snapshot,
             .body_geometry = if (standards_body_flow) .standards_block_fixture else .legacy,
             .recovered_static_html = recover_static_html,
             .recovered_static_xhtml = use_static_xhtml,

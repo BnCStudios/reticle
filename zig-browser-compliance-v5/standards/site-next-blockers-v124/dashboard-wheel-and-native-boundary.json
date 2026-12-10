@@ -1,0 +1,155 @@
+{
+  "target": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+  "inputs": {
+    "/docs/5.3/examples/dashboard/": "d0f3d7e204a3a539d5308a241d258c07d57b0ed289256682719683dd51de8e6c",
+    "/docs/5.3/dist/css/bootstrap.min.css": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d",
+    "/docs/5.3/examples/dashboard/dashboard.css": "36c0b73e2cfabeaac6816001cdeb3f1b1c6af4351e3d5092b8d8240027a99b1d"
+  },
+  "chromium_sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+  "chromium_requests": [
+    "/docs/5.3/examples/dashboard/",
+    "/docs/5.3/dist/css/bootstrap.min.css",
+    "/docs/5.3/examples/dashboard/dashboard.css"
+  ],
+  "frames": [
+    {
+      "wheel_delta": 0,
+      "chromium": {
+        "y": 0,
+        "scrollHeight": 708,
+        "headerTop": 0,
+        "tableTop": 181.78125,
+        "hit": "TD",
+        "rgb_sha256": "b54e914f2cb3639ab838935951e8cb9ea6913ef8d6004c067d93cd9257975e09"
+      },
+      "baseline": {
+        "exit": 0,
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "stdout_bytes": 150655,
+        "diagnostics": "",
+        "rgb_sha256": "f2a23bb1a97afcd4d837761942b0c37d0b85ddc0eaf9f8be03c84f1f06260291",
+        "action_count": 4
+      },
+      "candidate": {
+        "exit": 0,
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "stdout_bytes": 150655,
+        "diagnostics": "",
+        "rgb_sha256": "f2a23bb1a97afcd4d837761942b0c37d0b85ddc0eaf9f8be03c84f1f06260291",
+        "action_count": 4
+      }
+    },
+    {
+      "wheel_delta": 160,
+      "chromium": {
+        "y": 160,
+        "scrollHeight": 708,
+        "headerTop": 0,
+        "tableTop": 21.78125,
+        "hit": "TD",
+        "rgb_sha256": "198afde39c5238e3c59046520d9d6d5464447d099cbe0674a8daabb60fbc9ac2"
+      },
+      "baseline": {
+        "exit": 2,
+        "requests": [],
+        "stdout_bytes": 0,
+        "diagnostics": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n"
+      },
+      "candidate": {
+        "exit": 2,
+        "requests": [],
+        "stdout_bytes": 0,
+        "diagnostics": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n"
+      }
+    },
+    {
+      "wheel_delta": 320,
+      "chromium": {
+        "y": 228,
+        "scrollHeight": 708,
+        "headerTop": 0,
+        "tableTop": -46.21875,
+        "hit": "TD",
+        "rgb_sha256": "0606e416fdb26f8ffad5ee89b7b7586346af6efd494f7621eb65bbfe4651c7e6"
+      },
+      "baseline": {
+        "exit": 2,
+        "requests": [],
+        "stdout_bytes": 0,
+        "diagnostics": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n"
+      },
+      "candidate": {
+        "exit": 2,
+        "requests": [],
+        "stdout_bytes": 0,
+        "diagnostics": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n"
+      }
+    },
+    {
+      "wheel_delta": 1000,
+      "chromium": {
+        "y": 228,
+        "scrollHeight": 708,
+        "headerTop": 0,
+        "tableTop": -46.21875,
+        "hit": "TD",
+        "rgb_sha256": "0606e416fdb26f8ffad5ee89b7b7586346af6efd494f7621eb65bbfe4651c7e6"
+      },
+      "baseline": {
+        "exit": 2,
+        "requests": [],
+        "stdout_bytes": 0,
+        "diagnostics": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n"
+      },
+      "candidate": {
+        "exit": 2,
+        "requests": [],
+        "stdout_bytes": 0,
+        "diagnostics": "usage: zig-styled-browser PORT|snapshot [--document-path PATH] [--http-html-bytes] [--capture-css-imports] [--capture-origin HTTPS_ORIGIN [--capture-font-face|--capture-font-face-italic FAMILY WEIGHT ROUTE WOFF2_SHA SFNT_SHA WOFF2_FILE SFNT_FILE]... [--capture-unavailable-local-font FAMILY ORACLE_SHA] [--capture-tailwind-stock-fonts INTER_REG INTER_BOLD MONO_REG MONO_BOLD] [--capture-react-stock-fonts NOTO_REG NOTO_BOLD LIBERATION_MONO DEJAVU_MONO] [--capture-image-input SOURCE_SHA --expect-image-unavailable PATH | --expect-image-svg PATH SHA256 BYTES] [--expand-captured-css-budget] [--capture-sheet ROOT_RELATIVE_PATH]... [--capture-foreign-sheet HTTPS_URL SHA256]...] [--certify-static [--fixed-first-frame | --sticky-scroll-snapshot] [--container-first-frame] [--standards-body-flow [--recover-static-html | --static-xhtml] [--font-regular FILE [--font-bold FILE] [--font-punctuation-fallback FILE] [--wpt-ahem-css FILE --wpt-ahem-font FILE]]]] [--fixture-block-flow] [--reduced-motion reduce|no-preference] [--preferred-color-scheme light|dark] [--viewport WIDTH HEIGHT] [--scroll Y] | [--scripted | --stable] [--activate REVISION ID]... | PORT --local-journey --font-regular FILE [--font-bold FILE]\n"
+      }
+    },
+    {
+      "wheel_delta": -2000,
+      "chromium": {
+        "y": 0,
+        "scrollHeight": 708,
+        "headerTop": 0,
+        "tableTop": 181.78125,
+        "hit": "TD",
+        "rgb_sha256": "b54e914f2cb3639ab838935951e8cb9ea6913ef8d6004c067d93cd9257975e09"
+      },
+      "baseline": {
+        "exit": 0,
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "stdout_bytes": 150655,
+        "diagnostics": "",
+        "rgb_sha256": "f2a23bb1a97afcd4d837761942b0c37d0b85ddc0eaf9f8be03c84f1f06260291",
+        "action_count": 4
+      },
+      "candidate": {
+        "exit": 0,
+        "requests": [
+          "/docs/5.3/examples/dashboard/",
+          "/docs/5.3/dist/css/bootstrap.min.css",
+          "/docs/5.3/examples/dashboard/dashboard.css"
+        ],
+        "stdout_bytes": 150655,
+        "diagnostics": "",
+        "rgb_sha256": "f2a23bb1a97afcd4d837761942b0c37d0b85ddc0eaf9f8be03c84f1f06260291",
+        "action_count": 4
+      }
+    }
+  ]
+}

@@ -86,6 +86,8 @@ pub const DocumentResponse = struct {
     charset_storage: [64]u8 = @splat(0),
     charset_len: usize = 0,
     charset_present: bool = false,
+    observe_charset: bool = true,
+    refresh_present: bool = false,
 
     /// This slice borrows the caller-owned, by-value response, never the
     /// client's header scratch. An empty present label remains inspectable.
@@ -98,8 +100,18 @@ pub const DocumentResponse = struct {
 /// Distinct metadata-aware response contract. None of the legacy HTML or CSS
 /// fetches opt in to the additional header semantics.
 pub fn fetchDocumentWithMetadataAt(io: std.Io, port: u16, path: []const u8, body: []u8) !DocumentResponse {
+    return fetchDocumentObservingAt(io, port, path, body, true);
+}
+
+/// Keep the original raw bytes and parser policy, but observe a Refresh
+/// header before certifying that a fragmentless first frame stays so.
+pub fn fetchDocumentForInitialSnapshotAt(io: std.Io, port: u16, path: []const u8, body: []u8) !DocumentResponse {
+    return fetchDocumentObservingAt(io, port, path, body, false);
+}
+
+fn fetchDocumentObservingAt(io: std.Io, port: u16, path: []const u8, body: []u8, observe_charset: bool) !DocumentResponse {
     if (!validDocumentPath(path)) return error.InvalidDocumentPath;
-    var result: DocumentResponse = .{ .body = &.{} };
+    var result: DocumentResponse = .{ .body = &.{}, .observe_charset = observe_charset };
     result.body = try fetchResponse(io, port, path, .document, false, body, &result);
     return result;
 }
@@ -465,7 +477,8 @@ const DocumentSink = struct {
     fn select(ctx: *anyopaque, head: *const client.ResponseHead) anyerror!*std.Io.Writer {
         const self: *DocumentSink = @ptrCast(@alignCast(ctx));
         try checkContent(head, self.kind);
-        if (self.document_meta) |meta| {
+        if (self.document_meta) |meta| meta.refresh_present = head.getHeader("Refresh") != null;
+        if (self.document_meta) |meta| if (meta.observe_charset) {
             var content_type: ?[]const u8 = null;
             var encoding_seen = false;
             for (head.parsed.headers[0..head.parsed.header_count]) |header| {
@@ -479,7 +492,7 @@ const DocumentSink = struct {
                 }
             }
             try documentCharset(content_type orelse return error.NotHtml, meta);
-        }
+        };
         if (self.capture_public_cors) {
             var proven = false;
             var mime_seen = false;

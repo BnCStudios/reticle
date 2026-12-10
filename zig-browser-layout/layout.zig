@@ -1983,7 +1983,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     for (blocks[start..end]) |block| {
         if (block.precise_inline_replaced and
             (vertical or block.replaced_line == null or block.text.len != 0 or block.kind != .text or
-                (row.justify == .space_between and end - start > 2)))
+                (row.justify == .space_between and end - start > 2 and (reverse or row.wrap or row.wrap_reverse))))
             return error.UnsupportedFractionalFlexGap;
     }
     const precise_items = measured_children or for (blocks[start..end], prepared[start..end]) |block, item| {
@@ -6124,6 +6124,29 @@ test "a proved inline replacement participates in flex line size and keeps its f
     try std.testing.expect(!boxes[1].containsVisible(101, 28));
     const preserved = boxes;
     source[1].precise_inline_replaced = false;
+    try std.testing.expectError(error.UnsupportedFractionalFlexGap, layout(&source, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(preserved, boxes);
+}
+
+test "precise replaced width distributes three-item space-between remainders" {
+    const opt: Options = .{ .width = 1280, .height = 120, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var source = [_]Block{
+        .{ .id = 1, .text = "", .padding = .{ .left = 24, .right = 24 }, .flex_row = .{ .justify = .space_between, .alignment = .center } },
+        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0, .replaced_line = .{ .width_64 = 6423, .height_64 = 1856 }, .precise_inline_replaced = true },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 0, .content_width = 254, .content_height = 38 },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 0, .content_width = 100, .content_height = 24 },
+    };
+    var boxes: [4]Box = undefined;
+    var lines: [1]Line = undefined;
+    _ = try layout(&source, opt, &boxes, &lines);
+    const first_x: u32 = 24 * 64;
+    const next_x = first_x + 6423 + 24885;
+    const last_x = next_x + 254 * 64 + 24884;
+    try std.testing.expectEqual(first_x, if (boxes[1].horizontal) |h| h.x_px64 else boxes[1].rect.x * 64);
+    try std.testing.expectEqual(next_x, if (boxes[2].horizontal) |h| h.x_px64 else boxes[2].rect.x * 64);
+    try std.testing.expectEqual(last_x, if (boxes[3].horizontal) |h| h.x_px64 else boxes[3].rect.x * 64);
+    const preserved = boxes;
+    source[0].flex_row.?.wrap = true;
     try std.testing.expectError(error.UnsupportedFractionalFlexGap, layout(&source, opt, &boxes, &lines));
     try std.testing.expectEqualDeep(preserved, boxes);
 }

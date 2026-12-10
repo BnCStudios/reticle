@@ -1,0 +1,40 @@
+{
+  "initial": [
+    false,
+    true,
+    "rgb(0, 255, 0)"
+  ],
+  "after_fragment_navigation_in_chromium": [
+    true,
+    false,
+    "rgb(0, 0, 255)"
+  ],
+  "pixel_differences": 0,
+  "legacy_no_charset_decode": "byte-identical",
+  "native_refusals": [
+    {
+      "path": "/meta",
+      "exit": 1,
+      "bytes_out": 0,
+      "diagnostics": "CSS admission did not certify the frame: UnsupportedSelector\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSelector"
+    },
+    {
+      "path": "/refresh",
+      "exit": 1,
+      "bytes_out": 0,
+      "diagnostics": "CSS admission did not certify the frame: UnsupportedSelector\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSelector"
+    },
+    {
+      "path": "/safe#anchor",
+      "exit": 1,
+      "bytes_out": 0,
+      "diagnostics": "zig-styled-browser: InvalidDocumentPath"
+    },
+    {
+      "path": "/safe",
+      "exit": 1,
+      "bytes_out": 0,
+      "diagnostics": "CSS admission did not certify the frame: UnsupportedSelector\nCSS admission progress: 4 rules admitted (0 exact compact), 0 proven absent; 0 of 0 projected custom declarations retained\nzig-styled-browser: UnsupportedSelector"
+    }
+  ]
+}

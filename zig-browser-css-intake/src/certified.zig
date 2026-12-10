@@ -343,7 +343,7 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 (err == error.UnsupportedValue or err == error.UnsupportedProperty or err == error.UnsupportedSelector or err == error.SelectorLimit))
             {
                 var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
-                const required = cascade.archiveRequiredPseudoHostClass(selector, &decoded) orelse if (err == error.SelectorLimit)
+                const required = cascade.archiveRequiredPseudoHostClassFor(selector, &decoded, selector_profile) orelse if (err == error.SelectorLimit)
                     cascade.archiveRequiredDeepPositiveClass(selector, &decoded)
                 else
                     cascade.archiveRequiredFailedCompoundClass(selector, &decoded);
@@ -443,7 +443,9 @@ fn allArchivePositiveArmsAbsent(selector: []const u8, index: Index) bool {
     while (at < selector.len) {
         if (count == cascade.max_archive_positive_class_arms) return false;
         const arm = cascade.nextArchivePositiveClassArm(selector, &at) orelse return false;
-        const class = cascade.archiveRequiredDeepPositiveClass(arm, &decoded) orelse return false;
+        const class = cascade.archiveRequiredDeepPositiveClass(arm, &decoded) orelse
+            cascade.archiveRequiredPseudoHostClass(arm, &decoded) orelse
+            cascade.archiveRequiredFormStateClass(arm, &decoded) orelse return false;
         if (index.contains(index.ctx, .class, class)) return false;
         count += 1;
     }
@@ -729,4 +731,137 @@ test "missing generated pseudo host never bypasses live first-line or marker sel
         try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
         try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
     }
+}
+
+
+test "all generated selector list arms must be independently absent" {
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "live:here"));
+        }
+    };
+    const raw = ".dead\\:here ::selection,.live\\:here::selection";
+    var live = false;
+    const index: Index = .{ .ctx = &live, .contains = Seen.contains };
+    try std.testing.expect(allArchivePositiveArmsAbsent(raw, index));
+    try std.testing.expect(allArchivePositiveArmsAbsent(raw ++ ",.extra::file-selector-button,.extra::backdrop,.extra::details-content", index));
+    for ([_][]const u8{ raw ++ ",.extra ::file-selector-button", raw ++ ",.extra::unsupported-pseudo",
+        raw ++ ",.extra::selection p", raw ++ ",.extra::selection:active", raw ++ ",.extra:is(::selection)", raw ++ ",",
+    }) |uncertain| try std.testing.expect(!allArchivePositiveArmsAbsent(uncertain, index));
+    live = true;
+    try std.testing.expect(!allArchivePositiveArmsAbsent(raw, index));
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var receipt: Receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, raw ++ "{color:red}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    live = false;
+    receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, raw ++ "{color:red}p{color:blue}", &.{}, index, &receipt, null, .portable, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("p{color:blue}", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+}
+
+
+test "absent classic generated hosts can avoid property refusal but live hosts still need proof" {
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "on:host"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{
+        ".on\\:host::placeholder{font-style:italic}",
+        ".on\\:host:before{font-style:italic}",
+        ".on\\:host::after{font-style:italic}",
+    }) |css| {
+        var receipt: Receipt = .{};
+        present = false;
+        const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked);
+        try std.testing.expectEqualStrings("", projected);
+        try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+        present = true;
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+        try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+    }
+}
+
+
+test "Chromium legacy Unicode host proof cannot hide a live unsupported generated selector" {
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "after:content-['_↗']"));
+        }
+    };
+    var present = false;
+    const index: Index = .{ .ctx = &present, .contains = Seen.contains };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".after\\:content-\\[\\'_↗\\'\\]:after{--tw-content:\" ↗\";content:var(--tw-content)}";
+    var receipt: Receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .portable, null, .archive_certified_linked));
+    receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    present = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "inner alternatives do not prove absence for a live outer class" {
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "open:border-black/10"));
+        }
+    };
+    var live = false;
+    const index: Index = .{ .ctx = &live, .contains = Seen.contains };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".open\\:border-black\\/10:is([open],:popover-open,:open){border-color:#0000001a}";
+    var receipt: Receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    live = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
+}
+
+test "archive form state fallback only projects a wholly absent form selector list" {
+    const Seen = struct {
+        fn contains(raw_ctx: *const anyopaque, kind: Kind, name: []const u8) bool {
+            const present: *const bool = @ptrCast(@alignCast(raw_ctx));
+            return kind != .class or (present.* and std.mem.eql(u8, name, "default:outline-2"));
+        }
+    };
+    var live = false;
+    const index: Index = .{ .ctx = &live, .contains = Seen.contains };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const css = ".default\\:outline-2:default,.checked\\:appearance-auto:checked{outline-width:2px}";
+    var receipt: Receipt = .{};
+    const projected = try projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked);
+    try std.testing.expectEqualStrings("", projected);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_proven_absent);
+    live = true;
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithOffsets(a, a, css, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, null, .archive_certified_linked));
+    try std.testing.expectEqual(@as(usize, 0), receipt.rules_proven_absent);
 }

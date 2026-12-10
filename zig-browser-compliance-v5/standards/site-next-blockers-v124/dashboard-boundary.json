@@ -1,0 +1,94 @@
+{
+  "baseline": {
+    "renderer_sha256": "126c63bf1786dd968240ca164fecb0247bbfcf7d9229c279171506ebfbb44137",
+    "cases": [
+      {
+        "explicit_scroll": null,
+        "exit": 0,
+        "requests": [
+          [
+            "GET",
+            "/docs/5.3/examples/dashboard/"
+          ],
+          [
+            "GET",
+            "/docs/5.3/dist/css/bootstrap.min.css"
+          ],
+          [
+            "GET",
+            "/docs/5.3/examples/dashboard/dashboard.css"
+          ]
+        ],
+        "bytes": 150655,
+        "stdout_sha256": "b03108476b25cf4fa505ec8a18f151790de48d08201032ae122ea1813aef0b2a"
+      },
+      {
+        "explicit_scroll": 0,
+        "exit": 2,
+        "requests": [],
+        "bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "explicit_scroll": 160,
+        "exit": 2,
+        "requests": [],
+        "bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "explicit_scroll": 228,
+        "exit": 2,
+        "requests": [],
+        "bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ]
+  },
+  "candidate": {
+    "renderer_sha256": "7e215a458eecdb8dcc32b768526e9c2f4190f67bb6beb69ce481b9a4aa896408",
+    "cases": [
+      {
+        "explicit_scroll": null,
+        "exit": 0,
+        "requests": [
+          [
+            "GET",
+            "/docs/5.3/examples/dashboard/"
+          ],
+          [
+            "GET",
+            "/docs/5.3/dist/css/bootstrap.min.css"
+          ],
+          [
+            "GET",
+            "/docs/5.3/examples/dashboard/dashboard.css"
+          ]
+        ],
+        "bytes": 150655,
+        "stdout_sha256": "b03108476b25cf4fa505ec8a18f151790de48d08201032ae122ea1813aef0b2a"
+      },
+      {
+        "explicit_scroll": 0,
+        "exit": 2,
+        "requests": [],
+        "bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "explicit_scroll": 160,
+        "exit": 2,
+        "requests": [],
+        "bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "explicit_scroll": 228,
+        "exit": 2,
+        "requests": [],
+        "bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ]
+  }
+}
