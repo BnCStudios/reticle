@@ -8,10 +8,12 @@ pub const OfflineImages = struct {
     ctx: *const anyopaque,
     read: *const fn (*const anyopaque, []const u8) ?MissingStatus,
 };
+pub const HardStop = enum { color_toward_top_left, color_toward_top_right };
 pub const Decl = struct {
     raw: []const u8,
     external_root: ?[]const u8 = null,
     unavailable: ?MissingStatus = null,
+    hard_stops: ?[2]HardStop = null,
 };
 pub const ws = " \r\n\t\x0c";
 pub const Fault = error{UnsupportedBackgroundImage};
@@ -114,6 +116,49 @@ pub fn paints(decl: Decl) bool {
     return decl.unavailable == null and !none(decl);
 }
 
+/// The two stock arrow tiles are true CSS hard-stop gradients. Keep
+/// their authored declaration and distinct direction/stop ordering.
+fn halfStop(raw: []const u8, name: []const u8) bool {
+    var parts = std.mem.tokenizeAny(u8, raw, ws);
+    const color = parts.next() orelse return false;
+    const stop = parts.next() orelse return false;
+    if (!eq(color, name) or parts.next() != null or !std.mem.endsWith(u8, stop, "%")) return false;
+    return (F.number(stop[0 .. stop.len - 1]) orelse return false) == 50;
+}
+
+fn hardStop(raw: []const u8) Fault!HardStop {
+    var inner = try argument(raw, "linear-gradient");
+    const angle = (try split(&inner)) orelse return error.UnsupportedBackgroundImage;
+    if (!std.ascii.endsWithIgnoreCase(angle, "deg")) return error.UnsupportedBackgroundImage;
+    const deg = F.number(angle[0 .. angle.len - 3]) orelse return error.UnsupportedBackgroundImage;
+    const first_stop = (try split(&inner)) orelse return error.UnsupportedBackgroundImage;
+    const last_stop = (try split(&inner)) orelse return error.UnsupportedBackgroundImage;
+    if (inner.len != 0) return error.UnsupportedBackgroundImage;
+    if (deg == 45 and halfStop(first_stop, "transparent") and halfStop(last_stop, "currentcolor"))
+        return .color_toward_top_right;
+    if (deg == 135 and halfStop(first_stop, "currentcolor") and halfStop(last_stop, "transparent"))
+        return .color_toward_top_left;
+    return error.UnsupportedBackgroundImage;
+}
+
+fn hardStopPair(raw: []const u8) Fault![2]HardStop {
+    var rest = raw;
+    const a = try hardStop((try split(&rest)) orelse return error.UnsupportedBackgroundImage);
+    const b = try hardStop((try split(&rest)) orelse return error.UnsupportedBackgroundImage);
+    if (rest.len != 0 or a == b) return error.UnsupportedBackgroundImage;
+    return .{ a, b };
+}
+
+/// Split bounded positional/size/repeat CSS lists while retaining authored
+/// layer count. One item repeats for two layers, per CSS Backgrounds 3.
+pub fn pair(raw: []const u8) Fault![2][]const u8 {
+    var rest = raw;
+    const left = (try split(&rest)) orelse return error.UnsupportedBackgroundImage;
+    const right = (try split(&rest)) orelse left;
+    if (rest.len != 0) return error.UnsupportedBackgroundImage;
+    return .{ left, right };
+}
+
 fn solidStop(raw: []const u8) Fault![4]u8 {
     if (Color.paintSolidBackground(raw, .{})) |v| return v;
     const split_at = std.mem.lastIndexOfAny(u8, raw, ws) orelse return error.UnsupportedBackgroundImage;
@@ -160,7 +205,9 @@ pub const positionAxes = cssom.splitBackgroundPosition;
 
 pub fn declaration(name: []const u8, raw: []const u8) Fault!Decl {
     if (eq(name, "background-image")) {
+        if (raw.len > 4096) return error.UnsupportedBackgroundImage;
         if (rootImage(raw)) |path| return .{ .raw = raw, .external_root = path };
+        if (hardStopPair(raw)) |stops| return .{ .raw = raw, .hard_stops = stops } else |_| {}
         _ = try source(raw);
     } else if (cssom.specified(name, raw) != .valid) return error.UnsupportedBackgroundImage;
     return .{ .raw = raw };
@@ -172,4 +219,14 @@ test "data SVG syntax has no fetch path and rejects non-solid second images" {
     try std.testing.expectEqual([4]u8{ 255, 255, 255, 255 }, src.bottom.?);
     try std.testing.expectError(error.UnsupportedBackgroundImage, source("url(https://example.com/paint.svg)"));
     try std.testing.expectError(error.UnsupportedBackgroundImage, source("url(data:image/svg+xml,%3Csvg%3E%3C/svg%3E),linear-gradient(red,blue)"));
+}
+
+test "hard-stop pair keeps typed directions and full authored gradient, not an unavailable URL" {
+    const raw = "linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%)";
+    const paint = try declaration("background-image", raw);
+    try std.testing.expectEqualStrings(raw, paint.raw);
+    try std.testing.expectEqual([2]HardStop{ .color_toward_top_right, .color_toward_top_left }, paint.hard_stops.?);
+    try std.testing.expect(paint.external_root == null and paint.unavailable == null and paints(paint));
+    try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "linear-gradient(45deg,transparent 40%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)"));
+    try std.testing.expectError(error.UnsupportedBackgroundImage, declaration("background-image", "linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(45deg,transparent 50%,currentColor 50%)"));
 }

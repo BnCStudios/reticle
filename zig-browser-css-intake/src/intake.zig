@@ -1149,7 +1149,7 @@ fn addGeneratedPlan(plans: *[layout.max_blocks]Plan, count: *usize, index: usize
     rest.width = null;
     rest.height = null;
     rest.background_color = null;
-    if (hasBoxStyle(rest) or style.clip_path == .empty_border_box or (style.opacity orelse 1) != 1 or style.text_decoration_line == .underline)
+    if (hasBoxStyle(rest) or style.isolation == .isolate or style.clip_path == .empty_border_box or (style.opacity orelse 1) != 1 or style.text_decoration_line == .underline)
         return error.UnsupportedGeneratedBox;
     const ordinal: u32 = @intCast(index + 1);
     plans[count.*] = .{
@@ -4841,7 +4841,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (provider.font_zero_advance_64) |measure|
             sheet.font_zero = .{ .ctx = provider.ctx, .advance_64 = measure };
     };
-    sheet.font_viewport = .{ .width = options.width, .height = options.height };
+    // This fixed Desktop Headless Shell profile has no expanding/retracting
+    // browser chrome. Do not impute those sizes in other host configurations.
+    const fixed_viewport_modes = authenticated_archive and prefs.scroll_behavior == .static_fixed_offset and
+        prefs.authored_container_generation == null;
+    sheet.font_viewport = if (fixed_viewport_modes)
+        cascade.fixedFontViewport(options.width, options.height)
+    else
+        .{ .width = options.width, .height = options.height };
     sheet.color_scheme_options.preferred = switch (prefs.color) {
         .light => .light,
         .dark => .dark,
@@ -4885,6 +4892,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         return;
     }
     var plans: [layout.max_blocks]Plan = undefined;
+    var isolation_hosts: [16]usize = undefined;
+    var isolation_host_count: usize = 0;
     const states = try allocator.alloc(State, doc.nodes.len);
     defer allocator.free(states);
     const standards_body = prefs.body_geometry == .standards_block_fixture;
@@ -4909,6 +4918,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (container_stage != null and (sizeContainer(html_style.style) or sizeContainer(fragment_state.computed.style) or
             unresolvedContainerHeight(html_style.style) or unresolvedContainerHeight(fragment_state.computed.style))) return error.UnprovenContainerFrame;
         if (html_style.style.display != .none) {
+            if (html_style.style.isolation == .isolate or
+                (fragment_state.computed.style.display != .none and fragment_state.computed.style.isolation == .isolate))
+                return error.UnsupportedIsolationScope;
             if (html_style.style.clip_path == .empty_border_box or
                 (fragment_state.computed.style.display != .none and fragment_state.computed.style.clip_path == .empty_border_box))
                 return error.UnsupportedClipPathGeometry;
@@ -5079,6 +5091,12 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 const parent_ua_text = state.ua_text_color;
                 var style = computed.style;
+                if (style.isolation == .isolate and !node_attrs.hidden and style.display != .none) {
+                    if (container_stage != null or !fixed_stock_interaction or !standards_body or isolation_host_count == isolation_hosts.len)
+                        return error.UnsupportedIsolationScope;
+                    isolation_hosts[isolation_host_count] = i;
+                    isolation_host_count += 1;
+                }
                 const contain_active = if (style.contain) |c| c.active() else false;
                 const live_box = style.display != .none and !node_attrs.hidden;
                 const auto_visibility = live_box and style.content_visibility == .auto;
@@ -7443,7 +7461,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .bottom = plan.style.border_width orelse 0,
                 .left = plan.style.border_width orelse 0,
             };
-            break :bg try static_svg_background.realize(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, &bg_svg_bytes);
+            break :bg try static_svg_background.realize(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, plan.color, &bg_svg_bytes);
         };
         if (resolved_background) |effect| {
             next.background_svgs[i] = .{ .graphic = try next.internSvg(&effect.picture), .rect = effect.rect };
@@ -7548,7 +7566,77 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             return error.UnsupportedFixedScope;
         try row.publish(next, options);
     }
+    if (isolation_host_count != 0)
+        try certifyUnchangedIsolation(doc, next, isolation_hosts[0..isolation_host_count]);
     out.* = next.*;
+}
+
+fn isolationAncestry(doc: dom.Document, ancestor: usize, child: usize) bool {
+    var at = doc.nodes[child].parent;
+    while (at) |i| : (at = doc.nodes[i].parent) {
+        if (i == ancestor) return true;
+    }
+    return false;
+}
+
+fn containmentRect(outer: layout.Rect, inner: layout.Rect) bool {
+    return outer.x <= inner.x and outer.y <= inner.y and
+        @as(u64, outer.x) + outer.width >= @as(u64, inner.x) + inner.width and
+        @as(u64, outer.y) + outer.height >= @as(u64, inner.y) + inner.height;
+}
+
+/// A new stacking context may reorder ink against outside content. Flat
+/// source paint is equivalent only for disjoint paint bounds (or an
+/// unchanged earlier plain ancestor backdrop). No blend mode is admitted.
+fn certifyUnchangedIsolation(doc: dom.Document, page: *const Frame, hosts: []const usize) !void {
+    const boxes = page.boxes[0..page.result.boxes_written];
+    var budget: usize = 4 * 4096;
+    for (hosts) |host| {
+        var carrying = false;
+        var in: [layout.max_blocks]bool = @splat(false);
+        var plain_background: [layout.max_blocks]bool = @splat(false);
+        var paints: [layout.max_blocks]bool = @splat(false);
+        for (boxes, 0..) |box, i| {
+            const source = box.source_node;
+            if (source == 0 or source > doc.nodes.len or doc.nodes[source - 1].kind != .element or box.intrinsic_overlay)
+                return error.UnsupportedIsolationScope;
+            const node = source - 1;
+            if (node == host) carrying = true;
+            in[i] = node == host or isolationAncestry(doc, host, node);
+            if (in[i] and box.paint_order < 0) return error.UnsupportedIsolationScope;
+            if (box.geometry.visible == null and !box.geometry.visible_text_overflow and box.outline == null and box.exterior_shadow == null) continue;
+            if (box.geometry.continuations != null or box.geometry.visible_text_overflow or
+                box.outline != null or box.exterior_shadow != null or box.underline or box.column_rule != null)
+                return error.UnsupportedIsolationScope;
+            paints[i] = box.geometry.line_count != 0 or box.background_color != null or box.border_edges != null or box.border_width != 0 or
+                box.control or page.svg_graphics[i] != null or page.background_svgs[i] != null;
+            plain_background[i] = isolationAncestry(doc, node, host) and box.background_color != null and !box.control and
+                box.geometry.line_count == 0 and box.opacity == 1 and box.border_edges == null and box.border_width == 0 and
+                box.inset_shadow == null and page.background_svgs[i] == null and page.svg_graphics[i] == null;
+        }
+        if (!carrying) return error.UnsupportedIsolationScope;
+        for (boxes, 0..) |outside, j| {
+            if (in[j] or !paints[j]) continue;
+            const outside_visible = outside.geometry.visible orelse return error.UnsupportedIsolationScope;
+            for (boxes, 0..) |inside, i| {
+                if (!in[i] or !paints[i]) continue;
+                if (budget == 0) return error.UnsupportedIsolationScope;
+                budget -= 1;
+                const inside_visible = inside.geometry.visible orelse return error.UnsupportedIsolationScope;
+                if (plain_background[j] and containmentRect(outside_visible, inside_visible) and
+                    (outside.paint_order < inside.paint_order or (outside.paint_order == inside.paint_order and j < i))) continue;
+                // Plain rectangles have no out-of-box ink. The current
+                // direct glyph and SVG painters do not furnish a suitable
+                // cross-context ink envelope (including glyph overhangs).
+                if (inside.geometry.line_count != 0 or outside.geometry.line_count != 0 or
+                    page.svg_graphics[i] != null or page.svg_graphics[j] != null or
+                    page.background_svgs[i] != null or page.background_svgs[j] != null)
+                    return error.UnsupportedIsolationInkBounds;
+                if (clippedContainedRect(inside_visible, outside_visible) == null) continue;
+                return error.UnsupportedIsolationOverlap;
+            }
+        }
+    }
 }
 
 const test_options: layout.Options = .{ .width = 128, .height = 192 };
@@ -10289,7 +10377,7 @@ fn tableCompute(alloc: std.mem.Allocator, doc: dom.Document, indexes: []const No
         (result.style.text_wrap_style != null and (result.style.white_space orelse .normal) != .normal)))
         return error.UnsupportedTextWrapBalance;
     if (gen.active() or gen.first_letter != null or sizeContainer(result.style) or
-        (result.style.display != .none and (result.style.appearance != null or result.style.clip_path == .empty_border_box or hasBackgroundImage(result.style))))
+        (result.style.display != .none and (result.style.appearance != null or result.style.isolation == .isolate or result.style.clip_path == .empty_border_box or hasBackgroundImage(result.style))))
         return error.UnsupportedTableStyle;
     return result;
 }

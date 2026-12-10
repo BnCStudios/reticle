@@ -2,7 +2,20 @@ const std = @import("std");
 
 pub const initial_px: f64 = 16;
 pub const max_px: f64 = 32768;
-pub const Viewport = struct { width: u32, height: u32 };
+pub const ViewportSize = struct { width: u32, height: u32 };
+pub const Viewport = struct {
+    width: u32,
+    height: u32,
+    small: ?ViewportSize = null,
+    large: ?ViewportSize = null,
+    dynamic: ?ViewportSize = null,
+
+    /// The embedding must own and certify the static browser chrome.
+    pub fn fixed(width: u32, height: u32) Viewport {
+        const size: ViewportSize = .{ .width = width, .height = height };
+        return .{ .width = width, .height = height, .small = size, .large = size, .dynamic = size };
+    }
+};
 pub const Unit = enum { px, em, rem, percent };
 pub const Length = struct {
     magnitude: f64,
@@ -105,7 +118,18 @@ pub const max_expression_terms = 64;
 pub const max_expression_depth = 12;
 pub const ExpressionError = error{ InvalidSyntax, UnsupportedSyntax, ExpressionLimit, NoViewportBasis };
 
-const Coefficient = enum { px, em, rem, percent, vw, vh };
+const Coefficient = enum {
+    px, em, rem, percent, vw, vh,
+    svw, svh, lvw, lvh, dvw, dvh,
+};
+const advanced_viewport_units = [_]Coefficient{ .svw, .svh, .lvw, .lvh, .dvw, .dvh };
+
+pub fn advancedViewportSuffix(source: []const u8) bool {
+    inline for (advanced_viewport_units) |unit| {
+        if (std.ascii.endsWithIgnoreCase(source, @tagName(unit))) return true;
+    }
+    return false;
+}
 const Linear = [std.enums.values(Coefficient).len]f64;
 const Term = union(enum) { number: f64, length: Linear };
 
@@ -153,6 +177,24 @@ pub const Expression = struct {
             value += c[@backingInt(Coefficient.vw)] * (@as(f64, @floatFromInt(viewport.width)) / 100);
             value += c[@backingInt(Coefficient.vh)] * (@as(f64, @floatFromInt(viewport.height)) / 100);
         }
+        inline for (advanced_viewport_units) |unit| {
+            const coefficient = c[@backingInt(unit)];
+            if (coefficient != 0) {
+                const viewport = basis.viewport orelse return error.NoViewportBasis;
+                const size = (switch (unit) {
+                    .svw, .svh => viewport.small,
+                    .lvw, .lvh => viewport.large,
+                    .dvw, .dvh => viewport.dynamic,
+                    else => unreachable,
+                }) orelse return error.NoViewportBasis;
+                const axis = switch (unit) {
+                    .svw, .lvw, .dvw => size.width,
+                    .svh, .lvh, .dvh => size.height,
+                    else => unreachable,
+                };
+                value += coefficient * (@as(f64, @floatFromInt(axis)) / 100);
+            }
+        }
         if (!std.math.isFinite(value)) return error.ExpressionLimit;
         return value;
     }
@@ -177,6 +219,13 @@ fn unitTerm(amount: f64, suffix: []const u8) ?Term {
         if (std.ascii.eqlIgnoreCase(suffix, entry[0])) {
             var result: Linear = @splat(0);
             result[@backingInt(entry[1])] = amount;
+            return .{ .length = result };
+        }
+    }
+    inline for (advanced_viewport_units) |unit| {
+        if (std.ascii.eqlIgnoreCase(suffix, @tagName(unit))) {
+            var result: Linear = @splat(0);
+            result[@backingInt(unit)] = amount;
             return .{ .length = result };
         }
     }
@@ -406,7 +455,7 @@ test "typed font calc rejects mixed numbers, forged token whitespace and missing
         "calc(1px + 2px) 1vw",
     }) |raw| try std.testing.expectError(error.InvalidSyntax, parseFontSize(raw));
     for ([_][]const u8{
-        "calc(1px / 0)", "calc(1px / 1rem)", "calc(2px * 3px)", "calc(infinity * 1px)", "calc(10svw)", "min(1rem,2rem)",
+        "calc(1px / 0)", "calc(1px / 1rem)", "calc(2px * 3px)", "calc(infinity * 1px)", "calc(10vi)", "min(1rem,2rem)",
     }) |raw| try std.testing.expectError(error.UnsupportedSyntax, parseFontSize(raw));
     const missing: Basis = .{ .parent_font_px = 16, .root_font_px = 16 };
     try std.testing.expectError(error.NoViewportBasis, (try parseFontSize("calc(1rem + 1vw)")).evaluate(missing));
@@ -446,4 +495,20 @@ test "equivalent decimal physical tokens do not cross pixel quantum boundaries" 
     for ([_][]const u8{ "0.625in", "1.5875cm", "15.875mm", "45pt", "3.75pc" }) |value|
         try std.testing.expectEqual(@as(f64, 60), parse(value).?.magnitude);
     try std.testing.expectApproxEqAbs(@as(f64, 37.79527559055118), parse("1cm").?.magnitude, 1e-12);
+}
+
+test "advanced viewport units retain distinct dimensions and axis" {
+    const basis: Basis = .{ .parent_font_px = 16, .root_font_px = 16, .viewport = .{
+        .width = 900, .height = 850, .small = .{ .width = 300, .height = 400 },
+        .large = .{ .width = 700, .height = 800 }, .dynamic = .{ .width = 500, .height = 600 },
+    } };
+    const cases = .{
+        .{ "100svw", 300.0 }, .{ "100svh", 400.0 }, .{ "100lvw", 700.0 }, .{ "100lvh", 800.0 },
+        .{ "100dvw", 500.0 }, .{ "100dvh", 600.0 }, .{ "100vw", 900.0 }, .{ "100vh", 850.0 },
+        .{ "calc(50dvh + 10svw - 5lvh)", 290.0 },
+    };
+    inline for (cases) |case| try std.testing.expectEqual(case[1], try (try parseFontSize(case[0])).evaluate(basis));
+    try std.testing.expectError(error.NoViewportBasis, (try parsePosition("10dvW")).forPosition(.{
+        .parent_font_px = 16, .root_font_px = 16, .viewport = .{ .width = 19, .height = 21 },
+    }));
 }

@@ -151,8 +151,106 @@ fn requireInt(px: f64) Error!u32 {
     return @intFromFloat(@round(px));
 }
 
-pub fn realize(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, scratch: []u8) !?Result {
+fn diagonalPosition(raw: []const u8, free: f64, is_horizontal: bool, em: f64, rem: f64) !f64 {
+    if (std.ascii.startsWithIgnoreCase(raw, "calc(")) {
+        const length = try cascade.positionCalcBasis(raw, em, rem);
+        return length.px + length.percent * free / 100;
+    }
+    return axis(raw, free, is_horizontal, em, rem);
+}
+
+const Tile = struct {
+    left: u32,
+    top: u32,
+    side: u32,
+    stop: B.HardStop,
+};
+
+fn makeTile(size: []const u8, position: []const u8, stop: B.HardStop, w: f64, h: f64, em: f64, rem: f64) !Tile {
+    var sizes = std.mem.tokenizeAny(u8, size, B.ws);
+    const side = try requireInt(try offset(sizes.next() orelse return error.UnsupportedBackgroundSvg, w, em, rem));
+    const tall = try requireInt(try offset(sizes.next() orelse return error.UnsupportedBackgroundSvg, h, em, rem));
+    // Pixel-center tie behavior is pinned only for these two even squares.
+    if ((side != 4 and side != 6) or side != tall or sizes.next() != null) return error.UnsupportedBackgroundSvg;
+    const axes = try B.positionAxes(position);
+    const x = try diagonalPosition(axes[0].slice(), w - @as(f64, @floatFromInt(side)), true, em, rem);
+    const y = try diagonalPosition(axes[1].slice(), h - @as(f64, @floatFromInt(side)), false, em, rem);
+    const len: f64 = @floatFromInt(side);
+    if (x < 0 or y < 0 or x + len > w or y + len > h) return error.UnsupportedBackgroundSvg;
+    return .{ .left = try requireInt(x), .top = try requireInt(y), .side = side, .stop = stop };
+}
+
+fn placeDiagonal(style: cascade.Style, stops: [2]B.HardStop, box: layout.Box, border: layout.Insets, em: f64, rem: f64, color: ?cascade.Color, scratch: []u8) !?Result {
+    const ink = color orelse return error.UnsupportedBackgroundSvg;
+    if (ink.a != 255 or box.horizontal != null or box.continuations != null or
+        style.box_shadow != null or (style.background_clip != null and style.background_clip != .border_box))
+        return error.UnsupportedBackgroundSvg;
+    const v = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
+    if (v.y_64 % 64 != 0 or v.height_64 % 64 != 0) return error.UnsupportedBackgroundSvg;
+    const area_w: f64 = @floatFromInt(box.rect.width -| (border.left + border.right));
+    const area_h: f64 = @floatFromInt(v.height_64 / 64 -| (border.top + border.bottom));
+    const repeat = try B.pair(if (style.background_repeat) |r| r.raw else "repeat");
+    for (repeat) |r| if (!std.ascii.eqlIgnoreCase(r, "no-repeat")) return error.UnsupportedBackgroundSvg;
+    const sizes = try B.pair(if (style.background_size) |size| size.raw else "auto");
+    const positions = try B.pair(if (style.background_position) |position| position.raw else "0% 0%");
+    var tiles: [2]Tile = undefined;
+    for (&tiles, sizes, positions, stops) |*tile, size, pos, stop| tile.* = try makeTile(size, pos, stop, area_w, area_h, em, rem);
+    const left = @min(tiles[0].left, tiles[1].left);
+    const top = @min(tiles[0].top, tiles[1].top);
+    const right = @max(tiles[0].left + tiles[0].side, tiles[1].left + tiles[1].side);
+    const bottom = @max(tiles[0].top + tiles[0].side, tiles[1].top + tiles[1].side);
+    if (style.hasCornerPaint()) {
+        const bw: f64 = @floatFromInt(box.rect.width);
+        const bh: f64 = @floatFromInt(v.height_64 / 64);
+        const corners = try cascade.PaintRadius.resolve(style.paintRadii(), bw, bh);
+        const x0: f64 = @floatFromInt(left + border.left);
+        const y0: f64 = @floatFromInt(top + border.top);
+        const x1: f64 = @floatFromInt(right + border.left);
+        const y1: f64 = @floatFromInt(bottom + border.top);
+        const clear_x = x0 >= @max(corners[0].x, corners[3].x) and x1 <= bw - @max(corners[1].x, corners[2].x);
+        const clear_y = y0 >= @max(corners[0].y, corners[1].y) and y1 <= bh - @max(corners[2].y, corners[3].y);
+        if (!clear_x and !clear_y) return error.UnsupportedBackgroundSvg;
+    }
+    var used: usize = 0;
+    // Write one combined path of covered device-pixel intervals. A
+    // diagonal SVG triangle would anti-alias the hard stop. In the stock
+    // integer 1x path, Skia chooses the later stop at coincident ties.
+    for (tiles) |tile| {
+        for (0..tile.side) |row| {
+            const j: u32 = @intCast(row);
+            const x = tile.left - left;
+            const y = tile.top - top + j;
+            const from = switch (tile.stop) {
+                .color_toward_top_right => x + j,
+                .color_toward_top_left => x,
+            };
+            const until = switch (tile.stop) {
+                .color_toward_top_right => x + tile.side,
+                .color_toward_top_left => x + tile.side - j - 1,
+            };
+            if (until == from) continue;
+            const record = std.fmt.bufPrint(scratch[used..], "M{d} {d}H{d}V{d}H{d}Z", .{ from, y, until, y + 1, from }) catch
+                return error.UnsupportedBackgroundSvg;
+            used += record.len;
+        }
+    }
+    try svg.validatePath(scratch[0..used]);
+    var picture: svg.Picture = .{
+        .view_box = .{ .x = 0, .y = 0, .width = @floatFromInt(right - left), .height = @floatFromInt(bottom - top) },
+        .count = 1,
+    };
+    picture.paths[0] = .{ .data = scratch[0..used], .rule = .nonzero, .paint = ink };
+    return .{ .picture = picture, .rect = .{
+        .x = box.rect.x + border.left + left,
+        .y = v.y_64 / 64 + border.top + top,
+        .width = right - left,
+        .height = bottom - top,
+    }, .bottom = null };
+}
+
+pub fn realize(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, color: ?cascade.Color, scratch: []u8) !?Result {
     const image = style.background_image orelse return null;
+    if (image.hard_stops) |stops| return placeDiagonal(style, stops, box, border, em, rem, color, scratch);
     const source = (try B.source(image.raw)) orelse return null;
     const art = try readSvg(source.svg_data, scratch);
     const repeat = if (style.background_repeat) |r| r.raw else "repeat";

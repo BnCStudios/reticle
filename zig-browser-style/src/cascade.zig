@@ -17,6 +17,7 @@ pub fn specifiedValue(property: []const u8, raw: []const u8) cssom_values.Answer
 pub const StaticBackground = @import("static_background.zig");
 pub const Columns = @import("multicol_values.zig");
 const font = @import("font_length.zig");
+pub const fixedFontViewport = font.Viewport.fixed;
 pub const initial_font_px = font.initial_px;
 pub const FontViewport = font.Viewport;
 
@@ -202,6 +203,7 @@ pub const Position = enum {
 };
 pub const Offset = union(enum) { auto, px: i32, percent: i32, length_percentage: font.LengthPercentage };
 pub const Stack = union(enum) { auto, level: i32 };
+pub const Isolation = enum { auto, isolate };
 pub const Overflow = enum {
     visible,
     clip,
@@ -300,6 +302,7 @@ pub const Style = struct {
     inset_block_start: ?Offset = null,
     inset_block_end: ?Offset = null,
     z_index: ?Stack = null,
+    isolation: ?Isolation = null,
     content: ?GeneratedContent = null,
     // Used palette of an authored or inherited scheme; null preserves legacy defaults.
     color_scheme: ?ColorScheme.Scheme = null,
@@ -2639,6 +2642,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?Filter) return .none;
     if (comptime @FieldType(Style, field) == ?Clip) return .auto;
     if (comptime @FieldType(Style, field) == ?ClipPath) return .none;
+    if (comptime @FieldType(Style, field) == ?Isolation) return .auto;
     if (comptime @FieldType(Style, field) == ?SvgFill) return .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
     if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
@@ -2828,6 +2832,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
             .{ .px = try signedPixels(value) },
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
         JustifyItems => try keyword(value, JustifyItems, &.{ .{ "normal", .normal }, .{ "stretch", .stretch }, .{ "start", .start } }),
+        Isolation => try keyword(value, Isolation, &.{ .{ "auto", .auto }, .{ "isolate", .isolate } }),
         Display => try keyword(value, Display, &.{
             .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid }, .{ "flow-root", .flow_root },
         }),
@@ -3461,6 +3466,11 @@ fn isOffset(comptime field: []const u8) bool {
     return @typeInfo(@FieldType(Style, field)).optional.child == Offset;
 }
 
+/// Exact affine components for painted background position expressions.
+pub fn positionCalcBasis(raw: []const u8, em: f64, rem: f64) ParseError!font.LengthPercentage {
+    return (try positionValue(raw, .{ .em = em, .rem = rem })).length_percentage;
+}
+
 fn positionValue(raw: []const u8, bases: FontBases) ParseError!Offset {
     const expression = font.parsePosition(raw) catch return error.UnsupportedValue;
     const result = expression.forPosition(.{
@@ -3951,6 +3961,12 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
         _ = try parseScrollMargin(value);
         return declarations.putDeferred(field, index, .{ .scroll_margin_expression = value }, important);
     }
+    if (comptime @FieldType(Style, field) == ?Isolation) {
+        if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
+        if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.put(field, index, Isolation.auto, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime @FieldType(Style, field) == ?ClipPath) {
         if (std.ascii.eqlIgnoreCase(value, "inherit")) return declarations.putInherit(field, index, important);
         if (std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset"))
@@ -4064,8 +4080,8 @@ fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime
             return declarations.put(field, index, .visible, important);
     }
     if (comptime @FieldType(Style, field) == ?Width or @FieldType(Style, field) == ?Height) {
-        if (std.ascii.startsWithIgnoreCase(value, "calc(")) {
-            _ = font.parsePosition(value) catch |err| return switch (err) {
+        if ((std.ascii.startsWithIgnoreCase(value, "calc(") or font.advancedViewportSuffix(value))) {
+            _ = font.parseFontSize(value) catch |err| return switch (err) {
                 error.ExpressionLimit => error.ComputedLengthLimit,
                 else => error.UnsupportedValue,
             };
@@ -6300,7 +6316,8 @@ test "font-size invalid direct math loses and invalid substitution inherits; uns
     try std.testing.expectEqual(@as(f64, 20), (try sheet.computeResolved(paragraph, &.{main}, null, parent, a)).font_px);
     try std.testing.expectEqual(@as(f64, 18), (try sheet.computeResolved(paragraph, &.{main}, "font-size:var(--missing,calc(1px + 2))", parent, a)).font_px);
     try std.testing.expectEqual(@as(f64, 0), (try sheet.computeResolved(paragraph, &.{main}, "font-size:calc(1px - 1rem)", parent, a)).font_px);
-    try std.testing.expectError(error.UnsupportedValue, parse("p{font-size:10dvw}"));
+    const dynamic = try parse("p{font-size:10dvw}");
+    try std.testing.expectError(error.MissingFontViewport, dynamic.compute(paragraph));
     try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeWithContext(paragraph, &.{}, "font-size:var(--missing,calc(20vi))"));
     try std.testing.expect(!supportsDeclaration("font-size:calc(1px + 2)"));
     try std.testing.expect(supportsDeclaration("font-size:calc(1.375rem + 1.5vw)"));
@@ -7664,7 +7681,8 @@ test "authenticated missing background preserves winning URL and distinct HTTP o
     try std.testing.expect(!StaticBackground.paints(image));
     try std.testing.expectEqual(Color{ .r = 17, .g = 34, .b = 51 }, style.background_color.?);
     try checkArchiveInline("background-image:url(/images/home/videos/documentary.webp)");
-    try std.testing.expectError(error.UnsupportedValue, checkArchiveInline("background-size:4px 4px,4px 4px;background-repeat:no-repeat;background-position:calc(100% - 20px) calc(1px + 50%),calc(100% - 16px) calc(1px + 50%);background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)"));
+    try checkArchiveInline("background-size:4px 4px,4px 4px;background-repeat:no-repeat;background-position:calc(100% - 20px) calc(1px + 50%),calc(100% - 16px) calc(1px + 50%);background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)");
+    try std.testing.expectError(error.UnsupportedValue, checkArchiveInline("background-size:4px 4px,4px 4px;background-repeat:no-repeat;background-position:calc(100% - 20px) calc(1px + 50%),calc(100% - 16px) calc(1px + 50%);background-image:linear-gradient(45deg,transparent 40%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)"));
 }
 
 test "logical margin keeps signed and auto values, mapping block and inline winners" {
@@ -7706,4 +7724,13 @@ test "logical inset retains actual physical winner, percentages and auto" {
     try std.testing.expect(out.bottom.? == .auto);
     try std.testing.expectEqual(Offset{ .px = 3 }, (try pg.compute(.{ .tag = "i" })).left.?);
     try std.testing.expect((try pg.compute(.{ .tag = "b" })).left.? == .auto);
+}
+
+test "isolation is independently cascaded and noninherited" {
+    const p = try parse("main{isolation:isolate}span{isolation:inherit}b{isolation:unset}");
+    const root = try p.compute(.{ .tag = "main" });
+    try std.testing.expectEqual(Isolation.isolate, root.isolation.?);
+    try std.testing.expect((try p.computeWithParent(.{ .tag = "p" }, &.{}, null, root)).isolation == null);
+    try std.testing.expectEqual(Isolation.isolate, (try p.computeWithParent(.{ .tag = "span" }, &.{}, null, root)).isolation.?);
+    try std.testing.expectEqual(Isolation.auto, (try p.computeWithParent(.{ .tag = "b" }, &.{}, null, root)).isolation.?);
 }
