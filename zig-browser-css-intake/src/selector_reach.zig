@@ -1158,6 +1158,45 @@ const Parser = struct {
         return true;
     }
 
+    /// Required positive interaction on the exact originating ordinary
+    /// compound. Generated before/after still requires its owner. A link
+    /// test is a conjunction only, with no inference about link history.
+    fn idleAttachedState(self: *const Parser, raw: []const u8) bool {
+        if (!self.index.stock_archived_interaction_attachment or !self.focus_anchors) return false;
+        var host = std.mem.trimEnd(u8, raw, " \t\r\n\x0c");
+        for ([_][]const u8{ "::before", "::after", ":before", ":after" }) |part| {
+            if (std.ascii.endsWithIgnoreCase(host, part)) {
+                host = host[0 .. host.len - part.len];
+                break;
+            }
+        }
+        const state = if (std.ascii.endsWithIgnoreCase(host, ":focus-visible"))
+            ":focus-visible"
+        else if (self.pointer_anchors and self.index.initial_press_absent and std.ascii.endsWithIgnoreCase(host, ":active"))
+            ":active"
+        else
+            return false;
+        host = host[0 .. host.len - state.len];
+        if (std.ascii.endsWithIgnoreCase(host, ":any-link"))
+            host = host[0 .. host.len - ":any-link".len]
+        else if (std.ascii.endsWithIgnoreCase(host, ":link"))
+            host = host[0 .. host.len - ":link".len];
+        if (host.len == 0) return false;
+        var prefix: Parser = .{ .source = host, .index = self.index };
+        if (nameStart(prefix.peek()) or prefix.peek() == '-')
+            _ = prefix.ident() orelse return false;
+        while (prefix.pos < prefix.source.len) {
+            switch (prefix.peek()) {
+                '.', '#' => {
+                    prefix.pos += 1;
+                    _ = prefix.ident() orelse return false;
+                },
+                else => return false,
+            }
+        }
+        return true;
+    }
+
     fn branch(self: *Parser) ?bool {
         var compound_start = self.pos;
         var absent = self.compound() orelse return null;
@@ -1166,7 +1205,9 @@ const Parser = struct {
             const before_space = self.pos;
             self.skipSpace();
             switch (self.peek()) {
-                0, ',' => return absent or self.subject_attribute_absent or (self.focus_anchors and self.subject_focus_positive) or
+                0, ',' => return absent or self.subject_attribute_absent or
+                    self.idleAttachedState(self.source[compound_start..self.pos]) or
+                    (self.focus_anchors and self.subject_focus_positive) or
                     (self.pointer_anchors and self.focus_anchors and self.index.initial_press_absent and self.subject_anchor_press) or
                     (self.pointer_anchors and (self.subject_form_hover_positive or self.subject_anchor_hover or
                     ((single_compound or self.index.stock_archived_interaction_attachment) and
@@ -1895,4 +1936,43 @@ test "positive scrollbar thumb states never remove a possible originating class"
     live = true;
     try std.testing.expect(!definitelyAbsent(grouped, proof));
     try std.testing.expect(!definitelyAbsent(after, proof));
+}
+
+test "fresh idle ordinary linked and generated state requires the enabled witness and positive attached selector" {
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
+    };
+    const cookie: u8 = 0;
+    var index: Index = .{
+        .ctx = &cookie,
+        .contains = Oracle.present,
+        .initial_focus_absent = true,
+        .initial_pointer_outside = true,
+        .initial_press_absent = true,
+        .stock_archived_interaction_attachment = true,
+    };
+    const group = ".ordinary:focus-visible,.ordinary:hover,.ordinary:link:active";
+    const generated = ".ordinary:active:after,.ordinary:focus-visible::after,.ordinary:hover::before";
+    try std.testing.expect(definitelyAbsent(group, index));
+    try std.testing.expect(definitelyAbsent(generated, index));
+    try std.testing.expect(!definitelyAbsentWithoutFocus(group, index));
+    try std.testing.expect(!definitelyAbsentWithoutPointer(generated, index));
+    for ([_][]const u8{
+        ".ordinary:not(:active)::after",
+        ".ordinary:not(:focus-visible)::before",
+        ".ordinary:not(:hover)::after",
+        ".ordinary:active::after,.ordinary",
+        ".ordinary:link:active::part(thumb)",
+        ".ordinary:active::after.more",
+        ".ordinary:active::after:before",
+    }) |selector| try std.testing.expect(!definitelyAbsent(selector, index));
+    index.initial_press_absent = false;
+    try std.testing.expect(!definitelyAbsent(group, index));
+    try std.testing.expect(!definitelyAbsent(generated, index));
+    index.initial_press_absent = true;
+    index.stock_archived_interaction_attachment = false;
+    try std.testing.expect(!definitelyAbsent(group, index));
+    try std.testing.expect(!definitelyAbsent(generated, index));
 }

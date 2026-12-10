@@ -2289,6 +2289,10 @@ fn projectStockTouchCalloutBody(body: []u8) !usize {
 }
 
 fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProjection {
+    return projectStockInitialSheetFor(sheet, fixed_capture, false);
+}
+
+fn projectStockInitialSheetFor(sheet: []u8, fixed_capture: bool, retain_transitions: bool) !StockInitialProjection {
     if (std.ascii.findIgnoreCase(sheet, "-webkit-overflow-scrolling") == null and
         std.ascii.findIgnoreCase(sheet, "-moz-appearance") == null and
         std.ascii.findIgnoreCase(sheet, "transition") == null and std.ascii.findIgnoreCase(sheet, "user-select") == null and
@@ -2387,8 +2391,8 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
                 count.user_selection += 1;
             } else if (legacy_position) {
                 // This exact legacy spelling is not recognized by the pinned Chromium.
-            } else if ((fixed_capture and typedInitialTransition(key, value)) or
-                (std.ascii.eqlIgnoreCase(key, "transition") and initialTransitionSyntax(value)))
+            } else if (!retain_transitions and ((fixed_capture and typedInitialTransition(key, value)) or
+                (std.ascii.eqlIgnoreCase(key, "transition") and initialTransitionSyntax(value))))
             {
                 count.transitions += 1;
             } else continue;
@@ -2837,7 +2841,14 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                     if (prefs.reference_runtime == .chromium_158_linux_headless_stock and
                         prefs.body_geometry == .standards_block_fixture and parsed == null and initialFocusAbsent(prefs, source))
                     {
-                        const projection_counts = projectStockInitialSheet(part, prefs.capture_sheet_budget and loader != null and !prefs.navigation_links and !prefs.recovered_static_html) catch |err| {
+                        const fixed_capture = prefs.capture_sheet_budget and loader != null and !prefs.navigation_links and !prefs.recovered_static_html;
+                        // Preserve literal as well as variable transition
+                        // declarations for the separately admitted immutable
+                        // compiler lane rather than masking raw CSS.
+                        const retain_transitions = fixed_capture and options.scroll_y == 0 and
+                            prefs.authored_container_generation == null and !prefs.recovered_static_xhtml and
+                            if (prefs.capture_faces) |sink| sink.prepare != null and sink.complete != null else false;
+                        const projection_counts = projectStockInitialSheetFor(part, fixed_capture, retain_transitions) catch |err| {
                             trace.blocked = .{ .rule = .{ .index = 0, .offset = len }, .reason = @errorName(err) };
                             return err;
                         };
@@ -4878,8 +4889,17 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }
         if (parent == null) element.history_free_hyperlink = info.attrs.href != null;
     };
+    // In addition to authentic immutable bytes, selected profile has no
+    // previous style, script/frame mutations, pointer/focus or navigation
+    // and no scroll-linked starting state. Live @starting-style still
+    // holds during flattening. This scope grants no transition sampler.
+    const timeline_free_archive = authenticated_archive and fixed_stock_interaction and initial_keyframes and
+        candidate == null and options.scroll_y == 0 and !prefs.recovered_static_html and !prefs.recovered_static_xhtml;
     const certified_capture_profile: cascade.SourceProfile = if (authenticated_archive)
-        if (history_free_capture) .archive_history_free_certified_linked else .archive_certified_linked
+        if (timeline_free_archive)
+            (if (history_free_capture) .archive_initial_history_free_certified_linked else .archive_initial_certified_linked)
+        else
+            (if (history_free_capture) .archive_history_free_certified_linked else .archive_certified_linked)
     else if (history_free_capture)
         .history_free_certified_linked
     else
@@ -5009,6 +5029,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         try cascade.parseCompactInto(compiler_source, source_profile, sheet, proof_storage.allocator())
     else
         try cascade.parseInto(compiler_source, source_profile, sheet);
+    if (timeline_free_archive) if (receipt) |trace| {
+        trace.initial_transition_declarations += sheet.initialTransitionDeclarations();
+    };
     if (prefs.offline_images) |images| {
         if (!images.verified) return error.UnprovedBackgroundCaptureScope;
         sheet.offline_images = images.query();
@@ -12248,4 +12271,64 @@ test "authenticated class decoding preserves ampersand tokens and real class abs
     try std.testing.expect(!Presence.contains(&index, .class, "@container/main"));
     try Presence.add(alloc, &index.classes, &index.classes_unknown, "ambiguous&not-decoded", false);
     try std.testing.expect(Presence.contains(&index, .class, "@container/main"));
+}
+
+test "authenticated timeline-free archive preserves native initial paint with real transition declarations" {
+    const base = "<!doctype html><link rel=stylesheet href=/fixture.css><div></div>";
+    const Fixture = struct {
+        const target = "html,body{margin:0}div{width:32px;height:32px;background:#ff2200";
+        const input = [3][]const u8{
+            target ++ "}",
+            target ++ ";--dur:1s;transition-property:color,background-color,opacity,display,pointer-events;transition-duration:var(--missing,var(--dur));transition-timing-function:var(--ease,ease-out);transition-delay:6s}",
+            target ++ ";--dur:1s;transition-property:opacity;transition-duration:var(--dur);transition-delay:6s}@starting-style{div{opacity:.25}}",
+        };
+        fn load(raw: *anyopaque, key: []const u8, room: usize) anyerror![]const u8 {
+            const selected: *const usize = @ptrCast(@alignCast(raw));
+            if (!std.mem.eql(u8, key, "/fixture.css")) return error.UnlistedFixture;
+            if (input[selected.*].len > room) return error.StylesheetLimit;
+            return input[selected.*];
+        }
+        fn prepare(raw: *anyopaque, html: []const u8, sheets: []const []const u8) bool {
+            const selected: *const usize = @ptrCast(@alignCast(raw));
+            return std.mem.eql(u8, html, base) and sheets.len == 1 and std.mem.eql(u8, sheets[0], input[selected.*]);
+        }
+        fn enroll(_: *anyopaque, _: []const u8) bool { return false; }
+        fn complete(_: *anyopaque) bool { return true; }
+    };
+    var fixture: usize = 0;
+    const loader: StylesheetLoader = .{ .ctx = &fixture, .load = Fixture.load };
+    const prefs: Preferences = .{
+        .scroll_behavior = .static_fixed_offset,
+        .initial_pointer_outside = true,
+        .initial_focus = .fresh_scripts_off,
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .capture_sheet_budget = true,
+        .capture_faces = .{ .ctx = &fixture, .prepare = Fixture.prepare, .enroll = Fixture.enroll, .complete = Fixture.complete },
+    };
+    const control = try a.create(Frame);
+    defer a.destroy(control);
+    const retained = try a.create(Frame);
+    defer a.destroy(retained);
+    control.* = .{};
+    retained.* = .{};
+    var baseline: Certification = .{};
+    var result: Certification = .{};
+    try buildWithPreferences(a, base, body_fixture_options, prefs, loader, &baseline, control);
+    fixture = 1;
+    try buildWithPreferences(a, base, body_fixture_options, prefs, loader, &result, retained);
+    try std.testing.expectEqual(@as(usize, 4), result.initial_transition_declarations);
+    try std.testing.expectEqual(@as(usize, 0), baseline.initial_transition_declarations);
+    try std.testing.expectEqual(control.result.boxes_written, retained.result.boxes_written);
+    for (control.boxes[0..control.result.boxes_written], retained.boxes[0..retained.result.boxes_written]) |before, after| {
+        try std.testing.expectEqualDeep(before.geometry, after.geometry);
+        try std.testing.expectEqualDeep(before.background_color, after.background_color);
+    }
+    var unsafe: Certification = .{};
+    fixture = 2;
+    try std.testing.expectError(error.UnsupportedAtRule, buildWithPreferences(a, base, body_fixture_options, prefs, loader, &unsafe, retained));
+    var unauthenticated = prefs;
+    unauthenticated.capture_faces = null;
+    fixture = 1;
+    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, base, body_fixture_options, unauthenticated, loader, &unsafe, retained));
 }

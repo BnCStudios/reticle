@@ -1,0 +1,32 @@
+{
+  "initial_default": [
+    "all",
+    "0s",
+    "ease",
+    "0s",
+    "1"
+  ],
+  "initial_live_metadata": [
+    "color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events",
+    "1s",
+    "ease-out",
+    "6s",
+    "1"
+  ],
+  "initial_invalid_substitution": [
+    "color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events",
+    "0s",
+    "ease-out",
+    "6s",
+    "1"
+  ],
+  "equal_chromium_initial_pixels": 6400,
+  "active_starting_style": [
+    "color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events",
+    "1s",
+    "ease-out",
+    "6s",
+    "0.25"
+  ],
+  "active_starting_style_changed_pixels": 1024
+}

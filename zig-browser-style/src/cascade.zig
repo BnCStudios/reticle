@@ -4,6 +4,7 @@ pub const RegisteredProperties = vars.registered;
 pub const customName = vars.isName;
 pub const SpecifiedAnswer = @import("cssom_values.zig").Answer;
 const cssom_values = @import("cssom_values.zig");
+const PassiveTransition = @import("initial_passive_transition.zig");
 pub const ColorCSSOM = @import("color_cssom.zig");
 
 pub fn specifiedValue(property: []const u8, raw: []const u8) cssom_values.Answer {
@@ -804,12 +805,27 @@ const field_count = style_fields.len;
 // explicit inheritance. Source slices are owned by the immutable revision.
 const ColorPaint = struct { raw: []const u8, scheme: ColorScheme.Scheme, font_px: f64 };
 
+/// Keep authored SDR channels; the trusted glyph painter composites this
+/// alpha at paint time, not against a guessed surface.
+fn translucentForeground(value: []const u8) ParseError!Color {
+    const c = ColorCSSOM.paintSdrSample(value, .{}) orelse return error.UncertifiedComputedValue;
+    return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
+}
+
+fn translucentHslForeground(value: []const u8) ?Color {
+    if (!std.ascii.startsWithIgnoreCase(value, "hsl(") and !std.ascii.startsWithIgnoreCase(value, "hsla(")) return null;
+    const c = ColorCSSOM.paintSdrSample(value, .{}) orelse return null;
+    if (c[3] == 0 or c[3] == 255) return null;
+    return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
+}
+
 fn invisibleText(value: []const u8, ctx: ColorCSSOM.Context) ?Color {
     const c = ColorCSSOM.invisibleText(value, ctx) orelse return null;
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = 0 };
 }
 
 fn resolvePaintColor(paint: ColorPaint, current: Color) ParseError!Color {
+    if (std.ascii.eqlIgnoreCase(paint.raw, "currentcolor")) return current;
     var color_buffer: [10]u8 = undefined;
     const rgba = @as(u32, current.r) << 24 | @as(u32, current.g) << 16 | @as(u32, current.b) << 8 | @as(u32, current.a);
     const text = std.fmt.bufPrint(&color_buffer, "#{x:0>8}", .{rgba}) catch unreachable;
@@ -831,7 +847,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
 pub const BorderImageBands = @import("border_image_bands.zig");
 pub const BorderImageSource = union(enum) { none, bands: BorderImageBands.Recipe };
 pub const BorderImageSlice = union(enum) { percent100, number: u32 };
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, stock_foreground: Color, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, border_image_reset: []const u8, background_reset, background_attachment_default, repeating_background: []const u8, conic_background: []const u8, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -892,6 +908,7 @@ fn initialLogicalEdge(comptime field: []const u8) @typeInfo(@FieldType(Style, fi
 const Declarations = struct {
     edge_sequence: [edge_fields.len]u16 = @splat(0),
     source_declaration: u16 = 0,
+    initial_transition_count: u8 = 0,
     borders: BorderCascade = .{},
     style: Style = .{},
     important: [field_count]bool = @splat(false),
@@ -978,7 +995,7 @@ pub fn checkInline(raw: []const u8) ParseError!void {
 
 pub fn checkArchiveInline(raw: []const u8) ParseError!void {
     var custom: [max_declarations]vars.Input = undefined;
-    _ = try parseDeclarationsWithStorage(raw, &custom, false, max_compact_ordinary_declarations, false);
+    _ = try parseDeclarationsWithStorage(raw, &custom, false, max_compact_ordinary_declarations, false, false);
 }
 
 /// A stage owner provides a verdict at the compiled source ordinal for
@@ -1029,6 +1046,12 @@ pub const Program = struct {
     parts: [max_program_parts]Compound = undefined,
     parts_count: usize = 0,
     captured: ?CapturedStore = null,
+
+    pub fn initialTransitionDeclarations(self: *const Program) usize {
+        var count: usize = 0;
+        for (self.ruleView()[0..self.count]) |rule| count += rule.declarations.initial_transition_count;
+        return count;
+    }
 
     fn ruleView(self: *const Program) []const Rule {
         return if (self.captured) |store| store.rules else &self.rules;
@@ -1176,7 +1199,7 @@ pub const Program = struct {
             if (raw.len > max_source) return error.SourceLimit;
             var fixed_custom: [max_declarations]vars.Input = undefined;
             const declarations = if (element.archive_attribute_budget)
-                try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false)
+                try parseDeclarationsWithStorage(raw, &fixed_custom, false, max_compact_ordinary_declarations, false, false)
             else
                 try parseDeclarations(raw);
             return self.computeTargetWithScratch(null, element, ancestors, &declarations, parent, allocator, scratch_allocator, frontier, only_display);
@@ -3953,6 +3976,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime !std.mem.eql(u8, field, "color_scheme")) unreachable;
         return try chooseScheme(deferred.scheme, scheme_options);
     }
+    if (deferred == .stock_foreground) {
+        if (comptime !std.mem.eql(u8, field, "color")) unreachable;
+        if (!bases.stock_legacy_rgba_foreground) return error.UnsupportedAlphaColor;
+        return deferred.stock_foreground;
+    }
     if (deferred == .paint_color) {
         if (comptime !std.mem.eql(u8, field, "color")) unreachable;
         const palette = used_scheme orelse scheme_options.browser_default;
@@ -4161,6 +4189,10 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
     }
     if (comptime @typeInfo(@FieldType(Style, field)).optional.child == Color) {
         if (comptime std.mem.eql(u8, field, "color")) {
+            if (translucentHslForeground(value)) |color| {
+                if (!bases.stock_legacy_rgba_foreground) return error.UnsupportedAlphaColor;
+                return color;
+            }
             if (ColorCSSOM.isPaintFunction(value)) switch (ColorCSSOM.specified(value)) {
                 .valid => {
                     const palette = used_scheme orelse scheme_options.browser_default;
@@ -4180,8 +4212,7 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
                 try parseLonghand(field, value)
             else if (comptime std.mem.eql(u8, field, "color")) rgb_text: {
                 if (!bases.stock_legacy_rgba_foreground) return error.UnsupportedAlphaColor;
-                const c = ColorCSSOM.paintSolidBackground(value, .{}) orelse return error.UncertifiedComputedValue;
-                break :rgb_text .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
+                break :rgb_text try translucentForeground(value);
             } else error.UnsupportedAlphaColor,
             .unsupported => error.UncertifiedComputedValue,
             .invalid => blk: {
@@ -4850,7 +4881,7 @@ fn putOutline(decs: *Declarations, value: []const u8, important: bool) ParseErro
 }
 
 fn parseDeclarations(body: []const u8) ParseError!Declarations {
-    return parseDeclarationsWithStorage(body, null, false, max_compact_ordinary_declarations, false);
+    return parseDeclarationsWithStorage(body, null, false, max_compact_ordinary_declarations, false, false);
 }
 
 fn containerLength(raw: []const u8) ?ContainerLength {
@@ -4986,7 +5017,7 @@ noinline fn sampleInitialAnimation(raw: []const u8, sampler: InitialKeyframeSamp
     return sampler.transform(sampler.ctx, name);
 }
 
-fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool) ParseError!Declarations {
+fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool) ParseError!Declarations {
     @setEvalBranchQuota(16000);
     var declarations: Declarations = .{};
     var entries: DeclarationEntries = .{ .rest = body };
@@ -5063,8 +5094,31 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             _ = try parseLonghand("object_fit", value);
             continue;
         }
+        if (first_frame_transitions) {
+            if (PassiveTransition.property(name)) |transition| {
+                if (declarations.initial_transition_count == 16) return error.DeclarationLimit;
+                if (!PassiveTransition.provesSyntax(transition, value)) return error.UnsupportedValue;
+                declarations.initial_transition_count += 1;
+                continue;
+            }
+        }
         if (!deferred and try definitelyInvalidBoxSize(name, value)) continue;
         const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
+        if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "color")) {
+            if (translucentHslForeground(value)) |color| {
+                declarations.putDeferred("color", comptime fieldIndex("color"), .{ .stock_foreground = color }, important);
+                continue;
+            }
+            if (@import("rgb.zig").analyze(value)) |ink| {
+                // Already-proven invisible colors retain their legacy parser
+                // path. Only new nonopaque foregrounds need the stock proof.
+                if (ink == .translucent and invisibleText(value, .{}) == null) {
+                    const color = try translucentForeground(value);
+                    declarations.putDeferred("color", comptime fieldIndex("color"), .{ .stock_foreground = color }, important);
+                    continue;
+                }
+            }
+        }
         if (standard_adjust and !deferred and std.ascii.eqlIgnoreCase(name, "box-shadow") and
             !inherits and !std.ascii.eqlIgnoreCase(value, "initial") and !std.ascii.eqlIgnoreCase(value, "unset"))
         {
@@ -5535,10 +5589,10 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
 }
 
 fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!Declarations {
-    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations, false);
+    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations, false, false);
 }
 
-fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize, standard_adjust: bool) (ParseError || error{OutOfMemory})!Declarations {
+fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool) (ParseError || error{OutOfMemory})!Declarations {
     var entries: DeclarationEntries = .{ .rest = body };
     var custom_count: usize = 0;
     var ordinary_count: usize = 0;
@@ -5558,7 +5612,7 @@ fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, conta
     }
     const storage = try arena.alloc(vars.Input, custom_count);
     errdefer arena.free(storage);
-    return parseDeclarationsWithStorage(body, storage, containers, ordinary_limit, standard_adjust);
+    return parseDeclarationsWithStorage(body, storage, containers, ordinary_limit, standard_adjust, first_frame_transitions);
 }
 
 fn betweenRules(source: []const u8) ParseError![]const u8 {
@@ -5742,15 +5796,20 @@ pub const SourceProfile = enum {
     history_free_certified_linked,
     archive_certified_linked,
     archive_history_free_certified_linked,
+    archive_initial_certified_linked,
+    archive_initial_history_free_certified_linked,
 
     pub fn certifiedLinked(profile: SourceProfile) bool {
         return profile == .certified_linked or profile == .history_free_certified_linked or profile.archiveEscapes();
     }
     fn historyFree(profile: SourceProfile) bool {
-        return profile == .history_free_certified_linked or profile == .archive_history_free_certified_linked;
+        return profile == .history_free_certified_linked or profile == .archive_history_free_certified_linked or profile == .archive_initial_history_free_certified_linked;
     }
     pub fn archiveEscapes(profile: SourceProfile) bool {
-        return profile == .archive_certified_linked or profile == .archive_history_free_certified_linked;
+        return profile == .archive_certified_linked or profile == .archive_history_free_certified_linked or profile.isTimelineFreeArchive();
+    }
+    fn isTimelineFreeArchive(profile: SourceProfile) bool {
+        return profile == .archive_initial_certified_linked or profile == .archive_initial_history_free_certified_linked;
     }
 };
 
@@ -5823,8 +5882,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         const body = rest[open + 1 .. close];
         const containers = profile == .container_inline;
         const ordinary_limit: usize = if (profile.certifiedLinked()) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
-        const declarations = parseDeclarationsWithStorage(body, null, containers, ordinary_limit, profile.certifiedLinked()) catch |err| switch (err) {
-            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked()) else return err,
+        const declarations = parseDeclarationsWithStorage(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive()) catch |err| switch (err) {
+            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive()) else return err,
             else => return err,
         };
         var selected_layer: ?u5 = null;
@@ -8411,4 +8470,15 @@ test "font variant numeric and the later low-level override are independently in
     const enabled = (try FontFeatures.parse("'cv02' on, 'tnum' off, 'tnum' on")).withTabular(true);
     try std.testing.expectEqualSlices([4]u8, &.{ "cv02".*, "tnum".* }, enabled.write(&slots));
     try std.testing.expectError(error.UnsupportedValue, parse("p{font-variant-numeric:oldstyle-nums}"));
+}
+
+test "closed archive-only initial transition bindings preserve ordinary declarations" {
+    const source = "p{--dur:250ms;transition-property:color,display,--line;transition-duration:var(--dur,var(--fallback));transition-timing-function:var(--ease,linear);opacity:.25}";
+    const compiled = try std.testing.allocator.create(Program);
+    defer std.testing.allocator.destroy(compiled);
+    try parseInto(source, .archive_initial_certified_linked, compiled);
+    try std.testing.expectEqual(@as(u8, 3), compiled.ruleView()[0].declarations.initial_transition_count);
+    try std.testing.expectEqual(@as(?f64, 0.25), (try compiled.compute(.{ .tag = "p" })).opacity);
+    try std.testing.expectError(error.UnsupportedProperty, parseInto(source, .archive_certified_linked, compiled));
+    try std.testing.expectError(error.UnsupportedValue, parseInto("p{transition-duration:var(--dur,env(foo))}", .archive_initial_certified_linked, compiled));
 }
