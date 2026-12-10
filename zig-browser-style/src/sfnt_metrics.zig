@@ -10,6 +10,7 @@ pub const Font = struct {
     descent: i16,
     line_gap: i16,
     x_height: ?u16 = null,
+    cap_height: ?u16 = null,
     glyph_count: u16,
     metric_count: u16,
     hmtx: []const u8,
@@ -63,6 +64,10 @@ pub const Font = struct {
             .line_gap = @bitCast(read16(hhea, 8)),
             .x_height = if (found[5]) |os2| if (os2.len >= 88 and read16(os2, 0) >= 2) x: {
                 const metric: i16 = @bitCast(read16(os2, 86));
+                break :x if (metric > 0) @intCast(metric) else null;
+            } else null else null,
+            .cap_height = if (found[5]) |os2| if (os2.len >= 90 and read16(os2, 0) >= 2) x: {
+                const metric: i16 = @bitCast(read16(os2, 88));
                 break :x if (metric > 0) @intCast(metric) else null;
             } else null else null,
             .glyph_count = glyphs,

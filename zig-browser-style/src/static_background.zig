@@ -7,12 +7,14 @@ pub const MissingStatus = enum { not_found, gone };
 pub const OfflineImages = struct {
     ctx: *const anyopaque,
     read: *const fn (*const anyopaque, []const u8) ?MissingStatus,
+    svg: ?*const fn (*const anyopaque, []const u8) ?[]const u8 = null,
 };
 pub const HardStop = enum { color_toward_top_left, color_toward_top_right };
 pub const Decl = struct {
     raw: []const u8,
     external_root: ?[]const u8 = null,
     unavailable: ?MissingStatus = null,
+    hosted_svg: ?[]const u8 = null,
     hard_stops: ?[2]HardStop = null,
 };
 pub const ws = " \r\n\t\x0c";

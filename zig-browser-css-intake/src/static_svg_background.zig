@@ -1,4 +1,4 @@
-//! Closed, single-path SVG data images and their CSS background geometry.
+//! Closed SVG data/hosted images and their CSS background geometry.
 const std = @import("std");
 const cascade = @import("cascade");
 const svg = @import("svg_symbols.zig");
@@ -90,7 +90,12 @@ fn decode(encoded: []const u8, out: []u8) Error![]const u8 {
     return out[0..used];
 }
 
-const Intrinsic = struct { picture: svg.Picture, width: f64, height: f64 };
+const Intrinsic = struct {
+    picture: svg.Picture,
+    width: f64,
+    height: f64,
+    dimensions_present: bool = true,
+};
 fn dimension(raw: []const u8) Error!f64 {
     const n = std.fmt.parseFloat(f64, B.trim(raw)) catch return error.UnsupportedBackgroundSvg;
     if (!std.math.isFinite(n) or n <= 0 or n > 1024) return error.UnsupportedBackgroundSvg;
@@ -113,6 +118,77 @@ fn readSvg(encoded: []const u8, scratch: []u8) !Intrinsic {
     picture.paths[0] = .{ .data = data, .rule = .nonzero, .paint = paint.rgb };
     picture.count = 1;
     return .{ .picture = picture, .width = width, .height = height };
+}
+
+pub const ExpectedDimensions = struct { width: f64, height: f64 };
+
+/// Parse already authenticated raw bytes. Deliberately excludes external
+/// references, styles/scripts, transforms, strokes, groups, masks and clips.
+/// Namespace, explicit attributes and a finite path grammar are all checked.
+fn readHostedSvg(bytes: []const u8, expected: ?ExpectedDimensions) !Intrinsic {
+    if (bytes.len == 0 or bytes.len > 8192) return error.UnsupportedBackgroundSvg;
+    for (bytes) |c| if ((c < 0x20 and !isSpace(c)) or c > 0x7e) return error.UnsupportedBackgroundSvg;
+    var raw = bytes;
+    const host = try readTag(&raw, "svg");
+    if (host.self_closing or !std.mem.eql(u8, host.attr("xmlns") orelse "", "http://www.w3.org/2000/svg"))
+        return error.UnsupportedBackgroundSvg;
+    for (host.attrs[0..host.len]) |attr| {
+        const allowed = for ([_][]const u8{ "xmlns", "viewBox", "width", "height", "fill" }) |name| {
+            if (std.mem.eql(u8, attr.name, name)) break true;
+        } else false;
+        if (!allowed) return error.UnsupportedBackgroundSvg;
+    }
+    const vb = try svg.viewBox(host.attr("viewBox") orelse return error.UnsupportedBackgroundSvg);
+    const w = host.attr("width");
+    const h = host.attr("height");
+    if ((w == null) != (h == null)) return error.UnsupportedBackgroundSvg;
+    const width = if (w) |v| try dimension(v) else vb.width;
+    const height = if (h) |v| try dimension(v) else vb.height;
+    if (expected) |wanted| {
+        if (w == null or width != wanted.width or height != wanted.height) return error.UnsupportedBackgroundSvg;
+    }
+    const default_paint: svg.Paint = if (host.attr("fill")) |paint|
+        try svg.optionalPaint(paint)
+    else
+        .{ .rgb = .{ .r = 0, .g = 0, .b = 0 } };
+    if (default_paint == .current_color) return error.UnsupportedBackgroundSvg;
+    var picture: svg.Picture = .{ .view_box = vb };
+    var paths_seen: usize = 0;
+    while (!std.mem.eql(u8, B.trim(raw), "</svg>")) {
+        if (paths_seen == picture.paths.len) return error.UnsupportedBackgroundSvg;
+        paths_seen += 1;
+        const path = try readTag(&raw, "path");
+        if (!path.self_closing) {
+            raw = B.trim(raw);
+            if (!std.mem.startsWith(u8, raw, "</path>")) return error.UnsupportedBackgroundSvg;
+            raw = raw["</path>".len..];
+        }
+        for (path.attrs[0..path.len]) |attr| {
+            if (!std.mem.eql(u8, attr.name, "d") and !std.mem.eql(u8, attr.name, "fill") and
+                !std.mem.eql(u8, attr.name, "fill-rule"))
+                return error.UnsupportedBackgroundSvg;
+        }
+        const data = path.attr("d") orelse return error.UnsupportedBackgroundSvg;
+        try svg.validatePath(data);
+        const paint = if (path.attr("fill")) |v| try svg.optionalPaint(v) else default_paint;
+        const rule: svg.Rule = if (path.attr("fill-rule")) |v| rule: {
+            if (std.mem.eql(u8, v, "nonzero")) break :rule .nonzero;
+            if (std.mem.eql(u8, v, "evenodd")) break :rule .evenodd;
+            return error.UnsupportedBackgroundSvg;
+        } else .nonzero;
+        if (paint == .none) continue;
+        if (paint != .rgb) return error.UnsupportedBackgroundSvg;
+        picture.paths[picture.count] = .{ .data = data, .rule = rule, .paint = paint.rgb };
+        picture.count += 1;
+    }
+    if (picture.count == 0) return error.UnsupportedBackgroundSvg;
+    return .{ .picture = picture, .width = width, .height = height, .dimensions_present = w != null };
+}
+
+/// This boundary does not fetch or authenticate. The caller supplies an
+/// available, type-checked, source/route/SHA-bound body from the host.
+pub fn realizeHosted(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, bytes: []const u8, expected: ?ExpectedDimensions) !Result {
+    return realizeIntrinsic(style, box, border, em, rem, try readHostedSvg(bytes, expected), null);
 }
 
 fn offset(raw: []const u8, extent: f64, em: f64, rem: f64) Error!f64 {
@@ -253,9 +329,13 @@ pub fn realize(style: cascade.Style, box: layout.Box, border: layout.Insets, em:
     if (image.hard_stops) |stops| return placeDiagonal(style, stops, box, border, em, rem, color, scratch);
     const source = (try B.source(image.raw)) orelse return null;
     const art = try readSvg(source.svg_data, scratch);
+    return try realizeIntrinsic(style, box, border, em, rem, art, source.bottom);
+}
+
+fn realizeIntrinsic(style: cascade.Style, box: layout.Box, border: layout.Insets, em: f64, rem: f64, art: Intrinsic, bottom: ?[4]u8) !Result {
     const repeat = if (style.background_repeat) |r| r.raw else "repeat";
     if (!std.ascii.eqlIgnoreCase(try B.first(repeat), "no-repeat")) return error.UnsupportedBackgroundSvg;
-    if (source.bottom != null) {
+    if (bottom != null) {
         const last = (try B.last(repeat, 2)) orelse return error.UnsupportedBackgroundSvg;
         if (!std.ascii.eqlIgnoreCase(last, "repeat")) return error.UnsupportedBackgroundSvg;
     }
@@ -273,10 +353,13 @@ pub fn realize(style: cascade.Style, box: layout.Box, border: layout.Insets, em:
     if (lens.next() != null) return error.UnsupportedBackgroundSvg;
     const width = if (std.ascii.eqlIgnoreCase(w, "auto")) null else try offset(w, area_width, em, rem);
     const height = if (std.ascii.eqlIgnoreCase(h, "auto")) null else try offset(h, area_height, em, rem);
+    // A viewBox without intrinsic dimensions gives only an aspect ratio,
+    // never a natural size. An authored CSS dimension supplies the basis.
+    if (!art.dimensions_present and width == null and height == null) return error.UnsupportedBackgroundSvg;
     const used_w = width orelse if (height) |a| a * art.width / art.height else art.width;
     const used_h = height orelse if (width) |a| a * art.height / art.width else art.height;
     if (area_width <= 0 or area_height <= 0 or used_w <= 0 or used_h <= 0) return error.UnsupportedBackgroundSvg;
-    if (source.bottom != null) if (try B.last(sizing, 2)) |second| {
+    if (bottom != null) if (try B.last(sizing, 2)) |second| {
         // With repeat/repeat an opaque solid-gradient image fills the
         // border-area clip. Accept only positive second image sizes.
         var second_terms = std.mem.tokenizeAny(u8, second, B.ws);
@@ -301,7 +384,7 @@ pub fn realize(style: cascade.Style, box: layout.Box, border: layout.Insets, em:
         const interior_y = image_y >= @max(c[0].y, c[1].y) and image_y + used_h <= bh - @max(c[2].y, c[3].y);
         if (!interior_x and !interior_y) return error.UnsupportedBackgroundSvg;
     }
-    const b = if (source.bottom) |c| cascade.Color{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] } else null;
+    const b = if (bottom) |c| cascade.Color{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] } else null;
     return .{ .picture = art.picture, .rect = .{
         .x = box.rect.x + border.left + try requireInt(x),
         .y = v.y_64 / 64 + border.top + try requireInt(y),

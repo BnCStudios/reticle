@@ -763,6 +763,7 @@ pub const FontSet = struct {
             .descent_64 = fixed(desc),
             .normal_line_height = @intFromFloat(@ceil(asc + desc + leading)),
             .x_height_64 = if (font.x_height) |metric| fixed(@as(f64, @floatFromInt(metric)) * scale) else null,
+            .cap_height_64 = if (font.cap_height) |metric| @intFromFloat(@floor(@as(f64, @floatFromInt(metric)) * scale * 64)) else null,
             .advances_64 = @splat(0),
         };
         if (id == ahem_face_id) {

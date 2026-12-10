@@ -7,11 +7,19 @@ const Sha = std.crypto.hash.sha2.Sha256;
 
 pub const rootResourcePath = bg.rootResourcePath;
 pub const Status = bg.MissingStatus;
-pub const Route = struct { path: []const u8, status: ?Status = null };
+pub const max_svg_bytes = 8192;
+pub const SvgPin = struct { sha256: [32]u8, size: usize };
+pub const Route = struct {
+    path: []const u8,
+    svg: ?SvgPin = null,
+    status: ?Status = null,
+    bytes: ?[]const u8 = null,
+};
 pub const max_routes = 32;
 pub const Witness = struct {
     ctx: *anyopaque,
     observe: *const fn (*anyopaque, []const u8) anyerror!Status,
+    observe_svg: ?*const fn (*anyopaque, []const u8, usize) anyerror![]const u8 = null,
 };
 
 pub const Transcript = struct {
@@ -49,18 +57,36 @@ pub const Capture = struct {
 
     pub fn prepare(self: *Capture, actual: [32]u8) !void {
         self.verified = false;
-        for (self.routes) |*row| row.status = null;
+        for (self.routes) |*row| {
+            row.status = null;
+            row.bytes = null;
+        }
         if (!std.mem.eql(u8, &self.expected, &actual) or
             self.routes.len == 0 or self.routes.len > max_routes)
             return error.UnprovedBackgroundCaptureSource;
-        var statuses: [max_routes]Status = undefined;
+        const Outcome = union(enum) { missing: Status, svg: []const u8 };
+        var outcomes: [max_routes]Outcome = undefined;
         for (self.routes, 0..) |row, i| {
             if (!bg.rootResourcePath(row.path)) return error.UnprovedBackgroundImageRoute;
+            if (row.svg) |pin| if (pin.size == 0 or pin.size > max_svg_bytes or self.witness.observe_svg == null)
+                return error.UnprovedBackgroundImageRoute;
             for (self.routes[0..i]) |previous| if (std.mem.eql(u8, previous.path, row.path))
                 return error.UnprovedBackgroundImageRoute;
         }
-        for (self.routes, 0..) |row, i| statuses[i] = try self.witness.observe(self.witness.ctx, row.path);
-        for (self.routes, statuses[0..self.routes.len]) |*row, status| row.status = status;
+        for (self.routes, 0..) |row, i| {
+            outcomes[i] = if (row.svg) |pin| pinned: {
+                const bytes = try self.witness.observe_svg.?(self.witness.ctx, row.path, pin.size);
+                if (bytes.len != pin.size) return error.UnprovedBackgroundImageOutcome;
+                var actual_sha: [32]u8 = undefined;
+                Sha.hash(bytes, &actual_sha, .{});
+                if (!std.mem.eql(u8, &actual_sha, &pin.sha256)) return error.UnprovedBackgroundImageDigest;
+                break :pinned .{ .svg = bytes };
+            } else .{ .missing = try self.witness.observe(self.witness.ctx, row.path) };
+        }
+        for (self.routes, outcomes[0..self.routes.len]) |*row, outcome| switch (outcome) {
+            .missing => |status| row.status = status,
+            .svg => |bytes| row.bytes = bytes,
+        };
         self.verified = true;
     }
 
@@ -71,6 +97,13 @@ pub const Capture = struct {
         return null;
     }
 
+    fn readSvg(raw: *const anyopaque, path: []const u8) ?[]const u8 {
+        const self: *const Capture = @ptrCast(@alignCast(raw));
+        if (!self.verified) return null;
+        for (self.routes) |row| if (std.mem.eql(u8, path, row.path)) return row.bytes;
+        return null;
+    }
+
     pub fn receiptDigest(self: *const Capture) [32]u8 {
         std.debug.assert(self.verified);
         var digest: Transcript = .{ .digest = Sha.init(.{}) };
@@ -78,12 +111,15 @@ pub const Capture = struct {
         digest.append(&self.expected);
         for (self.routes) |row| {
             digest.append(row.path);
-            digest.append(&.{@intFromEnum(row.status.?)});
+            if (row.svg) |pin| {
+                digest.append("200/image/svg+xml");
+                digest.append(&pin.sha256);
+            } else digest.append(&.{@intFromEnum(row.status.?)});
         }
         return digest.finish();
     }
 
     pub fn query(self: *const Capture) bg.OfflineImages {
-        return .{ .ctx = self, .read = read };
+        return .{ .ctx = self, .read = read, .svg = readSvg };
     }
 };

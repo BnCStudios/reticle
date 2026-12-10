@@ -228,6 +228,15 @@ pub fn projectLayeredWithOffsets(allocator: std.mem.Allocator, scratch_backing: 
                 }
             }
         }
+        if (css_profile.archiveEscapes()) {
+            var decoded: [cascade.max_archive_class_proof_bytes]u8 = undefined;
+            if (cascade.archiveRequiredWhereClass(selector, &decoded)) |class| {
+                if (!index.contains(index.ctx, .class, class)) {
+                    recordAbsent(receipt, trace, selector, index, false, false);
+                    continue;
+                }
+            }
+        }
         if (!escaped and css_profile.archiveEscapes() and index.initial_pointer_outside and cascade.archivePositiveHover(selector)) {
             receipt.rules_proven_absent += 1;
             receipt.rules_requiring_initial_pointer_absence += 1;

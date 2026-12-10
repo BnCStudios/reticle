@@ -352,6 +352,70 @@ pub fn observeMissingImage(io: std.Io, port: u16, path: []const u8) !MissingImag
     };
 }
 
+/// Fetch only one host-enrolled available SVG from the same loopback
+/// endpoint. Mime, fixed length and no transfer coding are checked before
+/// streaming; the owner still must authenticate the entire returned body.
+pub fn observeAvailableSvg(io: std.Io, port: u16, path: []const u8, body: []u8) ![]const u8 {
+    if (port < 1024 or !validDocumentPath(path) or path.len < 2 or path[path.len - 1] == '/' or body.len == 0 or body.len > 8192)
+        return error.UnprovedBackgroundImageRoute;
+    var host_buf: [21]u8 = undefined;
+    const host = try std.fmt.bufPrint(&host_buf, "127.0.0.1:{d}", .{port});
+    var request_scratch: [1024]u8 = undefined;
+    var header_scratch: [wire.header_bytes_max]u8 = undefined;
+    var sink: SvgSink = .{ .writer = .fixed(body), .size = body.len };
+    const response = try client.requestHttp1(
+        io,
+        .{ .ip_v4 = .{ 127, 0, 0, 1 }, .port = port },
+        .{
+            .method = .GET,
+            .path = path,
+            .host = host,
+            .headers = &.{ .{ .name = "Accept", .value = "image/svg+xml" } },
+            .ssrf_policy = .{ .allow_loopback = true },
+            .enforce_ssrf = true,
+            .read_timeout_ms = operation_ms,
+            .write_timeout_ms = operation_ms,
+            .total_timeout_ms = total_ms,
+            .idle_timeout_ms = idle_ms,
+            .max_body_bytes = body.len,
+            .keep_alive = false,
+            .response_sink = .{ .ctx = &sink, .selectWriter = SvgSink.select },
+        },
+        &request_scratch,
+        &header_scratch,
+    );
+    if (response.status != 200 or response.streamed_bytes != body.len or sink.writer.buffered().len != body.len)
+        return error.UnprovedBackgroundImageOutcome;
+    return sink.writer.buffered();
+}
+
+const SvgSink = struct {
+    writer: std.Io.Writer,
+    size: usize,
+
+    fn select(ctx: *anyopaque, head: *const client.ResponseHead) anyerror!*std.Io.Writer {
+        const self: *SvgSink = @ptrCast(@alignCast(ctx));
+        if (head.status != 200 or head.parsed.content_length != self.size) return error.UnprovedBackgroundImageOutcome;
+        var content_type = false;
+        var content_length = false;
+        for (head.parsed.headers[0..head.parsed.header_count]) |header| {
+            if (std.ascii.eqlIgnoreCase(header.name, "Content-Type")) {
+                if (content_type or !std.ascii.eqlIgnoreCase(std.mem.trim(u8, header.value, " \t"), "image/svg+xml"))
+                    return error.UnprovedBackgroundImageMediaType;
+                content_type = true;
+            } else if (std.ascii.eqlIgnoreCase(header.name, "Content-Length")) {
+                if (content_length) return error.UnprovedBackgroundImageOutcome;
+                content_length = true;
+            } else if (std.ascii.eqlIgnoreCase(header.name, "Content-Encoding") or
+                std.ascii.eqlIgnoreCase(header.name, "Transfer-Encoding") or std.ascii.eqlIgnoreCase(header.name, "Content-Range"))
+                return error.UnprovedBackgroundImageOutcome;
+        }
+        if (!content_type) return error.UnprovedBackgroundImageMediaType;
+        if (!content_length) return error.UnprovedBackgroundImageOutcome;
+        return &self.writer;
+    }
+};
+
 fn fetchBounded(io: std.Io, port: u16, path: []const u8, kind: Kind, capture_public_cors: bool, body: []u8) ![]const u8 {
     return fetchResponse(io, port, path, kind, capture_public_cors, body, null);
 }

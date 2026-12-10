@@ -5,6 +5,7 @@ pub const floats = @import("float_flow.zig");
 pub const multicol = @import("multicol_flow.zig");
 pub const grid = @import("grid_tracks.zig");
 const subgrid_scene = @import("grid_subgrid_scene.zig");
+pub const GridItemAlignment = enum { stretch, start, center };
 pub const GridTemplate = struct {
     pub const Repeat = struct { start: usize, len: usize, collapse: bool = false };
     columns: []const grid.Track,
@@ -23,6 +24,8 @@ pub const GridTemplate = struct {
     align_columns: grid.Alignment = .start,
     align_rows: grid.Alignment = .start,
     justify_items_at_start: bool = false,
+    justify_items_at_center: bool = false,
+    align_items_at_center: bool = false,
     allow_visible_overflow: bool = false,
 };
 const flex_rows = @import("flex_row.zig");
@@ -186,6 +189,7 @@ pub const FaceMetrics = struct {
     descent_64: u32,
     normal_line_height: u32,
     x_height_64: ?u32 = null,
+    cap_height_64: ?u32 = null,
     /// Provider-attested ink confinement to each advance/ascent/descent cell.
     tight_cell_ink: bool = false,
     /// Distinct from Ahem: the trusted outline fits the natural cell.
@@ -241,12 +245,32 @@ pub const FaceMetrics = struct {
 };
 
 pub const Align = enum { left, center, right, justify };
+pub const TextBoxTrim = struct {
+    start: bool,
+    end: bool,
+    cap_start: bool,
+    alphabetic_end: bool,
+
+    pub fn extents(self: TextBoxTrim, face: FaceMetrics, line_height: u32) ?[2]i64 {
+        const ascent = @divFloor(@as(i64, face.ascent_64) + subpixels_per_px / 2, subpixels_per_px) * subpixels_per_px;
+        const descent = @divFloor(@as(i64, face.descent_64) + subpixels_per_px / 2, subpixels_per_px) * subpixels_per_px;
+        const leading = @as(i64, line_height) - ascent - descent;
+        const untrimmed = ascent + @divFloor(leading, 2);
+        const cap = if (self.start and self.cap_start) face.cap_height_64 orelse return null else ascent;
+        if (cap <= 0 or cap > max_metric * subpixels_per_px) return null;
+        const above = if (self.start) cap else untrimmed;
+        const below = if (self.end) (if (self.alphabetic_end) @as(i64, 0) else descent) else @as(i64, line_height) - untrimmed;
+        if (above + below <= 0 or above + below > max_metric * subpixels_per_px) return null;
+        return .{ above, below };
+    }
+};
 
 pub const TextMetrics = struct {
     face: FaceMetrics,
     font_px: f64,
     line_height: u32,
     line_height_64: ?u32 = null,
+    trim: ?TextBoxTrim = null,
     alignment: Align = .left,
     /// A paragraph's final line and the line before a forced break.
     /// Null means auto: inherit text-align except justify, which becomes left.
@@ -259,7 +283,8 @@ pub const TextMetrics = struct {
             self.face.normal_line_height > 0 and self.face.normal_line_height <= max_metric and
             self.face.ascent_64 <= max_metric * subpixels_per_px and
             self.face.descent_64 <= max_metric * subpixels_per_px and
-            self.face.ascent_64 + self.face.descent_64 != 0;
+            self.face.ascent_64 + self.face.descent_64 != 0 and
+            (if (self.trim) |t| t.extents(self.face, self.advanceY()) != null else true);
     }
 
     pub fn advanceY(self: *const TextMetrics) u32 {
@@ -415,6 +440,8 @@ pub const Block = struct {
     grid_template: ?GridTemplate = null,
     grid_item: ?grid.Item = null,
     grid_owner: ?usize = null,
+    grid_inline_self: ?GridItemAlignment = null,
+    grid_block_self: ?GridItemAlignment = null,
     columns: ?multicol.Columns = null,
     floating: ?floats.Side = null,
     flow_root: bool = false,
@@ -534,6 +561,10 @@ const LineExtent = struct {
 fn spanExtent(block: Block, span: Span, opt: Options) LineExtent {
     const font = block.font orelse return .{ .above = 0, .below = lineHeight64(block, opt) };
     var extent = LineExtent.fontExtent(font);
+    if (font.trim) |trimmed| if (span.start == 0 and span.end == block.text.len) {
+        const e = trimmed.extents(font.face, font.advanceY()).?;
+        extent = .{ .above = e[0], .below = e[1] };
+    };
     for (block.inline_metric_runs) |run| {
         if (run.start >= span.end) break;
         if (span.start >= run.end or span.start == span.end) continue;
@@ -999,7 +1030,8 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
             block.margin.left != 0 or block.margin.right != 0 or block.margin.top != 0 or block.margin.bottom != 0 or
             block.auto_margin.left or block.auto_margin.right or block.percent_margin.left != 0 or
             block.percent_margin.right != 0 or (i != 0 and block.content_width != null) or block.rtl_containing or
-            block.inline_grid_line != null or block.fit_auto_scroll or block.flex_overflow != .visible)
+            block.inline_grid_line != null or block.fit_auto_scroll or block.flex_overflow != .visible or
+            block.grid_inline_self != null or block.grid_block_self != null)
             return error.UnsupportedGridScope;
         if (block.id == 0 or block.disabled or
             (block.content_height orelse 0) > max_document_height) return error.InvalidNode;
@@ -1031,7 +1063,7 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: *[ma
                 template.column_gap > max_viewport_axis or template.row_gap > max_viewport_axis or
                 (template.subgrid_column_gap orelse 0) > max_viewport_axis or template.auto_columns.len != 0 or template.auto_rows.len != 0 or template.mode != .row_sparse or
                 template.align_columns != .start or template.align_rows != .start or
-                template.justify_items_at_start)
+                (template.justify_items_at_start or template.justify_items_at_center or template.align_items_at_center))
                 return error.UnsupportedGridScope;
             break :upper .{ .container = .{
                 .columns = if (template.subgrid_columns) .subgrid else .{ .independent = template.columns },
@@ -2670,8 +2702,35 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
         if (block.flow_parent != null and (block.margin.bottom < 0 or
             (block.margin.top < 0 and !block.allow_nested_leading_margin)))
             return error.UnsupportedNestedFlow;
+        const parent_grid_template = if (grid_area != null) blocks[container.?].grid_template else null;
+        const grid_inline: GridItemAlignment = if (parent_grid_template) |template|
+            block.grid_inline_self orelse (if (template.justify_items_at_center) .center else if (template.justify_items_at_start) .start else .stretch)
+        else
+            .stretch;
+        const grid_block: GridItemAlignment = if (parent_grid_template) |template|
+            block.grid_block_self orelse (if (template.align_items_at_center) .center else .stretch)
+        else
+            .stretch;
+        const grid_item_inline_center = grid_inline == .center;
+        const grid_item_block_center = grid_block == .center;
+        if (grid_item_inline_center or grid_item_block_center) {
+            // Own the centered item's size before anchoring either axis.
+            // Inline normal-flow text needs a separate precise fit-content
+            // proof before a passive paint leaf may use this path.
+            if (block.kind != .text or block.text.len != 0 or block.rtl_containing or
+                block.fractional_width != null or block.intrinsic_width != null or block.aspect_ratio != null or
+                block.min_width != null or block.max_width != null or block.stretch.any() or block.relative_width != null or
+                block.relative_height != null or block.percent_padding.any() or block.replaced_line != null or
+                block.flex_row != null or block.grid_template != null or block.columns != null)
+                return error.UnsupportedGridScope;
+            if (grid_item_inline_center and block.content_width == null) {
+                const inset = (block.padding orelse Insets{}).horizontal() +
+                    (block.border_edges orelse Insets.uniform(block.border_width)).horizontal();
+                block.content_width = if (block.box_sizing == .border_box) inset else 0;
+            }
+        }
         if (grid_area) |area| {
-            if (block.content_height == null and block.relative_height == null) {
+            if (!grid_item_block_center and block.content_height == null and block.relative_height == null) {
                 const height = area.height / subpixels_per_px;
                 const border = block.border_edges orelse Insets{ .top = block.border_width, .right = block.border_width, .bottom = block.border_width, .left = block.border_width };
                 const inset = (block.padding orelse Insets{}).vertical() + border.vertical();
@@ -2734,7 +2793,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
             model.content_width = inner / subpixels_per_px;
             model.inline_px64 = inner;
         }
-        const grid_item_at_start = grid_area != null and blocks[container.?].grid_template.?.justify_items_at_start;
+        const grid_item_at_start = grid_inline == .start;
         if (grid_item_at_start and block.content_width == null and block.relative_width == null and
             block.fractional_width == null and block.intrinsic_width == null)
         {
@@ -2928,8 +2987,17 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: *[max_blocks]Prepa
                 prepared[i].extends_parent = far_edge > prepared[parent].height_64;
             }
             prepared[i].parent = parent;
-            prepared[i].x = prepared[parent].model.content_inset.left + area.x / subpixels_per_px;
-            prepared[i].y_64 = prepared[parent].model.content_inset.top * subpixels_per_px + area.y;
+            const inline_size = model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px;
+            if ((grid_item_inline_center and inline_size > area.width) or
+                (grid_item_block_center and box_height_64 > area.height)) return error.UnsupportedGridScope;
+            const inline_shift = if (grid_item_inline_center) (area.width - inline_size) / 2 else 0;
+            const block_shift = if (grid_item_block_center) (area.height - box_height_64) / 2 else 0;
+            if ((grid_item_inline_center and (area.width - inline_size) % 2 != 0) or
+                (grid_item_block_center and (area.height - box_height_64) % 2 != 0)) return error.UnsupportedFractionalTrack;
+            const x_64 = area.x + inline_shift;
+            prepared[i].x = prepared[parent].model.content_inset.left + x_64 / subpixels_per_px;
+            prepared[i].inline_offset_px64 = @intCast(x_64 % subpixels_per_px);
+            prepared[i].y_64 = prepared[parent].model.content_inset.top * subpixels_per_px + area.y + block_shift;
         }
     }
     if (container) |parent| if (blocks[parent].grid_template == null) try finishFlex(parent, blocks.len, blocks, prepared, opt);
@@ -5698,4 +5766,24 @@ test "an authored letter-hyphen-letter opportunity keeps the hyphen on its nativ
     try std.testing.expectEqual(@as(usize,3),lines[0].byte_end);
     try std.testing.expectEqual(@as(usize,3),lines[1].byte_start);
     try std.testing.expectEqual(@as(usize,5),lines[1].byte_end);
+}
+
+test "text box metrics transfer signed leading and retain fractional cap" {
+    const face: FaceMetrics = .{
+        .face_id = 1, .ascent_64 = 3867, .descent_64 = 1049, .cap_height_64 = 2826,
+        .normal_line_height = 77, .advances_64 = @splat(64),
+    };
+    var trim: TextBoxTrim = .{ .start = true, .end = true, .cap_start = true, .alphabetic_end = false };
+    try std.testing.expectEqual([2]i64{ 2826, 1024 }, trim.extents(face, 4096).?);
+    trim.end = false;
+    try std.testing.expectEqual([2]i64{ 2826, 640 }, trim.extents(face, 4096).?);
+    trim.start = false;
+    trim.end = true;
+    try std.testing.expectEqual([2]i64{ 3456, 1024 }, trim.extents(face, 4096).?);
+    trim.start = true;
+    trim.alphabetic_end = true;
+    try std.testing.expectEqual([2]i64{ 2826, 0 }, trim.extents(face, 4096).?);
+    var absent = face;
+    absent.cap_height_64 = null;
+    try std.testing.expect(trim.extents(absent, 4096) == null);
 }

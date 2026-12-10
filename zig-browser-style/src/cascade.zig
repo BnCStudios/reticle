@@ -74,7 +74,7 @@ pub const FlexDirection = Flex.Direction;
 pub const FlexWrap = Flex.Wrap;
 pub const JustifyContent = Flex.Justify;
 pub const AlignItems = Flex.Align;
-pub const JustifyItems = enum { normal, stretch, start };
+pub const JustifyItems = enum { normal, stretch, start, center };
 pub const AlignSelf = Flex.SelfAlignment;
 pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spaces };
@@ -334,6 +334,7 @@ pub const Style = struct {
     align_items: ?AlignItems = null,
     justify_items: ?JustifyItems = null,
     align_self: ?AlignSelf = null,
+    justify_self: ?AlignSelf = null,
     align_content: ?JustifyContent = null,
     flex_basis: ?FlexBasis = null,
     flex_grow: ?f64 = null,
@@ -361,6 +362,8 @@ pub const Style = struct {
     white_space: ?WhiteSpace = null,
     overflow_wrap: ?OverflowWrap = null,
     text_wrap_style: ?TextWrapStyle = null,
+    text_box_trim: ?TextBoxTrim = null,
+    text_box_edge: ?TextBoxEdge = null,
     // Renderer only tracks whether a winning animation name could run.
     // Non-participating display:none boxes need no timeline or keyframe evaluation.
     animation_effect: ?AnimationEffect = null,
@@ -799,7 +802,7 @@ fn resolveBackgroundPaint(paint: ColorPaint, current: ?Color) ParseError!Color {
     return .{ .r = c[0], .g = c[1], .b = c[2], .a = c[3] };
 }
 
-const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
+const Deferred = union(enum) { variable: []const u8, length: font.Length, scheme: []const u8, system_color: SystemColor, paint_color: []const u8, inherited_paint_color: ColorPaint, line_height: []const u8, font_family: []const u8, text_style: []const u8, opacity: []const u8, font_size_expression: []const u8, font_size_revert_layer, offset_expression: []const u8, logical_edge_inherit, logical_edge_pair: struct { raw: []const u8, end: bool }, scroll_margin_expression: []const u8, spacing_expression: []const u8, ch_margin: f64, box_size_expression: []const u8, text_decoration: DecorationPending, flex_flow: []const u8, gap_shorthand: []const u8, place_content: []const u8, place_self: []const u8, columns_shorthand: []const u8, column_rule_shorthand: []const u8, flex_shorthand: []const u8, radius_shorthand: []const u8, overflow_shorthand: []const u8, padding_shorthand: []const u8, margin_shorthand: []const u8, list_shorthand: []const u8, background_reset, width_reset };
 
 pub const Computed = struct {
     background_color_paint: ?ColorPaint = null,
@@ -1386,6 +1389,7 @@ pub const Program = struct {
             out.font_feature_settings = parent.style.font_feature_settings;
         if (!priorities[comptime fieldIndex("font_variation_settings")].present)
             out.font_variation_settings = parent.style.font_variation_settings;
+        if (!priorities[comptime fieldIndex("text_box_edge")].present) out.text_box_edge = parent.style.text_box_edge;
         if (!priorities[comptime fieldIndex("text_wrap_style")].present) out.text_wrap_style = parent.style.text_wrap_style;
         if (!priorities[comptime fieldIndex("text_indent")].present) out.text_indent = parent.style.text_indent;
         if (!priorities[comptime fieldIndex("letter_spacing")].present) out.letter_spacing = parent.style.letter_spacing;
@@ -1426,7 +1430,11 @@ pub const Program = struct {
         }
         if (out.background_image) |*image| if (image.external_root) |path| {
             const offline = self.offline_images orelse return error.UnprovedBackgroundImageRoute;
-            image.unavailable = offline.read(offline.ctx, path) orelse return error.UnprovedBackgroundImageRoute;
+            image.unavailable = offline.read(offline.ctx, path);
+            if (image.unavailable == null) {
+                const lookup = offline.svg orelse return error.UnprovedBackgroundImageRoute;
+                image.hosted_svg = lookup(offline.ctx, path) orelse return error.UnprovedBackgroundImageRoute;
+            }
         };
         if (local) {
             const properties = try allocator.alloc(vars.Property, resolver.len);
@@ -1701,21 +1709,45 @@ pub fn singleArchiveEscapedClass(source: []const u8, buffer: []u8) ?[]const u8 {
     var i: usize = 1;
     const ident_bytes = boundedEscapedClassIdent(source, &i, @min(buffer.len, max_archive_class_proof_bytes), max_archive_class_proof_source) catch return null;
     if (i != source.len) return null;
-    i = 0;
+    return decodeClassProofToken(ident_bytes, buffer);
+}
+
+fn decodeClassProofToken(ident_bytes: []const u8, buffer: []u8) ?[]const u8 {
+    var i: usize = 0;
     var n: usize = 0;
     while (i < ident_bytes.len) {
         if (ident_bytes[i] == '\\') {
             const part = class_escape.consume(ident_bytes, i) catch return null;
+            if (part.len > buffer.len - n) return null;
             @memcpy(buffer[n..][0..part.len], part.bytes[0..part.len]);
             n += part.len;
             i = part.next;
         } else {
+            if (n == buffer.len) return null;
             buffer[n] = ident_bytes[i];
             n += 1;
             i += 1;
         }
     }
     return buffer[0..n];
+}
+
+/// Whole selector consisting of one :where() with exactly one parsed
+/// complex branch. A positive top-level class in that branch is necessary.
+pub fn archiveRequiredWhereClass(source: []const u8, decoded: []u8) ?[]const u8 {
+    if (source.len == 0 or source.len > max_selector_bytes or !std.ascii.startsWithIgnoreCase(source, ":where(")) return null;
+    var i: usize = 0;
+    var generated: ?GeneratedTarget = null;
+    const whole = parseCompoundDepth(source, &i, .start, &generated, .{ .escaped_classes = true }) catch return null;
+    if (i != source.len or generated != null or whole.tag != null or whole.id != null or whole.class_count != 0 or
+        whole.tests_count != 1 or whole.tests[0] != .logical or whole.tests[0].logical.kind != .where) return null;
+    const args = whole.tests[0].logical.args;
+    var parts: [max_selector_parts]Compound = undefined;
+    i = 0;
+    const parsed = readFunctionalBranch(args.source, &i, false, args.scope, &parts) catch return null;
+    if (i != args.source.len) return null;
+    for (parsed) |part| if (part.class_count != 0) return decodeClassProofToken(part.classes[0], decoded);
+    return null;
 }
 
 fn skipSelectorComments(s: []const u8, i: *usize) ParseError!void {
@@ -1875,7 +1907,7 @@ fn functionalMatches(args: FunctionalArgs, element: Element, parents: []const El
     if (args.forgiving) {
         var start: usize = 0;
         while (true) {
-            const branch = try forgivingBranch(source, start);
+            const branch = try forgivingBranch(source, start, args.scope.escaped_classes);
             const raw = source[start..branch.end];
             if (!branch.has_pseudo_element and !provablyInvalidForgivingBranch(raw)) {
                 var storage: [max_selector_parts]Compound = undefined;
@@ -1971,7 +2003,7 @@ const ForgivingBranch = struct { end: usize, has_pseudo_element: bool };
 
 /// Find a top-level component boundary without flattening brackets or
 /// reinterpreting a comma inside a quoted attribute or nested function.
-fn forgivingBranch(s: []const u8, begin: usize) ParseError!ForgivingBranch {
+fn forgivingBranch(s: []const u8, begin: usize, escaped_classes: bool) ParseError!ForgivingBranch {
     var stack: [24]u8 = undefined;
     var depth: usize = 0;
     var quote: ?u8 = null;
@@ -1979,8 +2011,16 @@ fn forgivingBranch(s: []const u8, begin: usize) ParseError!ForgivingBranch {
     var i = begin;
     while (i < s.len) : (i += 1) {
         const ch = s[i];
-        // Escape interpretation is outside this scoped selector grammar.
-        if (ch == '\\' or ch == 0) return error.UnsupportedSelector;
+        // Skip the same CSS name escape that the subsequent class
+        // parser will consume. An escaped comma, bracket or parenthesis
+        // is part of its name token, never a function boundary.
+        if (ch == 0) return error.UnsupportedSelector;
+        if (ch == '\\') {
+            if (!escaped_classes or quote != null) return error.UnsupportedSelector;
+            const part = class_escape.consume(s, i) catch return error.UnsupportedSelector;
+            i = part.next - 1;
+            continue;
+        }
         if (quote) |q| {
             if (q == ch) quote = null;
             continue;
@@ -2030,7 +2070,7 @@ fn parseForgivingBody(s: []const u8, i: *usize, scope: ParsedScope) ParseError!F
     const begin = i.*;
     var rank: u32 = 0;
     for (0..max_logical_args) |_| {
-        const branch = try forgivingBranch(s, i.*);
+        const branch = try forgivingBranch(s, i.*, scope.escaped_classes);
         if (branch.end == s.len) return error.UnsupportedSelector;
         const raw = s[i.*..branch.end];
         if (!branch.has_pseudo_element and !provablyInvalidForgivingBranch(raw)) {
@@ -2694,6 +2734,8 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime @FieldType(Style, field) == ?TextDecorationColor) return .current_color;
     if (comptime std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap")) return .normal;
     if (comptime std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style")) return .auto;
+    if (comptime std.mem.eql(u8, field, "text_box_trim")) return .none;
+    if (comptime std.mem.eql(u8, field, "text_box_edge")) return .{};
     if (comptime std.mem.eql(u8, field, "text_overflow")) return .clip;
     if (comptime std.mem.eql(u8, field, "text_indent")) return 0;
     if (comptime std.mem.eql(u8, field, "animation_effect")) return .none;
@@ -2717,7 +2759,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "flex_wrap")) return .nowrap;
     if (comptime std.mem.eql(u8, field, "justify_items")) return .normal;
     if (comptime std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items") or std.mem.eql(u8, field, "align_content")) return .normal;
-    if (comptime std.mem.eql(u8, field, "flex_basis") or std.mem.eql(u8, field, "align_self")) return .auto;
+    if (comptime std.mem.eql(u8, field, "flex_basis") or std.mem.eql(u8, field, "align_self") or std.mem.eql(u8, field, "justify_self")) return .auto;
     if (comptime std.mem.eql(u8, field, "flex_grow") or std.mem.eql(u8, field, "order")) return 0;
     if (comptime std.mem.eql(u8, field, "flex_shrink")) return 1;
     if (comptime @FieldType(Style, field) == ?Float or @FieldType(Style, field) == ?Clear) return .none;
@@ -2744,6 +2786,8 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
 }
 
 fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@typeInfo(@FieldType(Style, field)).optional.child {
+    if (comptime std.mem.eql(u8, field, "text_box_trim")) return textBoxTrim(value);
+    if (comptime std.mem.eql(u8, field, "text_box_edge")) return textBoxEdge(value);
     if (comptime std.mem.eql(u8, field, "text_indent")) return signedPixels(value);
     if (comptime @FieldType(Style, field) == ?ClipPath) {
         if (std.ascii.eqlIgnoreCase(value, "none")) return .none;
@@ -2880,7 +2924,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         else
             .{ .px = try signedPixels(value) },
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
-        JustifyItems => try keyword(value, JustifyItems, &.{ .{ "normal", .normal }, .{ "stretch", .stretch }, .{ "start", .start } }),
+        JustifyItems => try keyword(value, JustifyItems, &.{ .{ "normal", .normal }, .{ "stretch", .stretch }, .{ "start", .start }, .{ "center", .center } }),
         Isolation => try keyword(value, Isolation, &.{ .{ "auto", .auto }, .{ "isolate", .isolate } }),
         Display => try keyword(value, Display, &.{
             .{ "block", .block }, .{ "inline", .inline_box }, .{ "inline-block", .inline_block }, .{ "none", .none }, .{ "flex", .flex }, .{ "inline-flex", .inline_flex }, .{ "grid", .grid }, .{ "inline-grid", .inline_grid }, .{ "flow-root", .flow_root },
@@ -3000,8 +3044,8 @@ fn isColumnRule(comptime field: []const u8) bool {
 
 fn isScopedFlex(comptime field: []const u8) bool {
     return isGap(field) or std.mem.eql(u8, field, "flex_direction") or std.mem.eql(u8, field, "flex_wrap") or
-        std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items") or
-        std.mem.eql(u8, field, "align_self") or std.mem.eql(u8, field, "align_content") or
+        std.mem.eql(u8, field, "justify_content") or std.mem.eql(u8, field, "align_items") or std.mem.eql(u8, field, "justify_items") or
+        std.mem.eql(u8, field, "align_self") or std.mem.eql(u8, field, "justify_self") or std.mem.eql(u8, field, "align_content") or
         std.mem.eql(u8, field, "flex_basis") or std.mem.eql(u8, field, "flex_grow") or
         std.mem.eql(u8, field, "flex_shrink") or std.mem.eql(u8, field, "order");
 }
@@ -3723,11 +3767,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime @typeInfo(@FieldType(Style, field)).optional.child != Color) unreachable;
         return systemRgb(deferred.system_color, used_scheme orelse scheme_options.browser_default);
     }
-    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
+    const inherited = comptime std.mem.eql(u8, field, "fill") or std.mem.eql(u8, field, "caption_side") or std.mem.eql(u8, field, "text_transform") or std.mem.eql(u8, field, "color_scheme") or std.mem.eql(u8, field, "color") or std.mem.eql(u8, field, "white_space") or std.mem.eql(u8, field, "overflow_wrap") or std.mem.eql(u8, field, "letter_spacing") or std.mem.eql(u8, field, "tab_size") or std.mem.eql(u8, field, "text_underline_offset") or std.mem.eql(u8, field, "text_align_last") or std.mem.eql(u8, field, "text_wrap_style") or std.mem.eql(u8, field, "text_box_edge") or std.mem.eql(u8, field, "font_variant_ligatures") or std.mem.eql(u8, field, "font_feature_settings") or std.mem.eql(u8, field, "font_variation_settings") or std.mem.eql(u8, field, "direction") or isFragmentLineCount(field) or std.mem.eql(u8, field, "font_size");
     const invalid = if (inherited) @field(parent.style, field) else null;
     var scratch: [vars.max_tokens]u8 = undefined;
     const unresolved = switch (deferred) {
-        .variable, .flex_flow, .gap_shorthand, .place_content, .columns_shorthand, .column_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand, .padding_shorthand, .margin_shorthand, .list_shorthand => |raw| raw,
+        .variable, .flex_flow, .gap_shorthand, .place_content, .place_self, .columns_shorthand, .column_rule_shorthand, .flex_shorthand, .radius_shorthand, .overflow_shorthand, .padding_shorthand, .margin_shorthand, .list_shorthand => |raw| raw,
         else => unreachable,
     };
     const value = (try resolver.resolve(unresolved, 0, &scratch)) orelse {
@@ -3847,6 +3891,11 @@ fn resolveDeferred(comptime field: []const u8, deferred: Deferred, parent: Compu
         if (comptime std.mem.eql(u8, field, "flex_grow")) return result.grow;
         if (comptime std.mem.eql(u8, field, "flex_shrink")) return result.shrink;
         unreachable;
+    }
+    if (deferred == .place_self) {
+        if (comptime @FieldType(Style, field) != ?AlignSelf) unreachable;
+        const pair = placeSelfPair(value) catch return error.UncertifiedComputedValue;
+        return pair[if (comptime std.mem.eql(u8, field, "align_self")) 0 else 1];
     }
     if (deferred == .place_content) {
         if (comptime @FieldType(Style, field) != ?JustifyContent) unreachable;
@@ -3981,6 +4030,17 @@ fn placeContentPair(raw: []const u8) ParseError![2]JustifyContent {
     if (alignment == .left or alignment == .right) return error.UnsupportedValue;
     const justify = Flex.word(JustifyContent, inline_value) orelse return error.UnsupportedValue;
     return .{ alignment, justify };
+}
+
+fn placeSelfPair(raw: []const u8) ParseError![2]AlignSelf {
+    var tokens: Visual.Tokens = .{ .raw = raw };
+    const block = (try tokens.next()) orelse return error.UnsupportedValue;
+    const inline_value = (try tokens.next()) orelse block;
+    if (try tokens.next() != null) return error.UnsupportedValue;
+    return .{
+        Flex.word(AlignSelf, block) orelse return error.UnsupportedValue,
+        Flex.word(AlignSelf, inline_value) orelse return error.UnsupportedValue,
+    };
 }
 
 fn putLonghand(declarations: *Declarations, comptime field: []const u8, comptime index: usize, value: []const u8, deferred: bool, important: bool) ParseError!void {
@@ -4933,6 +4993,20 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
             }
             continue;
         }
+        if (std.ascii.eqlIgnoreCase(name, "place-self")) {
+            const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
+            const pair = if (deferred or wide) null else try placeSelfPair(value);
+            inline for (.{ "align_self", "justify_self" }, 0..) |field, axis| {
+                const index = comptime fieldIndex(field);
+                if (deferred)
+                    declarations.putDeferred(field, index, .{ .place_self = value }, important)
+                else if (pair) |values|
+                    declarations.put(field, index, values[axis], important)
+                else
+                    try putLonghand(&declarations, field, index, value, false, important);
+            }
+            continue;
+        }
         if (std.ascii.eqlIgnoreCase(name, "place-content")) {
             const wide = inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset");
             const pair = if (deferred or wide) null else try placeContentPair(value);
@@ -5037,6 +5111,30 @@ fn parseDeclarationsWithStorage(body: []const u8, custom_storage: ?[]vars.Input,
                 declarations.put("background_color", index, Color{ .r = 0, .g = 0, .b = 0, .a = 0 }, important);
             } else {
                 try putLonghand(&declarations, "background_color", index, value, deferred, important);
+            }
+            continue;
+        }
+        if (std.ascii.eqlIgnoreCase(name, "text-box")) {
+            if (deferred) return error.UnsupportedValue;
+            const trim_slot = comptime fieldIndex("text_box_trim");
+            const edge_slot = comptime fieldIndex("text_box_edge");
+            if (inherits or std.ascii.eqlIgnoreCase(value, "initial") or std.ascii.eqlIgnoreCase(value, "unset")) {
+                try putLonghand(&declarations, "text_box_trim", trim_slot, value, false, important);
+                try putLonghand(&declarations, "text_box_edge", edge_slot, value, false, important);
+            } else if (std.ascii.eqlIgnoreCase(value, "normal")) {
+                declarations.put("text_box_trim", trim_slot, TextBoxTrim.none, important);
+                declarations.put("text_box_edge", edge_slot, TextBoxEdge{}, important);
+            } else {
+                var tokens: Visual.Tokens = .{ .raw = value };
+                const first = (try tokens.next()) orelse return error.UnsupportedValue;
+                if (textBoxTrim(first)) |trim_value| {
+                    const rest = trim(value[tokens.index..]);
+                    declarations.put("text_box_trim", trim_slot, trim_value, important);
+                    declarations.put("text_box_edge", edge_slot, if (rest.len == 0) TextBoxEdge{} else try textBoxEdge(rest), important);
+                } else |_| {
+                    declarations.put("text_box_trim", trim_slot, TextBoxTrim.both, important);
+                    declarations.put("text_box_edge", edge_slot, try textBoxEdge(value), important);
+                }
             }
             continue;
         }
@@ -7901,4 +7999,48 @@ test "pinned Chromium rejects the exact legacy MS placeholder author token only 
     try std.testing.expect(!definitelyMalformedSelectorListFor("input::placeholder", chrome));
     try std.testing.expect(!definitelyMalformedSelectorListFor("input:-ms-input-placeholder-more", chrome));
     try std.testing.expect(!definitelyMalformedSelectorListFor("[data-marker=':-ms-input-placeholder']", chrome));
+}
+
+
+test "captured complex where keeps escaped names, direct parent, negated last-child and zero specificity" {
+    const css = "p{height:9px}:where(.sp\\.5>:not(:last-child)){width:22px;height:5px}";
+    var program: Program = undefined;
+    try parseInto(css, .archive_certified_linked, &program);
+    const leaf: Element = .{ .tag = "p" };
+    const parent: Element = .{ .tag = "div", .classes = &.{"sp.5"} };
+    const matched = try program.computeWithContext(leaf, &.{parent}, null);
+    try std.testing.expectEqual(Width{ .px = 22 }, matched.width.?);
+    try std.testing.expectEqual(Height{ .px = 9 }, matched.height.?);
+    var last = leaf;
+    last.last_child = true;
+    try std.testing.expect((try program.computeWithContext(last, &.{parent}, null)).width == null);
+    try std.testing.expect((try program.computeWithContext(leaf, &.{.{ .tag = "div" },parent}, null)).width == null);
+    const list = ":where(.a\\,b,.second)>p{width:13px}";
+    try parseInto(list, .archive_certified_linked, &program);
+    try std.testing.expectEqual(Width{ .px = 13 }, (try program.computeWithContext(leaf, &.{.{ .tag = "div", .classes = &.{"a,b"} }}, null)).width.?);
+    try std.testing.expectError(error.UnsupportedSelector, parse(css));
+    var decoded: [128]u8 = undefined;
+    try std.testing.expectEqualStrings("sp.5", archiveRequiredWhereClass(":where(.sp\\.5>:not(:last-child))", &decoded).?);
+    try std.testing.expect(archiveRequiredWhereClass(":where(.sp\\.5, .other)", &decoded) == null);
+    try std.testing.expect(archiveRequiredWhereClass(":where(:not(.sp\\.5))", &decoded) == null);
+}
+pub const TextBoxTrim = enum { none, start, end, both };
+pub const TextBoxEdge = struct {
+    over: enum { text, cap } = .text,
+    under: enum { text, alphabetic } = .text,
+};
+
+fn textBoxTrim(raw: []const u8) ParseError!TextBoxTrim {
+    return keyword(raw, TextBoxTrim, &.{ .{ "none", .none }, .{ "trim-start", .start }, .{ "trim-end", .end }, .{ "trim-both", .both } });
+}
+
+fn textBoxEdge(raw: []const u8) ParseError!TextBoxEdge {
+    var tokens: Visual.Tokens = .{ .raw = raw };
+    const first = (try tokens.next()) orelse return error.UnsupportedValue;
+    const second = (try tokens.next()) orelse return if (std.ascii.eqlIgnoreCase(first, "auto") or std.ascii.eqlIgnoreCase(first, "text")) .{} else error.UnsupportedValue;
+    if (try tokens.next() != null) return error.UnsupportedValue;
+    return .{
+        .over = try keyword(first, @FieldType(TextBoxEdge, "over"), &.{ .{ "text", .text }, .{ "cap", .cap } }),
+        .under = try keyword(second, @FieldType(TextBoxEdge, "under"), &.{ .{ "text", .text }, .{ "alphabetic", .alphabetic } }),
+    };
 }

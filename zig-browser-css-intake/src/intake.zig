@@ -1242,7 +1242,7 @@ fn gridContentAlignment(value: cascade.JustifyContent, inline_axis: bool) !layou
 }
 
 fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, static_visible: bool) !layout.GridTemplate {
-    if (style.align_items != null and style.align_items != .normal and style.align_items != .stretch)
+    if (style.align_items != null and style.align_items != .normal and style.align_items != .stretch and style.align_items != .center)
         return error.UnsupportedGridScope;
     if (style.grid_template_rows != null and style.grid_template_rows.?.subgrid) return error.UnsupportedGridScope;
     const subgrid_columns = style.grid_template_columns != null and style.grid_template_columns.?.subgrid;
@@ -1272,6 +1272,8 @@ fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, static_vi
         .row_gap = style.row_gap orelse 0,
         .column_gap = style.flexGridColumnGap(),
         .justify_items_at_start = style.justify_items == .start,
+        .justify_items_at_center = style.justify_items == .center,
+        .align_items_at_center = style.align_items == .center,
     };
 }
 
@@ -1285,10 +1287,20 @@ fn gridAuthoredLine(source: ?cascade.Grid.Line, parent: ?cascade.Grid.List, star
     };
 }
 
+fn gridSelfAlignment(specified: ?cascade.AlignSelf, inline_axis: bool) !?layout.GridItemAlignment {
+    return switch (specified orelse .auto) {
+        .auto => null,
+        .normal, .stretch => .stretch,
+        .center => .center,
+        .start => if (inline_axis) .start else error.UnsupportedGridScope,
+        else => error.UnsupportedGridScope,
+    };
+}
+
 fn mapGridItem(style: cascade.Style, container: cascade.Style) !layout.grid.Item {
-    if ((style.order orelse 0) != 0 or (style.align_self != null and style.align_self != .auto and
-        style.align_self != .normal and style.align_self != .stretch))
-        return error.UnsupportedGridScope;
+    if ((style.order orelse 0) != 0) return error.UnsupportedGridScope;
+    _ = try gridSelfAlignment(style.align_self, false);
+    _ = try gridSelfAlignment(style.justify_self, true);
     return .{ .authored = .{
         .row_start = try gridAuthoredLine(style.grid_row_start, container.grid_template_rows, true),
         .row_end = try gridAuthoredLine(style.grid_row_end, container.grid_template_rows, false),
@@ -2162,6 +2174,7 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
             std.ascii.findIgnoreCase(sheet, "-moz-osx-font-smoothing") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-box-sizing") == null and
             std.ascii.findIgnoreCase(sheet, "-moz-tab-size") == null and
+            std.ascii.findIgnoreCase(sheet, "-moz-fit-content") == null and
             std.ascii.findIgnoreCase(sheet, "-webkit-tap-highlight-color") == null and
             std.ascii.findIgnoreCase(sheet, "-o-tab-size") == null and
             std.ascii.findIgnoreCase(sheet, "-webkit-font-smoothing") == null))) return .{};
@@ -2218,6 +2231,12 @@ fn projectStockInitialSheet(sheet: []u8, fixed_capture: bool) !StockInitialProje
                 // the standard property, or any distinct declaration.
                 if (!std.ascii.eqlIgnoreCase(value, "border-box")) continue;
                 count.moz_box_sizing += 1;
+            } else if (fixed_capture and std.ascii.eqlIgnoreCase(key, "width") and
+                std.ascii.eqlIgnoreCase(value, "-moz-fit-content"))
+            {
+                // Pinned Chromium rejects this value even for the real
+                // width property. Never translate it into fit-content: the
+                // next standard declaration still wins via the real cascade.
             } else if (fixed_capture and isAny(key, &.{ "-moz-tab-size", "-o-tab-size" })) {
                 // Neither is a property or an alias in stock Linux Blink.
                 // Hold every shape except the captured exact legacy spelling
@@ -5111,9 +5130,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 }
                 if (computed.style.cursor != null and (prefs.scroll_behavior != .static_fixed_offset or !prefs.initial_pointer_outside or container_stage != null))
                     return error.UncertifiedStylesheet;
-                // justify-self does not apply to flex items. Retain
-                // the computed author property, without affecting real flex
-                // layout or the shorthand's independent align-items winner.
+                // Inline self-alignment is inapplicable to flex items.
+                // For other formatting contexts require a measured owner;
+                // no unsupported block/absolute positioning is inferred.
+                if (computed.style.justify_self != null and computed.style.justify_self != .auto and
+                    !grid_item and !flex_item and computed.style.display != .none)
+                    return error.UnsupportedGridScope;
+                // justify-items does not affect flex item placement.
                 if (computed.style.justify_items != null and computed.style.display != .grid and computed.style.display != .none and
                     computed.style.display != .flex and computed.style.display != .inline_flex)
                     return error.UnsupportedGridScope;
@@ -6401,7 +6424,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                             if (plans[parent].grid_template == null) return error.UnsupportedGridScope;
                             plans[state.owner.?].grid_item = try mapGridItem(style, plans[parent].style);
                             plans[state.owner.?].grid_owner = parent;
-                            plans[state.owner.?].grid_item_at_start = plans[parent].grid_template.?.justify_items_at_start;
+                            plans[state.owner.?].grid_item_at_start = if (try gridSelfAlignment(style.justify_self, true)) |own| own == .start else plans[parent].grid_template.?.justify_items_at_start;
                         }
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].inline_svg_child = only_inline_svg;
@@ -6718,7 +6741,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             return error.UnsupportedOpacityGroup;
         const allow_breaks = span.forced_break or plan.white_space == .pre or plan.white_space == .pre_wrap or
             plan.white_space == .pre_line or plan.white_space == .break_spaces;
-        const metrics = if (prefs.text_metrics) |provider| metrics: {
+        const metrics: ?*layout.TextMetrics = if (prefs.text_metrics) |provider| metrics: {
             if (text.len == 0) break :metrics null;
             if (plan.block) return error.UnsupportedTrustedControlTypography;
             const stored = try variable_storage.allocator().create(layout.TextMetrics);
@@ -6866,6 +6889,39 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 !plan.generated and plan.navigation_href == null and plans[parent].flow_parent != null
         else
             false;
+        if ((plan.style.text_box_trim orelse .none) != .none) {
+            const font = metrics orelse return error.UnsupportedTextBoxScope;
+            const node = plan.id - 1;
+            // Fixed, direct Latin text leaf only. Fragmented/inline contexts
+            // and nested runs have independently different edge rules.
+            if (!fixed_stock_interaction or !fixed_capture_attributes or !standards_body or receipt == null or
+                plan.block or plan.flex_item or plan.grid_item != null or plan.columns != null or plan.generated or
+                plan.navigation_href != null or plan.first_letter != null or plan.closed_select or mixed != null or allow_breaks or
+                plan.clipped_initial_indent != null or plan.inline_svg_line != null or
+                (plan.style.position orelse .static) != .static or (plan.style.float orelse .none) != .none or
+                (plan.style.overflow_x orelse .visible) != .visible or (plan.style.overflow_y orelse .visible) != .visible or
+                (if (plan.style.display) |d| d != .block else node >= doc.nodes.len or
+                    !isAny(doc.nodes[node].value, &.{ "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "pre", "section", "article", "header", "footer" })) or (plan.style.opacity orelse 1) != 1 or
+                hasTranslation(plan.style) or plan.style.aspect_ratio != null or
+                node + 1 >= doc.nodes.len or doc.nodes[node + 1].kind != .text or
+                doc.nodes[node + 1].parent != @as(u16, @intCast(node)) or
+                (node + 2 < doc.nodes.len and doc.nodes[node + 2].parent == @as(u16, @intCast(node)))) return error.UnsupportedTextBoxScope;
+            const edge = plan.style.text_box_edge orelse cascade.TextBoxEdge{};
+            const mode = plan.style.text_box_trim.?;
+            if (percentagePaddingFor(plan.style).any()) return error.UnsupportedTextBoxScope;
+            // The direct root inline has no intervening container. The
+            // owner's own padding/border is outside the line being trimmed.
+            const snapped = layout.TextBoxTrim{
+                .start = (mode == .start or mode == .both),
+                .end = (mode == .end or mode == .both),
+                .cap_start = edge.over == .cap,
+                .alphabetic_end = edge.under == .alphabetic,
+            };
+            if (snapped.start or snapped.end) {
+                _ = snapped.extents(font.face, font.advanceY()) orelse return error.UnsupportedTextBoxMetrics;
+                font.trim = snapped;
+            }
+        }
         block.* = .{
             .id = plan.id,
             .text = text,
@@ -6890,6 +6946,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             .grid_template = plan.grid_template,
             .grid_item = plan.grid_item,
             .grid_owner = plan.grid_owner,
+            .grid_inline_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.justify_self, true) else null,
+            .grid_block_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.align_self, false) else null,
             .grid_overflow_leaf = plan.grid_item != null and !plan.block and plan.navigation_href == null and !plan.generated and
                 (plan.style.opacity orelse 1) == 1 and plan.style.box_shadow == null and
                 (plan.style.background_color == null or plan.style.background_color.?.a == 255) and
@@ -7454,6 +7512,11 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 next.lines[box.first_line].byte_end - next.lines[box.first_line].byte_start != block.text.len)
                 return error.UnsupportedTextWrapBalance;
         }
+        if (block.font) |font| if (font.trim != null) {
+            if (box.line_count != 1 or box.visible_text_overflow or box.continuations != null or
+                next.lines[box.first_line].byte_start != 0 or
+                next.lines[box.first_line].byte_end != block.text.len) return error.UnsupportedTextBoxLine;
+        };
         if (plan.closed_select) {
             const pad = block.padding orelse return error.UnsupportedClosedSelectScope;
             const edge = block.border_edges orelse layout.Insets{};
@@ -7520,6 +7583,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
                 .bottom = plan.style.border_width orelse 0,
                 .left = plan.style.border_width orelse 0,
             };
+            if (plan.style.background_image.?.hosted_svg) |bytes|
+                break :bg try static_svg_background.realizeHosted(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, bytes, null);
             break :bg try static_svg_background.realize(plan.style, box, border, plan.paint_font_px, plan.paint_root_font_px, plan.color, &bg_svg_bytes);
         };
         if (resolved_background) |effect| {
